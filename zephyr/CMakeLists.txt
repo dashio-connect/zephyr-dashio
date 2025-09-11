@@ -66,14 +66,11 @@ if(CONFIG_DASHIO)
         ../src/dashio_controls.c
         ../src/dashio_connection.c
         ../src/dashio_connection_manager.c
-        ../src/ble/dashio_ble_peripheral.c
-        ../src/ble/ble_power.c
         # ../src/dash_lte_7672/dashio_simcom_7672.c
         # ../src/dash_lte_7672/lte_uart.c
         # ../src/dash_lte_7672/lte_io.c
         # ../src/dash_lte_7672/gnss_parser.c
     )
-
     # Conditionally add DSM sources
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
@@ -81,6 +78,13 @@ if(CONFIG_DASHIO)
             ../src/dsm/dashio_storage_manager.c
             ../src/dsm/zcbor/dashio_cbors_decode.c
             ../src/dsm/zcbor/dashio_cbors_encode.c
+        )
+    endif()
+    # Conditionally add BLE sources
+    if(CONFIG_DASHIO_BLE)
+        zephyr_library_sources(
+            ../src/ble/dashio_ble_peripheral.c
+            ../src/ble/ble_power.c
         )
     endif()
 

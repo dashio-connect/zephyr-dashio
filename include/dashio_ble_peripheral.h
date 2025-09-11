@@ -5,7 +5,6 @@
 
 #include <dashio_ble_defines.h>
 #include <ble_power.h>
-#include <zephyr/sys/reboot.h>
 
 #ifdef __cplusplus
 extern "C" {

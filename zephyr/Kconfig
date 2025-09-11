@@ -8,6 +8,20 @@ config DASHIO
 
 if DASHIO
 
+config DASHIO_BLE
+	bool "Enable BLE connection"
+	default y
+	help
+		Enable the DashIO BLE connection.
+
+
+config DASHIO_BLE_MAX_CLIENTS
+	int "Max number of clients"
+	depends on DASHIO_BLE
+	default 2
+	help
+		Max number of BLE clients.
+
 config DASHIO_STORAGE_MANAGER
 	bool "Enable Dashio Storage Manager"
 	default n

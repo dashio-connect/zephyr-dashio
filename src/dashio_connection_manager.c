@@ -4,6 +4,10 @@
 #include <zephyr/kernel.h>             // For k_malloc, k_free, k_strdup, etc.
 #include <zephyr/sys/util.h>           // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
+#if IS_ENABLED(CONFIG_DASHIO_BLE)
+    #include <dashio_ble_peripheral.h>
+#endif
+
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -156,12 +160,17 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
         printk("Unable to get hardware device ID");
         return err;
     }
+
     snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
     snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%s", config_revision);
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
-    printk("DeviceID: %s\n", dashio_device.device_id);
-    printk("DeviceID hash: %llu\n", dashio_device.device_id_hash);
     dashio_message_system_init(&dashio_device, device_name);
+
+    #if IS_ENABLED(CONFIG_DASHIO_BLE)
+        if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS, dashio_device.device_type){
+            printk("Error BLE not started\n");
+        }
+    #endif
 
     dcm_tid = k_thread_create(
         &dcm_thread_data,
