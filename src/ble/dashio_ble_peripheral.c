@@ -579,17 +579,17 @@ bool ble_client_init(uint8_t max_num_clients, const char *dash_type) {
         return false;
     }
 
-    int err = bt_conn_auth_cb_register(&conn_auth_cb);
-    if (err) {
-        printk("Failed to register authorization callbacks: %d\n", err);
-        return false;
-    }
+    // int err = bt_conn_auth_cb_register(&conn_auth_cb);
+    // if (err) {
+    //     printk("Failed to register authorization callbacks: %d\n", err);
+    //     return false;
+    // }
 
-    err = bt_conn_auth_info_cb_register(&conn_auth_info_cb);
-    if (err) {
-        printk("Failed to register authorization info callbacks: %d\n", err);
-        return false;
-    }
+    // err = bt_conn_auth_info_cb_register(&conn_auth_info_cb);
+    // if (err) {
+    //     printk("Failed to register authorization info callbacks: %d\n", err);
+    //     return false;
+    // }
 
     printk("Bluetooth Peripheral init successful\n");
 
