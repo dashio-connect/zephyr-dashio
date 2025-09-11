@@ -160,7 +160,7 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
         printk("Unable to get hardware device ID");
         return err;
     }
-
+    config_settings_init();
     snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
     snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%s", config_revision);
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
