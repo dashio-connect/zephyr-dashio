@@ -111,7 +111,7 @@ void ble_task_cleanup(void) {
 
 int ble_tx_msg(uint16_t handle, const char *ble_message, uint16_t ble_message_len)
 {
-    struct BLEclientHolder *connectionHolder = get_connection(handle);
+    struct ble_client_holder *connectionHolder = get_connection(handle);
     if (connectionHolder == NULL || connectionHolder->conn == NULL) {
         return -ENOTCONN;
     }
@@ -152,7 +152,7 @@ void initialise_client_holders() {
     }
 }
 
-struct BLEclientHolder *get_connection(uint16_t conn_handle) {
+struct ble_client_holder *get_connection(uint16_t conn_handle) {
     if (ble_clients != NULL) {
         for (int i = 0; i < max_ble_clients; i++) {
             if (ble_clients[i].connection_handle == conn_handle) {
@@ -536,7 +536,7 @@ int ble_send_message_all(const char *message, uint16_t ble_message_len){
 int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
 
     /* Wait for any previous notification to complete */
-    struct BLEclientHolder *bleClient = get_connection(handle);
+    struct ble_client_holder *bleClient = get_connection(handle);
     /* Check if we have a valid client connection */
     if (bleClient == NULL || bleClient->conn == NULL ) {
         return -EINVAL;
@@ -731,7 +731,7 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
         return -EINVAL;
     }
 
-    struct BLEclientHolder *connectionHolder = get_connection(handle);
+    struct ble_client_holder *connectionHolder = get_connection(handle);
     if (connectionHolder == NULL || connectionHolder->conn == NULL) {
         return -ENOTCONN;
     }
