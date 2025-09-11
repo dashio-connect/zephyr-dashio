@@ -6,6 +6,7 @@ config DASHIO
 	select ZBUS_CHANNEL_NAME
 	select ZBUS_MSG_SUBSCRIBER
 	select SETTINGS
+	select CONFIG_HWINFO
 	help
 	  Enable DashIO library
 
