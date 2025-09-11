@@ -23,17 +23,6 @@ void set_initial_time(void);
 bool set_utc_unix_time(time_t new_time);
 bool init_rtc(void);
 
-/**
- * Parse an ISO 8601 UTC timestamp string into a time_t value
- * Format: "YYYY-MM-DDTHH:MM:SSZ"
- *
- * @param iso_str The ISO 8601 formatted string
- * @return time_t value representing seconds since Unix epoch, or -1 on error
- *
- * Note sscanf free version as sscanf crashes the nrf5340
- */
-time_t parse_iso8601_utc(const char *iso_str);
-
 
 /**
  * @brief Converts a Unix epoch timestamp to an ISO 8601 UTC string.

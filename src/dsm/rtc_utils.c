@@ -175,34 +175,6 @@ bool init_rtc(void){
 }
 
 /**
- * Parse an ISO 8601 UTC timestamp string into a time_t value
- * Format: "YYYY-MM-DDTHH:MM:SSZ"
- *
- * @param iso_str The ISO 8601 formatted string
- * @return time_t value representing seconds since Unix epoch, or -1 on error
- *
- * Note sscanf free version as sscanf crashes the nrf5340
- */
-time_t parse_iso8601_utc(const char *timestamp) {
-    if (!timestamp || timestamp[19] != 'Z') {
-        return (time_t)-1; // Invalid format
-    }
-
-    struct tm tm = {0};
-
-    // Manual substring parsing
-    tm.tm_year = (timestamp[0]-'0')*1000 + (timestamp[1]-'0')*100 + (timestamp[2]-'0')*10 + (timestamp[3]-'0') - 1900;
-    tm.tm_mon  = (timestamp[5]-'0')*10 + (timestamp[6]-'0') - 1;
-    tm.tm_mday = (timestamp[8]-'0')*10 + (timestamp[9]-'0');
-    tm.tm_hour = (timestamp[11]-'0')*10 + (timestamp[12]-'0');
-    tm.tm_min  = (timestamp[14]-'0')*10 + (timestamp[15]-'0');
-    tm.tm_sec  = (timestamp[17]-'0')*10 + (timestamp[18]-'0');
-    tm.tm_isdst = 0;
-
-    return mktime(&tm); // Safe since system is UTC
-}
-
-/**
  * @brief Converts a Unix epoch timestamp to an ISO 8601 UTC string.
  *
  * Converts a time_t value representing seconds since the Unix epoch

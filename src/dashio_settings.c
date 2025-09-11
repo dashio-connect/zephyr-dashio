@@ -1,13 +1,10 @@
 
 #include <zephyr/logging/log.h>
-#include <dashio_storage_manager.h>
 #include <dashio_internals.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <string.h>
 #include <stdlib.h>
-
-#include <rtc_utils.h>
 #include <dashio_internals.h>
 
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);

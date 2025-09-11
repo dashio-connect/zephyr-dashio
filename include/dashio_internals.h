@@ -441,6 +441,17 @@ ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
+/**
+ * Parse an ISO 8601 UTC timestamp string into a time_t value
+ * Format: "YYYY-MM-DDTHH:MM:SSZ"
+ *
+ * @param iso_str The ISO 8601 formatted string
+ * @return time_t value representing seconds since Unix epoch, or -1 on error
+ *
+ * Note sscanf free version as sscanf crashes the nrf5340
+ */
+time_t parse_iso8601_utc(const char *iso_str);
+
 
 #ifdef __cplusplus
 }
