@@ -399,24 +399,6 @@ int bond_count() {
     return count;
 }
 
-static enum bt_security_err auth_pairing_accept(struct bt_conn *conn, const struct bt_conn_pairing_feat *const feat) {
-    struct bt_conn_info info;
-    bt_conn_get_info(conn, &info);
-    if (info.role == BT_CONN_ROLE_CENTRAL) {
-        printk("Central Pairing request received\n");
-    } else {
-        printk("Peripheral Pairing request received\n");
-    }
-    //printk("I/O cap: %d, auth_req: %d\n", feat->io_capability, feat->auth_req); // capability should be 3 = BT_IO_NO_INPUT_OUTPUT
-
-    if (bond_count() == 0) {
-        return BT_SECURITY_ERR_SUCCESS; // Accept immediately
-    } else {
-        printk("Bonding not accepted - already bonded\n");
-        return BT_SECURITY_ERR_UNSPECIFIED; // Already bonded
-    }
-}
-
 static void auth_cancel(struct bt_conn *conn) {
     char addr[BT_ADDR_LE_STR_LEN];
     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
@@ -427,7 +409,6 @@ static void auth_cancel(struct bt_conn *conn) {
 }
 
 static struct bt_conn_auth_cb conn_auth_cb = {
-    .pairing_accept = auth_pairing_accept,
     .pairing_confirm = NULL,
     .cancel = auth_cancel,
     .passkey_display = NULL,
