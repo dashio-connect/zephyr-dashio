@@ -443,24 +443,6 @@ static struct bt_conn_auth_info_cb conn_auth_info_cb = {
     .pairing_failed = pairing_failed
 };
 
-
-int ble_send_message(uint16_t handle, const char *message, uint16_t ble_message_len){
-    int err = ble_tx_msg(handle, message, ble_message_len);
-    return err;
-}
-
-
-int ble_send_message_all(const char *message, uint16_t ble_message_len){
-    int err = 0;
-    for (int i = 0; i < max_ble_clients; i++) {
-        err = ble_tx_msg(ble_clients[i].connection_handle, message, ble_message_len);
-        if (err){
-            printk("BLE message not queued to send: %d\n", err);
-        }
-    }
-    return err;
-}
-
 int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
 
     /* Wait for any previous notification to complete */
