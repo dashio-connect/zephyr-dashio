@@ -1,0 +1,239 @@
+#include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
+#include <string.h>
+#include <dashio_internals.h>
+
+/* Configuration */
+#ifndef CONFIG_DASHIO_MAX_NUMBER_CONTROLS
+    #define CONFIG_DASHIO_MAX_NUMBER_CONTROLS 30
+#endif
+
+#ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
+    #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
+#endif
+
+#define DASHIO_MSG_SIZE_SMALL  100   // Most common
+
+#define DASHIO_SMALL_POOL_SIZE  22
+#define DASHIO_LONG_POOL_SIZE 11
+
+#define MAX_PENDING_SENDS 8
+
+#define WHO_INDEX 0
+#define CONNECT_INDEX 1
+#define CFG_INDEX 2
+
+// Message structure pool (fixed size)
+static int status_count = 0;
+static int total_count = 0;
+
+/* Message Array and management */
+static dashio_tx_message_t message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 3]; // Add two for WHO, CFG, and CONNECT messages
+static dashio_tx_message_t* status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS];
+
+
+// Tiered message buffer pools
+K_MEM_SLAB_DEFINE(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
+K_MEM_SLAB_DEFINE(long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, DASHIO_LONG_POOL_SIZE, 4);
+
+// Pool configuration
+static const struct {
+    struct k_mem_slab *slab;
+    size_t size;
+    const char *name;
+} msg_pools[MSG_POOL_COUNT] = {
+    [MSG_POOL_SMALL]  = { &small_msg_pool,  DASHIO_MSG_SIZE_SMALL,  "small" },
+    [MSG_POOL_LONG] = { &long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, "long" }
+};
+
+
+static struct k_mutex pool_lock;
+static uint32_t next_message_id = 1;
+
+/* Connection status tracking */
+static atomic_t connection_busy_mask = ATOMIC_INIT(0);
+
+/* zbus channel for outbound messages */
+ZBUS_CHAN_DEFINE(
+    dashio_outbound_chan,
+    dashio_tx_message_t*,
+    NULL,
+    NULL,
+    ZBUS_OBSERVERS(
+        ble_outbound_sub
+    ),
+    ZBUS_MSG_INIT(0)
+);
+
+
+// Determine which pool tier to use based on message length
+static msg_pool_tier_t get_pool_tier(size_t length) {
+    if (length <= DASHIO_MSG_SIZE_SMALL) return MSG_POOL_SMALL;
+    if (length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) return MSG_POOL_LONG;
+    return MSG_POOL_COUNT; // Invalid
+}
+
+
+// Allocate message buffer from appropriate tier
+static char* alloc_message_buffer(size_t length, msg_pool_tier_t *tier) {
+    *tier = get_pool_tier(length);
+    if (*tier >= MSG_POOL_COUNT) {
+        return NULL;
+    }
+
+    char *buffer;
+    if (k_mem_slab_alloc(msg_pools[*tier].slab, (void**)&buffer, K_NO_WAIT) == 0) {
+        return buffer;
+    }
+
+    // Try next larger tier if current is full
+    for (int t = *tier + 1; t < MSG_POOL_COUNT; t++) {
+        if (k_mem_slab_alloc(msg_pools[t].slab, (void**)&buffer, K_NO_WAIT) == 0) {
+            *tier = t;
+            return buffer;
+        }
+    }
+    return NULL;
+}
+
+// Free message buffer back to appropriate tier
+static void free_message_buffer(char *buffer, msg_pool_tier_t tier) {
+    if (tier < MSG_POOL_COUNT && buffer) {
+        k_mem_slab_free(msg_pools[tier].slab, buffer);
+    }
+}
+
+/* Initialize the message system */
+int dashio_message_system_init(const dashio_device_t *dashio_device, const char *device_name)
+{
+    k_mutex_init(&pool_lock);
+
+    char _device_name[25];
+    int ret = dashio_load_device_name(_device_name, 25);
+    if (ret <= 0){
+        ret = dashio_save_device_name(device_name, strlen(device_name));
+        if (!ret){
+            return ret;
+        }
+        snprintk(_device_name, 25, "%s", device_name);
+    }
+    /* Initialize message pool */
+    for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_CONTROLS; i++) {
+        k_mutex_init(&message_pool[i].lock);
+        message_pool[i].control_id_hash = 0;
+        message_pool[i].target_mask = 0;
+        message_pool[i].message_length = 0;
+        switch(i){
+            case WHO_INDEX: // WHO
+                message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
+                message_pool[i].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, _device_name, dashio_device->config_revision_str, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
+                break;
+            case CONNECT_INDEX: // CONNECT
+                message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
+                message_pool[i].message_length = make_connect_msg(dashio_device->device_id, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
+                break;
+            case CFG_INDEX: // CFG
+                message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
+                break;
+        }
+    }
+    return 0;
+}
+
+/* Wait for connections to be free */
+int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+{
+    uint32_t target_mask  = (1 << tx_msg->dashio_to_connection.connection);
+    uint32_t busy_connections;
+    int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
+
+    do {
+        busy_connections = atomic_get(&connection_busy_mask) & target_mask;
+
+        if (busy_connections == 0) {
+            return 0; /* All target connections are free */
+        }
+
+        k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
+
+    } while (k_uptime_get() < end_time || K_TIMEOUT_EQ(timeout, K_FOREVER));
+
+    return -ETIMEDOUT;
+}
+
+/* Mark connections as busy */
+static void mark_connections_busy(uint32_t target_mask)
+{
+    atomic_or(&connection_busy_mask, target_mask);
+}
+
+/* Mark connections as free */
+void dashio_mark_connections_free(uint32_t target_mask)
+{
+    atomic_and(&connection_busy_mask, ~target_mask);
+}
+
+/* Core send function */
+static int send_message_internal(dashio_tx_message_t *tx_msg)
+{
+
+    /* Wait for target connections to be free */
+    int ret = wait_for_connections_free(tx_msg, K_MSEC(100));
+    if (ret != 0) {
+        return ret;
+    }
+
+    /* Mark target connections as busy */
+    mark_connections_busy(tx_msg->target_mask);
+
+    /* Publish to zbus */
+    ret = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_NO_WAIT);
+    if (ret != 0) {
+        dashio_mark_connections_free(tx_msg->target_mask);
+        return ret;
+    }
+    return 0;
+}
+
+/* Signal that a connection has completed sending */
+void dashio_send_complete(dashio_connection_type conn_type)
+{
+    /* Mark this connection type as free */
+    uint32_t conn_mask = (1 << conn_type);
+    dashio_mark_connections_free(conn_mask);
+
+}
+
+/* Lock a message for reading (connections should call this) */
+int lock_message_for_write(dashio_tx_message_t *msg, k_timeout_t timeout)
+{
+    if (!msg) return -EINVAL;
+
+    return k_mutex_lock(&msg->lock, timeout);
+}
+
+/* Unlock a message after reading */
+void unlock_message_after_write(dashio_tx_message_t *msg)
+{
+    if (msg) {
+        k_mutex_unlock(&msg->lock);
+    }
+}
+
+void dashio_send_who(const dashio_connection_t *dashio_to_connection){
+    if (dashio_to_connection == NULL){
+        return;
+    }
+    message_pool[WHO_INDEX].target_mask = (1 << dashio_to_connection->connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[WHO_INDEX].dashio_to_connection);
+    send_message_internal(&message_pool[WHO_INDEX]);
+}
+
+void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
+    if (dashio_to_connection == NULL){
+        return;
+    }
+    message_pool[CONNECT_INDEX].target_mask  = (1 << dashio_to_connection->connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
+    send_message_internal(&message_pool[CONNECT_INDEX]);
+}

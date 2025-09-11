@@ -1,0 +1,83 @@
+{
+    "folders": [
+        {
+            "name": "dashio-zephyr",
+            "path": "."
+        }
+    ],
+    "settings": {
+        // C/C++ Configuration
+        "C_Cpp.default.includePath": [
+            "${workspaceFolder}/include",
+            "${workspaceFolder}/src",
+            "${workspaceFolder}/src/dsm",
+            "${workspaceFolder}/src/dsm/zcbor",
+            "${workspaceFolder}/src/dsm/mqtt",
+            "${workspaceFolder}/src/dsm/tcp",
+            "${workspaceFolder}/src/dsm/uart",
+            "${workspaceFolder}/src/dsm/ble",
+            "~/zephyrproject/zephyr/include/**",
+            "~/zephyrproject/zephyr/lib/libc/minimal/include/**",
+            "~/zephyrproject/zephyr/subsys/bluetooth/host/**",
+            "~/zephyrproject/zephyr/subsys/net/**",
+            "~/zephyrproject/zephyr/arch/arm/include/**",
+            "~/zephyrproject/zephyr/drivers/**"
+        ],
+        "C_Cpp.default.compilerPath": "~/zephyr-sdk-0.17.2/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc",
+        "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+        "C_Cpp.configurationProvider": "ms-vscode.cmake-tools",
+        "C_Cpp.default.cStandard": "c99",
+        "C_Cpp.default.cppStandard": "c++17",
+        "C_Cpp.default.intelliSenseMode": "gcc-arm",
+        "C_Cpp.errorSquiggles": "enabled",
+
+        // Terminal Configuration
+        "terminal.integrated.defaultProfile.osx": "zsh",
+        "terminal.integrated.env.osx": {
+            "ZEPHYR_BASE": "~/zephyrproject/zephyr",
+            "ZEPHYR_SDK_INSTALL_DIR": "~/zephyr-sdk-0.17.2",
+            "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
+        },
+
+        // CMake Configuration
+        "cmake.configureOnOpen": false,
+        "cmake.ignoreCMakeListsMissing": true,
+        "cmake.enableAutomaticKitScan": false,
+        "cmake.sourceDirectory": "${workspaceFolder}/zephyr",
+
+        // File Management
+        "files.exclude": {
+            "**/.git": true,
+            "**/build": true,
+            "**/*.o": true
+        },
+
+        // Spelling
+        "cSpell.words": [
+            "cbor",
+            "delayable",
+            "printk",
+            "snprintk",
+            "teensy",
+            "zcbor",
+            "zephyr"
+        ]
+    },
+    "launch": {
+        "version": "0.2.0",
+        "configurations": [],
+        "compounds": []
+    },
+    "extensions": {
+        "recommendations": [
+            "ms-vscode.cpptools-extension-pack",
+            "ms-vscode.cmake-tools",
+            "trond-snekvik.kconfig-lang",
+            "ms-python.python",
+            "ms-vscode.vscode-embedded-tools",
+            "ms-vscode.vscode-serial-monitor",
+            "nordic-semiconductor.nrf-kconfig",
+            "nordic-semiconductor.nrf-devicetree"
+        ]
+    }
+}

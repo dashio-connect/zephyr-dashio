@@ -1,0 +1,438 @@
+#ifndef DASHIO_UTILS_H
+#define DASHIO_UTILS_H
+
+#include <dashio.h>
+#include <zephyr/drivers/hwinfo.h>
+#include <zephyr/zbus/zbus.h>
+#include <time.h>
+#include <dashio_controls.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+/* Error codes */
+#define DASHIO_OK                    0
+#define DASHIO_INVALID_PARAM        -EINVAL
+#define DASHIO_INVALID_CONN_TYPE    -ENOTSUP
+
+/* Invalid connection identifiers */
+#define DASHIO_INVALID_SOCKET_FD    -1
+#define DASHIO_INVALID_BLE_HANDLE   0
+#define DASHIO_INVALID_CLIENT_ID    0
+#define DASHIO_INVALID_SERIAL_PORT  0xFF
+#define DASHIO_INVALID_GENERIC_ID   0
+
+/* Connection type bitmasks for targeting */
+#define DASHIO_TCP_CONN_BIT         (1 << DASHIO_TCP_CONN)
+#define DASHIO_BLE_PERIPHERAL_BIT   (1 << DASHIO_BLE_PERIPHERAL_CONN)
+#define DASHIO_BLE_CENTRAL_BIT      (1 << DASHIO_BLE_CENTRAL_CONN)
+#define DASHIO_MQTT_CONN_BIT        (1 << DASHIO_MQTT_CONN)
+#define DASHIO_SERIAL_CONN_BIT      (1 << DASHIO_SERIAL_CONN)
+#define DASHIO_QUEUE_CONN_BIT       (1 << DASHIO_QUEUE_CONN)
+#define DASHIO_ALL_CONN_BIT         (0xFF)
+
+#ifndef  CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
+    #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
+#endif
+
+typedef enum {
+    MSG_POOL_SMALL,
+    MSG_POOL_LONG,
+    MSG_POOL_COUNT
+} msg_pool_tier_t;
+
+/* message structure with locking */
+typedef struct {
+    dashio_connection_t dashio_to_connection;   // Target connection
+    uint64_t control_id_hash;                   // Control type and control_id hash
+    uint32_t target_mask;                       // Bitmask for targeting connections
+    struct k_mutex lock;                        // Message lock
+    size_t message_length;                      // Actual message length
+    msg_pool_tier_t message_pool;               // which message pool
+    char *message;                              // Message
+} dashio_tx_message_t;
+
+// Structure for incremental message parsing
+typedef struct {
+    char *message;                         // Dynamic buffer for the complete message
+    size_t message_length;                 // Current length of message
+    size_t buffer_capacity;                // Allocated capacity of message buffer
+    char **msg_tokens;                     // Temporary array of token pointers for parsing
+    size_t token_len;                      // Number of tokens parsed
+    size_t tokens_capacity;                // Allocated capacity of tokens array
+    size_t last_token_start;               // Start position of current token being built
+    dashio_controls_t control_type;        // Parsed control type
+    int started;                           // Has message parsing started?
+    int is_complete;                       // Is message complete?
+    int error_state;                       // Error code if parsing failed
+    dashio_rx_msg_t *completed_msg;        // Populated when message is complete
+    dashio_connection_t dashio_connection; // Received connection info
+} dashio_rx_message_t;
+
+#define DASHIO_DEVICE_ID_LEN 13
+#define DASHIO_DEVICE_TYPE_LEN 25
+#define DASHIO_CFG_REV_LEN 12
+
+typedef struct {
+    char device_id[DASHIO_DEVICE_ID_LEN];
+    uint64_t device_id_hash;
+    char device_type[DASHIO_DEVICE_TYPE_LEN];
+    char config_revision_str[DASHIO_CFG_REV_LEN]; // nnn,nnn,nnn + null
+} dashio_device_t;
+
+// Switch-based hasher
+uint64_t fnv1a_hash(const char* str, size_t len);
+
+// get the device_id from hwinfo
+int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len);
+
+// Helper function to safely duplicate a string
+char* safe_strdup(const char* str);
+
+// Helper function to safely copy string data with null termination
+void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len);
+
+// Helper function to safely parse integer
+int safe_parse_int(const char* str, int* result);
+
+// Helper function to safely parse float
+int safe_parse_float(const char* str, float* result);
+
+// Helper function to safely parse uint8_t
+int safe_parse_uint8(const char* str, uint8_t* result);
+
+// Helper function to safely parse time_t (assuming Unix timestamp)
+int safe_parse_time(const char* str, time_t* result);
+
+// Initialize a dashio_rx_msg_t structure
+void dashio_rx_msg_init(dashio_rx_msg_t* msg);
+
+// Free all allocated memory in a dashio_rx_msg_t structure (Zephyr-safe)
+void dashio_rx_msg_free(dashio_rx_msg_t* msg);
+
+// Deep copy a dashio_rx_msg_t structure
+int dashio_rx_msg_copy(const dashio_rx_msg_t* src, dashio_rx_msg_t* dst);
+
+// Initialize dashio_rx_message_t parser (Zephyr-safe)
+int dashio_rx_message_init(dashio_rx_message_t* dm);
+
+// Free dashio_message_t parser (Zephyr-safe)
+void dashio_rx_message_free(dashio_rx_message_t* dm);
+
+// Reset parser for next message
+void dashio_rx_message_reset(dashio_rx_message_t* dm);
+
+
+extern bool dcm_start();
+
+void dcm_task_function(void *p1, void *p2, void *p3);
+
+int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
+
+int make_who_msg(const char *device_id, const char *device_type, const char *device_name, const char *revision, char *result_msg, ssize_t result_msg_len);
+
+int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
+
+int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len);
+
+int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
+
+int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
+
+int make_time_graph_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    const char *app_id,
+    const char *line_id,
+    const char *line_name,
+    const char *line_type,
+    const char *color,
+    const char *axis,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_map_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    const char *app_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_alarm_msg_hdr(
+    const char *device_id,
+    const char *alarm_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_alarm_msg_hdr(
+    const char *device_id,
+    const char *alarm_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_audio_visual_display_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_button_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_chart_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_color_picker_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_dial_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_direction_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_knob_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_knob_dial_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_selector_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_slider_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_table_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_text_box_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+int make_text_box_caption_msg_hdr(
+    const char *device_id,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len);
+
+
+inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t control_id_hash) {
+    return ((uint64_t)control_type << 54) | (control_id_hash & 0x00FFFFFFFFFFFFFF);
+}
+
+
+/****************************/
+
+
+bool is_message_send_complete(dashio_tx_message_t *msg);
+
+/* Lock a message for reading (connections should call this) */
+int lock_message_for_read(dashio_tx_message_t *msg, k_timeout_t timeout);
+/* Unlock a message after reading */
+void unlock_message_after_read(dashio_tx_message_t *msg);
+
+void dashio_send_who(const dashio_connection_t *dashio_to_connection);
+
+void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
+
+/* Helper function prototypes */
+/**
+ * @brief Copy dashio_connection
+ * @param from_conn Pointer to connection structure to copy from
+ * @param to_conn Pointer to connection structure to copy to
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_copy(const dashio_connection_t *from_conn, dashio_connection_t *to_conn);
+
+/**
+ * @brief Initialize a TCP connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param socket_fd TCP socket file descriptor
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_tcp_init(dashio_connection_t *conn, int socket_fd);
+
+/**
+ * @brief Initialize a BLE peripheral connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param handle BLE connection handle
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_ble_peripheral_init(dashio_connection_t *conn, uint16_t handle);
+
+/**
+ * @brief Initialize a BLE central connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param handle BLE connection handle
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_ble_central_init(dashio_connection_t *conn, uint16_t handle);
+
+/**
+ * @brief Initialize an MQTT connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param client_id MQTT client identifier
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_mqtt_init(dashio_connection_t *conn, uint32_t client_id);
+
+/**
+ * @brief Initialize a serial connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param port Serial port number
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_serial_init(dashio_connection_t *conn, uint8_t port);
+
+/**
+ * @brief Initialize a queue connection structure
+ * @param conn Pointer to connection structure to initialize
+ * @param queue_id Queue identifier
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_queue_init(dashio_connection_t *conn, uint32_t queue_id);
+
+/**
+ * @brief Initialize an "all connections" structure
+ * @param conn Pointer to connection structure to initialize
+ * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
+ */
+int dashio_conn_all_init(dashio_connection_t *conn);
+
+/* Connection type checker functions */
+
+/**
+ * @brief Check if connection is TCP type
+ * @param conn Pointer to connection structure
+ * @return true if TCP connection, false otherwise
+ */
+bool dashio_conn_is_tcp(const dashio_connection_t *conn);
+
+/**
+ * @brief Check if connection is BLE type (peripheral or central)
+ * @param conn Pointer to connection structure
+ * @return true if BLE connection, false otherwise
+ */
+bool dashio_conn_is_ble(const dashio_connection_t *conn);
+
+/**
+ * @brief Check if connection is MQTT type
+ * @param conn Pointer to connection structure
+ * @return true if MQTT connection, false otherwise
+ */
+bool dashio_conn_is_mqtt(const dashio_connection_t *conn);
+
+/**
+ * @brief Check if connection is serial type
+ * @param conn Pointer to connection structure
+ * @return true if serial connection, false otherwise
+ */
+bool dashio_conn_is_serial(const dashio_connection_t *conn);
+
+/**
+ * @brief Check if connection is queue type
+ * @param conn Pointer to connection structure
+ * @return true if queue connection, false otherwise
+ */
+bool dashio_conn_is_queue(const dashio_connection_t *conn);
+
+/**
+ * @brief Check if connection is "all connections" type
+ * @param conn Pointer to connection structure
+ * @return true if all connection, false otherwise
+ */
+bool dashio_conn_is_all(const dashio_connection_t *conn);
+
+/* Connection ID getter functions with error handling */
+
+/**
+ * @brief Get TCP socket file descriptor
+ * @param conn Pointer to connection structure
+ * @param socket_fd Pointer to store the socket FD
+ * @return DASHIO_OK on success, negative error code on failure
+ */
+int dashio_conn_get_tcp_fd(const dashio_connection_t *conn, int *socket_fd);
+
+/**
+ * @brief Get BLE connection handle
+ * @param conn Pointer to connection structure
+ * @param handle Pointer to store the BLE handle
+ * @return DASHIO_OK on success, negative error code on failure
+ */
+int dashio_conn_get_ble_handle(const dashio_connection_t *conn, uint16_t *handle);
+
+/**
+ * @brief Get MQTT client ID
+ * @param conn Pointer to connection structure
+ * @param client_id Pointer to store the client ID
+ * @return DASHIO_OK on success, negative error code on failure
+ */
+int dashio_conn_get_mqtt_id(const dashio_connection_t *conn, uint32_t *client_id);
+
+/**
+ * @brief Get serial port number
+ * @param conn Pointer to connection structure
+ * @param port Pointer to store the port number
+ * @return DASHIO_OK on success, negative error code on failure
+ */
+int dashio_conn_get_serial_port(const dashio_connection_t *conn, uint8_t *port);
+
+/**
+ * @brief Get generic connection ID
+ * @param conn Pointer to connection structure
+ * @param generic_id Pointer to store the generic ID
+ * @return DASHIO_OK on success, negative error code on failure
+ */
+int dashio_conn_get_generic_id(const dashio_connection_t *conn, uint32_t *generic_id);
+
+/**
+ * @brief Get connection type as string (for logging/debugging)
+ * @param conn_type Connection type enum value
+ * @return String representation of connection type
+ */
+const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
+
+int dashio_message_system_init(const dashio_device_t *dashio_device, const char *device_name);
+
+void dashio_send_complete(dashio_connection_type conn_type);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* DASHIO_UTILS_H */

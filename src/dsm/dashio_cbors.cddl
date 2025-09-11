@@ -1,0 +1,50 @@
+; CDDL Schema for C Structs
+; Generated the code with:
+;
+; zcbor code --decode --encode -c dashio_cbors.cddl -t TimegraphData MapData LogData TimegraphLine MapTrack --output-c zcbor/dashio_cbors.c --output-h zcbor/dashio_cbors.h --short-names --file-header "Copyright (c) 2025 DashIO Connect LTD\n\nSPDX-License-Identifier: Apache-2.0"
+
+; TimegraphData structure with union and flags
+TimegraphData = {
+  ? "float_val": number,        ; float value (optional)
+  ? "bool_char": tstr .size 1,  ; single character 'T' or 'F' (optional)
+  ? "array_data": tstr,         ; array data as string (optional)
+  "is_bool": bool,              ; boolean flag
+  "is_array": bool              ; array flag
+}
+
+; MapData structure with required lat/lon and optional fields
+MapData = {
+  "lat": number,                ; latitude (required)
+  "lon": number,                ; longitude (required)
+  ? "alt": number,              ; altitude (optional)
+  ? "spd_avg": number,          ; average speed (optional)
+  ? "spd_peak": number,         ; peak speed (optional)
+  ? "course": number,           ; course (optional)
+  ? "dist": number              ; distance (optional)
+}
+
+; LogData structure with array of strings and count
+LogData = {
+  "color": tstr .size (0..15),      ; color string, max 15 chars
+  "lines": [* tstr .size (0..63)],  ; array of strings, max 63 chars each
+  "line_count": uint .size 1        ; count of lines (size_t as uint)
+}
+
+; TimegraphLine structure with string fields
+TimegraphLine = {
+  "line_id": tstr .size (0..31),    ; line ID, max 31 chars
+  "line_name": tstr .size (0..100), ; line name, max 100 chars
+  "line_type": tstr .size (0..7),   ; line type, max 7 chars
+  "color": tstr .size (0..15),      ; color string, max 15 chars
+  "axis": tstr .size 1              ; single character 'L' or 'R'
+}
+
+; MapTrack structure with string fields
+MapTrack = {
+  "track_id": tstr .size (0..31),    ; line ID, max 31 chars
+  "track_name": tstr .size (0..31),  ; line name, max 31 chars
+  "color": tstr .size (0..15),      ; color string, max 15 chars
+}
+
+; Entry types for zcbor code generation
+; These are the top-level types that can be encoded/decoded independently
