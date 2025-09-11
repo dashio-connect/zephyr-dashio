@@ -45,8 +45,6 @@ static struct config_info config_infos[3] = {0};
 #define DEVICE_NAME_KEY "dashio/device_name"
 #define DEVICE_TYPE_KEY "dashio/device_type"
 
-// External hash function
-extern uint64_t fnv1a_hash(const char* str, size_t len);
 
 int dashio_save_username(const char *new_addr, const size_t new_addr_len) {
     const char key[] = USERNAME_KEY;
