@@ -565,12 +565,11 @@ static void on_connected(struct bt_conn *conn, uint8_t err) {
     }
 }
 
-bool ble_client_init(uint8_t max_num_clients, const char *dash_type) {
+bool ble_client_init(uint8_t max_num_clients) {
 
     max_ble_clients = max_num_clients;
     initialise_client_holders();
 
-    ble_update_adv_data(dash_type);
     k_work_init(&adv_work, adv_start_handler);
 
     int ret = dashio_rx_message_init(&ble_parser);
