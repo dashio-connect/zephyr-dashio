@@ -167,7 +167,7 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
     dashio_message_system_init(&dashio_device, device_name);
 
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
-        if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS, dashio_device.device_type){
+        if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS, dashio_device.device_type)){
             printk("Error BLE not started\n");
         }
     #endif
