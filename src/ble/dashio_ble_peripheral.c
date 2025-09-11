@@ -14,7 +14,6 @@ uint8_t max_ble_clients = 1;
 static dashio_rx_message_t ble_parser;
 
 static struct bt_gatt_exchange_params exchange_params;
-static struct bt_conn *bond_conn = NULL;
 struct ble_client_holder *ble_clients = NULL;
 
 static struct k_work adv_work;
@@ -109,23 +108,6 @@ void ble_task_cleanup(void) {
     dashio_rx_message_free(&ble_parser);
 }
 
-int ble_tx_msg(uint16_t handle, const char *ble_message, uint16_t ble_message_len)
-{
-    struct ble_client_holder *connectionHolder = get_connection(handle);
-    if (connectionHolder == NULL || connectionHolder->conn == NULL) {
-        return -ENOTCONN;
-    }
-
-    struct ble_message* msg = ble_message_alloc(handle, ble_message_len, ble_message);
-    if (!msg) {
-        return -ENOMEM;
-    }
-
-        /* Send failed - cleanup */
-    k_free(msg);
-    return -ECANCELED;
-}
-
 /* Callback function for notification completion */
 static void notify_complete_cb(struct bt_conn *conn, void *user_data) {
     ARG_UNUSED(conn);
@@ -188,16 +170,6 @@ bool has_connection(void){
     return false;
 }
 
-bool per_is_bond_conn(struct bt_conn *conn) {
-    if ((bond_conn) && (conn)) {
-        const bt_addr_le_t *addr = bt_conn_get_dst(conn);
-        const bt_addr_le_t *bond_addr = bt_conn_get_dst(bond_conn);
-        return (bt_addr_le_cmp(addr, bond_addr) == 0);
-    } else {
-        return false;
-    }
-}
-
 bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn) {
     bool success = false;
     struct bt_conn_info info;
@@ -239,7 +211,7 @@ void set_ble_connection_inactive(struct bt_conn *conn) {
     }
 }
 
-static ssize_t writeData(struct bt_conn *conn,
+static ssize_t write_data(struct bt_conn *conn,
                           const struct bt_gatt_attr *attr,
                           const void *buf,
                           uint16_t len, uint16_t offset, uint8_t flags) {
@@ -316,7 +288,7 @@ static void ccc_cfg_changed(const struct bt_gatt_attr *attr, uint16_t value) {
 
 BT_GATT_SERVICE_DEFINE(dashio_svc,
     BT_GATT_PRIMARY_SERVICE(BT_DASH_SERVICE_UUID),
-    BT_GATT_CHARACTERISTIC(BT_DASH_CHAR_UUID, BT_GATT_CHRC_WRITE_WITHOUT_RESP | BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_WRITE, NULL, writeData, NULL),
+    BT_GATT_CHARACTERISTIC(BT_DASH_CHAR_UUID, BT_GATT_CHRC_WRITE_WITHOUT_RESP | BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_WRITE, NULL, write_data, NULL),
     BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_WRITE),
 );
 
@@ -361,13 +333,8 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason) {
     struct bt_conn_info info;
     bt_conn_get_info(conn, &info);
     if (info.role == BT_CONN_ROLE_PERIPHERAL) {
-        if (conn == bond_conn) {
-            printk("<-<-<-<-<-<-< Bond Conn Disconnected, reason 0x%02x %s\n", reason, bt_hci_err_to_str(reason));
-            iso_per_state = dash_iso_ready;
-        } else {
-            printk("->->->->->-> Peripheral Disconnected, reason 0x%02x %s\n", reason, bt_hci_err_to_str(reason));
-            set_ble_connection_inactive(conn);
-        }
+        printk("->->->->->-> Peripheral Disconnected, reason 0x%02x %s\n", reason, bt_hci_err_to_str(reason));
+        set_ble_connection_inactive(conn);
         adv_start();
     }
 }
@@ -390,10 +357,6 @@ static void on_security_changed(struct bt_conn *conn, bt_security_t level, enum 
 
         if (!err) {
             printk("Peripheral Security changed: %s level %u\n", addr, level);
-            if (bond_conn){
-                bt_conn_unref(bond_conn);
-            }
-            bond_conn = bt_conn_ref(conn);
         } else {
             printk("Peripheral Security failed: %s level %u err %d %s\n", addr, level, err, bt_security_err_to_str(err));
         }
