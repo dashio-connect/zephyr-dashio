@@ -73,10 +73,18 @@ if(CONFIG_DASHIO)
         # ../src/dash_lte_7672/lte_io.c
         # ../src/dash_lte_7672/gnss_parser.c
         ../src/dsm/rtc_utils.c
-        ../src/dsm/dashio_storage_manager.c
-        ../src/dsm/zcbor/dashio_cbors_decode.c
-        ../src/dsm/zcbor/dashio_cbors_encode.c
     )
+
+    # Conditionally add DSM sources
+    if(CONFIG_DASHIO_STORAGE_MANAGER)
+        zephyr_library_sources(
+            ../src/dsm/rtc_utils.c
+            ../src/dsm/dashio_storage_manager.c
+            ../src/dsm/zcbor/dashio_cbors_decode.c
+            ../src/dsm/zcbor/dashio_cbors_encode.c
+        )
+    endif()
+
 
     # Include the build directory for generated headers
     zephyr_library_include_directories(${CMAKE_CURRENT_BINARY_DIR})

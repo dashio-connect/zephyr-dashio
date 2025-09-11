@@ -111,6 +111,7 @@ bool dsm_start(void (*send_callback)(const char *message, const dashio_connectio
 void dsm_task_function(void *p1, void *p2, void *p3);
 void dsm_clear_flash(void);
 
+
 int dsm_save_dash_username(const char *new_addr, const size_t new_addr_len);
 ssize_t dsm_load_dash_username(char *addr, size_t addr_len);
 int dsm_save_dash_password(const char *new_addr, const size_t new_addr_len);

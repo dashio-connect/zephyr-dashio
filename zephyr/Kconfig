@@ -8,6 +8,13 @@ config DASHIO
 
 if DASHIO
 
+config DASHIO_STORAGE_MANAGER
+	bool "Enable Dashio Storage Manager"
+	default n
+	help
+		Enable the DashIO Storage manager. The DSM uses nvs flash
+		to store time graph lines, log entries, and map tracks.
+
 config DASHIO_LOG_LEVEL
 	int "DashIO log level"
 	default 0
