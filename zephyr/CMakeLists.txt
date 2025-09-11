@@ -66,7 +66,7 @@ if(CONFIG_DASHIO)
         ../src/dashio_controls.c
         ../src/dashio_connection.c
         ../src/dashio_connection_manager.c
-        ../src/ble/ble_peripheral.c
+        ../src/ble/dashio_ble_peripheral.c
         ../src/ble/ble_power.c
         # ../src/dash_lte_7672/dashio_simcom_7672.c
         # ../src/dash_lte_7672/lte_uart.c
