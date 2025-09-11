@@ -72,7 +72,6 @@ if(CONFIG_DASHIO)
         # ../src/dash_lte_7672/lte_uart.c
         # ../src/dash_lte_7672/lte_io.c
         # ../src/dash_lte_7672/gnss_parser.c
-        ../src/dsm/rtc_utils.c
     )
 
     # Conditionally add DSM sources
