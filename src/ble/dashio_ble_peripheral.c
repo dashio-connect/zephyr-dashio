@@ -1,4 +1,4 @@
-#include <blePeripheral.h>
+#include <dashio_ble_peripheral.h>
 #include <zephyr/zbus/zbus.h>
 #include <dashio_rx_msg_parser.h>
 #include <stdio.h>
@@ -7,10 +7,7 @@
 
 //LOG_MODULE_REGISTER(blePeripheral, CONFIG_DASHIO_LOG_LEVEL);
 
-dashio_message_received_fn *on_dashio_message_received;
-dashio_process_message_fn *on_dashio_process_message;
-
-uint8_t maxBLEclients = 1;
+uint8_t max_ble_clients = 1;
 
 //Clean BLE usage example for Zephyr:
 // Global or task-local parser
@@ -18,14 +15,9 @@ static dashio_rx_message_t ble_parser;
 
 static struct bt_gatt_exchange_params exchange_params;
 static struct bt_conn *bond_conn = NULL;
-struct BLEclientHolder *bleClients = NULL;
+struct ble_client_holder *ble_clients = NULL;
 
 static struct k_work adv_work;
-static struct k_work_delayable ble_per_monitor_work;
-
-static bool ble_client_monitor_bond_conn;
-static char monitor_message[80];
-dash_monitor_message_fn *on_per_monitor_message;
 
 uint8_t per_request_disconnect_retry_ctr = 0;
 
@@ -33,8 +25,6 @@ bool per_disconnect_req_starrt_adv = false;
 
 uint8_t adv_power = 0;
 uint8_t conn_power = 0;
-
-static struct k_poll_signal ble_dashio_msg_signal;
 
 static k_tid_t ble_task_tid = 0;
 
@@ -56,31 +46,8 @@ ZBUS_SUBSCRIBER_DEFINE(ble_outbound_sub, 4);
 void ble_thread_function(void *p1, void *p2, void *p3);
 static void mtu_exchange_func(struct bt_conn *conn, uint8_t err, struct bt_gatt_exchange_params *params);
 static void on_connected(struct bt_conn *conn, uint8_t err);
-struct BLEclientHolder *get_connection(uint16_t conn_handle);
+struct ble_client_holder *get_connection(uint16_t conn_handle);
 
-void ble_dashio_msg_trigger_fn(void)
-{
-    // Raise the signal to trigger the poll event
-    k_poll_signal_raise(&ble_dashio_msg_signal, 1);
-}
-
-/**
- * @brief Allocate and initialize a ble_message
- */
-struct ble_message* ble_message_alloc(const uint16_t handle, const uint16_t ble_message_len, const char* ble_message)
-{
-    // Allocate space for the struct plus the message plus null terminator
-    size_t total_size = sizeof(struct ble_message) + ble_message_len;
-    struct ble_message* msg = k_malloc(total_size);
-    if (!msg) {
-        return NULL;
-    }
-
-    msg->handle = handle;
-    msg->ble_message_len = ble_message_len;
-    memcpy(msg->ble_message, ble_message, ble_message_len);
-    return msg;
-}
 
 // return number of messages processed
 int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char* ble_message) {
@@ -142,9 +109,8 @@ void ble_task_cleanup(void) {
     dashio_rx_message_free(&ble_parser);
 }
 
-int ble_tx_msg(uint16_t handle, const char* ble_message, uint16_t ble_message_len)
+int ble_tx_msg(uint16_t handle, const char *ble_message, uint16_t ble_message_len)
 {
-
     struct BLEclientHolder *connectionHolder = get_connection(handle);
     if (connectionHolder == NULL || connectionHolder->conn == NULL) {
         return -ENOTCONN;
@@ -160,43 +126,37 @@ int ble_tx_msg(uint16_t handle, const char* ble_message, uint16_t ble_message_le
     return -ECANCELED;
 }
 
-static void peripheral_reboot() {
-	printk("Peripheral PANIC, rebooting in 2s\n");
-	k_sleep(K_SECONDS(2));
-	sys_reboot(SYS_REBOOT_COLD);
-}
-
 /* Callback function for notification completion */
 static void notify_complete_cb(struct bt_conn *conn, void *user_data) {
     ARG_UNUSED(conn);
-    struct BLEclientHolder *client = (struct BLEclientHolder *)user_data;
+    struct ble_client_holder *client = (struct ble_client_holder *)user_data;
     if (client) {
         atomic_set(&client->notify_pending, 0);
         k_sem_give(&client->notify_sem);
     }
 }
 
-void initialiseClientHolders() {
-    if (bleClients == NULL) {
-        bleClients = (struct BLEclientHolder*)malloc(maxBLEclients * sizeof(struct BLEclientHolder));
+void initialise_client_holders() {
+    if (ble_clients == NULL) {
+        ble_clients = (struct ble_client_holder*)malloc(max_ble_clients * sizeof(struct ble_client_holder));
     }
 
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) {
-            bleClients[i].conn = NULL;
-            bleClients[i].connectionHandle = 65535;
-            k_sem_init(&bleClients[i].notify_sem, 1, 1);
-            atomic_set(&bleClients[i].notify_pending, 0);
-            bleClients[i].sendErrorCtr = 0;
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            ble_clients[i].conn = NULL;
+            ble_clients[i].connection_handle = 65535;
+            k_sem_init(&ble_clients[i].notify_sem, 1, 1);
+            atomic_set(&ble_clients[i].notify_pending, 0);
+            ble_clients[i].send_error_ctr = 0;
         }
     }
 }
 
 struct BLEclientHolder *get_connection(uint16_t conn_handle) {
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) {
-            if (bleClients[i].connectionHandle == conn_handle) {
-                return &bleClients[i];
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            if (ble_clients[i].connection_handle == conn_handle) {
+                return &ble_clients[i];
             }
         }
     }
@@ -206,9 +166,9 @@ struct BLEclientHolder *get_connection(uint16_t conn_handle) {
 uint8_t get_num_connections() {
     uint8_t num_connections = 0;
     struct bt_conn_info info;
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) {
-            if (bleClients[i].conn && (!bt_conn_get_info(bleClients[i].conn, &info)) && (info.state == BT_CONN_STATE_CONNECTED)) {
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            if (ble_clients[i].conn && (!bt_conn_get_info(ble_clients[i].conn, &info)) && (info.state == BT_CONN_STATE_CONNECTED)) {
                 num_connections++;
             }
         }
@@ -218,9 +178,9 @@ uint8_t get_num_connections() {
 
 bool has_connection(void){
     struct bt_conn_info info;
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) {
-            if (bleClients[i].conn && (!bt_conn_get_info(bleClients[i].conn, &info)) && (info.state == BT_CONN_STATE_CONNECTED)){
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            if (ble_clients[i].conn && (!bt_conn_get_info(ble_clients[i].conn, &info)) && (info.state == BT_CONN_STATE_CONNECTED)){
                 return true;
             }
         }
@@ -241,20 +201,20 @@ bool per_is_bond_conn(struct bt_conn *conn) {
 bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn) {
     bool success = false;
     struct bt_conn_info info;
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) { // Just in case it already exists
-            if (bleClients[i].connectionHandle == conn_handle) {
-                bleClients[i].conn = conn;
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) { // Just in case it already exists
+            if (ble_clients[i].connection_handle == conn_handle) {
+                ble_clients[i].conn = conn;
                 success = true;
                 break;
             }
         }
 
         if (!success) { // Find an inactive conn holder and use it
-            for (int i = 0; i < maxBLEclients; i++) {
-                if (!bleClients[i].conn || ((!bt_conn_get_info(bleClients[i].conn, &info)) && (info.state != BT_CONN_STATE_CONNECTED))){
-                    bleClients[i].conn = conn;
-                    bleClients[i].connectionHandle = conn_handle;
+            for (int i = 0; i < max_ble_clients; i++) {
+                if (!ble_clients[i].conn || ((!bt_conn_get_info(ble_clients[i].conn, &info)) && (info.state != BT_CONN_STATE_CONNECTED))){
+                    ble_clients[i].conn = conn;
+                    ble_clients[i].connection_handle = conn_handle;
                     success = true;
                     break;
                 }
@@ -265,13 +225,13 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn) {
 }
 
 void set_ble_connection_inactive(struct bt_conn *conn) {
-    if (bleClients != NULL) {
-        for (int i = 0; i < maxBLEclients; i++) {
-            if (bleClients[i].conn == conn) {
-                printk("BLE Conn Disconnected and inactive for handle: %d\n", bleClients[i].connectionHandle);
-                bleClients[i].conn = NULL;
-                bleClients[i].connectionHandle = -1;
-                bleClients[i].sendErrorCtr = 0;
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            if (ble_clients[i].conn == conn) {
+                printk("BLE Conn Disconnected and inactive for handle: %d\n", ble_clients[i].connection_handle);
+                ble_clients[i].conn = NULL;
+                ble_clients[i].connection_handle = -1;
+                ble_clients[i].send_error_ctr = 0;
                 per_disconnect_req_starrt_adv = true;
                 break;
             }
@@ -321,7 +281,7 @@ static void adv_start_handler(struct k_work *work) {
 }
 
 static void adv_start(void) {
-    if (get_num_connections() < maxBLEclients) {
+    if (get_num_connections() < max_ble_clients) {
         k_work_submit(&adv_work);
     }
 }
@@ -564,8 +524,8 @@ int ble_send_message(uint16_t handle, const char *message, uint16_t ble_message_
 
 int ble_send_message_all(const char *message, uint16_t ble_message_len){
     int err = 0;
-    for (int i = 0; i < maxBLEclients; i++) {
-        err = ble_tx_msg(bleClients[i].connectionHandle, message, ble_message_len);
+    for (int i = 0; i < max_ble_clients; i++) {
+        err = ble_tx_msg(ble_clients[i].connection_handle, message, ble_message_len);
         if (err){
             printk("BLE message not queued to send: %d\n", err);
         }
@@ -605,12 +565,12 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
         return -EINVAL;
     }
 
-    if (bleClient->sendErrorCtr >= 6) { // 30 seconds
+    if (bleClient->send_error_ctr >= 6) { // 30 seconds
         printk("Too many dropped messages on this connection");
     }
     err = k_sem_take(&bleClient->notify_sem, K_MSEC(5000));
     if (err != 0) {
-        bleClient->sendErrorCtr++;
+        bleClient->send_error_ctr++;
         k_sem_give(&bleClient->notify_sem); // Release semaphore on error
         return -ETIMEDOUT;
     }
@@ -635,128 +595,9 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
         return err;
     }
 
-    bleClient->sendErrorCtr = 0;
+    bleClient->send_error_ctr = 0;
     return 0;
 }
-
-
-static void ble_per_monitor_handler(struct k_work *work) {
-    ARG_UNUSED(work);
-
-    monitor_message[0] = '\0';
-    enum Dash_Monitor_State monitor_state = MONITOR_OK;
-
-	if (ble_client_monitor_bond_conn) {
-        if (bond_conn != NULL) {
-            uint16_t handle;
-            bt_hci_get_conn_handle(bond_conn, &handle);
-
-            struct bt_conn_info info;
-            int err = bt_conn_get_info(bond_conn, &info);
-            if (!err) {
-                if (info.state == BT_CONN_STATE_CONNECTED) {
-                    per_request_disconnect_retry_ctr = 0;
-                    sprintf(monitor_message, "PER Bond Connected, Handle: %d, ISO ", handle);
-                    if (iso_per_state == dash_iso_connected) {
-                        strcat(monitor_message, "Connected");
-                    } else if (iso_per_state == dash_iso_ready) {
-                        monitor_state = MONITOR_WRN;
-                        strcat(monitor_message, "Ready");
-                    } else {
-                        monitor_state = MONITOR_ERR;
-                        strcat(monitor_message, "DISCONNECTED");
-                    }
-                } else {
-                    per_request_disconnect_retry_ctr++;
-                    if (per_request_disconnect_retry_ctr > 12) { // 1 min
-                        monitor_state = MONITOR_ERR;
-                        sprintf(monitor_message, "PER PANIC Bond DISCONNECTED");
-                        peripheral_reboot();
-                    } else {
-                        monitor_state = MONITOR_WRN;
-                        sprintf(monitor_message, "PER Bond DISCONNECTED, Handle: %d, count: %d", handle, per_request_disconnect_retry_ctr);
-                    }
-                }
-            } else {
-                monitor_state = MONITOR_ERR;
-                sprintf(monitor_message, "PER PANIC, Bond connection info err: %d", err);
-                peripheral_reboot();
-            }
-        } else {
-            monitor_state = MONITOR_WRN;
-            sprintf(monitor_message, "PER (Not Yet Bonded)");
-        }
-
-        size_t len = strlen(monitor_message);
-        if (len > 0) {
-            printk("%s\n", monitor_message);
-
-            if (on_per_monitor_message) { // bond_conn
-                on_per_monitor_message(monitor_message, monitor_state);
-            }
-        }
-    }
-
-    if (bleClients != NULL) {
-		struct bt_conn_info info;
-        bool connected_p = false;
-        for (int i = 0; i < maxBLEclients; i++) {
-            if ((bleClients[i].conn) && (bleClients[i].conn != bond_conn)) {
-                int err = bt_conn_get_info(bleClients[i].conn, &info);
-		        if (!err) {
-                    monitor_state = MONITOR_OK;
-		            sprintf(monitor_message, "PER Connection, Handle: %d, State: %d", bleClients[i].connectionHandle, info.state);
-                    if (info.state != 2) {
-                        monitor_state = MONITOR_ERR;
-                    }
-                    printk("%s\n", monitor_message);
-                    if (on_per_monitor_message) {
-                        on_per_monitor_message(monitor_message, monitor_state);
-                    }
-
-                    connected_p = true;
-                    if (info.state != BT_CONN_STATE_CONNECTED){
-                        err = bt_conn_disconnect(bleClients[i].conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-                    }
-                    // if (!bt_gatt_is_subscribed(bleClients[i].conn, &dashio_svc.attrs[2], BT_GATT_CCC_NOTIFY)){
-                    //     // Not a dashio connection
-                    //     err = bt_conn_disconnect(bleClients[i].conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-                    // }
-
-                    if (bond_conn) {
-                        const bt_addr_le_t *addr = bt_conn_get_dst(bleClients[i].conn);
-                        const bt_addr_le_t *bond_addr = bt_conn_get_dst(bond_conn);
-                        if (bt_addr_le_cmp(addr, bond_addr) == 0) {
-                            printk("PER The above is a phantom connection to the Central\n");
-//???                            bt_conn_disconnect(bleClients[i].conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-                        }
-                    }
-                    uint16_t tx_len     = info.le.data_len->tx_max_len;
-                    uint16_t tx_time    = info.le.data_len->tx_max_time;
-                    uint16_t rx_len     = info.le.data_len->rx_max_len;
-                    uint16_t rx_time    = info.le.data_len->rx_max_time;
-                    printk("Data Length: %d,%d bytes, time: %d,%d us\n", tx_len, rx_len, tx_time, rx_time);
-                } else {
-			        printk("PER PANIC, get connection info err: %d\n", err);
-                    set_ble_connection_inactive(bleClients[i].conn);
-//??? If stuck on disconnecting then maybe should reboot.
-                }
-//??? Maybe check if addr is the same as bond_conn addr and if so then disconnect.
-            }
-        }
-        if (!connected_p && per_disconnect_req_starrt_adv == false){
-            per_disconnect_req_starrt_adv = true;
-        }
-    }
-
-	int err = check_ipc_radio_alive(); // This will likely lock up if not alive
-	if (err) {
-		printk("IPC Radio check fail\n");
-	}
-
-	k_work_schedule(&ble_per_monitor_work, K_MSEC(5000));
-}
-
 
 void ble_client_begin(const char *id) {
     strncpy(adv_id, id, sizeof(adv_id));
@@ -766,35 +607,6 @@ void ble_client_begin(const char *id) {
 void ble_set_peripheral_power(uint8_t _adv_power, uint8_t _conn_power) {
     adv_power = _adv_power;
     conn_power = _conn_power;
-}
-
-void disconnect_bond_conn() {
-    printk("ISO is DISCONNECTED\n");//???
-    per_request_disconnect_retry_ctr = 0;
-    if (bond_conn != NULL) {
-//??? Need to check if the ipc-radio (net core) is still alive.
-        struct bt_conn_info info;
-        int err = bt_conn_get_info(bond_conn, &info);
-        if (!err) {
-            if (info.state == BT_CONN_STATE_CONNECTED) {
-				printk("ISO underlying BLE is connected, will disconnect to retry\n");
-//??? Could try reconnecting ISO a couple of times first?
-
-                err = bt_conn_disconnect(bond_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN); //??? This doesn't always work!!!
-                bt_conn_unref(bond_conn);
-                bond_conn = NULL;
-                if (err) {
-					printk("BLE PANIC disconnect request fail. err: %d\n", err);
-                    peripheral_reboot();
-                }
-            } else {
-				printk("ISO underlying BLE is NOT connected, wait for reconnect\n");//???
-            }
-        } else {
-			printk("ISO PANIC, bond connection is NULL\n");
-            peripheral_reboot();
-        }
-    }
 }
 
 static void mtu_exchange_func(struct bt_conn *conn, uint8_t att_err, struct bt_gatt_exchange_params *params) {
@@ -843,23 +655,18 @@ static void on_connected(struct bt_conn *conn, uint8_t err) {
     }
 }
 
-bool ble_client_init(dashio_message_received_fn *_on_dashio_message_received, dashio_process_message_fn _on_dashio_msg_process, const char *dashType) {
-    ARG_UNUSED(dashType);
+bool ble_client_init(uint8_t max_num_clients, char *dash_type) {
+    ARG_UNUSED(dash_type);
+    max_ble_clients = max_num_clients;
+    initialise_client_holders();
 
-    initialiseClientHolders();
-    k_poll_signal_init(&ble_dashio_msg_signal);
     k_work_init(&adv_work, adv_start_handler);
-	//k_work_init_delayable(&ble_per_monitor_work, ble_per_monitor_handler);
-	//k_work_schedule(&ble_per_monitor_work, K_MSEC(20000)); // Give enough time for connection
 
     int ret = dashio_rx_message_init(&ble_parser);
     if (ret < 0) {
         printk("Failed to initialize BLE parser: %d", ret);
         return false;
     }
-
-    on_dashio_message_received = _on_dashio_message_received;
-    on_dashio_process_message = _on_dashio_msg_process;
 
     int err = bt_conn_auth_cb_register(&conn_auth_cb);
     if (err) {
@@ -970,61 +777,6 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
     printk("--> BLE Sent Length: %d bytes\n", message_length);
     return 0;
 }
-
-// void ble_thread_function(void *p1, void *p2, void *p3) {
-//     ARG_UNUSED(p1);
-//     ARG_UNUSED(p2);
-//     ARG_UNUSED(p3);
-//     struct ble_message *tx_message;
-//     struct ble_message *rx_message;
-//     int ret;
-
-//     struct k_poll_event ble_events[] = {
-//             K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_MSGQ_DATA_AVAILABLE,
-//                                             K_POLL_MODE_NOTIFY_ONLY,
-//                                             &ble_tx_queue, 0),
-//             K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_MSGQ_DATA_AVAILABLE,
-//                                             K_POLL_MODE_NOTIFY_ONLY,
-//                                             &ble_rx_queue, 0),
-//             K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_SIGNAL,
-//                                     K_POLL_MODE_NOTIFY_ONLY,
-//                                     &ble_dashio_msg_signal, 0),
-//     };
-
-//     while (1) {
-//         ret = k_poll(ble_events, ARRAY_SIZE(ble_events), K_FOREVER);
-//         if (ret != 0) {
-//             continue;
-//         }
-//         if (ble_events[0].state == K_POLL_STATE_MSGQ_DATA_AVAILABLE) {
-//             // Reset the event state for next poll
-//             while (k_msgq_get(&ble_tx_queue, &tx_message, K_NO_WAIT) == 0) {
-//                 ret = ble_send_chunky_message(tx_message->handle, tx_message->ble_message, tx_message->ble_message_len);
-//                 k_free(tx_message);
-//             }
-//             ble_events[0].state = K_POLL_STATE_NOT_READY;
-//         }
-//         if (ble_events[1].state == K_POLL_STATE_MSGQ_DATA_AVAILABLE) {
-//             while (k_msgq_get(&ble_rx_queue, &rx_message, K_NO_WAIT) == 0) {
-//                 on_dashio_message_received(rx_message->handle, rx_message->ble_message, rx_message->ble_message_len);
-//                 k_free(rx_message);
-//             }
-//             ble_events[1].state = K_POLL_STATE_NOT_READY;
-//         }
-//         if (ble_events[2].type == K_POLL_TYPE_SIGNAL){
-//             //unsigned int signaled;
-//             //int result;
-//             //k_poll_signal_check(&ble_dashio_msg_signal, &signaled, &result);
-//             //printk("Process message: %d, %d\n", signaled, result);
-//             on_dashio_process_message();
-//             k_poll_signal_reset(&ble_dashio_msg_signal);
-//             ble_events[2].state = K_POLL_STATE_NOT_READY;
-//         }
-
-//     }
-//     return;
-// }
-
 
 /* BLE outbound message subscriber */
 static void ble_outbound_subscriber(const struct zbus_channel *chan)
