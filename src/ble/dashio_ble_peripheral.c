@@ -407,7 +407,7 @@ static enum bt_security_err auth_pairing_accept(struct bt_conn *conn, const stru
     } else {
         printk("Peripheral Pairing request received\n");
     }
-    printk("I/O cap: %d, auth_req: %d\n", feat->io_capability, feat->auth_req); // capability should be 3 = BT_IO_NO_INPUT_OUTPUT
+    //printk("I/O cap: %d, auth_req: %d\n", feat->io_capability, feat->auth_req); // capability should be 3 = BT_IO_NO_INPUT_OUTPUT
 
     if (bond_count() == 0) {
         return BT_SECURITY_ERR_SUCCESS; // Accept immediately
