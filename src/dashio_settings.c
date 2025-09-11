@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <dashio_internals.h>
+#include <stdio.h>
 
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
