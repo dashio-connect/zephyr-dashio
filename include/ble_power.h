@@ -3,8 +3,7 @@
 
 #pragma once
 
-#include "bleDash.h"
-//???#include <zephyr/bluetooth/hci.h>
+#include <dashio_ble_defines.h>
 #include <zephyr/bluetooth/hci_vs.h>
 #include <zephyr/sys/byteorder.h>
 

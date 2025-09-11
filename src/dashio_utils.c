@@ -78,7 +78,6 @@ uint64_t fnv1a_hash(const char* str, size_t len) {
             }
             break;
     }
-
     return hash;
 }
 
