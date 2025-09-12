@@ -2,9 +2,10 @@
 
 config DASHIO
 	bool "DashIO library"
-	select FLASH
-	select FLASH_MAPc
+	select SETTINGS
 	select SETTINGS_NVS
+	select FLASH
+	select FLASH_MAP
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
 	select ZBUS_MSG_SUBSCRIBER
