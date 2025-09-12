@@ -255,7 +255,7 @@ static void adv_start_handler(struct k_work *work) {
 
 static void adv_start(void) {
     if (get_num_connections() < max_ble_clients) {
-        k_work_submit(&adv_work);
+        //k_work_submit(&adv_work);
     }
 }
 
