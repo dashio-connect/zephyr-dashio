@@ -22,8 +22,6 @@ const dashio_rx_msg_t* dashio_get_completed_rx_msg(const dashio_rx_message_t* dm
 
 // Grow message buffer
 static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_size) {
-    printk("GROW: dm=%p, required=%d, current_cap=%d, message=%p\n",
-           dm, required_size, dm->buffer_capacity, dm->message);
     if (!dm) return -1;
 
     if (required_size <= dm->buffer_capacity) return 0;

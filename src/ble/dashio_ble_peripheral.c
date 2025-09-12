@@ -107,14 +107,31 @@ void ble_task_cleanup(void) {
     dashio_rx_message_free(&ble_parser);
 }
 
-/* Callback function for notification completion */
 static void notify_complete_cb(struct bt_conn *conn, void *user_data) {
     ARG_UNUSED(conn);
+
+    printk("notify_complete_cb: user_data=%p\n", user_data);
+
     struct ble_client_holder *client = (struct ble_client_holder *)user_data;
-    if (client) {
-        atomic_set(&client->notify_pending, 0);
-        k_sem_give(&client->notify_sem);
+
+    if (!client) {
+        printk("ERROR: NULL client pointer\n");
+        return;
     }
+
+    // Check if pointer looks valid (not in low memory range)
+    if ((uintptr_t)client < 0x1000) {
+        printk("ERROR: Invalid client pointer: %p\n", client);
+        return;
+    }
+
+    printk("Client pointer looks valid, accessing notify_pending...\n");
+    atomic_set(&client->notify_pending, 0);
+
+    printk("Accessing semaphore...\n");
+    k_sem_give(&client->notify_sem);
+
+    printk("Callback complete\n");
 }
 
 void initialise_client_holders() {
@@ -497,9 +514,11 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
         .len = len,
         .func = notify_complete_cb,
         .user_data = bleClient
-    };
-
+        };
+    printk("About to call bt_gatt_notify_cb, bleClient=%p\n", bleClient);
     err = bt_gatt_notify_cb(bleClient->conn, &params);
+    printk("bt_gatt_notify_cb returned: %d\n", err);
+//    err = bt_gatt_notify_cb(bleClient->conn, &params);
     if (err) {
         atomic_set(&bleClient->notify_pending, 0);
         k_sem_give(&bleClient->notify_sem);

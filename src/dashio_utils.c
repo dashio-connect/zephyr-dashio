@@ -367,10 +367,6 @@ void dashio_rx_message_free(dashio_rx_message_t* dm) {
 // Reset parser for next message
 void dashio_rx_message_reset(dashio_rx_message_t* dm) {
     if (!dm) return;
-
-    printk("RESET: Before - buffer_capacity=%d, message=%p\n",
-           dm->buffer_capacity, dm->message);
-
     dm->message_length = 0;
     dm->token_len = 0;
     dm->last_token_start = 0;
@@ -384,7 +380,4 @@ void dashio_rx_message_reset(dashio_rx_message_t* dm) {
         dashio_rx_msg_init(dm->completed_msg);
         dm->completed_msg->dashio_from_connection = dm->dashio_connection;
     }
-
-    printk("RESET: After - buffer_capacity=%d, message=%p\n",
-           dm->buffer_capacity, dm->message);
 }
