@@ -197,7 +197,7 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
             LOG_ERR("Bluetooth enable failed (err %d)", err);
             return 0;
         }
-        k_sleep(K_MSEC(500)); //Wait for the BT to init
+        //k_sleep(K_MSEC(500)); //Wait for the BT to init
 
         if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
             printk("Error BLE not started\n");
