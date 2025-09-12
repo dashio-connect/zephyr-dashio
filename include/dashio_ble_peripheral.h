@@ -20,7 +20,7 @@ struct ble_client_holder {
 
 extern struct ble_client_holder *ble_clients;
 
-#define BLE_MANAGER_STACK_SIZE 4096
+#define BLE_MANAGER_STACK_SIZE 8192
 #define BLE_MANAGER_PRIORITY 5
 
 bool ble_client_init(uint8_t max_num_clients);
