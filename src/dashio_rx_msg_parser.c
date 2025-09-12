@@ -181,10 +181,15 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
 //          NULL if fragment completely processed but message incomplete,
 //          NULL on error (check dm->error_state and errno)
 const char* dashio_message_append_fragment(dashio_rx_message_t *dm, const char *fragment, size_t fragment_len) {
+    printk("append_fragment: dm=%p, fragment=%p, len=%d\n", dm, fragment, fragment_len);
+
     if (!dm || !fragment) {
+        printk("NULL pointer check failed\n");
         if (dm) dm->error_state = EINVAL;
         return NULL;
     }
+
+    printk("Initial: buffer_capacity=%d, message_length=%d\n", dm->buffer_capacity, dm->message_length);
 
     // Clear error states at start
     dm->error_state = 0;
@@ -196,7 +201,7 @@ const char* dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
     // Process each character in the fragment
     for (size_t i = 0; i < fragment_len; i++) {
         char ch = fragment[i];
-
+        printk("Processing char %d: '%c' (0x%02x)\n", i, ch, ch);
         // If we have a completed message, we shouldn't be processing more characters
         // This handles the case where multiple messages are in one fragment
         if (dm->is_complete) {
