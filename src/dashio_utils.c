@@ -368,6 +368,9 @@ void dashio_rx_message_free(dashio_rx_message_t* dm) {
 void dashio_rx_message_reset(dashio_rx_message_t* dm) {
     if (!dm) return;
 
+    printk("RESET: Before - buffer_capacity=%d, message=%p\n",
+           dm->buffer_capacity, dm->message);
+
     dm->message_length = 0;
     dm->token_len = 0;
     dm->last_token_start = 0;
@@ -377,10 +380,11 @@ void dashio_rx_message_reset(dashio_rx_message_t* dm) {
     dm->error_state = 0;
 
     if (dm->completed_msg) {
-        // Free internal data but keep the structure allocated
         dashio_rx_msg_free(dm->completed_msg);
-        // Reinitialize the structure (don't free the structure itself)
         dashio_rx_msg_init(dm->completed_msg);
         dm->completed_msg->dashio_from_connection = dm->dashio_connection;
     }
+
+    printk("RESET: After - buffer_capacity=%d, message=%p\n",
+           dm->buffer_capacity, dm->message);
 }
