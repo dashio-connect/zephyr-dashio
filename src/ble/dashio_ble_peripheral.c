@@ -233,7 +233,7 @@ static ssize_t write_data(struct bt_conn *conn,
 
 static void adv_start_handler(struct k_work *work) {
     ARG_UNUSED(work);
-
+    printk("Advertising starting\n");
     char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id)];
     strcpy(name, DEVICE_NAME_PREFIX);
     strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
@@ -243,6 +243,7 @@ static void adv_start_handler(struct k_work *work) {
         BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
     };
 
+    printk("Advertising ad made\n");
     int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
     if (err) {
         printk("Advertising failed to start (err %d)\n", err);
