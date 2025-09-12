@@ -109,29 +109,15 @@ void ble_task_cleanup(void) {
 
 static void notify_complete_cb(struct bt_conn *conn, void *user_data) {
     ARG_UNUSED(conn);
-
-    printk("notify_complete_cb: user_data=%p\n", user_data);
-
     struct ble_client_holder *client = (struct ble_client_holder *)user_data;
 
     if (!client) {
         printk("ERROR: NULL client pointer\n");
         return;
     }
-
-    // Check if pointer looks valid (not in low memory range)
-    if ((uintptr_t)client < 0x1000) {
-        printk("ERROR: Invalid client pointer: %p\n", client);
-        return;
-    }
-
-    printk("Client pointer looks valid, accessing notify_pending...\n");
     atomic_set(&client->notify_pending, 0);
-
-    printk("Accessing semaphore...\n");
     k_sem_give(&client->notify_sem);
 
-    printk("Callback complete\n");
 }
 
 void initialise_client_holders() {
@@ -234,7 +220,6 @@ static ssize_t write_data(struct bt_conn *conn,
     ARG_UNUSED(attr);
     ARG_UNUSED(offset);
     ARG_UNUSED(flags);
-    printk("write_data called: len=%d, buf=%p\n", len, buf);
     uint16_t handle;
     int err = bt_hci_get_conn_handle(conn, &handle);
     if (err) {
@@ -250,7 +235,6 @@ static ssize_t write_data(struct bt_conn *conn,
 
 static void adv_start_handler(struct k_work *work) {
     ARG_UNUSED(work);
-    printk("Advertising starting\n");
     char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id)];
     strcpy(name, DEVICE_NAME_PREFIX);
     strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
@@ -260,7 +244,6 @@ static void adv_start_handler(struct k_work *work) {
         BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
     };
 
-    printk("Advertising ad made\n");
     int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
     if (err) {
         printk("Advertising failed to start (err %d)\n", err);
@@ -515,10 +498,8 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
         .func = notify_complete_cb,
         .user_data = bleClient
         };
-    printk("About to call bt_gatt_notify_cb, bleClient=%p\n", bleClient);
+
     err = bt_gatt_notify_cb(bleClient->conn, &params);
-    printk("bt_gatt_notify_cb returned: %d\n", err);
-//    err = bt_gatt_notify_cb(bleClient->conn, &params);
     if (err) {
         atomic_set(&bleClient->notify_pending, 0);
         k_sem_give(&bleClient->notify_sem);

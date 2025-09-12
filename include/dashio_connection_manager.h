@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-#define DCM_STACK_SIZE 4096
+#define DCM_STACK_SIZE 2048
 #define DCM_PRIORITY 6
 #define MAX_PENDING_OUTBOUND 2
 #define DCM_RX_QUEUE_SIZE 8
