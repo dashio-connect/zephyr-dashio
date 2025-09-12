@@ -234,7 +234,7 @@ static ssize_t write_data(struct bt_conn *conn,
     ARG_UNUSED(attr);
     ARG_UNUSED(offset);
     ARG_UNUSED(flags);
-
+    printk("write_data called: len=%d, buf=%p\n", len, buf);
     uint16_t handle;
     int err = bt_hci_get_conn_handle(conn, &handle);
     if (err) {
