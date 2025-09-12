@@ -12,7 +12,8 @@ config DASHIO
 	select SETTINGS
 	select HWINFO
 	help
-		Enable DashIO library
+		Enable DashIO library, This library uses NVS, Settings,
+		Flash, ZBUS and HWINFO.
 
 if DASHIO
 
