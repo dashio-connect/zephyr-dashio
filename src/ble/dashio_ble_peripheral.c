@@ -234,13 +234,13 @@ static ssize_t write_data(struct bt_conn *conn,
 static void adv_start_handler(struct k_work *work) {
     ARG_UNUSED(work);
 
-    char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id)];
-    strcpy(name, DEVICE_NAME_PREFIX);
-    strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
+    //char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id)];
+    //strcpy(name, DEVICE_NAME_PREFIX);
+    //strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
 
     const struct bt_data ad[] = { // Primary advertising data
         BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
-        BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
+        BT_DATA(BT_DATA_NAME_COMPLETE, adv_id, strlen(adv_id))
     };
 
     int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
