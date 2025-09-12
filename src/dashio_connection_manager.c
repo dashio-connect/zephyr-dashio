@@ -156,15 +156,15 @@ int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 static void bt_ready(int err) {
     if (err) {
-        LOG_ERR("Bluetooth init failed: %d", err);
+        printk("Bluetooth init failed: %d\n", err);
         return;
     }
 
-    LOG_DBG("Loading BT settings...\n");
+    printk("Loading BT settings...\n");
 
     int ret = settings_load_subtree("bt");
     if (ret){
-        LOG_ERR("Bluetooth settings failed (err %d)", ret);
+        printk("Bluetooth settings failed (err %d)\n", ret);
     }
 
     uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
@@ -172,7 +172,7 @@ static void bt_ready(int err) {
 
     ble_client_begin(dashio_device.device_type);
 
-    LOG_DBG("Bluetooth LE enabled\n");
+    printk("Bluetooth LE enabled\n");
 }
 #endif
 
@@ -198,6 +198,7 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
             return 0;
         }
         k_sleep(K_MSEC(500)); //Wait for the BT to init
+        
         if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
             printk("Error BLE not started\n");
         }
