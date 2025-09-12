@@ -2,6 +2,8 @@
 
 config DASHIO
 	bool "DashIO library"
+	select FLASH
+	select FLASH_MAP
 	select NVS
 	select SETTINGS
 	select SETTINGS_NVS
@@ -84,8 +86,6 @@ if DASHIO
 
 	config DASHIO_STORAGE_MANAGER
 		bool "Enable Dashio Storage Manager"
-		select FLASH
-		select FLASH_MAP
 		select ZCBOR
 		select ZCBOR_CANONICAL
 		select POSIX_API
