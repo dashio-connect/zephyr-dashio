@@ -12,126 +12,141 @@ config DASHIO
 
 if DASHIO
 
-config DASHIO_BLE
-    bool "Enable BLE connection"
-    select BT
-    select BT_PERIPHERAL
-    select BT_GATT_CLIENT
-    select BT_USER_PHY_UPDATE
-    select BT_USER_DATA_LEN_UPDATE
-    default y
-    help
-      Enable the DashIO BLE connection.
+	config DASHIO_LOG_LEVEL
+		int "DashIO log level"
+		default 0
+		help
+			Set log level for DashIO library.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-# Set buffer size defaults when DashIO BLE is enabled
-config BT_BUF_ACL_RX_SIZE
-    default 251 if DASHIO_BLE
+	config DASHIO_SIMCOM_LTE_LOG_LEVEL
+		int "DashIO SIMCOM_LTE log level"
+		default 0
+		help
+			Set log level for DashIO BLE connection library.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-config BT_BUF_ACL_TX_SIZE
-    default 251 if DASHIO_BLE
+	config DASHIO_RX_MSG_PARSER_LOG_LEVEL
+		int "DashIO rx_msg_parser log level"
+		default 0
+		help
+			Set log level for DashIO BLE connection library.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-config BT_L2CAP_TX_MTU
-    default 247 if DASHIO_BLE
+	config DASHIO_BLE
+		bool "Enable BLE connection"
+		select BT
+		select BT_PERIPHERAL
+		select BT_GATT_CLIENT
+		select BT_USER_PHY_UPDATE
+		select BT_USER_DATA_LEN_UPDATE
+		default y
+		help
+			Enable the DashIO BLE connection.
 
-config BT_MAX_CONN
-    default 4 if DASHIO_BLE
+	if DASHIO_BLE
+		# Set buffer size defaults when DashIO BLE is enabled
+		config BT_BUF_ACL_RX_SIZE
+			default 251 if DASHIO_BLE
 
-config BT_MAX_PAIRED
-    default 4 if DASHIO_BLE
+		config BT_BUF_ACL_TX_SIZE
+			default 251 if DASHIO_BLE
 
-config DASHIO_BLE_MAX_CLIENTS
-	int "Max number of clients"
-	depends on DASHIO_BLE
-	default 2
-	help
-		Max number of BLE clients.
+		config BT_L2CAP_TX_MTU
+			default 247 if DASHIO_BLE
 
-config DASHIO_STORAGE_MANAGER
-	bool "Enable Dashio Storage Manager"
-	select ZCBOR
-	select ZCBOR_CANONICAL
-	select POSIX_API
-	select POSIX_TIMERS
-	select POSIX_SIGNALS
-	select CONFIG_SYSTEM_CLOCK_SLOPPY_IDLE
-	select CONFIG_TIMER_READS_ITS_FREQUENCY_AT_RUNTIME
-	select CONFIG_CLOCK_CONTROL
-	default n
-	help
-		Enable the DashIO Storage manager. The DSM uses nvs flash
-		to store time graph lines, log entries, and map tracks.
+		config BT_MAX_CONN
+			default 4 if DASHIO_BLE
 
-config DASHIO_LOG_LEVEL
-	int "DashIO log level"
-	default 0
-	help
-	  Set log level for DashIO library.
-	  0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+		config BT_MAX_PAIRED
+			default 4 if DASHIO_BLE
 
 
-config DASHIO_SIMCOM_LTE_LOG_LEVEL
-	int "DashIO SIMCOM_LTE log level"
-	default 0
-	help
-	  Set log level for DashIO BLE connection library.
-	  0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+		config DASHIO_BLE_MAX_CLIENTS
+			int "Max number of clients"
+			depends on DASHIO_BLE
+			default 2
+			help
+				Max number of BLE clients.
 
-config DASHIO_RX_MSG_PARSER_LEVEL
-	int "DashIO rx_msg_parser log level"
-	default 0
-	help
-	  Set log level for DashIO BLE connection library.
-	  0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+	endif # DASHIO_BLE
 
-config DASHIO_CFG_FILE_COLUMN_1
-	bool "Use configuration file config_1.c64 for 1 column devices"
-	default y
-	help
-	  Enable to use the configuration file for 1 column devices (phones).
+	config DASHIO_TCP
+		bool "Enable TCP connection"
+		default n
+		help
+			Enable the DashIO TCP connection.
 
-config DASHIO_MAX_TX_MESSAGE_LENGTH
-	int "Max message transmit length"
-	default 1024
-	help
-		Max message transmit length. Default 1024 bytes. Can be reduced if you require memory at the expense of throughput.
+	config DASHIO_MQTT
+		bool "Enable MQTT connection"
+		default n
+		help
+			Enable the DashIO MQTT connection.
 
-config DASHIO_MAX_NUMBER_CONTROLS
-	int "Max number of controls"
-	default 30
-	help
-		Max number of controls. Can be reduced to the number of controls you have if you require the memory.
+	config DASHIO_STORAGE_MANAGER
+		bool "Enable Dashio Storage Manager"
+		select ZCBOR
+		select ZCBOR_CANONICAL
+		select POSIX_API
+		select POSIX_TIMERS
+		select POSIX_SIGNALS
+		select CONFIG_SYSTEM_CLOCK_SLOPPY_IDLE
+		select CONFIG_TIMER_READS_ITS_FREQUENCY_AT_RUNTIME
+		select CONFIG_CLOCK_CONTROL
+		default n
+		help
+			Enable the DashIO Storage manager. The DSM uses nvs flash
+			to store time graph lines, log entries, and map tracks.
 
-config DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
-	int "Layout revision for column 1 configs"
-	depends on DASHIO_CFG_FILE_COLUMN_1
-	default 1
-	help
-		Layout revision number for 1 column screen configs.
+	config DASHIO_CFG_FILE_COLUMN_1
+		bool "Use configuration file config_1.c64 for 1 column devices"
+		default y
+		help
+			Enable to use the configuration file for 1 column devices (phones).
 
-config DASHIO_CFG_FILE_COLUMN_2
-	bool  "Use configuration file config_2.c64 for 2 column devices"
-	default n
-	help
-	  Enable to use the configuration file for 2 column devices (foldout phones).
+	config DASHIO_MAX_TX_MESSAGE_LENGTH
+		int "Max message transmit length"
+		default 1024
+		help
+			Max message transmit length. Default 1024 bytes. Can be reduced if you require memory at the expense of throughput.
 
-config DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
-	int "Layout revision for column 2 configs"
-	depends on DASHIO_CFG_FILE_COLUMN_2
-	default 1
-	help
-		Layout revision number for 2 column screen configs.
+	config DASHIO_MAX_NUMBER_CONTROLS
+		int "Max number of controls"
+		default 30
+		help
+			Max number of controls. Can be reduced to the number of controls you have if you require the memory.
 
-config DASHIO_CFG_FILE_COLUMN_3
-	bool "Use configuration file config_3.c64 for 3 column devices"
-	default n
-	help
-	  Enable to use the configuration file for 3 column devices (tablets/pads).
+	config DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
+		int "Layout revision for column 1 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_1
+		default 1
+		help
+			Layout revision number for 1 column screen configs.
 
-config DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
-	int "Layout revision for column 3 configs"
-	depends on DASHIO_CFG_FILE_COLUMN_3
-	default 1
-	help
-		Layout revision number for 3 column screen configs.
+	config DASHIO_CFG_FILE_COLUMN_2
+		bool  "Use configuration file config_2.c64 for 2 column devices"
+		default n
+		help
+			Enable to use the configuration file for 2 column devices (foldout phones).
+
+	config DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
+		int "Layout revision for column 2 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_2
+		default 1
+		help
+			Layout revision number for 2 column screen configs.
+
+	config DASHIO_CFG_FILE_COLUMN_3
+		bool "Use configuration file config_3.c64 for 3 column devices"
+		default n
+		help
+			Enable to use the configuration file for 3 column devices (tablets/pads).
+
+	config DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
+		int "Layout revision for column 3 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_3
+		default 1
+		help
+			Layout revision number for 3 column screen configs.
 
 endif # DASHIO
