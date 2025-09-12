@@ -510,10 +510,7 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len) {
 }
 
 void ble_client_begin(const char *id) {
-    strncpy(adv_id, id, sizeof(adv_id));
-    // Add a small delay to let BLE stack fully initialize
-    k_sleep(K_MSEC(100));
-    
+    snprintk(adv_id, sizeof(adv_id), "%s", id);
     adv_start();
 }
 
