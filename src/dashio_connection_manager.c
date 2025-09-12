@@ -170,7 +170,7 @@ static void bt_ready(int err) {
     uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
     ble_set_peripheral_power(ble_power, ble_power);
 
-    ble_client_begin(dashio_device.device_type);
+    ble_client_begin(&dashio_device.device_type);
 
     printk("Bluetooth LE enabled\n");
 }
