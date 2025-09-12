@@ -234,17 +234,11 @@ static ssize_t write_data(struct bt_conn *conn,
 static void adv_start_handler(struct k_work *work) {
     ARG_UNUSED(work);
 
-    #define MAX_DEVICE_NAME_LEN 64  // Adjust based on your needs
-    char name[MAX_DEVICE_NAME_LEN];
+    static char name[64];  // Static allocation, adjust size as needed
 
-    // Safely construct the device name
-    int ret = snprintk(name, sizeof(name), "%s%s", DEVICE_NAME_PREFIX, adv_id);
-    if (ret >= sizeof(name)) {
-        printk("Warning: Device name truncated\n");
-    }
-    strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
+    snprintk(name, sizeof(name), "%s%s", DEVICE_NAME_PREFIX, adv_id);
 
-    const struct bt_data ad[] = { // Primary advertising data
+    const struct bt_data ad[] = {
         BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
         BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
     };
