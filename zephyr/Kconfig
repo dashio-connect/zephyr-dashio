@@ -2,6 +2,9 @@
 
 config DASHIO
 	bool "DashIO library"
+	select NVS
+	select SETTINGS=y
+	select SETTINGS_NVS=y
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
 	select ZBUS_MSG_SUBSCRIBER
@@ -81,6 +84,8 @@ if DASHIO
 
 	config DASHIO_STORAGE_MANAGER
 		bool "Enable Dashio Storage Manager"
+		select FLASH
+		select FLASH_MAP
 		select ZCBOR
 		select ZCBOR_CANONICAL
 		select POSIX_API
@@ -91,7 +96,7 @@ if DASHIO
 		select CONFIG_CLOCK_CONTROL
 		default n
 		help
-			Enable the DashIO Storage manager. The DSM uses nvs flash
+			Enable the DashIO Storage manager. The DSM uses nvs
 			to store time graph lines, log entries, and map tracks.
 
 	config DASHIO_CFG_FILE_COLUMN_1
