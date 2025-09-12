@@ -191,6 +191,10 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
 
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
 
+        if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
+            printk("Error BLE not started\n");
+        }
+
         err = bt_enable(&bt_ready);
 
         if (err) {
@@ -199,9 +203,6 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
         }
         //k_sleep(K_MSEC(500)); //Wait for the BT to init
 
-        if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
-            printk("Error BLE not started\n");
-        }
     #endif
 
     dcm_tid = k_thread_create(
