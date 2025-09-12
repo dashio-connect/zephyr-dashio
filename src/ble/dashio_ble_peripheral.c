@@ -242,7 +242,7 @@ static void adv_start_handler(struct k_work *work) {
     if (ret >= sizeof(name)) {
         printk("Warning: Device name truncated\n");
     }
-    cpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
+    strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
 
     const struct bt_data ad[] = { // Primary advertising data
         BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
