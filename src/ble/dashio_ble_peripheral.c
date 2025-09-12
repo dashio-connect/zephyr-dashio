@@ -100,7 +100,6 @@ int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char* ble_messag
             break;
         }
     }
-
     return messages_processed;
 }
 
@@ -224,8 +223,9 @@ static ssize_t write_data(struct bt_conn *conn,
     if (err) {
          return 0;
     }
-    err = ble_rx_msg(handle, len, buf);
-    if (err){
+    int messages_processed = ble_rx_msg(handle, len, buf);
+    if (messages_processed < 0) {  // Only negative values are errors
+        printk("BLE RX error: %d\n", messages_processed);
         return 0;
     }
     return len;
@@ -662,8 +662,8 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
             printk("Failed to send BLE err: %d\n", ret);
             return ret;
         }
-        //printk("--> BLE Sent Length: %d bytes\n", message_length);
-        printk("--> BLE Sent: %s\n", message);
+        printk("--> BLE Sent Length: %d bytes\n", message_length);
+        //printk("--> BLE Sent: %s\n", message);
         return 0;
     } else {
         // Multiple chunks - send directly from original buffer
@@ -732,19 +732,11 @@ void ble_thread_function(void *p1, void *p2, void *p3)
     int ret;
     const struct zbus_channel *chan;
 
-    /* Enable the subscriber for the outbound channel */
-    // ret = zbus_obs_set_enable(&ble_outbound_sub, true);
-    // if (ret != 0) {
-    //     printk("BLE: Failed to enable subscriber: %d\n", ret);
-    //     return;
-    // }
-
     /* Main loop - wait for outbound messages */
     while (1) {
         /* Wait for outbound messages from connection manager */
         ret = zbus_sub_wait(&ble_outbound_sub, &chan, K_FOREVER);
         if (ret == 0) {
-            printk("ZBUS ble_outbound_sub rx\n");
             ble_outbound_subscriber(chan);
         }
     }

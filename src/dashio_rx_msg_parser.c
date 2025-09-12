@@ -266,8 +266,6 @@ const char* dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
                     return NULL;
                 }
             }
-            // Null-terminate message
-            dm->message[dm->message_length] = '\0';
             // Return pointer to next character in fragment (or end of string)
             return fragment + i + 1;
         }
