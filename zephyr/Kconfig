@@ -3,6 +3,8 @@
 config DASHIO
 	bool "DashIO library"
 	select NVS
+	select FLASH
+	select FLASH_MAP
 	select SETTINGS
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
@@ -83,8 +85,6 @@ if DASHIO
 
 	config DASHIO_STORAGE_MANAGER
 		bool "Enable Dashio Storage Manager"
-		select FLASH
-		select FLASH_MAP
 		select ZCBOR
 		select ZCBOR_CANONICAL
 		select POSIX_API
