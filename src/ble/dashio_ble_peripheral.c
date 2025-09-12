@@ -244,18 +244,18 @@ static void adv_start_handler(struct k_work *work) {
     };
 
     printk("Advertising ad made\n");
-    int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
-    if (err) {
-        printk("Advertising failed to start (err %d)\n", err);
-    } else {
-        printk("Advertising started, Request power: %d db\n", adv_power);
-        set_tx_power(BT_HCI_VS_LL_HANDLE_TYPE_ADV, 0, adv_power);
-    }
+    // int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
+    // if (err) {
+    //     printk("Advertising failed to start (err %d)\n", err);
+    // } else {
+    //     printk("Advertising started, Request power: %d db\n", adv_power);
+    //     set_tx_power(BT_HCI_VS_LL_HANDLE_TYPE_ADV, 0, adv_power);
+    // }
 }
 
 static void adv_start(void) {
     if (get_num_connections() < max_ble_clients) {
-        //k_work_submit(&adv_work);
+        k_work_submit(&adv_work);
     }
 }
 
