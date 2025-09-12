@@ -2,6 +2,7 @@
 
 config DASHIO
 	bool "DashIO library"
+	select NVS
 	select SETTINGS
 	select SETTINGS_NVS
 	select FLASH
@@ -12,7 +13,7 @@ config DASHIO
 	select SETTINGS
 	select HWINFO
 	help
-	  Enable DashIO library
+		Enable DashIO library
 
 if DASHIO
 
