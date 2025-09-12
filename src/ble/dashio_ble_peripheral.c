@@ -238,10 +238,10 @@ static void adv_start_handler(struct k_work *work) {
     strcpy(name, DEVICE_NAME_PREFIX);
     strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
 
-    const struct bt_data ad[] = { // Primary advertising data
-        BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
-        BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
-    };
+    // const struct bt_data ad[] = { // Primary advertising data
+    //     BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
+    //     BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))
+    // };
 
     printk("Advertising ad made\n");
     // int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
