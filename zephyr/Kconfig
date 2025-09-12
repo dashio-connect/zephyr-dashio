@@ -3,9 +3,7 @@
 config DASHIO
 	bool "DashIO library"
 	select FLASH
-	select FLASH_MAP
-	select NVS
-	select SETTINGS
+	select FLASH_MAPc
 	select SETTINGS_NVS
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
