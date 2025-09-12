@@ -222,6 +222,7 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
+    k_msleep(10);  // Small delay
     if (rx_message->control_type == DASHIO_CONTROL_WHO){
         dashio_send_who(&rx_message->dashio_from_connection);
         return;
