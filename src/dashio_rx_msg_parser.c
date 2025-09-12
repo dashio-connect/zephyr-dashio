@@ -11,7 +11,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LEVEL);
+LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
 // Get the completed dashio_rx_msg_t
 const dashio_rx_msg_t* dashio_get_completed_rx_msg(const dashio_rx_message_t* dm) {
