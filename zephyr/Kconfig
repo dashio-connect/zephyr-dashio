@@ -44,32 +44,28 @@ if DASHIO
 		help
 			Enable the DashIO BLE connection.
 
-	if DASHIO_BLE
-		# Set buffer size defaults when DashIO BLE is enabled
-		config BT_BUF_ACL_RX_SIZE
-			default 251 if DASHIO_BLE
+	# Set buffer size defaults when DashIO BLE is enabled
+	config BT_BUF_ACL_RX_SIZE
+		default 251 if DASHIO_BLE
 
-		config BT_BUF_ACL_TX_SIZE
-			default 251 if DASHIO_BLE
+	config BT_BUF_ACL_TX_SIZE
+		default 251 if DASHIO_BLE
 
-		config BT_L2CAP_TX_MTU
-			default 247 if DASHIO_BLE
+	config BT_L2CAP_TX_MTU
+		default 247 if DASHIO_BLE
 
-		config BT_MAX_CONN
-			default 4 if DASHIO_BLE
+	config BT_MAX_CONN
+		default 4 if DASHIO_BLE
 
-		config BT_MAX_PAIRED
-			default 4 if DASHIO_BLE
+	config BT_MAX_PAIRED
+		default 4 if DASHIO_BLE
 
-
-		config DASHIO_BLE_MAX_CLIENTS
-			int "Max number of clients"
-			depends on DASHIO_BLE
-			default 2
-			help
-				Max number of BLE clients.
-
-	endif # DASHIO_BLE
+	config DASHIO_BLE_MAX_CLIENTS
+		int "Max number of clients"
+		depends on DASHIO_BLE
+		default 2
+		help
+			Max number of BLE clients.
 
 	config DASHIO_TCP
 		bool "Enable TCP connection"
