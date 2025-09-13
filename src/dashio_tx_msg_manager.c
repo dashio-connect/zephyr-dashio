@@ -189,16 +189,16 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
             case WHO_INDEX: // WHO
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, _device_name, dashio_device->config_revision_str, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_WHO << 56
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_WHO << 56;
                 break;
             case CONNECT_INDEX: // CONNECT
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_connect_msg(dashio_device->device_id, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONNECT << 56
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONNECT << 56;
                 break;
             case CONFIG_INDEX: // Only need one buffer for sending all the configs.
                 message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONFIG64 << 56
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONFIG64 << 56;
             break;
         }
     }
