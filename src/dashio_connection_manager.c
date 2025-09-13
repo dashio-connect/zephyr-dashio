@@ -176,7 +176,120 @@ static void bt_ready(int err) {
 }
 #endif
 
-bool dashio_init(const char *device_type, const char *device_name, const char *config_revision)
+/**
+ * @brief Creates a formatted string with DashIO column layout revisions
+ *
+ * This function creates a comma-separated string of the defined CONFIG revision values.
+ * The format adapts based on which CONFIG revision values are defined:
+ * - All defined: 'c1,c2,c3'
+ * - Only c1: 'c1'
+ * - c1 and c2: 'c1,c2'
+ * - c1 and c3: 'c1,,c3'
+ *
+ * @param buffer Pointer to the output buffer
+ * @param buffer_size Size of the output buffer
+ * @return Length of the formatted string, or -1 on error
+ */
+int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
+{
+    if (buffer == NULL || buffer_size == 0) {
+        return -1;
+    }
+
+    // Clear the buffer
+    memset(buffer, 0, buffer_size);
+
+    // Check which configs are defined and determine the format
+    bool c1_defined = false, c2_defined = false, c3_defined = false;
+
+#ifdef CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
+    c1_defined = true;
+#endif
+
+#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
+    c2_defined = true;
+#endif
+
+#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
+    c3_defined = true;
+#endif
+
+    // If no configs are defined, return empty string
+    if (!c1_defined && !c2_defined && !c3_defined) {
+        return 0;
+    }
+
+    int len = 0;
+
+    // Always start with c1 if it's defined (based on the examples provided)
+    if (c1_defined) {
+        len = snprintf(buffer, buffer_size, "%d", CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION);
+        if (len >= buffer_size) {
+            return -1; // Buffer overflow
+        }
+
+        // Add c2 if defined, or empty field if c3 is defined
+        if (c2_defined || c3_defined) {
+            int remaining = buffer_size - len;
+            int added;
+
+            if (c2_defined) {
+                added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
+            } else {
+                added = snprintf(buffer + len, remaining, ",");
+            }
+
+            if (added >= remaining) {
+                return -1; // Buffer overflow
+            }
+            len += added;
+
+            // Add c3 if defined
+            if (c3_defined) {
+                remaining = buffer_size - len;
+                added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
+                if (added >= remaining) {
+                    return -1; // Buffer overflow
+                }
+                len += added;
+            }
+        }
+    }
+    // Handle cases where c1 is not defined but others are
+    else if (c2_defined || c3_defined) {
+        // Start with empty field for c1
+        len = snprintf(buffer, buffer_size, "");
+
+        if (c2_defined || c3_defined) {
+            int remaining = buffer_size - len;
+            int added;
+
+            if (c2_defined) {
+                added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
+            } else {
+                added = snprintf(buffer + len, remaining, ",");
+            }
+
+            if (added >= remaining) {
+                return -1; // Buffer overflow
+            }
+            len += added;
+
+            if (c3_defined) {
+                remaining = buffer_size - len;
+                added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
+                if (added >= remaining) {
+                    return -1; // Buffer overflow
+                }
+                len += added;
+            }
+        }
+    }
+    return len;
+}
+
+// init dashio and start all the connections and options.
+bool dashio_init(const char *device_type, const char *device_name)
 {
     int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
     if (err){
@@ -185,7 +298,10 @@ bool dashio_init(const char *device_type, const char *device_name, const char *c
     }
     config_settings_init();
     snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
-    snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%s", config_revision);
+    int ret = dashio_format_layout_revisions(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN);
+    if (!ret){
+        snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%d", 0);
+    }
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
     dashio_message_system_init(&dashio_device, device_name);
 

@@ -70,7 +70,7 @@ typedef struct {
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
 
-bool dashio_init(const char *device_type, const char *device_name, const char *config_revision);
+bool dashio_init(const char *device_type, const char *device_name);
 
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id, dashio_handler_t handler);
 
