@@ -23,13 +23,10 @@
 #define CONNECT_INDEX 1
 #define CONFIG_INDEX 2
 
-bool has_cfg_1 = false;
-bool has_cfg_2 = false;
-bool has_cfg_3 = false;
 
 // First config file
 #ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
-    has_cfg_1 = true;
+    bool has_cfg_1 = true;
     #if __has_include("config_1.c64")
         const char config_1[] =
         #include "config_1.c64"
@@ -39,12 +36,13 @@ bool has_cfg_3 = false;
         const char config_1[] = "";
     #endif
 #else
-  const char config_1[] = "";
+    const char config_1[] = "";
+    bool has_cfg_1 = false;
 #endif
 
 // Second config file
 #ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_2
-    has_cfg_2 = true;
+    bool has_cfg_2 = true;
     #if __has_include("config_2.c64")
         const char config_2[] =
         #include "config_2.c64"
@@ -54,12 +52,13 @@ bool has_cfg_3 = false;
         const char config_2[] = "";
     #endif
 #else
-  const char config_2[] = "";
+    const char config_2[] = "";
+    bool has_cfg_2 = false;
 #endif
 
 // Third config file
 #ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_3
-    has_cfg_3 = true;
+    bool has_cfg_3 = true;
     #if __has_include("config_3.c64")
         const char config_3[] =
         #include "config_3.c64"
@@ -69,7 +68,8 @@ bool has_cfg_3 = false;
         const char config_3[] = "";
     #endif
 #else
-  const char config_3[] = "";
+    const char config_3[] = "";
+    bool has_cfg_3 = false;
 #endif
 
 
