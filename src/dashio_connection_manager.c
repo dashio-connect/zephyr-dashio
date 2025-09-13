@@ -179,8 +179,8 @@ static void bt_ready(int err) {
 /**
  * @brief Creates a formatted string with DashIO column layout revisions
  *
- * This function creates a comma-separated string of the defined CONFIG revision values.
- * The format adapts based on which CONFIG revision values are defined:
+ * This function creates a comma-separated string of the defined CONFIG values.
+ * The format adapts based on which CONFIG values are defined:
  * - All defined: 'c1,c2,c3'
  * - Only c1: 'c1'
  * - c1 and c2: 'c1,c2'
@@ -223,10 +223,12 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 
     // Always start with c1 if it's defined (based on the examples provided)
     if (c1_defined) {
+#ifdef CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
         len = snprintf(buffer, buffer_size, "%d", CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION);
         if (len >= buffer_size) {
             return -1; // Buffer overflow
         }
+#endif
 
         // Add c2 if defined, or empty field if c3 is defined
         if (c2_defined || c3_defined) {
@@ -234,7 +236,9 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
             int added;
 
             if (c2_defined) {
+#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
                 added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
+#endif
             } else {
                 added = snprintf(buffer + len, remaining, ",");
             }
@@ -247,7 +251,9 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
             // Add c3 if defined
             if (c3_defined) {
                 remaining = buffer_size - len;
+#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
                 added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
+#endif
                 if (added >= remaining) {
                     return -1; // Buffer overflow
                 }
@@ -265,7 +271,9 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
             int added;
 
             if (c2_defined) {
+#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
                 added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
+#endif
             } else {
                 added = snprintf(buffer + len, remaining, ",");
             }
@@ -277,7 +285,9 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 
             if (c3_defined) {
                 remaining = buffer_size - len;
+#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
                 added = snprintf(buffer + len, remaining, ",%d", CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
+#endif
                 if (added >= remaining) {
                     return -1; // Buffer overflow
                 }
@@ -285,6 +295,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
             }
         }
     }
+
     return len;
 }
 
