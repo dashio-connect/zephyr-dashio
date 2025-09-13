@@ -384,6 +384,7 @@ int save_config3_if_changed(const char *config3_data)
 // Initialize settings subsystem and load existing data
 int config_settings_init(void)
 {
+    k_msec_sleep(100);
     int rc = settings_subsys_init();
     if (rc) {
         LOG_ERR("Settings subsystem init failed: %d", rc);
@@ -398,6 +399,8 @@ int config_settings_init(void)
     }
 
     LOG_INF("Config settings initialized");
+
+    k_msec_sleep(100);
     return 0;
 }
 

@@ -302,18 +302,21 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 // init dashio and start all the connections and options.
 bool dashio_init(const char *device_type, const char *device_name)
 {
+    config_settings_init();
+
     int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
     if (err){
         printk("Unable to get hardware device ID");
         return err;
     }
-    config_settings_init();
+
     snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
     int ret = dashio_format_layout_revisions(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN);
     if (!ret){
         snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%d", 0);
     }
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
+
     dashio_message_system_init(&dashio_device, device_name);
 
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
