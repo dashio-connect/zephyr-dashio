@@ -5,48 +5,6 @@
 #include <string.h>
 #include <stdlib.h>
 
-// First config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
-  #if __has_include("config_1.c64")
-    const char config_1[] =
-    #include "config_1.c64"
-    ;
-  #else
-    #pragma message("Warning: config_1.c64 not found")
-    const char config_1[] = "";
-  #endif
-#else
-  const char config_1[] = "";
-#endif
-
-// Second config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_2
-  #if __has_include("config_2.c64")
-    const char config_2[] =
-    #include "config_2.c64"
-    ;
-  #else
-    #pragma message("Warning: Config file 2 not found")
-    const char config_2[] = "";
-  #endif
-#else
-  const char config_2[] = "";
-#endif
-
-// Third config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_3
-  #if __has_include("config_3.c64")
-    const char config_3[] =
-    #include "config_3.c64"
-    ;
-  #else
-    #pragma message("Warning: Config file 3 not found")
-    const char config_3[] = "";
-  #endif
-#else
-  const char config_3[] = "";
-#endif
-
 // Switch-based version that can handle up to 16 chars with length parameter
 uint64_t fnv1a_hash(const char* str, size_t len) {
     uint64_t hash = 0xcbf29ce484222325ULL;

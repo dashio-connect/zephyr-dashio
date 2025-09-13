@@ -70,6 +70,19 @@ typedef struct {
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
 
+
+/**
+ * @brief Initialize the DashIO system with device configuration
+ *
+ * Initializes the DashIO framework by setting up the device configuration,
+ * obtaining hardware device ID, initializing messaging system, and starting
+ * communication threads.
+ *
+ * @param device_type String specifying the type of device (max DASHIO_DEVICE_TYPE_LEN chars)
+ * @param device_name String specifying the device name for identification
+ *
+ * @return true on successful initialization, false on failure
+ */
 bool dashio_init(const char *device_type, const char *device_name);
 
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id, dashio_handler_t handler);

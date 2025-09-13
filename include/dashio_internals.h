@@ -11,7 +11,6 @@
 extern "C" {
 #endif
 
-
 /* Error codes */
 #define DASHIO_OK                    0
 #define DASHIO_INVALID_PARAM        -EINVAL
@@ -46,7 +45,7 @@ typedef enum {
 /* message structure with locking */
 typedef struct {
     dashio_connection_t dashio_to_connection;   // Target connection
-    uint64_t control_id_hash;                   // Control type and control_id hash
+    uint64_t control_type_id_hash;              // Control type and control_id hash
     uint32_t target_mask;                       // Bitmask for targeting connections
     struct k_mutex lock;                        // Message lock
     size_t message_length;                      // Actual message length
@@ -250,14 +249,15 @@ int make_text_box_caption_msg_hdr(
     char *result_msg,
     ssize_t result_msg_len);
 
+int save_config1_if_changed(const char *config1_data);
+int save_config2_if_changed(const char *config2_data);
+int save_config3_if_changed(const char *config3_data);
 
 inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t control_id_hash) {
-    return ((uint64_t)control_type << 54) | (control_id_hash & 0x00FFFFFFFFFFFFFF);
+    return ((uint64_t)control_type << 56) | (control_id_hash & 0x00FFFFFFFFFFFFFF);
 }
 
-
 /****************************/
-
 
 bool is_message_send_complete(dashio_tx_message_t *msg);
 

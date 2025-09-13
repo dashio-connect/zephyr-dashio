@@ -355,8 +355,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
     }
     if (rx_message->device_id_hash != dashio_device.device_id_hash){
         // Filter out messages not for this device.
-        printk("Our Hash: %llu\n", dashio_device.device_id_hash);
-        printk("Msg Hash: %llu\n", rx_message->device_id_hash);
         return;
     }
     switch (rx_message->control_type) {

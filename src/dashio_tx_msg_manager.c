@@ -21,7 +21,57 @@
 
 #define WHO_INDEX 0
 #define CONNECT_INDEX 1
-#define CFG_INDEX 2
+#define CONFIG_INDEX 2
+
+bool has_cfg_1 = false;
+bool has_cfg_2 = false;
+bool has_cfg_3 = false;
+
+// First config file
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
+    has_cfg_1 = true;
+    #if __has_include("config_1.c64")
+        const char config_1[] =
+        #include "config_1.c64"
+        ;
+    #else
+        #pragma message("Warning: config_1.c64 not found")
+        const char config_1[] = "";
+    #endif
+#else
+  const char config_1[] = "";
+#endif
+
+// Second config file
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_2
+    has_cfg_2 = true;
+    #if __has_include("config_2.c64")
+        const char config_2[] =
+        #include "config_2.c64"
+        ;
+    #else
+        #pragma message("Warning: Config file 2 not found")
+        const char config_2[] = "";
+    #endif
+#else
+  const char config_2[] = "";
+#endif
+
+// Third config file
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_3
+    has_cfg_3 = true;
+    #if __has_include("config_3.c64")
+        const char config_3[] =
+        #include "config_3.c64"
+        ;
+    #else
+        #pragma message("Warning: Config file 3 not found")
+        const char config_3[] = "";
+    #endif
+#else
+  const char config_3[] = "";
+#endif
+
 
 // Message structure pool (fixed size)
 static int status_count = 0;
@@ -117,24 +167,39 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
         }
         snprintk(_device_name, 25, "%s", device_name);
     }
+    /* load the configs*/
+
+    if (has_cfg_1){
+        save_config1_if_changed(config_1);
+    }
+    if (has_cfg_2){
+        save_config2_if_changed(config_2);
+    }
+    if (has_cfg_3){
+        save_config3_if_changed(config_3);
+    }
+
     /* Initialize message pool */
     for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_CONTROLS; i++) {
         k_mutex_init(&message_pool[i].lock);
-        message_pool[i].control_id_hash = 0;
+        message_pool[i].control_type_id_hash = 0;
         message_pool[i].target_mask = 0;
         message_pool[i].message_length = 0;
         switch(i){
             case WHO_INDEX: // WHO
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, _device_name, dashio_device->config_revision_str, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_WHO << 56
                 break;
             case CONNECT_INDEX: // CONNECT
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_connect_msg(dashio_device->device_id, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONNECT << 56
                 break;
-            case CFG_INDEX: // CFG
+            case CONFIG_INDEX: // Only need one buffer for sending all the configs.
                 message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-                break;
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONFIG64 << 56
+            break;
         }
     }
     return 0;
@@ -201,7 +266,6 @@ void dashio_send_complete(dashio_connection_type conn_type)
     /* Mark this connection type as free */
     uint32_t conn_mask = (1 << conn_type);
     dashio_mark_connections_free(conn_mask);
-
 }
 
 /* Lock a message for reading (connections should call this) */
@@ -236,4 +300,38 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     message_pool[CONNECT_INDEX].target_mask  = (1 << dashio_to_connection->connection);
     dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
     send_message_internal(&message_pool[CONNECT_INDEX]);
+}
+
+void dashio_send_config(const dashio_connection_t *dashio_to_connection, int config_number){
+    switch (config_number){
+        case 1:
+            if (has_cfg_1) {
+
+            } else if (has_cfg_2) {
+
+            } else if (has_cfg_3) {
+
+            }
+            break;
+        case 2:
+            if (has_cfg_2){
+
+            } else if (has_cfg_1) {
+
+            } else if (has_cfg_3) {
+
+            }
+            break;
+        case 3:
+            if (has_cfg_3){
+
+            } else if (has_cfg_2) {
+
+            } else if (has_cfg_1) {
+
+            }
+            break;
+        default:
+            break;
+    }
 }

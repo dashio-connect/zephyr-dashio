@@ -10,8 +10,7 @@
 
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
-#define CONFIG_CHUNK_SIZE 1024
-#define MAX_CONFIG_SIZE (64 * 1024)  // Adjust as needed
+#define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)  // Adjust as needed
 
 
 // Structure to hold config info
@@ -23,7 +22,6 @@ struct config_info {
 };
 
 static struct config_info config_infos[3] = {0};
-
 
 // Settings keys for configs
 #define CONFIG1_HASH_KEY "dashio/config1/hash"
@@ -262,7 +260,7 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
     }
 
     if (len > MAX_CONFIG_SIZE) {
-        LOG_ERR("Config%d too large: %d bytes (max %d)", config_id, len, MAX_CONFIG_SIZE);
+        LOG_ERR("Config %d too large: %d bytes (max %d)", config_id, len, MAX_CONFIG_SIZE);
         return -EINVAL;
     }
 
@@ -312,7 +310,7 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
     char chunk_key_buf[64];
 
     while (remaining > 0) {
-        size_t chunk_size = MIN(remaining, CONFIG_CHUNK_SIZE);
+        size_t chunk_size = MIN(remaining, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
         // Create chunk key: "mylib/config1/chunk/0", "mylib/config1/chunk/1", etc.
         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
@@ -434,7 +432,7 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
     char chunk_key_buf[64];
 
     while (loaded < info->stored_size) {
-        size_t chunk_size = MIN(info->stored_size - loaded, CONFIG_CHUNK_SIZE);
+        size_t chunk_size = MIN(info->stored_size - loaded, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
 
