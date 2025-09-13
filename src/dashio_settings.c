@@ -24,22 +24,22 @@ struct config_info {
 static struct config_info config_infos[3] = {0};
 
 // Settings keys for configs
-#define CONFIG1_HASH_KEY "dashio/config1/hash"
-#define CONFIG1_SIZE_KEY "dashio/config1/size"
-#define CONFIG1_CHUNK_KEY "dashio/config1/chunk"  // Will append chunk number
+#define CONFIG1_HASH_KEY "dashio_cfg/config1/hash"
+#define CONFIG1_SIZE_KEY "dashio_cfg/config1/size"
+#define CONFIG1_CHUNK_KEY "dashio_cfg/config1/chunk"  // Will append chunk number
 
-#define CONFIG2_HASH_KEY "dashio/config2/hash"
-#define CONFIG2_SIZE_KEY "dashio/config2/size"
-#define CONFIG2_CHUNK_KEY "dashio/config2/chunk"
+#define CONFIG2_HASH_KEY "dashio_cfg/config2/hash"
+#define CONFIG2_SIZE_KEY "dashio_cfg/config2/size"
+#define CONFIG2_CHUNK_KEY "dashio_cfg/config2/chunk"
 
-#define CONFIG3_HASH_KEY "dashio/config3/hash"
-#define CONFIG3_SIZE_KEY "dashio/config3/size"
-#define CONFIG3_CHUNK_KEY "dashio/config3/chunk"
+#define CONFIG3_HASH_KEY "dashio_cfg/config3/hash"
+#define CONFIG3_SIZE_KEY "dashio_cfg/config3/size"
+#define CONFIG3_CHUNK_KEY "dashio_cfg/config3/chunk"
 
-#define USERNAME_KEY "dashio/dash_username"
-#define PASSWORD_KEY "dashio/dash_password"
-#define DEVICE_NAME_KEY "dashio/device_name"
-#define DEVICE_TYPE_KEY "dashio/device_type"
+#define USERNAME_KEY "dashio_cfg/dash_username"
+#define PASSWORD_KEY "dashio_cfg/dash_password"
+#define DEVICE_NAME_KEY "dashio_cfg/device_name"
+#define DEVICE_TYPE_KEY "dashio_cfg/device_type"
 
 int dashio_save_username(const char *new_addr, const size_t new_addr_len) {
     const char key[] = USERNAME_KEY;
@@ -215,7 +215,7 @@ static int config_settings_set(const char *key, size_t len, settings_read_cb rea
 }
 
 // Settings handler
-SETTINGS_STATIC_HANDLER_DEFINE(dashio, "dashio", NULL, config_settings_set, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(dashio, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
 
 // Check if config needs to be updated
 static bool config_needs_update(uint32_t config_id, const char *data, size_t len)
