@@ -215,7 +215,7 @@ static int config_settings_set(const char *key, size_t len, settings_read_cb rea
 }
 
 // Settings handler
-SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
+// SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
 
 // Check if config needs to be updated
 static bool config_needs_update(uint32_t config_id, const char *data, size_t len)
@@ -359,48 +359,6 @@ int cleanup_corrupted_nvs(void){
     return 0;
 }
 
-// 1. Debug version of config_needs_update to see what it finds
-static bool config_needs_update_debug(uint32_t config_id, const char *data, size_t len)
-{
-    if (config_id < 1 || config_id > 3) {
-        LOG_ERR("Invalid config_id: %d", config_id);
-        return false;
-    }
-
-    struct config_info *info = &config_infos[config_id - 1];
-
-    LOG_INF("=== Config%d Update Check ===", config_id);
-    LOG_INF("has_stored_data: %s", info->has_stored_data ? "true" : "false");
-    LOG_INF("stored_size: %d, new_size: %d", info->stored_size, len);
-    LOG_INF("stored_hash: 0x%016llx", info->stored_hash);
-
-    if (!info->has_stored_data) {
-        LOG_INF("No stored config%d found, update needed", config_id);
-        return true;
-    }
-
-    // Check if size changed
-    if (info->stored_size != len) {
-        LOG_INF("Config%d size changed: %d -> %d", config_id, info->stored_size, len);
-        return true;
-    }
-
-    // Calculate hash of new data
-    uint64_t new_hash = fnv1a_hash(data, len);
-    LOG_INF("new_hash: 0x%016llx", new_hash);
-
-    // Compare with stored hash
-    if (info->stored_hash != new_hash) {
-        LOG_INF("Config%d hash changed: 0x%016llx -> 0x%016llx",
-                config_id, info->stored_hash, new_hash);
-        return true;
-    }
-
-    LOG_INF("Config%d unchanged, no update needed", config_id);
-    return false;
-}
-
-// 2. Settings handler to see what gets loaded
 static int config_settings_handler(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
     LOG_INF("Settings handler called: key='%s', len=%d", key ? key : "NULL", len);
@@ -565,7 +523,7 @@ int save_config_if_changed(uint32_t config_id, const char *data, size_t len){
 // Convenience functions for your three configs
 int save_config1_if_changed(const char *config1_data)
 {
-    return config_needs_update_debug(1, config1_data, strlen(config1_data));
+    return save_config_if_changed(1, config1_data, strlen(config1_data));
 }
 
 int save_config2_if_changed(const char *config2_data)
@@ -626,51 +584,6 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
     return loaded;
 }
 
-// Function to send config from settings
-// int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message)
-// {
-//     if (config_id < 1 || config_id > 3) {
-//         return -EINVAL;
-//     }
-
-//     struct config_info *info = &config_infos[config_id - 1];
-//     if (!info->has_stored_data) {
-//         return -ENOENT;
-//     }
-
-//     // Determine chunk key prefix
-//     const char *chunk_key;
-//     switch (config_id) {
-//         case 1: chunk_key = CONFIG1_CHUNK_KEY; break;
-//         case 2: chunk_key = CONFIG2_CHUNK_KEY; break;
-//         case 3: chunk_key = CONFIG3_CHUNK_KEY; break;
-//         default: return -EINVAL;
-//     }
-
-//     // Load chunks
-//     size_t loaded = 0;
-//     int chunk_num = 0;
-//     char chunk_key_buf[64];
-
-//     while (loaded < info->stored_size) {
-//         size_t chunk_size = MIN(info->stored_size - loaded, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-
-//         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
-
-//         int rc = settings_load_one(chunk_key_buf, tx_message->message, chunk_size);
-//         if (rc <= 0) {
-//             LOG_ERR("Failed to load config%d chunk %d", config_id, chunk_num);
-//             return -EIO;
-//         }
-//         tx_message->message_length = chunk_size;
-
-//         send_message_internal(tx_message);
-//         loaded += rc;
-//         chunk_num++;
-//     }
-
-//     return loaded;
-// }
 
 // Function to send config from settings (fixed version)
 int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message)
