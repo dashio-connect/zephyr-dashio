@@ -211,7 +211,7 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 
     do {
         busy_connections = atomic_get(&connection_busy_mask) & target_mask;
-
+        printk("busy connection: %d", busy_connections);
         if (busy_connections == 0) {
             return 0; /* All target connections are free */
         }
@@ -242,6 +242,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     /* Wait for target connections to be free */
     int ret = wait_for_connections_free(tx_msg, K_MSEC(1000));
     if (ret != 0) {
+        printk("send message wait for connection timeout");
         return ret;
     }
 
@@ -249,8 +250,9 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     mark_connections_busy(tx_msg->target_mask);
 
     /* Publish to zbus */
-    ret = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_NO_WAIT);
+    ret = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
     if (ret != 0) {
+        printk("send message zbus err: &d", ret);
         dashio_mark_connections_free(tx_msg->target_mask);
         return ret;
     }
