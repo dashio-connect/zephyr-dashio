@@ -382,7 +382,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         default:
             {
                 uint16_t index = find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
-                printk("Handler found at pos: %d\n", index);
                 if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS){
                     handler_table[index].handler(rx_message);
                 }
