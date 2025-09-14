@@ -339,6 +339,32 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
 }
 
 // Main function to save config if needed
+// int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
+// {
+//     if (!data || len == 0) {
+//         LOG_WRN("Invalid config data for ID %d", config_id);
+//         return -EINVAL;
+//     }
+
+//     // Check if update is needed
+//     if (!config_needs_update(config_id, data, len)) {
+//         LOG_DBG("Config%d is up to date", config_id);
+//         return 0;  // No update needed
+//     }
+
+//     LOG_INF("Updating config%d in settings (%d bytes)", config_id, len);
+
+//     // Save to settings
+//     int rc = save_config_to_settings(config_id, data, len);
+//     if (rc < 0) {
+//         LOG_ERR("Failed to save config%d to settings: %d", config_id, rc);
+//         return rc;
+//     }
+
+//     LOG_INF("Config%d successfully saved to settings", config_id);
+//     return 1;  // Updated
+// }
+
 int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
 {
     if (!data || len == 0) {
@@ -346,24 +372,42 @@ int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
         return -EINVAL;
     }
 
-    // Check if update is needed
+    // Avoid logging large data that could cause stack overflow
+    LOG_INF("Checking config%d for updates (%d bytes)...", config_id, len);
+
+    // Check if update is needed (don't log the data contents)
     if (!config_needs_update(config_id, data, len)) {
         LOG_DBG("Config%d is up to date", config_id);
-        return 0;  // No update needed
+        return 0;
     }
 
-    LOG_INF("Updating config%d in settings (%d bytes)", config_id, len);
+    LOG_INF("Updating config%d in settings", config_id);
 
     // Save to settings
     int rc = save_config_to_settings(config_id, data, len);
     if (rc < 0) {
-        LOG_ERR("Failed to save config%d to settings: %d", config_id, rc);
-        return rc;
+        LOG_ERR("Failed to save config%d: error %d", config_id, rc);
+
+        // If save fails, try cleanup and retry once
+        if (rc == -EINTR || rc == -EIO) {
+            LOG_WRN("Attempting NVS cleanup and retry...");
+            cleanup_corrupted_nvs();
+
+            // Retry the save
+            rc = save_config_to_settings(config_id, data, len);
+            if (rc < 0) {
+                LOG_ERR("Config%d save failed after cleanup: %d", config_id, rc);
+                return rc;
+            }
+        } else {
+            return rc;
+        }
     }
 
-    LOG_INF("Config%d successfully saved to settings", config_id);
-    return 1;  // Updated
+    LOG_INF("Config%d successfully saved", config_id);
+    return 1;
 }
+
 
 // Convenience functions for your three configs
 int save_config1_if_changed(const char *config1_data)
@@ -384,7 +428,7 @@ int save_config3_if_changed(const char *config3_data)
 // Initialize settings subsystem and load existing data
 int config_settings_init(void)
 {
-    k_msleep(100);
+    LOG_INF("Initializing config system...");
     int rc = settings_subsys_init();
     if (rc) {
         LOG_ERR("Settings subsystem init failed: %d", rc);
@@ -394,13 +438,22 @@ int config_settings_init(void)
     // Load existing settings
     rc = settings_load();
     if (rc) {
-        LOG_ERR("Settings load failed: %d", rc);
-        return rc;
+         LOG_WRN("Settings load failed: %d, attempting cleanup", rc);
+
+        // Try to clean up and retry
+        rc = cleanup_corrupted_nvs();
+        if (rc) {
+            return rc;
+        }
+
+        // Retry settings load
+        rc = settings_load();
+        if (rc) {
+            LOG_ERR("Settings load failed after cleanup: %d", rc);
+            return rc;
     }
 
     LOG_INF("Config settings initialized");
-
-    k_msleep(100);
     return 0;
 }
 
