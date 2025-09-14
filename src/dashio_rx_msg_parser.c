@@ -124,7 +124,6 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 safe_parse_uint8(dm->msg_tokens[3], &rx_msg->control_data.cfg_request.screen_width);
             }
             break;
-
         case DASHIO_CONTROL_DASHIO:
         case DASHIO_CONTROL_WIFI:
             // Format: device_id + control + credential + password
@@ -136,7 +135,12 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 }
             }
             break;
-
+        case DASHIO_CONTROL_BUTTON:
+            // Format: device_id + control + control_id
+            if (dm->token_len >= 3) {
+                rx_msg->control_id_hash = fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+            }
+            break;
         case DASHIO_CONTROL_KNOB:
         case DASHIO_CONTROL_SLIDER:
             // Format: device_id + control + control_id + value
@@ -147,7 +151,6 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 }
             }
             break;
-
         case DASHIO_CONTROL_TEXT:
         case DASHIO_CONTROL_COLOR:
         case DASHIO_CONTROL_DEVICE_NAME:
@@ -158,7 +161,6 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 if (!rx_msg->control_data.text) return -ENOMEM;
             }
             break;
-
         case DASHIO_CONTROL_SELECTOR:
             // Format: device_id + control + control_id + value
             if (dm->token_len >= 4) {
@@ -168,7 +170,6 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 }
             }
             break;
-
         default:
             // Unknown control type - basic parsing only
             break;

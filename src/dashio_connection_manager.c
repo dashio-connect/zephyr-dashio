@@ -55,6 +55,7 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
     return 0;
 }
 
+
 uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id_hash) {
     uint64_t key = make_combined_key(control_type, control_id_hash);
     printk("Handler key: %llu\n", key);
@@ -368,6 +369,10 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         case DASHIO_CONTROL_CONFIG:
             printk("Rx: CONFIG\n");
             dashio_send_config(&rx_message->dashio_from_connection, rx_message->control_data.cfg_request.req_id, rx_message->control_data.cfg_request.screen_width);
+            break;
+        case DASHIO_CONTROL_STATUS:
+            // TODO: Status
+            printk("Rx: STATUS\n");
             break;
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
