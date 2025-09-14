@@ -225,9 +225,6 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
     if (c1_defined) {
 #ifdef CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
         len = snprintf(buffer, buffer_size, "%d", CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION);
-        if (len >= buffer_size) {
-            return -1; // Buffer overflow
-        }
 #endif
 
         // Add c2 if defined, or empty field if c3 is defined
