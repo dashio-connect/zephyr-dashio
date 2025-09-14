@@ -26,7 +26,7 @@ static struct config_info config_infos[3] = {0};
 // Settings keys for configs
 #define CONFIG1_HASH_KEY "dashio_cfg/config1/hash"
 #define CONFIG1_SIZE_KEY "dashio_cfg/config1/size"
-#define CONFIG1_CHUNK_KEY "dashio_cfg/config1/chunk"  // Will append chunk number
+#define CONFIG1_CHUNK_KEY "dashio_cfg/config1/chunk"
 
 #define CONFIG2_HASH_KEY "dashio_cfg/config2/hash"
 #define CONFIG2_SIZE_KEY "dashio_cfg/config2/size"
