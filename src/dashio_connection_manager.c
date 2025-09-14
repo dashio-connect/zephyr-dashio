@@ -47,8 +47,6 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
         handler_table[i] = handler_table[i - 1];
     }
 
-    printk("Handler inserted pos: %d, key: %llu\n", insert_pos, key);
-
     // Insert the new handler
     handler_table[insert_pos] = (msg_handler_entry_t){
         .combined_key = key,
@@ -61,16 +59,10 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
 
 uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id_hash) {
     uint64_t key = make_combined_key(control_type, control_id_hash);
-    printk("Handler key: %llu\n", key);
-
-    // Binary search only in the filled portion of the array
     uint16_t left = 0, right = handler_count - 1;
 
     while (left <= right) {
-        uint16_t mid = left + (right - left) / 2;  // Avoid potential overflow
-
-        printk("Checking pos %d, key: %llu\n", mid, handler_table[mid].combined_key);
-
+        uint16_t mid = left + (right - left) / 2;
         if (handler_table[mid].combined_key == key) {
             return mid;
         }
@@ -81,7 +73,6 @@ uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id
             right = mid - 1;
         }
     }
-
     return 0xFFFF;  // Not found
 }
 
