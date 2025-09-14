@@ -46,7 +46,7 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
             break;
         }
     }
-    printk("Hander inserted pos: %d, key: %llu", insert_pos, key);
+    printk("Hander inserted pos: %d, key: %llu\n", insert_pos, key);
     handler_table[insert_pos] = (msg_handler_entry_t){
         .combined_key = key,
         .handler = handler
@@ -57,7 +57,7 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
 
 uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id_hash) {
     uint64_t key = make_combined_key(control_type, control_id_hash);
-    printk ("Handler key: %llu", key);
+    printk("Handler key: %llu\n", key);
     uint16_t left = 0, right = DASHIO_MAX_TOTAL_MSG_HANDLERS - 1;
     while (left <= right) {
         uint16_t mid = (left + right) / 2;
@@ -378,7 +378,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         default:
             {
                 uint16_t index = find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
-                printk("Handler found at pos: %d", index);
+                printk("Handler found at pos: %d\n", index);
                 if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS){
                     handler_table[index].handler(rx_message);
                 }
