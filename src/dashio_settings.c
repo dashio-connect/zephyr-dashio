@@ -215,7 +215,7 @@ static int config_settings_set(const char *key, size_t len, settings_read_cb rea
 }
 
 // Settings handler
-SETTINGS_STATIC_HANDLER_DEFINE(dashio, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
 
 // Check if config needs to be updated
 static bool config_needs_update(uint32_t config_id, const char *data, size_t len)
