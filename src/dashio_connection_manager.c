@@ -31,47 +31,58 @@ static uint16_t handler_count = 0;
 dashio_device_t dashio_device;
 
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id, dashio_handler_t handler) {
-
     if (handler_count >= DASHIO_MAX_TOTAL_MSG_HANDLERS) return -ENOMEM;
 
     uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
     uint64_t key = make_combined_key(control_type, id_hash);
-    // Keep sorted for binary search
-    int insert_pos = handler_count;
-    for (int i = DASHIO_MAX_TOTAL_MSG_HANDLERS - 1; i >= 0; i--) {
-        if (handler_table[i].combined_key > id_hash) {
-            handler_table[i + 1] = handler_table[i];
-            insert_pos = i;
-        } else {
-            break;
-        }
+
+    // Find insertion position to keep array sorted
+    int insert_pos = 0;
+    while (insert_pos < handler_count && handler_table[insert_pos].combined_key < key) {
+        insert_pos++;
     }
-    printk("Hander inserted pos: %d, key: %llu\n", insert_pos, key);
+
+    // Shift elements to the right to make space
+    for (int i = handler_count; i > insert_pos; i--) {
+        handler_table[i] = handler_table[i - 1];
+    }
+
+    printk("Handler inserted pos: %d, key: %llu\n", insert_pos, key);
+
+    // Insert the new handler
     handler_table[insert_pos] = (msg_handler_entry_t){
         .combined_key = key,
         .handler = handler
     };
+
     handler_count++;
     return 0;
 }
 
-
 uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id_hash) {
     uint64_t key = make_combined_key(control_type, control_id_hash);
     printk("Handler key: %llu\n", key);
-    uint16_t left = 0, right = DASHIO_MAX_TOTAL_MSG_HANDLERS - 1;
+
+    // Binary search only in the filled portion of the array
+    uint16_t left = 0, right = handler_count - 1;
+
     while (left <= right) {
-        uint16_t mid = (left + right) / 2;
+        uint16_t mid = left + (right - left) / 2;  // Avoid potential overflow
+
+        printk("Checking pos %d, key: %llu\n", mid, handler_table[mid].combined_key);
+
         if (handler_table[mid].combined_key == key) {
             return mid;
         }
+
         if (handler_table[mid].combined_key < key) {
             left = mid + 1;
         } else {
             right = mid - 1;
         }
     }
-    return 0xFFFF;
+
+    return 0xFFFF;  // Not found
 }
 
 // Free a message slot back to the pool
