@@ -302,7 +302,6 @@ inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t contr
 /****************************/
 
 bool is_message_send_complete(dashio_tx_message_t *msg);
-
 /* Lock a message for reading (connections should call this) */
 int lock_message_for_read(dashio_tx_message_t *msg, k_timeout_t timeout);
 /* Unlock a message after reading */
@@ -488,6 +487,7 @@ int dashio_save_device_type(const char *new_device_type, const size_t new_device
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
 int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout);
+int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout);
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value
  * Format: "YYYY-MM-DDTHH:MM:SSZ"

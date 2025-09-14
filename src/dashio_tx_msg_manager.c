@@ -222,6 +222,25 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
     return -ETIMEDOUT;
 }
 
+/* Wait for connections to be free */
+int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+{
+    uint32_t target_mask  = (1 << tx_msg->dashio_to_connection.connection);
+    uint32_t busy_connections;
+    int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
+
+    do {
+        busy_connections = atomic_get(&connection_busy_mask) & target_mask;
+        if (busy_connections == DASHIO_SEQUENCE_BIT) {
+            return 0; /* All target connections are free */
+        }
+        k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
+
+    } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
+
+    return -ETIMEDOUT;
+}
+
 /* Mark connections as busy */
 static void mark_connections_busy(uint32_t target_mask)
 {
@@ -310,7 +329,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         printk("send message wait for connection timeout");
         return;
     }
-    message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection); //| DASHIO_SEQUENCE_BIT;
+    message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection) | DASHIO_SEQUENCE_BIT;
     message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
     dashio_conn_copy(dashio_to_connection, &message_pool[CONFIG_INDEX].dashio_to_connection);
     send_message_internal(&message_pool[CONFIG_INDEX]);
@@ -346,5 +365,5 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         default:
             break;
     }
-    //dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
+    dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
 }

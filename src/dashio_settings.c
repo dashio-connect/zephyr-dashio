@@ -143,76 +143,76 @@ ssize_t dashio_load_device_type(char *device_type, size_t device_type_len) {
 }
 
 // Settings load callback
-static int config_settings_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
-{
-    const char *next;
-    int rc;
+// static int config_settings_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
+// {
+//     const char *next;
+//     int rc;
 
-    LOG_DBG("Loading setting: %s", key);
+//     LOG_DBG("Loading setting: %s", key);
 
-    // Parse config1 settings
-    if (settings_name_steq(key, "config1", &next) && next) {
-        if (settings_name_steq(next, "hash", NULL)) {
-            if (len == sizeof(uint64_t)) {
-                rc = read_cb(cb_arg, &config_infos[0].stored_hash, len);
-                if (rc >= 0) {
-                    config_infos[0].has_stored_data = true;
-                    LOG_DBG("Loaded config1 hash: 0x%016llx", config_infos[0].stored_hash);
-                }
-                return rc;
-            }
-        } else if (settings_name_steq(next, "size", NULL)) {
-            if (len == sizeof(size_t)) {
-                rc = read_cb(cb_arg, &config_infos[0].stored_size, len);
-                LOG_DBG("Loaded config1 size: %d", config_infos[0].stored_size);
-                return rc;
-            }
-        }
-        // chunk data is loaded on-demand, not during init
-    }
+//     // Parse config1 settings
+//     if (settings_name_steq(key, "config1", &next) && next) {
+//         if (settings_name_steq(next, "hash", NULL)) {
+//             if (len == sizeof(uint64_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[0].stored_hash, len);
+//                 if (rc >= 0) {
+//                     config_infos[0].has_stored_data = true;
+//                     LOG_DBG("Loaded config1 hash: 0x%016llx", config_infos[0].stored_hash);
+//                 }
+//                 return rc;
+//             }
+//         } else if (settings_name_steq(next, "size", NULL)) {
+//             if (len == sizeof(size_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[0].stored_size, len);
+//                 LOG_DBG("Loaded config1 size: %d", config_infos[0].stored_size);
+//                 return rc;
+//             }
+//         }
+//         // chunk data is loaded on-demand, not during init
+//     }
 
-    // Parse config2 settings
-    if (settings_name_steq(key, "config2", &next) && next) {
-        if (settings_name_steq(next, "hash", NULL)) {
-            if (len == sizeof(uint64_t)) {
-                rc = read_cb(cb_arg, &config_infos[1].stored_hash, len);
-                if (rc >= 0) {
-                    config_infos[1].has_stored_data = true;
-                    LOG_DBG("Loaded config2 hash: 0x%016llx", config_infos[1].stored_hash);
-                }
-                return rc;
-            }
-        } else if (settings_name_steq(next, "size", NULL)) {
-            if (len == sizeof(size_t)) {
-                rc = read_cb(cb_arg, &config_infos[1].stored_size, len);
-                LOG_DBG("Loaded config2 size: %d", config_infos[1].stored_size);
-                return rc;
-            }
-        }
-    }
+//     // Parse config2 settings
+//     if (settings_name_steq(key, "config2", &next) && next) {
+//         if (settings_name_steq(next, "hash", NULL)) {
+//             if (len == sizeof(uint64_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[1].stored_hash, len);
+//                 if (rc >= 0) {
+//                     config_infos[1].has_stored_data = true;
+//                     LOG_DBG("Loaded config2 hash: 0x%016llx", config_infos[1].stored_hash);
+//                 }
+//                 return rc;
+//             }
+//         } else if (settings_name_steq(next, "size", NULL)) {
+//             if (len == sizeof(size_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[1].stored_size, len);
+//                 LOG_DBG("Loaded config2 size: %d", config_infos[1].stored_size);
+//                 return rc;
+//             }
+//         }
+//     }
 
-    // Parse config3 settings
-    if (settings_name_steq(key, "config3", &next) && next) {
-        if (settings_name_steq(next, "hash", NULL)) {
-            if (len == sizeof(uint64_t)) {
-                rc = read_cb(cb_arg, &config_infos[2].stored_hash, len);
-                if (rc >= 0) {
-                    config_infos[2].has_stored_data = true;
-                    LOG_DBG("Loaded config3 hash: 0x%016llx", config_infos[2].stored_hash);
-                }
-                return rc;
-            }
-        } else if (settings_name_steq(next, "size", NULL)) {
-            if (len == sizeof(size_t)) {
-                rc = read_cb(cb_arg, &config_infos[2].stored_size, len);
-                LOG_DBG("Loaded config3 size: %d", config_infos[2].stored_size);
-                return rc;
-            }
-        }
-    }
+//     // Parse config3 settings
+//     if (settings_name_steq(key, "config3", &next) && next) {
+//         if (settings_name_steq(next, "hash", NULL)) {
+//             if (len == sizeof(uint64_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[2].stored_hash, len);
+//                 if (rc >= 0) {
+//                     config_infos[2].has_stored_data = true;
+//                     LOG_DBG("Loaded config3 hash: 0x%016llx", config_infos[2].stored_hash);
+//                 }
+//                 return rc;
+//             }
+//         } else if (settings_name_steq(next, "size", NULL)) {
+//             if (len == sizeof(size_t)) {
+//                 rc = read_cb(cb_arg, &config_infos[2].stored_size, len);
+//                 LOG_DBG("Loaded config3 size: %d", config_infos[2].stored_size);
+//                 return rc;
+//             }
+//         }
+//     }
 
-    return 0;
-}
+//     return 0;
+// }
 
 // Settings handler
 // SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
@@ -623,7 +623,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
         LOG_INF("Loading chunk %d: key='%s', expected_size=%d", chunk_num, chunk_key_buf, chunk_size);
 
-        int rc = wait_for_connections_free(tx_message, K_MSEC(1000));
+        int rc = sequence_wait_for_connections_free(tx_message, K_MSEC(1000));
         if (rc != 0) {
             printk("send message wait for connection timeout");
             return -EIO;
