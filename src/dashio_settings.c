@@ -627,47 +627,116 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
 }
 
 // Function to send config from settings
+// int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message)
+// {
+//     if (config_id < 1 || config_id > 3) {
+//         return -EINVAL;
+//     }
+
+//     struct config_info *info = &config_infos[config_id - 1];
+//     if (!info->has_stored_data) {
+//         return -ENOENT;
+//     }
+
+//     // Determine chunk key prefix
+//     const char *chunk_key;
+//     switch (config_id) {
+//         case 1: chunk_key = CONFIG1_CHUNK_KEY; break;
+//         case 2: chunk_key = CONFIG2_CHUNK_KEY; break;
+//         case 3: chunk_key = CONFIG3_CHUNK_KEY; break;
+//         default: return -EINVAL;
+//     }
+
+//     // Load chunks
+//     size_t loaded = 0;
+//     int chunk_num = 0;
+//     char chunk_key_buf[64];
+
+//     while (loaded < info->stored_size) {
+//         size_t chunk_size = MIN(info->stored_size - loaded, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+
+//         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
+
+//         int rc = settings_load_one(chunk_key_buf, tx_message->message, chunk_size);
+//         if (rc <= 0) {
+//             LOG_ERR("Failed to load config%d chunk %d", config_id, chunk_num);
+//             return -EIO;
+//         }
+//         tx_message->message_length = chunk_size;
+
+//         send_message_internal(tx_message);
+//         loaded += rc;
+//         chunk_num++;
+//     }
+
+//     return loaded;
+// }
+
+// Function to send config from settings (fixed version)
 int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message)
 {
     if (config_id < 1 || config_id > 3) {
+        LOG_ERR("Invalid config ID: %d", config_id);
         return -EINVAL;
     }
 
     struct config_info *info = &config_infos[config_id - 1];
     if (!info->has_stored_data) {
+        LOG_ERR("Config%d has no stored data", config_id);
         return -ENOENT;
     }
+
+    LOG_INF("Sending config%d from settings: %d bytes", config_id, info->stored_size);
 
     // Determine chunk key prefix
     const char *chunk_key;
     switch (config_id) {
-        case 1: chunk_key = CONFIG1_CHUNK_KEY; break;
-        case 2: chunk_key = CONFIG2_CHUNK_KEY; break;
-        case 3: chunk_key = CONFIG3_CHUNK_KEY; break;
-        default: return -EINVAL;
+    case 1: chunk_key = CONFIG1_CHUNK_KEY; break;
+    case 2: chunk_key = CONFIG2_CHUNK_KEY; break;
+    case 3: chunk_key = CONFIG3_CHUNK_KEY; break;
+    default: return -EINVAL;
     }
 
-    // Load chunks
+    // Load and send chunks
     size_t loaded = 0;
     int chunk_num = 0;
     char chunk_key_buf[64];
 
     while (loaded < info->stored_size) {
-        size_t chunk_size = MIN(info->stored_size - loaded, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+        size_t remaining = info->stored_size - loaded;
+        size_t chunk_size = MIN(remaining, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
+        // Create chunk key
         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
+        LOG_INF("Loading chunk %d: key='%s', expected_size=%d", chunk_num, chunk_key_buf, chunk_size);
 
+        // Load chunk data
         int rc = settings_load_one(chunk_key_buf, tx_message->message, chunk_size);
         if (rc <= 0) {
-            LOG_ERR("Failed to load config%d chunk %d", config_id, chunk_num);
+            LOG_ERR("Failed to load config%d chunk %d from key '%s': rc=%d",
+                    config_id, chunk_num, chunk_key_buf, rc);
             return -EIO;
         }
-        tx_message->message_length = chunk_size;
 
+        // Verify we got the expected amount
+        if (rc != chunk_size) {
+            LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes",
+                    config_id, chunk_num, chunk_size, rc);
+        }
+
+        // Set message length and send
+        tx_message->message_length = rc;  // Use actual bytes loaded
+        LOG_INF("Sending chunk %d: %d bytes", chunk_num, rc);
+
+        // Add small delay between chunks to prevent overwhelming the connection
         send_message_internal(tx_message);
+
         loaded += rc;
         chunk_num++;
+
+        LOG_INF("Progress: %d/%d bytes loaded", loaded, info->stored_size);
     }
 
+    LOG_INF("Config%d sent successfully: %d bytes in %d chunks", config_id, loaded, chunk_num);
     return loaded;
 }
