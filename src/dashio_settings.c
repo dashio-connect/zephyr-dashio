@@ -710,8 +710,14 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
         snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
         LOG_INF("Loading chunk %d: key='%s', expected_size=%d", chunk_num, chunk_key_buf, chunk_size);
 
+        int rc = wait_for_connections_free(tx_message, K_MSEC(1000));
+        if (rc != 0) {
+            printk("send message wait for connection timeout");
+            return -EIO;
+        }
+
         // Load chunk data
-        int rc = settings_load_one(chunk_key_buf, tx_message->message, chunk_size);
+        rc = settings_load_one(chunk_key_buf, tx_message->message, chunk_size);
         if (rc <= 0) {
             LOG_ERR("Failed to load config%d chunk %d from key '%s': rc=%d",
                     config_id, chunk_num, chunk_key_buf, rc);

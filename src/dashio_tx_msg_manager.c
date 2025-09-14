@@ -211,7 +211,6 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 
     do {
         busy_connections = atomic_get(&connection_busy_mask) & target_mask;
-        printk("busy connection: %d", busy_connections);
         if (busy_connections == 0) {
             return 0; /* All target connections are free */
         }
@@ -305,9 +304,21 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
     if (dashio_to_connection == NULL){
         return;
     }
+    /* Wait for target connections to be free */
+    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(1000));
+    if (ret != 0) {
+        printk("send message wait for connection timeout");
+        return;
+    }
     message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection); //| DASHIO_SEQUENCE_BIT;
     message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
     send_message_internal(&message_pool[CONFIG_INDEX]);
+
+    ret = wait_for_connections_free(dashio_to_connection, K_MSEC(1000));
+    if (ret != 0) {
+        printk("send message wait for connection timeout");
+        return;
+    }
     switch (config_number){
         case 1:
             if (has_cfg_1) {

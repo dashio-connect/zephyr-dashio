@@ -487,6 +487,7 @@ ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
+int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout);
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value
  * Format: "YYYY-MM-DDTHH:MM:SSZ"
