@@ -72,6 +72,8 @@
     bool has_cfg_3 = false;
 #endif
 
+extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
+
 // Message structure pool (fixed size)
 static int status_count = 0;
 static int total_count = 0;
