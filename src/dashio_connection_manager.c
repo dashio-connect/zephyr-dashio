@@ -366,7 +366,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
             break;
         case DASHIO_CONTROL_CONFIG:
             printk("Rx: CONFIG\n");
-            // TODO: Send CONFIG
+            dashio_send_config(&rx_message->dashio_from_connection, rx_message->control_data.cfg_request.req_id, rx_message->control_data.cfg_request.screen_width);
             break;
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:

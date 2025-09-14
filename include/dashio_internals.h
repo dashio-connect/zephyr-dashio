@@ -31,6 +31,8 @@ extern "C" {
 #define DASHIO_SERIAL_CONN_BIT      (1 << DASHIO_SERIAL_CONN)
 #define DASHIO_QUEUE_CONN_BIT       (1 << DASHIO_QUEUE_CONN)
 
+#define DASHIO_SEQUENCE_BIT         (1 << DASHIO_ALL_CONN) // Used to signal consecutive transmit of CFG message.
+
 /* Build DASHIO_ALL_CONN_BIT step by step */
 #define DASHIO_ALL_CONN_BIT_BASE 0x00
 
@@ -70,6 +72,7 @@ extern "C" {
     | DASHIO_ALL_CONN_BIT_MQTT \
     | DASHIO_ALL_CONN_BIT_SERIAL \
     | DASHIO_ALL_CONN_BIT_QUEUE \
+    | DASHIO_SEQUENCE_BIT
 )
 
 #ifndef  CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
@@ -309,7 +312,7 @@ void unlock_message_after_read(dashio_tx_message_t *msg);
 void dashio_send_who(const dashio_connection_t *dashio_to_connection);
 
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
-
+void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number);
 /* Helper function prototypes */
 /**
  * @brief Copy dashio_connection
@@ -470,6 +473,10 @@ const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
 int dashio_message_system_init(const dashio_device_t *dashio_device, const char *device_name);
 
 void dashio_send_complete(dashio_connection_type conn_type);
+
+int send_message_internal(dashio_tx_message_t *tx_msg);
+
+int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message);
 
 int config_settings_init(void);
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);

@@ -30,7 +30,7 @@
     #if __has_include("config_1.c64")
         const char config_1[] =
         #include "config_1.c64"
-        ;
+        "\n"; \\ Append newline
     #else
         #pragma message("Warning: config_1.c64 not found")
         const char config_1[] = "";
@@ -46,7 +46,7 @@
     #if __has_include("config_2.c64")
         const char config_2[] =
         #include "config_2.c64"
-        ;
+        "\n"; \\ Append newline
     #else
         #pragma message("Warning: Config file 2 not found")
         const char config_2[] = "";
@@ -62,7 +62,7 @@
     #if __has_include("config_3.c64")
         const char config_3[] =
         #include "config_3.c64"
-        ;
+        "\n"; \\ Append newline
     #else
         #pragma message("Warning: Config file 3 not found")
         const char config_3[] = "";
@@ -234,7 +234,7 @@ void dashio_mark_connections_free(uint32_t target_mask)
 }
 
 /* Core send function */
-static int send_message_internal(dashio_tx_message_t *tx_msg)
+int send_message_internal(dashio_tx_message_t *tx_msg)
 {
 
     /* Wait for target connections to be free */
@@ -297,36 +297,43 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
 
-void dashio_send_config(const dashio_connection_t *dashio_to_connection, int config_number){
+void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number){
+    if (dashio_to_connection == NULL){
+        return;
+    }
+    message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection) | DASHIO_SEQUENCE_BIT;
+    message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device->device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+    send_message_internal(&message_pool[CONFIG_INDEX]);
     switch (config_number){
         case 1:
             if (has_cfg_1) {
-
+                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_2) {
-
+                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_3) {
-
+                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
             }
             break;
         case 2:
             if (has_cfg_2){
-
+                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_1) {
-
+                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_3) {
-
+                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
             }
             break;
         case 3:
             if (has_cfg_3){
-
+                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_2) {
-
+                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_1) {
-
+                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
             }
             break;
         default:
             break;
     }
+    dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
 }
