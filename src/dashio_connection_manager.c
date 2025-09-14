@@ -30,7 +30,6 @@ static uint16_t handler_count = 0;
 
 dashio_device_t dashio_device;
 
-
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id, dashio_handler_t handler) {
 
     if (handler_count >= DASHIO_MAX_TOTAL_MSG_HANDLERS) return -ENOMEM;

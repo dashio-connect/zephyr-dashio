@@ -17,12 +17,12 @@
 #define DASHIO_SMALL_POOL_SIZE  22
 #define DASHIO_LONG_POOL_SIZE 11
 
-#define MAX_PENDING_SENDS 8
-
 #define WHO_INDEX 0
 #define CONNECT_INDEX 1
 #define CONFIG_INDEX 2
-
+// #define NAME_INDEX 3
+// #define CLK_INDEX 4
+// #define DATA_INDEX 5
 
 // First config file
 #ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
@@ -72,15 +72,13 @@
     bool has_cfg_3 = false;
 #endif
 
-
 // Message structure pool (fixed size)
 static int status_count = 0;
 static int total_count = 0;
 
 /* Message Array and management */
 static dashio_tx_message_t message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 3]; // Add two for WHO, CFG, and CONNECT messages
-static dashio_tx_message_t* status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS];
-
+static dashio_tx_message_t* status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS]; // Pointers to status messages
 
 // Tiered message buffer pools
 K_MEM_SLAB_DEFINE(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
@@ -95,7 +93,6 @@ static const struct {
     [MSG_POOL_SMALL]  = { &small_msg_pool,  DASHIO_MSG_SIZE_SMALL,  "small" },
     [MSG_POOL_LONG] = { &long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, "long" }
 };
-
 
 static struct k_mutex pool_lock;
 static uint32_t next_message_id = 1;
@@ -115,14 +112,12 @@ ZBUS_CHAN_DEFINE(
     ZBUS_MSG_INIT(0)
 );
 
-
 // Determine which pool tier to use based on message length
 static msg_pool_tier_t get_pool_tier(size_t length) {
     if (length <= DASHIO_MSG_SIZE_SMALL) return MSG_POOL_SMALL;
     if (length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) return MSG_POOL_LONG;
     return MSG_POOL_COUNT; // Invalid
 }
-
 
 // Allocate message buffer from appropriate tier
 static char* alloc_message_buffer(size_t length, msg_pool_tier_t *tier) {
@@ -167,8 +162,8 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
         }
         snprintk(_device_name, 25, "%s", device_name);
     }
-    /* load the configs*/
 
+    /* load the configs*/
     if (has_cfg_1){
         save_config1_if_changed(config_1);
     }

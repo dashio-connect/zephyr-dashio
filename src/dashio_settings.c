@@ -404,7 +404,7 @@ int config_settings_init(void)
     return 0;
 }
 
-// Optional: Function to load config from settings (if needed elsewhere)
+// Optional: Function to load config from settings
 int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_size)
 {
     if (config_id < 1 || config_id > 3) {
