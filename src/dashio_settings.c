@@ -338,34 +338,6 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
     return 0;
 }
 
-// Main function to save config if needed
-// int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
-// {
-//     if (!data || len == 0) {
-//         LOG_WRN("Invalid config data for ID %d", config_id);
-//         return -EINVAL;
-//     }
-
-//     // Check if update is needed
-//     if (!config_needs_update(config_id, data, len)) {
-//         LOG_DBG("Config%d is up to date", config_id);
-//         return 0;  // No update needed
-//     }
-
-//     LOG_INF("Updating config%d in settings (%d bytes)", config_id, len);
-
-//     // Save to settings
-//     int rc = save_config_to_settings(config_id, data, len);
-//     if (rc < 0) {
-//         LOG_ERR("Failed to save config%d to settings: %d", config_id, rc);
-//         return rc;
-//     }
-
-//     LOG_INF("Config%d successfully saved to settings", config_id);
-//     return 1;  // Updated
-// }
-
-
 int cleanup_corrupted_nvs(void){
     LOG_WRN("Cleaning up potentially corrupted NVS...");
 
@@ -498,58 +470,7 @@ static int config_settings_handler(const char *key, size_t len, settings_read_cb
     return 0;
 }
 
-static struct settings_handler config_settings_handler_struct = {
-    .name = "dashio_cfg",
-    .h_set = config_settings_handler
-};
-
-
-int init_config_system_debug(void)
-{
-    LOG_INF("Initializing config system with debug...");
-
-    // Clear all config_info first
-    for (int i = 0; i < 3; i++) {
-        config_infos[i].has_stored_data = false;
-        config_infos[i].stored_size = 0;
-        config_infos[i].stored_hash = 0;
-    }
-
-    // Initialize settings subsystem
-    int rc = settings_subsys_init();
-    if (rc) {
-        LOG_ERR("Settings subsystem init failed: %d", rc);
-        return rc;
-    }
-
-    // Register our handler
-    rc = settings_register(&config_settings_handler_struct);
-    if (rc) {
-        LOG_ERR("Settings register failed: %d", rc);
-        return rc;
-    }
-
-    LOG_INF("Loading settings...");
-    rc = settings_load();
-    if (rc) {
-        LOG_WRN("Settings load returned: %d", rc);
-    } else {
-        LOG_INF("Settings load completed successfully");
-    }
-
-    // Print what we loaded
-    for (int i = 0; i < 3; i++) {
-        struct config_info *info = &config_infos[i];
-        LOG_INF("Config%d loaded: has_data=%s, size=%d, hash=0x%016llx",
-                i+1, info->has_stored_data ? "true" : "false",
-                info->stored_size, info->stored_hash);
-    }
-
-    LOG_INF("Config system initialized");
-    return 0;
-}
-
-// Simple working version - manually populate config_infos
+// manually populate config_infos
 int config_settings_init(void)
 {
     LOG_INF("Initializing config system...");
@@ -656,76 +577,6 @@ int save_config3_if_changed(const char *config3_data)
 {
     return save_config_if_changed(3, config3_data, strlen(config3_data));
 }
-
-// // Initialize settings subsystem and load existing data
-// int config_settings_init(void) {
-//     LOG_INF("Initializing config system...");
-//     int rc = settings_subsys_init();
-//     if (rc) {
-//         LOG_ERR("Settings subsystem init failed: %d", rc);
-//         return rc;
-//     }
-
-//     // Load existing settings
-//     rc = settings_load();
-//     if (rc) {
-//          LOG_WRN("Settings load failed: %d, attempting cleanup", rc);
-
-//         // Try to clean up and retry
-//         rc = cleanup_corrupted_nvs();
-//         if (rc) {
-//             return rc;
-//         }
-
-//         // Retry settings load
-//         rc = settings_load();
-//         if (rc) {
-//             LOG_ERR("Settings load failed after cleanup: %d", rc);
-//             return rc;
-//         }
-//     }
-
-//     LOG_INF("Config settings initialized");
-//     return 0;
-// }
-
-// int config_settings_init(void)
-// {
-//     LOG_INF("Initializing config system...");
-
-//     // Clear all config_info first
-//     for (int i = 0; i < 3; i++) {
-//         config_infos[i].has_stored_data = false;
-//         config_infos[i].stored_size = 0;
-//         config_infos[i].stored_hash = 0;
-//     }
-
-//     // Initialize settings subsystem
-//     int rc = settings_subsys_init();
-//     if (rc) {
-//         LOG_ERR("Settings subsystem init failed: %d", rc);
-//         return rc;
-//     }
-
-//     LOG_INF("Loading settings (ignoring errors)...");
-//     rc = settings_load();
-//     LOG_INF("Settings load returned: %d", rc);
-
-//     // Try to manually load some settings to see what's there
-//     size_t size_val = 0;
-//     uint64_t hash_val = 0;
-
-//     // Test loading config1 size
-//     rc = settings_load_one("dashio_cfg/config1/size", &size_val, sizeof(size_val));
-//     LOG_INF("Manual load config1 size: rc=%d, value=%d", rc, size_val);
-
-//     // Test loading config1 hash
-//     rc = settings_load_one("dashio_cfg/config1/hash", &hash_val, sizeof(hash_val));
-//     LOG_INF("Manual load config1 hash: rc=%d, value=0x%016llx", rc, hash_val);
-
-//     LOG_INF("Config system initialized (manual test mode)");
-//     return 0;
-// }
 
 // Function to load config from settings
 int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_size)
