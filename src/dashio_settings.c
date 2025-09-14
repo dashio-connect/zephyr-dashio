@@ -464,10 +464,6 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
         return -ENOENT;
     }
 
-    if (CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH > buffer_size) {
-        return -ENOMEM;
-    }
-
     // Determine chunk key prefix
     const char *chunk_key;
     switch (config_id) {

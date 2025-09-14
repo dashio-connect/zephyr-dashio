@@ -304,7 +304,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         return;
     }
     message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection) | DASHIO_SEQUENCE_BIT;
-    message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device->device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+    message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
     send_message_internal(&message_pool[CONFIG_INDEX]);
     switch (config_number){
         case 1:
