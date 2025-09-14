@@ -365,6 +365,29 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
 //     return 1;  // Updated
 // }
 
+
+int cleanup_corrupted_nvs(void)
+{
+    LOG_WRN("Cleaning up potentially corrupted NVS...");
+
+    // Delete all config settings to start fresh
+    int rc = settings_delete("dashio_cfg");
+    if (rc && rc != -ENOENT) {
+        LOG_ERR("Failed to delete dashio_cfg settings: %d", rc);
+        return rc;
+    }
+
+    // Commit the changes
+    rc = settings_commit();
+    if (rc) {
+        LOG_ERR("Failed to commit settings cleanup: %d", rc);
+        return rc;
+    }
+
+    LOG_INF("NVS cleanup completed");
+    return 0;
+}
+
 int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
 {
     if (!data || len == 0) {
