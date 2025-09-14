@@ -366,8 +366,7 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
 // }
 
 
-int cleanup_corrupted_nvs(void)
-{
+int cleanup_corrupted_nvs(void){
     LOG_WRN("Cleaning up potentially corrupted NVS...");
 
     // Delete all config settings to start fresh
@@ -388,8 +387,7 @@ int cleanup_corrupted_nvs(void)
     return 0;
 }
 
-int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
-{
+int save_config_if_changed(uint32_t config_id, const char *data, size_t len){
     if (!data || len == 0) {
         LOG_WRN("Invalid config data for ID %d", config_id);
         return -EINVAL;
@@ -449,8 +447,7 @@ int save_config3_if_changed(const char *config3_data)
 }
 
 // Initialize settings subsystem and load existing data
-int config_settings_init(void)
-{
+int config_settings_init(void) {
     LOG_INF("Initializing config system...");
     int rc = settings_subsys_init();
     if (rc) {
@@ -474,6 +471,7 @@ int config_settings_init(void)
         if (rc) {
             LOG_ERR("Settings load failed after cleanup: %d", rc);
             return rc;
+        }
     }
 
     LOG_INF("Config settings initialized");
