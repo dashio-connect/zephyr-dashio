@@ -519,80 +519,9 @@ int save_config3_if_changed(const char *config3_data)
 //     return 0;
 // }
 
-// 2. Settings handler to see what gets loaded
-static int config_settings_handler(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
-{
-    LOG_INF("Settings handler called: key='%s', len=%d", key ? key : "NULL", len);
-
-    if (!key) {
-        return -ENOENT;
-    }
-
-    // Parse config1, config2, config3
-    uint32_t config_id = 0;
-    const char *suffix = NULL;
-
-    if (strncmp(key, "config1/", 8) == 0) {
-        config_id = 1;
-        suffix = key + 8;
-    } else if (strncmp(key, "config2/", 8) == 0) {
-        config_id = 2;
-        suffix = key + 8;
-    } else if (strncmp(key, "config3/", 8) == 0) {
-        config_id = 3;
-        suffix = key + 8;
-    } else {
-        LOG_WRN("Unknown settings key: %s", key);
-        return 0; // Ignore unknown keys
-    }
-
-    struct config_info *info = &config_infos[config_id - 1];
-
-    if (strcmp(suffix, "size") == 0) {
-        if (len != sizeof(size_t)) {
-            LOG_ERR("Config%d size entry has wrong length: %d", config_id, len);
-            return -EINVAL;
-        }
-
-        size_t size;
-        int rc = read_cb(cb_arg, &size, sizeof(size));
-        if (rc < 0) {
-            LOG_ERR("Failed to read config%d size: %d", config_id, rc);
-            return rc;
-        }
-
-        info->stored_size = size;
-        LOG_INF("Loaded config%d size: %d", config_id, size);
-
-    } else if (strcmp(suffix, "hash") == 0) {
-        if (len != sizeof(uint64_t)) {
-            LOG_ERR("Config%d hash entry has wrong length: %d", config_id, len);
-            return -EINVAL;
-        }
-
-        uint64_t hash;
-        int rc = read_cb(cb_arg, &hash, sizeof(hash));
-        if (rc < 0) {
-            LOG_ERR("Failed to read config%d hash: %d", config_id, rc);
-            return rc;
-        }
-
-        info->stored_hash = hash;
-        info->has_stored_data = true; // Mark as having data
-        LOG_INF("Loaded config%d hash: 0x%016llx", config_id, hash);
-
-    } else if (strncmp(suffix, "chunk/", 6) == 0) {
-        // Just log that we found chunk data, don't need to load it here
-        LOG_DBG("Found config%d chunk data: %s", config_id, suffix);
-    }
-
-    return 0;
-}
-
-// 3. Initialize settings with handler
 int config_settings_init(void)
 {
-    LOG_INF("Initializing config system with debug...");
+    LOG_INF("Initializing config system...");
 
     // Clear all config_info first
     for (int i = 0; i < 3; i++) {
@@ -608,30 +537,23 @@ int config_settings_init(void)
         return rc;
     }
 
-    // Register our handler
-    rc = settings_register("dashio_cfg", config_settings_handler);
-    if (rc) {
-        LOG_ERR("Settings register failed: %d", rc);
-        return rc;
-    }
-
-    LOG_INF("Loading settings...");
+    LOG_INF("Loading settings (ignoring errors)...");
     rc = settings_load();
-    if (rc) {
-        LOG_WRN("Settings load returned: %d", rc);
-    } else {
-        LOG_INF("Settings load completed successfully");
-    }
+    LOG_INF("Settings load returned: %d", rc);
 
-    // Print what we loaded
-    for (int i = 0; i < 3; i++) {
-        struct config_info *info = &config_infos[i];
-        LOG_INF("Config%d loaded: has_data=%s, size=%d, hash=0x%016llx",
-                i+1, info->has_stored_data ? "true" : "false",
-                info->stored_size, info->stored_hash);
-    }
+    // Try to manually load some settings to see what's there
+    size_t size_val = 0;
+    uint64_t hash_val = 0;
 
-    LOG_INF("Config system initialized");
+    // Test loading config1 size
+    rc = settings_load_one("dashio_cfg/config1/size", &size_val, sizeof(size_val));
+    LOG_INF("Manual load config1 size: rc=%d, value=%d", rc, size_val);
+
+    // Test loading config1 hash
+    rc = settings_load_one("dashio_cfg/config1/hash", &hash_val, sizeof(hash_val));
+    LOG_INF("Manual load config1 hash: rc=%d, value=0x%016llx", rc, hash_val);
+
+    LOG_INF("Config system initialized (manual test mode)");
     return 0;
 }
 
