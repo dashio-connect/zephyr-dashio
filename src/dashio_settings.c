@@ -490,7 +490,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
         }
         tx_message->message_length = chunk_size;
 
-        int send_message_internal(tx_message);
+        send_message_internal(tx_message);
         loaded += rc;
         chunk_num++;
     }
