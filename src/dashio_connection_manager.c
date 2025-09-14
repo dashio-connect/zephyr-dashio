@@ -303,7 +303,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 {
     config_settings_init();
     // Add this for debugging - clears all settings
-    settings_delete("dashio_cfg");
+    //settings_delete("dashio_cfg");
     int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
     if (err){
         printk("Unable to get hardware device ID");
