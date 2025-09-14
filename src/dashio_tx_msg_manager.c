@@ -240,7 +240,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
 {
 
     /* Wait for target connections to be free */
-    int ret = wait_for_connections_free(tx_msg, K_MSEC(100));
+    int ret = wait_for_connections_free(tx_msg, K_MSEC(1000));
     if (ret != 0) {
         return ret;
     }
