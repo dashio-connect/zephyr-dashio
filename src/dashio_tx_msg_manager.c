@@ -217,7 +217,7 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 
         k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
-    } while (k_uptime_get() < end_time || K_TIMEOUT_EQ(timeout, K_FOREVER));
+    } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
 
     return -ETIMEDOUT;
 }
@@ -275,7 +275,7 @@ int lock_message_for_write(dashio_tx_message_t *msg, k_timeout_t timeout)
 }
 
 /* Unlock a message after reading */
-void unlock_message_after_write(dashio_tx_message_t *msg)
+void unlock_message_after_read(dashio_tx_message_t *msg)
 {
     if (msg) {
         k_mutex_unlock(&msg->lock);
@@ -314,11 +314,6 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
     message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
     send_message_internal(&message_pool[CONFIG_INDEX]);
 
-    ret = wait_for_connections_free(dashio_to_connection, K_MSEC(1000));
-    if (ret != 0) {
-        printk("send message wait for connection timeout");
-        return;
-    }
     switch (config_number){
         case 1:
             if (has_cfg_1) {
