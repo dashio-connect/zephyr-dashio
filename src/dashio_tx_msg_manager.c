@@ -329,6 +329,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         printk("send message wait for connection timeout");
         return;
     }
+    // Start a send sequence
     message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection) | DASHIO_SEQUENCE_BIT;
     message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
     dashio_conn_copy(dashio_to_connection, &message_pool[CONFIG_INDEX].dashio_to_connection);
@@ -365,5 +366,6 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         default:
             break;
     }
+    // end of send sequence
     dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
 }
