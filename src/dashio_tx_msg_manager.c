@@ -317,7 +317,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
     switch (config_number){
         case 1:
             if (has_cfg_1) {
-                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
+                //send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_2) {
                 send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
             } else if (has_cfg_3) {
