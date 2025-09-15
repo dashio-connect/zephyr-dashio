@@ -76,8 +76,6 @@ int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char* ble_messag
             const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&ble_parser);
 
             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
-                // Send the structured message to DCM
-                printk("Received type: %d\n", completed_msg->control_type);
                 err = send_rx_msg_to_dcm(completed_msg);
                 if (err) {
                     printk("Failed to send message to DCM: %d\n", err);
