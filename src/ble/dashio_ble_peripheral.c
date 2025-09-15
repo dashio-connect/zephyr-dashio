@@ -724,7 +724,7 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
         return; /* Not for BLE */
     }
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN){
-        ret = ble_send_to_all(tx_msg->message, tx_msg->message_length);
+        ble_send_to_all(tx_msg->message, tx_msg->message_length);
     } else {
         /* Get the BLE connection handle */
         uint16_t ble_handle = tx_msg->dashio_to_connection.connection_id.ble_connection_handle;
