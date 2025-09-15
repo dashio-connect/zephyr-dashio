@@ -360,7 +360,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
 }
 
 void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char *name){
-    printk("Changing name to %s", name);
+    //printk("Changing name to %s", name);
     // int err = dashio_save_device_name(name, strlen(name));
     // if (err){
     //     return;
