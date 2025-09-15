@@ -316,7 +316,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     if (err) {
         printk("send message zbus err: &d\n", err);
         dashio_mark_connections_free(tx_msg->target_mask);
-        return ret;
+        return err;
     }
     return 0;
 }
