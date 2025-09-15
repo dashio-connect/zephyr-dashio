@@ -314,7 +314,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     /* Publish to zbus */
     err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
     if (err) {
-        printk("send message zbus err: &d\n", ret);
+        printk("send message zbus err: &d\n", err);
         dashio_mark_connections_free(tx_msg->target_mask);
         return ret;
     }
