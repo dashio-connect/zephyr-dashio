@@ -122,14 +122,14 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
     // Initialize the message in the allocated slot
     dashio_rx_msg_init(&msg_pool[slot_index]);
 
-    // Use your existing deep copy function - copy directly into the pool
+    // Copy directly into the pool
     int copy_ret = dashio_rx_msg_copy(dashio_message, &msg_pool[slot_index]);
     if (copy_ret != 0) {
         free_msg_slot(slot_index);
         return copy_ret;
     }
 
-    // Put only the index into the queue (small integer copy)
+    // Put only the index into the queue
     int ret = k_msgq_put(&dcm_rx_queue, &slot_index, K_MSEC(500));
     if (ret != 0) {
         // Send failed - free the slot
