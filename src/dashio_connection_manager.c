@@ -376,7 +376,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         case DASHIO_CONTROL_DEVICE_NAME:
             LOG_DBG("Rx: NAME\n");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
-            dashio_set_name(&rx_message->dashio_from_connection, rx_message->control_data.text);
+            dashio_set_device_name(&rx_message->dashio_from_connection, rx_message->control_data.text);
 #endif
             break;
         case DASHIO_CONTROL_LOG:

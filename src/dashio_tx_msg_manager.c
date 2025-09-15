@@ -359,7 +359,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
 
-void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char *device_name){
+void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, const char *device_name){
     if (device_name == NULL) {
         printk("dashio_set_name: name parameter is NULL!\n");
         return;

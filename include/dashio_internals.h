@@ -301,7 +301,7 @@ inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t contr
 /****************************/
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection);
-void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char* app_id);
+void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, const char *device_name);
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number);
 
