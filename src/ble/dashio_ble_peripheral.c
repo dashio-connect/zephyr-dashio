@@ -605,7 +605,7 @@ bool ble_client_init(uint8_t max_num_clients) {
         0,
         K_NO_WAIT
     );
-
+     k_thread_name_set(ble_task_tid, "DashIO BLE Conn");
     return true;
 }
 
@@ -684,7 +684,6 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
             chunk_num++;
         }
     }
-
     printk("--> BLE Sent Length: %d bytes\n", message_length);
     return 0;
 }
