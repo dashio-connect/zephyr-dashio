@@ -153,7 +153,6 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
             break;
         case DASHIO_CONTROL_TEXT:
         case DASHIO_CONTROL_COLOR:
-        case DASHIO_CONTROL_DEVICE_NAME:
             // Format: device_id + control + control_id + text
             if (dm->token_len >= 4) {
                 rx_msg->control_id_hash = fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
@@ -161,6 +160,13 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
                 rx_msg->control_data.text = safe_strdup(dm->msg_tokens[3]);
                 if (!rx_msg->control_data.text) return -ENOMEM;
                 printk("Name: %s\n", rx_msg->control_data.text);
+            }
+            break;
+        case DASHIO_CONTROL_DEVICE_NAME:
+            // Format: device_id + control + text
+            if (dm->token_len >= 3) {
+                rx_msg->control_data.text = safe_strdup(dm->msg_tokens[2]);
+                if (!rx_msg->control_data.text) return -ENOMEM;
             }
             break;
         case DASHIO_CONTROL_SELECTOR:
