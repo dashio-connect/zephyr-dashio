@@ -370,10 +370,8 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
         return;
     }
     /* Wait for target connections to be free */
-
     err = wait_for_all_connections_free(K_MSEC(500));
     if (err) {
-        printk("send message wait for all connections timeout\n");
         return;
     }
     // Start a send sequence

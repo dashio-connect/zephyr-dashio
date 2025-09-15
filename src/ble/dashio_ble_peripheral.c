@@ -689,6 +689,22 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
     return 0;
 }
 
+static void ble_send_to_all(const char* message, uint16_t message_length){
+    struct bt_conn_info info;
+    uint16_t ble_handle;
+    if (ble_clients != NULL) {
+        for (int i = 0; i < max_ble_clients; i++) {
+            if (ble_clients[i].conn && (!bt_conn_get_info(ble_clients[i].conn, &info)) && (info.state == BT_CONN_STATE_CONNECTED)){
+                int err = bt_hci_get_conn_handle(ble_clients[i].conn, &ble_handle);
+                if (err){
+                    continue;
+                }
+                ble_send_chunky_message(ble_handle, message, message_length);
+            }
+        }
+    }
+}
+
 /* BLE outbound message subscriber */
 static void ble_outbound_subscriber(const struct zbus_channel *chan)
 {
@@ -708,13 +724,14 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
         printk("mask read failed");
         return; /* Not for BLE */
     }
-
-    /* Get the BLE connection handle */
-    uint16_t ble_handle = tx_msg->dashio_to_connection.connection_id.ble_connection_handle;
-
-    /* Send the message via BLE (no locking needed for reading) */
-    ret = ble_send_chunky_message(ble_handle, tx_msg->message, tx_msg->message_length);
-
+    if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN){
+        ret = ble_send_to_all(tx_msg->message, tx_msg->message_length);
+    } else {
+        /* Get the BLE connection handle */
+        uint16_t ble_handle = tx_msg->dashio_to_connection.connection_id.ble_connection_handle;
+        /* Send the message via BLE (no locking needed for reading) */
+        ret = ble_send_chunky_message(ble_handle, tx_msg->message, tx_msg->message_length);
+    }
     /* Signal completion for the appropriate connection type(s) */
     if (tx_msg->target_mask & DASHIO_BLE_PERIPHERAL_BIT) {
         dashio_send_complete(DASHIO_BLE_PERIPHERAL_CONN);
