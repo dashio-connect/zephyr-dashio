@@ -231,7 +231,7 @@ int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t 
 
     do {
         busy_connections = atomic_get(&connection_busy_mask) & (target_mask | DASHIO_SEQUENCE_BIT);
-        if (busy_connections == 0) {
+        if (busy_connections == DASHIO_SEQUENCE_BIT) {
             return 0; /* All target connections are free */
         }
         k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
