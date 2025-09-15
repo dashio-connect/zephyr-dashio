@@ -717,7 +717,6 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
         printk("zbus read failed");
         return;
     }
-
     /* Check if this message is for BLE connections using target_mask */
     uint32_t ble_mask = DASHIO_BLE_PERIPHERAL_BIT | DASHIO_ALL_CONN_BIT;
     if (!(tx_msg->target_mask & ble_mask)) {
