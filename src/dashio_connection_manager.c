@@ -135,7 +135,6 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
         // Send failed - free the slot
         free_msg_slot(slot_index);
     }
-
     return ret;
 }
 

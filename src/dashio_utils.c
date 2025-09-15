@@ -220,7 +220,10 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t* src, dashio_rx_msg_t* dst) {
     // Copy basic fields
     dst->control_type = src->control_type;
 
-    dashio_conn_copy(&src->dashio_from_connection, &dst->dashio_from_connection);
+    int err = dashio_conn_copy(&src->dashio_from_connection, &dst->dashio_from_connection);
+    if (err){
+        return -ENOMEM;
+    }
 
     // Copy device_id and control_id
     dst->device_id_hash = src->device_id_hash;
