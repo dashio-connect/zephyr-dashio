@@ -590,9 +590,7 @@ bool ble_client_init(uint8_t max_num_clients) {
     //     printk("Failed to register authorization info callbacks: %d\n", err);
     //     return false;
     // }
-
-    printk("Bluetooth Peripheral init successful\n");
-
+    
     ble_task_tid = k_thread_create(
         &ble_task_thread_data,
         ble_task_stack_area,
@@ -605,7 +603,8 @@ bool ble_client_init(uint8_t max_num_clients) {
         0,
         K_NO_WAIT
     );
-     k_thread_name_set(ble_task_tid, "DashIO BLE Conn");
+    k_thread_name_set(ble_task_tid, "DashIO BLE Conn");
+    printk("Bluetooth Peripheral init successful\n");
     return true;
 }
 

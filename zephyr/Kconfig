@@ -44,6 +44,18 @@ if DASHIO
 		help
 			Allow the App to set the device Name
 
+	config DASHIO_APP_SET_WIFI
+		bool "Allow app to set the Device Wifi credentials"
+		default false
+		help
+			Allow the App to set the device Wifi credentials
+
+	config DASHIO_APP_SET_DASH_LOGIN
+		bool "Allow app to set the Dash Server Login credentials"
+		default false
+		help
+			Allow the App to set the Dash Server Login credentials
+
 	config DASHIO_BLE
 		bool "Enable BLE connection"
 		select BT

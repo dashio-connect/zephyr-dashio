@@ -362,28 +362,42 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
     }
     switch (rx_message->control_type) {
         case DASHIO_CONTROL_CONNECT:
-            LOG_DBG("Rx: CONNECT\n");
+            LOG_DBG("Rx: CONNECT");
             dashio_send_connect(&rx_message->dashio_from_connection);
             break;
         case DASHIO_CONTROL_CONFIG:
-            LOG_DBG("Rx: CONFIG\n");
+            LOG_DBG("Rx: CONFIG");
             dashio_send_config(&rx_message->dashio_from_connection, rx_message->control_data.cfg_request.req_id, rx_message->control_data.cfg_request.screen_width);
             break;
         case DASHIO_CONTROL_STATUS:
             // TODO: Status
-            LOG_DBG("Rx: STATUS\n");
+            LOG_DBG("Rx: STATUS");
             break;
         case DASHIO_CONTROL_DEVICE_NAME:
-            LOG_DBG("Rx: NAME\n");
+            LOG_DBG("Rx: NAME");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
             dashio_set_device_name(&rx_message->dashio_from_connection, rx_message->control_data.text);
+#endif
+            break;
+        case DASHIO_CONTROL_WIFI:
+             LOG_DBG("Rx: WIFI");
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
+            dashio_set_wifi(&rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
+#endif
+            break;
+        case DASHIO_CONTROL_DASHIO:
+            LOG_DBG("Rx: DASHIO")
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+            dashio_set_dash_login(&rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
 #endif
             break;
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
         case DASHIO_CONTROL_MAP:
             LOG_DBG("Rx: DSM Request\n");
-            // TODO: dsm request
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+        // TODO: dsm request
+#endif
             break;
         default:
             {
