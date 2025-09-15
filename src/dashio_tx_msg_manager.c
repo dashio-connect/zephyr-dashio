@@ -22,16 +22,16 @@
 #define CONFIG_INDEX 2
 #define DASH_REPLY 3
 
-#ifdef CONFIG_DASHIO_APP_SET_NAME
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
     #define USE_DASH_REPLY
 #endif
-#ifdef CONFIG_DASHIO_APP_SET_CLOCK
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_CLOCK)
     #define USE_DASH_REPLY
 #endif
-#ifdef CONFIG_DASHIO_APP_SET_WIFI
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
     #define USE_DASH_REPLY
 #endif
-#ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
     #define USE_DASH_REPLY
 #endif
 
@@ -373,7 +373,7 @@ void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char
     }
     // Start a send sequence
     message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
-    message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, app_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
+    message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
     dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
     send_message_internal(&message_pool[DASH_REPLY]);
 }
