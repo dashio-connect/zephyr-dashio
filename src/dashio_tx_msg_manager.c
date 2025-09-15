@@ -359,7 +359,8 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
 
-void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char* name){
+void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char *name){
+    printk("Changing name to %s", name);
     int err = dashio_save_device_name(name, strlen(name));
     if (err){
         return;
@@ -372,6 +373,7 @@ void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char
         return;
     }
     // Start a send sequence
+    printk("Sending change name reply");
     message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
     message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
     dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
