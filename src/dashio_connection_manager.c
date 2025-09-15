@@ -158,15 +158,15 @@ int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 static void bt_ready(int err) {
     if (err) {
-        printk("Bluetooth init failed: %d\n", err);
+        LOG_ERR("Bluetooth init failed: %d\n", err);
         return;
     }
 
-    printk("Loading BT settings...\n");
+    LOG_DBG("Loading BT settings...\n");
 
     int ret = settings_load_subtree("bt");
     if (ret){
-        printk("Bluetooth settings failed (err %d)\n", ret);
+        LOG_ERR("Bluetooth settings failed (err %d)\n", ret);
     }
 
     uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
@@ -174,7 +174,7 @@ static void bt_ready(int err) {
 
     ble_client_begin(dashio_device.device_type);
 
-    printk("Bluetooth LE enabled\n");
+    LOG_INF("Bluetooth LE enabled\n");
 }
 #endif
 
@@ -306,7 +306,7 @@ bool dashio_init(const char *device_type, const char *device_name)
     //settings_delete("dashio_cfg");
     int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
     if (err){
-        printk("Unable to get hardware device ID");
+        LOG_ERR("Unable to get hardware device ID");
         return err;
     }
 
@@ -322,7 +322,7 @@ bool dashio_init(const char *device_type, const char *device_name)
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
 
         if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
-            printk("Error BLE not started\n");
+            LOG_ERR("Error BLE not started\n");
         }
 
         err = bt_enable(&bt_ready);
@@ -362,21 +362,27 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
     }
     switch (rx_message->control_type) {
         case DASHIO_CONTROL_CONNECT:
-            printk("Rx: CONNECT\n");
+            LOG_DBG("Rx: CONNECT\n");
             dashio_send_connect(&rx_message->dashio_from_connection);
             break;
         case DASHIO_CONTROL_CONFIG:
-            printk("Rx: CONFIG\n");
+            LOG_DBG("Rx: CONFIG\n");
             dashio_send_config(&rx_message->dashio_from_connection, rx_message->control_data.cfg_request.req_id, rx_message->control_data.cfg_request.screen_width);
             break;
         case DASHIO_CONTROL_STATUS:
             // TODO: Status
-            printk("Rx: STATUS\n");
+            LOG_DBG("Rx: STATUS\n");
+            break;
+        case DASHIO_CONTROL_DEVICE_NAME:
+            LOG_DBG("Rx: NAME\n");
+#ifdef CONFIG_DASHIO_APP_SET_NAME
+            dashio_set_name(&rx_message->dashio_from_connection, rx_message->control_data.text);
+#endif
             break;
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
         case DASHIO_CONTROL_MAP:
-            printk("Rx: DSM Request\n");
+            LOG_DBG("Rx: DSM Request\n");
             // TODO: dsm request
             break;
         default:

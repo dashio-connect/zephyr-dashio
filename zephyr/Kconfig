@@ -38,6 +38,12 @@ if DASHIO
 			Set log level for DashIO BLE connection library.
 			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
+	config DASHIO_APP_SET_NAME
+		bool "Allow app to set the Device Name"
+		default false
+		help
+			Allow the App to set the device Name
+
 	config DASHIO_BLE
 		bool "Enable BLE connection"
 		select BT

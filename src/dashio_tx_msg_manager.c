@@ -20,9 +20,20 @@
 #define WHO_INDEX 0
 #define CONNECT_INDEX 1
 #define CONFIG_INDEX 2
-// #define NAME_INDEX 3
-// #define CLK_INDEX 4
-// #define DATA_INDEX 5
+#define DASH_REPLY 3
+
+#ifdef CONFIG_DASHIO_APP_SET_NAME
+    #define USE_DASH_REPLY
+#endif
+#ifdef CONFIG_DASHIO_APP_SET_CLOCK
+    #define USE_DASH_REPLY
+#endif
+#ifdef CONFIG_DASHIO_APP_SET_WIFI
+    #define USE_DASH_REPLY
+#endif
+#ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
+    #define USE_DASH_REPLY
+#endif
 
 // First config file
 #ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
@@ -187,19 +198,48 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, _device_name, dashio_device->config_revision_str, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
                 message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_WHO << 56;
+                total_count++;
                 break;
             case CONNECT_INDEX: // CONNECT
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].message_length = make_connect_msg(dashio_device->device_id, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
                 message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONNECT << 56;
+                total_count++;
                 break;
             case CONFIG_INDEX: // Only need one buffer for sending all the configs.
                 message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
                 message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONFIG64 << 56;
+                total_count++;
             break;
+#ifdef USE_DASH_REPLY
+            case DASH_REPLY:
+                message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
+                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_DEVICE_NAME << 56;
+                total_count++;
+            break
+#endif
         }
     }
     return 0;
+}
+
+/* Wait for all connections to be free*/
+int wait_for_all_connections_free(k_timeout_t timeout)
+{
+    uint32_t busy_connections;
+    int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
+
+    do {
+        busy_connections = atomic_get(&connection_busy_mask);
+        if (busy_connections == 0) {
+            return 0; /* All connections are free */
+        }
+
+        k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
+
+    } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
+
+    return -ETIMEDOUT;
 }
 
 /* Wait for connections to be free */
@@ -319,12 +359,31 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
 
+void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char* name){
+    int err = dashio_save_device_name(name, strlen(name));
+    if (err){
+        return;
+    }
+    /* Wait for target connections to be free */
+
+    err = wait_for_all_connections_free(K_MSEC(500));
+    if (err) {
+        printk("send message wait for all connections timeout");
+        return;
+    }
+    // Start a send sequence
+    message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
+    message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, app_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_REPLY]);
+}
+
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number){
     if (dashio_to_connection == NULL){
         return;
     }
     /* Wait for target connections to be free */
-    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(1000));
+    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
     if (ret != 0) {
         printk("send message wait for connection timeout");
         return;
@@ -369,4 +428,8 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
     }
     // end of send sequence
     dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
+}
+
+void dashio_send_button_bool(const dashio_connection_t *dashio_to_connection, bool on_off){
+
 }

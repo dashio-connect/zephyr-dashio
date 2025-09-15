@@ -71,8 +71,7 @@ extern "C" {
     | DASHIO_ALL_CONN_BIT_TCP \
     | DASHIO_ALL_CONN_BIT_MQTT \
     | DASHIO_ALL_CONN_BIT_SERIAL \
-    | DASHIO_ALL_CONN_BIT_QUEUE \
-    | DASHIO_SEQUENCE_BIT)
+    | DASHIO_ALL_CONN_BIT_QUEUE)
 
 #ifndef  CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
     #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
@@ -301,16 +300,11 @@ inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t contr
 
 /****************************/
 
-bool is_message_send_complete(dashio_tx_message_t *msg);
-/* Lock a message for reading (connections should call this) */
-int lock_message_for_read(dashio_tx_message_t *msg, k_timeout_t timeout);
-/* Unlock a message after reading */
-void unlock_message_after_read(dashio_tx_message_t *msg);
-
 void dashio_send_who(const dashio_connection_t *dashio_to_connection);
-
+void dashio_set_name(const dashio_connection_t *dashio_to_connection, const char* app_id);
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number);
+
 /* Helper function prototypes */
 /**
  * @brief Copy dashio_connection
@@ -486,6 +480,7 @@ ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
+int wait_for_all_connections_free(k_timeout_t timeout);
 int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout);
 int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout);
 /**
