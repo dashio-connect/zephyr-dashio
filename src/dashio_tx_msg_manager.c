@@ -296,21 +296,25 @@ void dashio_mark_connections_free(uint32_t target_mask)
 /* Core send function */
 int send_message_internal(dashio_tx_message_t *tx_msg)
 {
-
+    int err = 0;
     /* Wait for target connections to be free */
-    int ret = wait_for_connections_free(tx_msg, K_MSEC(1000));
-    if (ret != 0) {
-        printk("send message wait for connection timeout");
-        return ret;
+    if (tx_msg->target_mask == DASHIO_ALL_CONN_BIT){
+        err = wait_for_all_connections_free(K_MSEC(500));
+    } else {
+        err = wait_for_connections_free(tx_msg, K_MSEC(500));
+    }
+    if (err) {
+        printk("send message wait for connection timeout\n");
+        return err;
     }
 
     /* Mark target connections as busy */
     mark_connections_busy(tx_msg->target_mask);
 
     /* Publish to zbus */
-    ret = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
-    if (ret != 0) {
-        printk("send message zbus err: &d", ret);
+    err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
+    if (err) {
+        printk("send message zbus err: &d\n", ret);
         dashio_mark_connections_free(tx_msg->target_mask);
         return ret;
     }
@@ -360,7 +364,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
 }
 
 void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, const char *device_name){
-    printk("Changing name to %s", device_name);
+    printk("Changing name to %s\n", device_name);
     int err = dashio_save_device_name(device_name, strlen(device_name));
     if (err){
         return;
@@ -369,11 +373,10 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
 
     err = wait_for_all_connections_free(K_MSEC(500));
     if (err) {
-        printk("send message wait for all connections timeout");
+        printk("send message wait for all connections timeout\n");
         return;
     }
     // Start a send sequence
-    printk("Sending change name reply");
     message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
     message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, device_name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
     dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
