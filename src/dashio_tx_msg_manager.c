@@ -216,7 +216,7 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
                 message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_DEVICE_NAME << 56;
                 total_count++;
-            break
+            break;
 #endif
         }
     }
