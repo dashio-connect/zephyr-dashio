@@ -26,12 +26,29 @@ int make_base_dash_reply(const char *device_id, const char *cmd, char *result_ms
 
 }
 
+int _make_control_hdr(
+    const char *device_id,
+    const char *control_type,
+    const char *control_id,
+    char *result_msg,
+    ssize_t result_msg_len){
+        int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\t%s\t",
+        device_id,
+        control_type,
+        control_id
+    );
+    if (ret > 0 && (ssize_t)ret < result_msg_len){
+        return ret;
+    }
+    return -ENOMEM;
+}
+
 int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
     return make_base_dash_reply(device_id, "CONNECT", result_msg, result_msg_len);
 }
 
 int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len){
-    return make_base_dash_reply(device_id, "NAME", result_msg, result_msg_len);
+    return _make_control_hdr(device_id, "NAME", device_name, result_msg, result_msg_len);
 }
 
 int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
@@ -104,24 +121,6 @@ int make_map_msg_hdr(
         device_id,
         control_id,
         app_id
-    );
-    if (ret > 0 && (ssize_t)ret < result_msg_len){
-        return ret;
-    }
-    return -ENOMEM;
-}
-
-int _make_control_hdr(
-    const char *device_id,
-    const char *control_type,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-        int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\t%s\t",
-        device_id,
-        control_type,
-        control_id
     );
     if (ret > 0 && (ssize_t)ret < result_msg_len){
         return ret;
