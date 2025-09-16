@@ -298,7 +298,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
 {
     int err = 0;
     /* Wait for target connections to be free */
-    if (tx_msg->target_mask == DASHIO_ALL_CONN_BIT){
+    if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN){
         err = wait_for_all_connections_free(K_MSEC(500));
     } else {
         err = wait_for_connections_free(tx_msg, K_MSEC(500));
