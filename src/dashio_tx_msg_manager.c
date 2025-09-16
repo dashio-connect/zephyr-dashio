@@ -238,7 +238,7 @@ int wait_for_all_connections_free(k_timeout_t timeout)
         k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
     } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-
+    printk("all: %d\n", busy_connections);
     return -ETIMEDOUT;
 }
 
@@ -258,7 +258,7 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
         k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
     } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-
+    printk("connection: %d\n", busy_connections);
     return -ETIMEDOUT;
 }
 

@@ -639,7 +639,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
         }
 
         // Verify we got the expected amount
-        if (rc != chunk_size) {
+        if (rc != (int)chunk_size) {
             LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes",
                     config_id, chunk_num, chunk_size, rc);
         }
