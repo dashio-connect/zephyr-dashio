@@ -64,11 +64,12 @@ if DASHIO
 		select MBEDTLS_PSA_CRYPTO_C
 		select MBEDTLS_PSA_CRYPTO_STORAGE_C
 		select PSA_PROTECTED_STORAGE
-		select MBEDTLS_ENABLE_HEAP=y
-		select MBEDTLS_HEAP_SIZE=1024
-
+		select MBEDTLS_ENABLE_HEAP
 		help
 			Store credentials for wifi and dash login securely
+
+	config MBEDTLS_HEAP_SIZE
+		default 1024 if DASHIO_SECURE_STORAGE
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"
