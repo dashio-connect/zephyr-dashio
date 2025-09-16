@@ -7,6 +7,23 @@
 #include <time.h>
 #include <dashio_controls.h>
 
+
+#if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+#include <psa/protected_storage.h>
+
+// Define UIDs only when needed
+#ifdef CONFIG_DASHIO_APP_SET_WIFI
+#define WIFI_SSID_UID     0x1001
+#define WIFI_PASSWORD_UID 0x1002
+#endif
+
+#ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
+#define DASH_USERNAME_UID 0x2001
+#define DASH_PASSWORD_UID 0x2002
+#endif
+
+#endif /* PSA Protected Storage enabled */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -176,7 +193,8 @@ int make_who_msg(const char *device_id, const char *device_type, const char *dev
 int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 
 int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len);
-
+int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
+int make_dashio_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
 
 int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
@@ -493,6 +511,18 @@ int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t 
  * Note sscanf free version as sscanf crashes the nrf5340
  */
 time_t parse_iso8601_utc(const char *iso_str);
+
+
+// Conditional function definitions
+#ifdef CONFIG_DASHIO_APP_SET_WIFI
+int dashio_store_wifi_credentials(const char* ssid, const char* password);
+int dashio_load_wifi_credentials(char* ssid_buf, size_t ssid_size, char* pwd_buf, size_t pwd_size);
+#endif
+
+#ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
+int dashio_store_dash_credentials(const char* username, const char* password);
+int dashio_load_dash_credentials(char* user_buf, size_t user_size, char* pwd_buf, size_t pwd_size);
+#endif
 
 
 #ifdef __cplusplus

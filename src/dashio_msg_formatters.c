@@ -14,25 +14,32 @@ int make_who_msg(const char *device_id, const char *device_type, const char *dev
     return -ENOMEM;
 }
 
-int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
-    int ret = snprintk(result_msg, result_msg_len, "\t%s\tCONNECT\n",
-        device_id
+int make_base_dash_reply(const char *device_id, const char *cmd, char *result_msg, ssize_t result_msg_len){
+    int ret = snprintk(result_msg, result_msg_len, "\t%s\t%d\n",
+        device_id,
+        cmd
     );
     if (ret > 0 && (ssize_t)ret < result_msg_len){
         return ret;
     }
     return -ENOMEM;
+
+}
+
+int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
+    return make_base_dash_reply(device_id, "CONNECT", result_msg, result_msg_len);
 }
 
 int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len){
-    int ret = snprintk(result_msg, result_msg_len, "\t%s\tNAME\t%s\n",
-        device_id,
-        device_name
-    );
-    if (ret > 0 && (ssize_t)ret < result_msg_len){
-        return ret;
-    }
-    return -ENOMEM;
+    return make_base_dash_reply(device_id, "NAME", result_msg, result_msg_len);
+}
+
+int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
+    return make_base_dash_reply(device_id, "WIFI", result_msg, result_msg_len);
+}
+
+int make_dashio_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
+    return make_base_dash_reply(device_id, "DASHIO", result_msg, result_msg_len);
 }
 
 int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg, ssize_t result_msg_len){
@@ -127,7 +134,6 @@ int make_alarm_msg_hdr(
     const char *alarm_id,
     char *result_msg,
     ssize_t result_msg_len){
-
     return _make_control_hdr(device_id, "ALM", alarm_id, result_msg, result_msg_len);
 }
 

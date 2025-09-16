@@ -301,6 +301,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 bool dashio_init(const char *device_type, const char *device_name)
 {
     config_settings_init();
+
     // Add this for debugging - clears all settings
     //settings_delete("dashio_cfg");
     int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
@@ -319,7 +320,6 @@ bool dashio_init(const char *device_type, const char *device_name)
     dashio_message_system_init(&dashio_device, device_name);
 
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
-
         if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){
             LOG_ERR("Error BLE not started\n");
         }
@@ -330,8 +330,6 @@ bool dashio_init(const char *device_type, const char *device_name)
             LOG_ERR("Bluetooth enable failed (err %d)", err);
             return 0;
         }
-        //k_sleep(K_MSEC(500)); //Wait for the BT to init
-
     #endif
 
     dcm_tid = k_thread_create(
@@ -382,13 +380,13 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         case DASHIO_CONTROL_WIFI:
              LOG_DBG("Rx: WIFI");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
-            dashio_set_wifi(&rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
+            dashio_set_wifi(&rx_message->dashio_from_connection, &rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
 #endif
             break;
         case DASHIO_CONTROL_DASHIO:
             LOG_DBG("Rx: DASHIO")
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-            dashio_set_dash_login(&rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
+            dashio_set_dash_login(&rx_message->dashio_from_connection, &rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
 #endif
             break;
         case DASHIO_CONTROL_LOG:

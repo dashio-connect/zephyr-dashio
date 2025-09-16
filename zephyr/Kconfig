@@ -56,6 +56,15 @@ if DASHIO
 		help
 			Allow the App to set the Dash Server Login credentials
 
+	config DASHIO_SECURE_STORAGE
+		bool "Store credentials securely"
+		default y if DASHIO_APP_SET_WIFI || DASHIO_APP_SET_DASH_LOGIN
+		select PSA_WANT_ALG_SHA_256
+		select MBEDTLS_PSA_CRYPTO_STORAGE_C
+		select PSA_PROTECTED_STORAGE
+		help
+			Store credentials for wifi and dash login securely
+
 	config DASHIO_BLE
 		bool "Enable BLE connection"
 		select BT

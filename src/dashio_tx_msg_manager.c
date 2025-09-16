@@ -358,7 +358,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     if (dashio_to_connection == NULL){
         return;
     }
-    message_pool[CONNECT_INDEX].target_mask  = (1 << dashio_to_connection->connection);
+    message_pool[CONNECT_INDEX].target_mask = (1 << dashio_to_connection->connection);
     dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
@@ -380,6 +380,46 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
     dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
     send_message_internal(&message_pool[DASH_REPLY]);
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
+void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password){
+    printk("Setting Wifi\n");
+    int err = dashio_store_wifi_credentials(wifi_ssid, wifi_password);
+    if (err){
+        return;
+    }
+    /* Wait for target connections to be free */
+    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+    if (err) {
+        return;
+    }
+    // Start a send sequence
+    message_pool[DASH_REPLY].target_mask = = (1 << dashio_to_connection->connection);
+    message_pool[DASH_REPLY].message_length = make_wifi_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_REPLY]);
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username, const char *password){
+    printk("Setting Wifi\n");
+    int err = dashio_store_dash_credentials(username, password);
+    if (err){
+        return;
+    }
+    /* Wait for target connections to be free */
+    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+    if (err) {
+        return;
+    }
+    // Start a send sequence
+    message_pool[DASH_REPLY].target_mask = = (1 << dashio_to_connection->connection);
+    message_pool[DASH_REPLY].message_length = make_dashio_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_REPLY]);
+}
+#endif
 
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number){
     if (dashio_to_connection == NULL){

@@ -8,6 +8,7 @@
 #include <dashio_internals.h>
 #include <stdio.h>
 
+
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
 #define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)  // Adjust as needed
@@ -659,3 +660,59 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
     LOG_INF("Config%d sent successfully: %d bytes in %d chunks", config_id, loaded, chunk_num);
     return loaded;
 }
+
+#if defined(CONFIG_DASHIO_APP_SET_WIFI)
+// WiFi credential functions
+int dashio_store_wifi_credentials(const char* ssid, const char* password) {
+    psa_status_t status;
+
+    status = psa_ps_set(WIFI_SSID_UID, strlen(ssid), ssid, PSA_STORAGE_FLAG_NONE);
+    if (status != PSA_SUCCESS) return -1;
+
+    status = psa_ps_set(WIFI_PASSWORD_UID, strlen(password), password, PSA_STORAGE_FLAG_NONE);
+    return (status == PSA_SUCCESS) ? 0 : -1;
+}
+
+int dashio_load_wifi_credentials(char* ssid_buf, size_t ssid_size, char* pwd_buf, size_t pwd_size) {
+    psa_status_t status;
+    size_t actual_len;
+
+    status = psa_ps_get(WIFI_SSID_UID, 0, ssid_size - 1, ssid_buf, &actual_len);
+    if (status != PSA_SUCCESS) return -1;
+    ssid_buf[actual_len] = '\0';
+
+    status = psa_ps_get(WIFI_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
+    if (status != PSA_SUCCESS) return -1;
+    pwd_buf[actual_len] = '\0';
+
+    return 0;
+}
+#endif
+
+#if defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+// Dash credential functions
+int dashio_store_dash_credentials(const char *username, const char *password) {
+    psa_status_t status;
+
+    status = psa_ps_set(DASH_USERNAME_UID, strlen(username), username, PSA_STORAGE_FLAG_NONE);
+    if (status != PSA_SUCCESS) return -1;
+
+    status = psa_ps_set(DASH_PASSWORD_UID, strlen(password), password, PSA_STORAGE_FLAG_NONE);
+    return (status == PSA_SUCCESS) ? 0 : -1;
+}
+
+int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size) {
+    psa_status_t status;
+    size_t actual_len;
+
+    status = psa_ps_get(DASH_USERNAME_UID, 0, user_size - 1, user_buf, &actual_len);
+    if (status != PSA_SUCCESS) return -1;
+    user_buf[actual_len] = '\0';
+
+    status = psa_ps_get(DASH_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
+    if (status != PSA_SUCCESS) return -1;
+    pwd_buf[actual_len] = '\0';
+
+    return 0;
+}
+#endif
