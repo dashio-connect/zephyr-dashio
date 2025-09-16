@@ -60,8 +60,10 @@ if DASHIO
 		bool "Store credentials securely"
 		default y if DASHIO_APP_SET_WIFI || DASHIO_APP_SET_DASH_LOGIN
 		select PSA_WANT_ALG_SHA_256
-		select MBEDTLS_PSA_CRYPTO_STORAGE_C
+		#select MBEDTLS_PSA_CRYPTO_C
+		#select MBEDTLS_PSA_CRYPTO_STORAGE_C
 		select PSA_PROTECTED_STORAGE
+
 		help
 			Store credentials for wifi and dash login securely
 
