@@ -48,7 +48,13 @@ int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg
 }
 
 int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len){
-    return _make_control_hdr(device_id, "NAME", device_name, result_msg, result_msg_len);
+        int ret = snprintk(result_msg, result_msg_len, "\t%s\tNAME\t%s\n",
+        device_id,
+        device_name);
+    if (ret > 0 && (ssize_t)ret < result_msg_len){
+        return ret;
+    }
+    return -ENOMEM;
 }
 
 int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len){
