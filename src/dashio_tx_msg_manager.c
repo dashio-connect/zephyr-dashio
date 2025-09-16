@@ -363,6 +363,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[CONNECT_INDEX]);
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
 void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, const char *device_name){
     printk("Changing name to %s\n", device_name);
     int err = dashio_save_device_name(device_name, strlen(device_name));
@@ -374,12 +375,14 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
     if (err) {
         return;
     }
+    message_pool[WHO_INDEX].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, device_name, dashio_device->config_revision_str, message_pool[WHO_INDEX].message, DASHIO_MSG_SIZE_SMALL);
     // Start a send sequence
     message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
     message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, device_name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
     dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
     send_message_internal(&message_pool[DASH_REPLY]);
 }
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
 void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password){
