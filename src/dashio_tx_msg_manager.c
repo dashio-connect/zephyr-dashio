@@ -375,7 +375,7 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
     if (err) {
         return;
     }
-    message_pool[WHO_INDEX].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, device_name, dashio_device->config_revision_str, message_pool[WHO_INDEX].message, DASHIO_MSG_SIZE_SMALL);
+    message_pool[WHO_INDEX].message_length = make_who_msg(dashio_device.device_id, dashio_device.device_type, device_name, dashio_device.config_revision_str, message_pool[WHO_INDEX].message, DASHIO_MSG_SIZE_SMALL);
     // Start a send sequence
     message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
     message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, device_name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
