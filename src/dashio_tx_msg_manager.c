@@ -277,7 +277,7 @@ int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t 
         k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
     } while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-
+    printk("Sequence: %d\n", busy_connections);
     return -ETIMEDOUT;
 }
 
