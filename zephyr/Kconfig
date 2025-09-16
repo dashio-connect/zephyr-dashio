@@ -65,6 +65,7 @@ if DASHIO
 		select MBEDTLS_PSA_CRYPTO_STORAGE_C
 		select PSA_PROTECTED_STORAGE
 		select MBEDTLS_ENABLE_HEAP
+		select SECURE_STORAGE_ITS_STORE_IMPLEMENTATION_FLASH_ENCRYPTION
 		help
 			Store credentials for wifi and dash login securely
 
