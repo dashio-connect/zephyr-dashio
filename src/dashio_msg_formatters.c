@@ -15,7 +15,7 @@ int make_who_msg(const char *device_id, const char *device_type, const char *dev
 }
 
 int make_base_dash_reply(const char *device_id, const char *cmd, char *result_msg, ssize_t result_msg_len){
-    int ret = snprintk(result_msg, result_msg_len, "\t%s\t%d\n",
+    int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\n",
         device_id,
         cmd
     );
