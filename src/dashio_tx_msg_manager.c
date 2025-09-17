@@ -400,7 +400,7 @@ void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char
     // Start a send sequence
     message_pool[DASH_REPLY].target_mask = (1 << dashio_to_connection->connection);
     message_pool[DASH_REPLY].message_length = make_wifi_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
-    dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_REPLY].dashio_to_connection);
     send_message_internal(&message_pool[DASH_REPLY]);
 }
 #endif
