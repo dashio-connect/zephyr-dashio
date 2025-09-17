@@ -389,10 +389,11 @@ void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char
     printk("Setting Wifi\n");
     int err = dashio_store_wifi_credentials(wifi_ssid, wifi_password);
     if (err){
+        printk("Wifi store failed: %d\n", err);
         return;
     }
     /* Wait for target connections to be free */
-    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+    err = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
     if (err) {
         return;
     }
@@ -406,13 +407,14 @@ void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username, const char *password){
-    printk("Setting Wifi\n");
+    printk("Setting Dash Login\n");
     int err = dashio_store_dash_credentials(username, password);
     if (err){
+        printk("Dass login store failed: %d\n", err);
         return;
     }
     /* Wait for target connections to be free */
-    int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+    err = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
     if (err) {
         return;
     }
