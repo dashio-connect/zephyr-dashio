@@ -170,10 +170,6 @@ if DASHIO
 		select TLS_CREDENTIALS
 		select NET_SOCKETS_SOCKOPT_TLS
 		select MBEDTLS
-		select MBEDTLS_BUILTIN
-		select MBEDTLS_CFG_FILE
-		select MBEDTLS_ENABLE_HEAP
-		select MBEDTLS_HEAP_SIZE if MBEDTLS_ENABLE_HEAP
 		help
 			Enable MQTT protocol support for DashIO. TLS/SSL encryption
 			is mandatory for secure communication with DashIO servers.
