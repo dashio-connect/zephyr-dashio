@@ -341,7 +341,7 @@ bool dashio_init(const char *device_type, const char *device_name)
         #ifdef CONFIG_DASHIO_WIFI
             char ssid[256];
             char pwd_buff[256];
-            err = dashio_load_wifi_credentials(ssid, 256, pwd_buf, 256);
+            err = dashio_load_wifi_credentials(ssid, 256, pwd_buff, 256);
             if (!err){
                 err = dashio_wifi_connect(ssid, pwd_buf);
                 if (err){
@@ -404,7 +404,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
              LOG_DBG("Rx: WIFI");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
             int err = dashio_set_wifi(&rx_message->dashio_from_connection, rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
-            printk("Cred: %s, pswd: %s\n", rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password)
+            printk("Cred: %s, pswd: %s\n", rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
             if (!err){
                 err = dashio_wifi_connect(rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
                 if (err){
