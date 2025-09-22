@@ -88,6 +88,22 @@ if(CONFIG_DASHIO)
         )
     endif()
 
+    # In your library's CMakeLists.txt
+    if(CONFIG_DASHIO_NETWORKING)
+        target_sources(app PRIVATE src/dashio_network.c)
+
+        if(CONFIG_DASHIO_WIFI)
+            target_sources(app PRIVATE src/wifi/dashio_wifi.c)
+        endif()
+
+        if(CONFIG_DASHIO_ETHERNET)
+            target_sources(app PRIVATE src/eth/dashio_ethernet.c)
+        endif()
+
+        if(CONFIG_DASHIO_TCP)
+            target_sources(app PRIVATE src/tcp/dashio_tcp.c)
+        endif()
+    endif()
 
     # Include the build directory for generated headers
     zephyr_library_include_directories(${CMAKE_CURRENT_BINARY_DIR})

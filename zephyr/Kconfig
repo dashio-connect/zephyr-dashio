@@ -44,11 +44,91 @@ if DASHIO
 		help
 			Allow the App to set the device Name
 
+	# Base networking support
+	config DASHIO_NETWORKING
+		bool
+		select NETWORKING
+		select NET_MGMT
+		select NET_MGMT_EVENT
+		select NET_MGMT_EVENT_INFO
+
+	config DASHIO_WIFI
+		bool "Enable Wifi support"
+		default n
+		select DASHIO_NETWORKING
+		select NET_L2_ETHERNET
+		select WIFI
+		select NET_DHCPV4
+		select NET_CONFIG_AUTO_INIT
+		help
+			Enable WiFi support for DashIO. This is not needed for devices
+			with hardware Ethernet ports.
+
 	config DASHIO_APP_SET_WIFI
 		bool "Allow app to set the Device Wifi credentials"
 		default false
+		depends on DASHIO_WIFI
 		help
-			Allow the App to set the device Wifi credentials
+			Allow the application to dynamically set WiFi credentials
+			at runtime instead of using compile-time configuration.
+
+	# Ethernet support (alternative to WiFi)
+	config DASHIO_ETHERNET
+		bool "Enable Ethernet support"
+		default n
+		select DASHIO_NETWORKING
+		select NET_L2_ETHERNET
+		select NET_DHCPV4
+		help
+			Enable Ethernet support for DashIO. Use this for devices
+			with hardware Ethernet ports instead of WiFi.
+
+	config DASHIO_TCP
+		bool "Enable TCP connection"
+		default n
+		select DASHIO_NETWORKING
+		help
+			Enable the DashIO TCP connection.
+
+	config DASHIO_IPV6
+		bool "Enable IPv6 support"
+		default n
+		select DASHIO_NETWORKING
+		select NET_IPV6
+		select NET_IPV6_DAD
+		select NET_IPV6_ND
+		help
+			Enable IPv6 support in addition to IPv4.
+
+	# Optional: Static IP configuration
+	config DASHIO_STATIC_IP
+		bool "Use static IP configuration"
+		default n
+		select DASHIO_NETWORKING
+		help
+			Use static IP configuration instead of DHCP.
+			Requires manual IP address configuration.
+
+	if DASHIO_STATIC_IP
+
+		config DASHIO_STATIC_IP_ADDR
+			string "Static IP address"
+			default "192.168.1.100"
+			help
+				Static IP address to use.
+
+		config DASHIO_STATIC_NETMASK
+			string "Static netmask"
+			default "255.255.255.0"
+			help
+				Static netmask to use.
+
+		config DASHIO_STATIC_GATEWAY
+			string "Static gateway"
+			default "192.168.1.1"
+			help
+				Static gateway address to use.
+	endif # DASHIO_STATIC_IP
 
 	config DASHIO_APP_SET_DASH_LOGIN
 		bool "Allow app to set the Dash Server Login credentials"
@@ -106,17 +186,48 @@ if DASHIO
 		help
 			Max number of BLE clients.
 
-	config DASHIO_TCP
-		bool "Enable TCP connection"
-		default n
-		help
-			Enable the DashIO TCP connection.
-
 	config DASHIO_MQTT
 		bool "Enable MQTT connection"
 		default n
+		select MQTT_LIB
+		select NET_SOCKETS
+		select NET_SOCKETS_POSIX_NAMES
+		select ENTROPY_GENERATOR
+		# TLS is mandatory for DashIO MQTT connections
+		select TLS_CREDENTIALS
+		select NET_SOCKETS_SOCKOPT_TLS
+		select MBEDTLS
+		select MBEDTLS_BUILTIN
+		select MBEDTLS_CFG_FILE
+		select MBEDTLS_ENABLE_HEAP
+		select MBEDTLS_HEAP_SIZE if MBEDTLS_ENABLE_HEAP
 		help
-			Enable the DashIO MQTT connection.
+			Enable MQTT protocol support for DashIO. TLS/SSL encryption
+			is mandatory for secure communication with DashIO servers.
+
+
+	if DASHIO_MQTT
+
+		config DASHIO_MQTT_USERNAME
+			string "MQTT username"
+			default ""
+			help
+				MQTT username for DashIO server authentication.
+
+		config DASHIO_MQTT_PASSWORD
+			string "MQTT password"
+			default ""
+			help
+				MQTT password for DashIO server authentication.
+
+		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
+			int "mbedTLS heap size"
+			default 15360
+			depends on MBEDTLS_ENABLE_HEAP
+			help
+				Heap size for mbedTLS operations. Adjust based on your needs.
+
+	endif # DASHIO_MQTT
 
 	config DASHIO_STORAGE_MANAGER
 		bool "Enable Dashio Storage Manager"
