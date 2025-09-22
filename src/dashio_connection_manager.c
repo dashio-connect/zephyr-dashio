@@ -334,7 +334,25 @@ bool dashio_init(const char *device_type, const char *device_name)
         }
     #endif
     #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
+        err = dashio_net_init(NULL);
+        if (err){
+            printk("Dashio net init err: %d\n", err);
+        }
+        #ifdef CONFIG_DASHIO_WIFI
+            char ssid[256];
+            char pwd_buff[256];
+            err = dashio_load_wifi_credentials(ssid, 256, pwd_buf, 256);
+            if (!err){
+                err = dashio_wifi_connect(ssid, pwd_buf);
+                if (err){
+                    printk("wifi connect err: %d\n", err);
+                }
+            else{
+                printk("wifi load creds err: %d\n", err);
+            }
+            }
 
+        #endif
     #endif
 
     dcm_tid = k_thread_create(
