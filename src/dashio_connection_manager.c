@@ -343,7 +343,7 @@ bool dashio_init(const char *device_type, const char *device_name)
             char pwd_buff[256];
             err = dashio_load_wifi_credentials(ssid, 256, pwd_buff, 256);
             if (!err){
-                err = dashio_wifi_connect(ssid, pwd_buf);
+                err = dashio_wifi_connect(ssid, pwd_buff);
                 if (err){
                     printk("wifi connect err: %d\n", err);
                 }
