@@ -1,15 +1,6 @@
 // dashio_network.c
 #include "dashio_network.h"
 
-#ifdef CONFIG_DASHIO_NETWORKING
-
-#include <zephyr/net/net_mgmt.h>
-#include <zephyr/net/net_event.h>
-
-#ifdef CONFIG_DASHIO_WIFI
-#include <zephyr/net/wifi_mgmt.h>
-#endif
-
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
@@ -83,5 +74,3 @@ int dashio_ethernet_init(void)
     return 0;
 }
 #endif /* CONFIG_DASHIO_ETHERNET */
-
-#endif /* CONFIG_DASHIO_NETWORKING */

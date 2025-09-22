@@ -92,10 +92,6 @@ if(CONFIG_DASHIO)
     if(CONFIG_DASHIO_NETWORKING)
         target_sources(app PRIVATE src/dashio_network.c)
 
-        if(CONFIG_DASHIO_WIFI)
-            target_sources(app PRIVATE src/wifi/dashio_wifi.c)
-        endif()
-
         if(CONFIG_DASHIO_ETHERNET)
             target_sources(app PRIVATE src/eth/dashio_ethernet.c)
         endif()

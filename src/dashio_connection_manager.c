@@ -7,7 +7,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
     #include <dashio_ble_peripheral.h>
 #endif
-
+#if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
+    #include <dashio_network.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -330,6 +332,9 @@ bool dashio_init(const char *device_type, const char *device_name)
             LOG_ERR("Bluetooth enable failed (err %d)", err);
             return 0;
         }
+    #endif
+    #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
+
     #endif
 
     dcm_tid = k_thread_create(

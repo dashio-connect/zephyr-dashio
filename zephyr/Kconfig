@@ -87,6 +87,9 @@ if DASHIO
 		bool "Enable TCP connection"
 		default n
 		select DASHIO_NETWORKING
+		select NET_TCP
+		select MDNS_RESPONDER
+		select NET_HOSTNAME_ENABLE
 		help
 			Enable the DashIO TCP connection.
 
@@ -99,36 +102,6 @@ if DASHIO
 		select NET_IPV6_ND
 		help
 			Enable IPv6 support in addition to IPv4.
-
-	# Optional: Static IP configuration
-	config DASHIO_STATIC_IP
-		bool "Use static IP configuration"
-		default n
-		select DASHIO_NETWORKING
-		help
-			Use static IP configuration instead of DHCP.
-			Requires manual IP address configuration.
-
-	if DASHIO_STATIC_IP
-
-		config DASHIO_STATIC_IP_ADDR
-			string "Static IP address"
-			default "192.168.1.100"
-			help
-				Static IP address to use.
-
-		config DASHIO_STATIC_NETMASK
-			string "Static netmask"
-			default "255.255.255.0"
-			help
-				Static netmask to use.
-
-		config DASHIO_STATIC_GATEWAY
-			string "Static gateway"
-			default "192.168.1.1"
-			help
-				Static gateway address to use.
-	endif # DASHIO_STATIC_IP
 
 	config DASHIO_APP_SET_DASH_LOGIN
 		bool "Allow app to set the Dash Server Login credentials"

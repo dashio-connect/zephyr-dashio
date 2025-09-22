@@ -1,6 +1,15 @@
 #ifndef DASHIO_NETWORK_H
 #define DASHIO_NETWORK_H
 
+#ifdef CONFIG_DASHIO_NETWORKING
+
+#include <zephyr/net/net_mgmt.h>
+#include <zephyr/net/net_event.h>
+
+#ifdef CONFIG_DASHIO_WIFI
+#include <zephyr/net/wifi_mgmt.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,4 +36,5 @@ int dashio_ethernet_init(void);
 }
 #endif
 
+#endif // CONFIG_DASHIO_NETWORKING
 #endif // DASHIO_NETWORK_H
