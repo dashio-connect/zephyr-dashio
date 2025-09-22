@@ -90,14 +90,20 @@ if(CONFIG_DASHIO)
 
     # In your library's CMakeLists.txt
     if(CONFIG_DASHIO_NETWORKING)
-        target_sources(app PRIVATE src/dashio_network.c)
+        zephyr_library_sources(
+            ../src/dashio_network.c
+        )
 
         if(CONFIG_DASHIO_ETHERNET)
-            target_sources(app PRIVATE src/eth/dashio_ethernet.c)
+            zephyr_library_sources(
+                ../src/eth/dashio_ethernet.c
+            )
         endif()
 
         if(CONFIG_DASHIO_TCP)
-            target_sources(app PRIVATE src/tcp/dashio_tcp.c)
+            zephyr_library_sources(
+                ../src/tcp/dashio_tcp.c
+            )
         endif()
     endif()
 
