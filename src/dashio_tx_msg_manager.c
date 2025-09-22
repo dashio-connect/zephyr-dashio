@@ -385,23 +385,24 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
-void dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password){
+int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password){
     printk("Setting Wifi\n");
     int err = dashio_store_wifi_credentials(wifi_ssid, wifi_password);
     if (err){
         printk("Wifi store failed: %d\n", err);
-        return;
+        return err;
     }
     /* Wait for target connections to be free */
     err = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
     if (err) {
-        return;
+        return err;
     }
     // Start a send sequence
     message_pool[DASH_REPLY].target_mask = (1 << dashio_to_connection->connection);
     message_pool[DASH_REPLY].message_length = make_wifi_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
     dashio_conn_copy(dashio_to_connection, &message_pool[DASH_REPLY].dashio_to_connection);
     send_message_internal(&message_pool[DASH_REPLY]);
+    return 0;
 }
 #endif
 

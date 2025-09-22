@@ -199,6 +199,8 @@ int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg
 
 int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
 
+int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password);
+
 int make_time_graph_msg_hdr(
     const char *device_id,
     const char *control_id,
