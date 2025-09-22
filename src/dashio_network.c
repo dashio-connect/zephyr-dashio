@@ -6,28 +6,28 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
-                                  uint32_t mgmt_event, struct net_if *iface)
+                                   uint64_t mgmt_event, struct net_if *iface)
 {
     switch (mgmt_event) {
 #ifdef CONFIG_DASHIO_WIFI
-    case NET_EVENT_WIFI_CONNECT_RESULT:
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_CONNECTED);
-        }
-        break;
-    case NET_EVENT_WIFI_DISCONNECT_RESULT:
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_DISCONNECTED);
-        }
-        break;
+        case NET_EVENT_WIFI_CONNECT_RESULT:
+            if (net_event_callback) {
+                net_event_callback(DASHIO_NET_CONNECTED);
+            }
+            break;
+        case NET_EVENT_WIFI_DISCONNECT_RESULT:
+            if (net_event_callback) {
+                net_event_callback(DASHIO_NET_DISCONNECTED);
+            }
+            break;
 #endif
-    case NET_EVENT_IPV4_DHCP_BOUND:
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_CONNECTED);
-        }
-        break;
-    default:
-        break;
+        case NET_EVENT_IPV4_DHCP_BOUND:
+            if (net_event_callback) {
+                net_event_callback(DASHIO_NET_CONNECTED);
+            }
+            break;
+        default:
+            break;
     }
 }
 

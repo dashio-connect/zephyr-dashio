@@ -26,7 +26,7 @@ typedef enum {
 typedef void (*dashio_net_event_cb_t)(dashio_net_event_t event);
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
-                                  uint32_t mgmt_event, struct net_if *iface);
+                                   uint64_t mgmt_event, struct net_if *iface);
 
 int dashio_net_init(dashio_net_event_cb_t callback);
 
