@@ -403,9 +403,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
         case DASHIO_CONTROL_WIFI:
              LOG_DBG("Rx: WIFI");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
-            int err = dashio_set_wifi(&rx_message->dashio_from_connection, &rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
+            int err = dashio_set_wifi(&rx_message->dashio_from_connection, rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
             if (!err){
-                err = dashio_wifi_connect(ssid, pwd_buf);
+                err = dashio_wifi_connect(rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
                 if (err){
                     printk("wifi connect err: %d\n", err);
                 }
