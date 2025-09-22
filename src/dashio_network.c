@@ -1,5 +1,6 @@
 // dashio_network.c
 #include "dashio_network.h"
+#include <string.h>
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
@@ -53,9 +54,16 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 #ifdef CONFIG_DASHIO_WIFI
 int dashio_wifi_connect(const char *ssid, const char *psk)
 {
-    struct net_if *iface = net_if_get_default();
-    struct wifi_connect_req_params params = {0};
+    if (!ssid || !psk) {
+        return -EINVAL;
+    }
 
+    struct net_if *iface = net_if_get_default();
+    if (!iface) {
+        return -ENODEV;
+    }
+
+    struct wifi_connect_req_params params = {0};
     params.ssid = ssid;
     params.ssid_length = strlen(ssid);
     params.psk = psk;

@@ -1,7 +1,8 @@
-#ifndef DASHIO_NETWORK_H
-#define DASHIO_NETWORK_H
 
 #ifdef CONFIG_DASHIO_NETWORKING
+
+#ifndef DASHIO_NETWORK_H
+#define DASHIO_NETWORK_H
 
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
@@ -15,6 +16,14 @@ extern "C" {
 #endif
 
 #ifdef CONFIG_DASHIO_NETWORKING
+
+typedef enum {
+    DASHIO_NET_CONNECTED,
+    DASHIO_NET_DISCONNECTED,
+    DASHIO_NET_ERROR
+} dashio_net_event_t;
+
+typedef void (*dashio_net_event_cb_t)(dashio_net_event_t event);
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
                                   uint32_t mgmt_event, struct net_if *iface);
@@ -36,5 +45,6 @@ int dashio_ethernet_init(void);
 }
 #endif
 
-#endif // CONFIG_DASHIO_NETWORKING
 #endif // DASHIO_NETWORK_H
+
+#endif // CONFIG_DASHIO_NETWORKING
