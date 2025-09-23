@@ -8,11 +8,9 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 
-uint16_t port = 5650;
-
 DNS_SD_REGISTER_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
             "_DashIO", "_tcp", "local", NULL,
-            port);
+            5650);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
