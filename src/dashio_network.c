@@ -14,6 +14,8 @@ static char mdns_hostname[64];
 static uint16_t dashio_tcp_port = 5650; // Default DashIO port
 static char dashio_instance_name[64] = "DashIO"; // Default instance name
 static uint32_t service_id = 0; // Store the registered service ID
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
+                           DNS_SD_EMPTY_TXT, &dashio_tcp_port);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
@@ -316,16 +318,24 @@ static void mdns_delayed_init_handler(struct k_work *work)
         // Check if we have an IP address
         struct net_if *iface = net_if_get_default();
         if (iface && net_if_is_up(iface)) {
-            printk("Network interface is up, starting mDNS\n");
+            printk("Network interface is up, mDNS service should be active\n");
         }
 
-        int ret = dashio_mdns_init(mdns_hostname);
-        if (ret == 0) {
-            k_sleep(K_MSEC(500));
-            dashio_mdns_add_dashio_service(dashio_instance_name, dashio_tcp_port);
-        } else {
-            printk("Delayed mDNS init failed: %d\n", ret);
+        // Update the service port to the configured value
+        dashio_service_port = dashio_tcp_port;
+
+        // Set hostname if possible
+        if (strlen(mdns_hostname) > 0) {
+            int ret = net_hostname_set(mdns_hostname, strlen(mdns_hostname));
+            if (ret < 0) {
+                printk("Failed to set hostname: %d (continuing anyway)\n", ret);
+            } else {
+                printk("Hostname set to: %s\n", mdns_hostname);
+            }
         }
+
+        printk("DashIO mDNS service active on port %d\n", dashio_service_port);
+        mdns_initialized = true;
     }
 }
 #endif /* CONFIG_MDNS_RESPONDER */
