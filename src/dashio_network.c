@@ -2,14 +2,11 @@
 #include "dashio_network.h"
 #include <string.h>
 
-#ifdef CONFIG_DNS_SD
+#ifdef CONFIG_DASHIO_TCP
 #include <zephyr/net/dns_sd.h>
-#include <zephyr/net/hostname.h>
-#include <zephyr/net/net_mgmt.h>
-#include <zephyr/net/net_event.h>
 
-DNS_SD_REGISTER_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_DashIO", "_tcp", "local", NULL,
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+            "_DashIO", "local", NULL,
             5650);
 #endif
 
