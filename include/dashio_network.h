@@ -39,13 +39,8 @@ int dashio_ethernet_init(void);
 #endif /* CONFIG_DASHIO_ETHERNET */
 
 #ifdef CONFIG_MDNS_RESPONDER
-// Initialize mDNS responder with hostname
 int dashio_mdns_init(const char *hostname);
-
-// Add DashIO service (simplified)
-int dashio_mdns_add_dashio_service(const char *instance_name, uint16_t tcp_port);
-
-// Stop mDNS service
+int dashio_mdns_advertise_service(const char *service_name, uint16_t port, const char *txt_records[], int txt_count);
 int dashio_mdns_stop_service(void);
 #endif
 

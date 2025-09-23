@@ -18,8 +18,6 @@ static uint16_t dashio_tcp_port = 5650; // Default DashIO port
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
-int dashio_mdns_advertise_service(const char *service_name, const char *service_type,
-                                  uint16_t port, const char *txt_records[], int txt_count);
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
                                    uint64_t mgmt_event, struct net_if *iface)
