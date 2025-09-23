@@ -7,13 +7,40 @@
 
 static const uint16_t dashio_port = sys_cpu_to_be16(5650);
 
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_dashio", "local", DNS_SD_EMPTY_TXT,
-            &dashio_port);
+// DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+//             "_dashio", "local", DNS_SD_EMPTY_TXT,
+//             &dashio_port);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
+
+
+static bool service_registered = false;
+
+static void register_dashio_service(void){
+    int ret;
+
+    if (service_registered) {
+        return;
+    }
+
+    LOG_INF("Registering DashIO service...");
+
+    ret = dns_sd_register_service(CONFIG_NET_HOSTNAME,
+                                  "_dashio._tcp",
+                                  "local",
+                                  NULL,  // No TXT records
+                                  5650);
+
+    if (ret < 0) {
+        LOG_ERR("Failed to register mDNS service: %d", ret);
+    } else {
+        LOG_INF("DashIO mDNS service registered successfully");
+        service_registered = true;
+    }
+}
+
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
     printk("net mgmt event: %llu\n", mgmt_event);
@@ -34,6 +61,8 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
 #endif
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4: Address added\n");
+            k_sleep(K_MSEC(1000));
+            register_dashio_service();
             // Try to start mDNS when any IPv4 address is added
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
