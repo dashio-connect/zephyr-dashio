@@ -199,72 +199,31 @@ int dashio_mdns_init(const char *hostname)
 int dashio_mdns_advertise_service(const char *service_name, const char *service_type,
                                   uint16_t port, const char *txt_records[], int txt_count)
 {
+    // With static registration, we just update the port
+    dashio_tcp_port = port;
+    printk("mDNS service port updated to: %d\n", port);
+
     if (!mdns_initialized) {
-        printk("mDNS not initialized\n");
-        return -EINVAL;
+        printk("mDNS not initialized, service will be active when network is ready\n");
     }
 
-    if (!service_name || !service_type) {
-        return -EINVAL;
-    }
-
-    printk("Adding mDNS service: %s.%s on port %d\n", service_name, service_type, port);
-
-    // Create DNS-SD record for the service
-    static struct dns_sd_rec service_record;
-
-    // Set up the service record
-    service_record.instance = service_name;
-    service_record.service = "_DashIO";  // Service type without ._tcp
-    service_record.proto = "_tcp";       // Protocol
-    service_record.domain = "local";     // Domain
-    service_record.port = port;
-    service_record.text = NULL;          // TXT records (for now, set to NULL)
-    service_record.text_size = 0;
-
-    // Register the service
-    int ret = dns_sd_register_service(&service_record, DNS_SD_EMPTY_TXT, 1, &service_id);
-    if (ret < 0) {
-        printk("Failed to register DNS-SD service: %d\n", ret);
-        return ret;
-    }
-
-    printk("mDNS service registered successfully with ID: %d\n", service_id);
     return 0;
 }
 
 int dashio_mdns_add_dashio_service(const char *instance_name, uint16_t tcp_port)
 {
+   printk("Adding DashIO service: %s on port %d\n",
+           instance_name ? instance_name : "default", tcp_port);
+
+    // Update the statically registered service port
+    dashio_tcp_port = tcp_port;
+
     if (!mdns_initialized) {
-        printk("mDNS not initialized\n");
-        return -EINVAL;
+        printk("mDNS not fully initialized, service will be active when ready\n");
+    } else {
+        printk("DashIO mDNS service updated to port %d\n", tcp_port);
     }
 
-    if (!instance_name) {
-        instance_name = mdns_hostname; // Use hostname as default instance name
-    }
-
-    printk("Adding DashIO service: %s on port %d\n", instance_name, tcp_port);
-
-    // Create DNS-SD record for DashIO service
-    static struct dns_sd_rec dashio_service;
-
-    dashio_service.instance = instance_name;
-    dashio_service.service = "_DashIO";
-    dashio_service.proto = "_tcp";
-    dashio_service.domain = "local";
-    dashio_service.port = tcp_port;
-    dashio_service.text = NULL;
-    dashio_service.text_size = 0;
-
-    // Register the DashIO service
-    int ret = dns_sd_register_service(&dashio_service, DNS_SD_EMPTY_TXT, 1, &service_id);
-    if (ret < 0) {
-        printk("Failed to register DashIO service: %d\n", ret);
-        return ret;
-    }
-
-    printk("DashIO mDNS service registered successfully\n");
     return 0;
 }
 
@@ -321,9 +280,6 @@ static void mdns_delayed_init_handler(struct k_work *work)
             printk("Network interface is up, mDNS service should be active\n");
         }
 
-        // Update the service port to the configured value
-        dashio_service_port = dashio_tcp_port;
-
         // Set hostname if possible
         if (strlen(mdns_hostname) > 0) {
             int ret = net_hostname_set(mdns_hostname, strlen(mdns_hostname));
@@ -334,7 +290,7 @@ static void mdns_delayed_init_handler(struct k_work *work)
             }
         }
 
-        printk("DashIO mDNS service active on port %d\n", dashio_service_port);
+        printk("DashIO mDNS service active on port %d\n", dashio_tcp_port);
         mdns_initialized = true;
     }
 }
