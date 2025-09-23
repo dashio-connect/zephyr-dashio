@@ -91,6 +91,7 @@ if DASHIO
 		bool "Enable TCP connection"
 		default n
 		select DASHIO_NETWORKING
+		select DNS_SD
 		select NET_TCP
 		select NET_IPV4_IGMP
 		select NET_MCAST
@@ -99,8 +100,6 @@ if DASHIO
 		select NET_HOSTNAME_ENABLE
 		select MDNS_RESPONDER
 		select MDNS_RESPONDER_DNS_SD
-		
-		select NET_HOSTNAME_ENABLE
 		help
 			Enable the DashIO TCP connection.
 
