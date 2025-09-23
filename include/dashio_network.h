@@ -39,7 +39,7 @@ int dashio_ethernet_init(void);
 #endif /* CONFIG_DASHIO_ETHERNET */
 
 #ifdef CONFIG_DASHIO_TCP
-static void register_dashio_service(void)
+static void register_dashio_service(void);
 #endif /* CONFIG_DASHIO_TCP */
 
 #endif /* CONFIG_DASHIO_NETWORKING */
