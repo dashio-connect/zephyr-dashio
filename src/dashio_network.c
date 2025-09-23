@@ -5,7 +5,7 @@
 #ifdef CONFIG_DASHIO_TCP
 #include <zephyr/net/dns_sd.h>
 
-static const uint16_t dashio_port = sys_cpu_to_be16(5650);
+//static const uint16_t dashio_port = sys_cpu_to_be16(5650);
 
 // DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
 //             "_dashio", "local", DNS_SD_EMPTY_TXT,
