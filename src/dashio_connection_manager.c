@@ -342,7 +342,7 @@ bool dashio_init(const char *device_type, const char *device_name)
         #if IS_ENABLED(CONFIG_DASHIO_TCP)
             dashio_mdns_set_port(5650);
             dashio_mdns_set_instance_name(dashio_device.device_id);
-            dashio_mdns_set_hostname(dashio_device.device_id));
+            dashio_mdns_set_hostname(dashio_device.device_id);
             err = dashio_mdns_init(dashio_device.device_id)
             if (err){
                 printk("mDNS error: %d\n", err);
