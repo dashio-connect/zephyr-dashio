@@ -5,8 +5,13 @@
 #ifdef CONFIG_DASHIO_TCP
 #include <zephyr/net/dns_sd.h>
 
+
+static const char dashio_service_txt[] = {
+    "\x0b" "version=2.1"
+};
+
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_DashIO", "local", NULL,
+            "_dashio", "local", NULL,
             5650);
 #endif
 
