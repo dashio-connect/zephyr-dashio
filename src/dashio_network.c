@@ -181,7 +181,7 @@ int dashio_mdns_advertise_service(const char *service_name, uint16_t port, const
         return -EINVAL;
     }
 
-    if (!service_name || !service_type) {
+    if (!service_name) {
         return -EINVAL;
     }
 
