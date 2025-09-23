@@ -25,7 +25,7 @@ static void mdns_delayed_init_handler(struct k_work *work);
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
                                    uint64_t mgmt_event, struct net_if *iface)
 {
-    printk("net mgmt event: %d\n", mgmt_event);
+    printk("net mgmt event: %llu\n", mgmt_event);
     switch (mgmt_event) {
 #ifdef CONFIG_DASHIO_WIFI
         case NET_EVENT_WIFI_CONNECT_RESULT:

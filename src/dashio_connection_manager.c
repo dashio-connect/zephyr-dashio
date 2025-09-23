@@ -339,12 +339,6 @@ bool dashio_init(const char *device_type, const char *device_name)
             printk("Dashio net init err: %d\n", err);
         }
 
-        #if IS_ENABLED(CONFIG_DASHIO_TCP)
-            dashio_mdns_set_port(5650);
-            dashio_mdns_set_instance_name(dashio_device.device_id);
-            dashio_mdns_set_hostname(dashio_device.device_id);
-        #endif
-
         #ifdef CONFIG_DASHIO_WIFI
             char ssid[256];
             char pwd_buff[256];
