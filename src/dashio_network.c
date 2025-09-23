@@ -19,6 +19,7 @@ static uint32_t service_id = 0; // Store the registered service ID
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
+static void mdns_delayed_init_handler(struct k_work *work);
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
                                    uint64_t mgmt_event, struct net_if *iface)
@@ -307,5 +308,24 @@ void dashio_mdns_set_hostname(const char *hostname)
         snprintf(mdns_hostname, sizeof(mdns_hostname), "dashio-device");
     }
 }
+static void mdns_delayed_init_handler(struct k_work *work)
+{
+    if (!mdns_initialized) {
+        printk("Delayed mDNS initialization starting...\n");
 
+        // Check if we have an IP address
+        struct net_if *iface = net_if_get_default();
+        if (iface && net_if_is_up(iface)) {
+            printk("Network interface is up, starting mDNS\n");
+        }
+
+        int ret = dashio_mdns_init(mdns_hostname);
+        if (ret == 0) {
+            k_sleep(K_MSEC(500));
+            dashio_mdns_add_dashio_service(dashio_instance_name, dashio_tcp_port);
+        } else {
+            printk("Delayed mDNS init failed: %d\n", ret);
+        }
+    }
+}
 #endif /* CONFIG_MDNS_RESPONDER */
