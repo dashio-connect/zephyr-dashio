@@ -5,20 +5,15 @@
 #ifdef CONFIG_DASHIO_TCP
 #include <zephyr/net/dns_sd.h>
 
-
-static const char dashio_service_txt[] = {
-    "\x0b" "version=2.1"
-};
+static const uint16_t dashio_port = sys_cpu_to_be16(5650);
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_dashio", "local", dashio_service_txt,
-            5650);
+            "_dashio", "local", DNS_SD_EMPTY_TXT,
+            &dashio_port);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
-
-static void mdns_delayed_init_handler(struct k_work *work);
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
     printk("net mgmt event: %llu\n", mgmt_event);
@@ -83,9 +78,6 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
         return -EINVAL;
     }
 
-    // Wait longer for WiFi subsystem to be ready
-    k_msleep(5000);
-
     struct net_if *iface = net_if_get_default();
     if (!iface) {
         printk("No network interface available\n");
@@ -96,12 +88,10 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
     if (!net_if_is_up(iface)) {
         printk("Interface is down, bringing it up...\n");
         net_if_up(iface);
-        k_msleep(2000);
     }
 
     // Disconnect any existing connection first
     net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
-    k_msleep(1000);
 
     struct wifi_connect_req_params params = {0};
     params.ssid = (uint8_t *)ssid;
