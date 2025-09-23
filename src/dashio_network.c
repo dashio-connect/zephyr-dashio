@@ -4,7 +4,7 @@
 
 #ifdef CONFIG_DNS_SD
 #include <zephyr/net/dns_sd.h>
-#include <zephyr/net/net_hostname.h>
+#include <zephyr/net/hostname.h>
 #endif
 
 // Add these static variables
