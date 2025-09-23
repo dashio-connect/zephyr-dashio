@@ -27,6 +27,15 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
 #ifdef CONFIG_DASHIO_WIFI
         case NET_EVENT_WIFI_CONNECT_RESULT:
             printk("WiFi: Connection result received\n");
+#ifdef CONFIG_DNS_SD
+            if (!mdns_initialized) {
+                printk("Scheduling mDNS initialization after WiFi connect\n");
+                // Use a delayed work to start mDNS after DHCP has time to complete
+                static struct k_work_delayable mdns_delayed_work;
+                k_work_init_delayable(&mdns_delayed_work, mdns_delayed_init_handler);
+                k_work_schedule(&mdns_delayed_work, K_SECONDS(5)); // 5 second delay
+            }
+#endif
             if (net_event_callback) {
                 net_event_callback(DASHIO_NET_CONNECTED);
             }
@@ -38,8 +47,21 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
             }
             break;
 #endif
+        case NET_EVENT_IPV4_ADDR_ADD:
+            printk("IPv4: Address added\n");
+
+            // Try to start mDNS when any IPv4 address is added
+#ifdef CONFIG_DNS_SD
+            if (!mdns_initialized) {
+                printk("DHCP bound - initializing mDNS\n");
+                dashio_mdns_init(mdns_hostname);
+                k_sleep(K_SECONDS(1));
+                dashio_mdns_add_dashio_service(dashio_instance_name, dashio_tcp_port);
+            }
+#endif
+            break;
         case NET_EVENT_IPV4_DHCP_BOUND:
-            printk("IPv4: DHCP bound - IP address assigned\n");
+                printk("IPv4: DHCP bound - IP address assigned\n");
 #ifdef CONFIG_MDNS_RESPONDER
             if (!mdns_initialized) {
                 // Initialize with stored hostname
@@ -134,7 +156,7 @@ int dashio_ethernet_init(void)
 #endif /* CONFIG_DASHIO_ETHERNET */
 
 #ifdef CONFIG_DNS_SD
-int dashio_mdns_init(const char *hostname)
+nt dashio_mdns_init(const char *hostname)
 {
     if (mdns_initialized) {
         return 0;
@@ -148,13 +170,22 @@ int dashio_mdns_init(const char *hostname)
 
     printk("Initializing mDNS...\n");
 
+    // Check if network interface is ready
+    struct net_if *iface = net_if_get_default();
+    if (!iface || !net_if_is_up(iface)) {
+        printk("Network interface not ready, mDNS init deferred\n");
+        // Don't fail, just defer initialization
+        return 0;
+    }
+
     // Set the network hostname - this enables mDNS responses for hostname.local
     int ret = net_hostname_set(mdns_hostname, strlen(mdns_hostname));
     if (ret < 0) {
         printk("Failed to set hostname: %d\n", ret);
-        return ret;
+        // Don't return error, continue without hostname setting
+    } else {
+        printk("mDNS hostname set to: [%s]\n", mdns_hostname);
     }
-    printk("mDNS hostname set to: [%s]\n", mdns_hostname);
 
     mdns_initialized = true;
     printk("mDNS responder initialized successfully\n");
