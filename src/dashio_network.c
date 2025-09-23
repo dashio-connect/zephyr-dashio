@@ -2,18 +2,19 @@
 #include "dashio_network.h"
 #include <string.h>
 
-#ifdef CONFIG_MDNS_RESPONDER
-#include <zephyr/net/dns_resolve.h>
-#include <zephyr/net/mdns_responder.h>
+#ifdef CONFIG_DNS_SD
+#include <zephyr/net/dns_sd.h>
+#include <zephyr/net/net_hostname.h>
 #endif
 
 // Add these static variables
-#ifdef CONFIG_MDNS_RESPONDER
+#ifdef CONFIG_DNS_SD
 static bool mdns_initialized = false;
 static char mdns_hostname[64];
 static uint16_t dashio_tcp_port = 5650; // Default DashIO port
+static char dashio_instance_name[64] = "DashIO"; // Default instance name
+static uint32_t service_id = 0; // Store the registered service ID
 #endif
-
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
@@ -41,19 +42,14 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb,
             printk("IPv4: DHCP bound - IP address assigned\n");
 #ifdef CONFIG_MDNS_RESPONDER
             if (!mdns_initialized) {
-                // Initialize with default hostname
-                dashio_mdns_init("dashio-device");
+                // Initialize with stored hostname
+                dashio_mdns_init(mdns_hostname);
 
                 // Wait a moment for network to stabilize
                 k_sleep(K_SECONDS(2));
 
-                // Advertise DashIO service on port 5650 (or your preferred port)
-                const char *txt_records[] = {
-                    "version=1.0",
-                    "device=esp32s3",
-                    "protocol=dashio"
-                };
-                dashio_mdns_advertise_service(mdns_hostname, dashio_tcp_port, txt_records, ARRAY_SIZE(txt_records));
+                // Add DashIO service using stored values
+                dashio_mdns_add_dashio_service(dashio_instance_name, dashio_tcp_port);
             }
 #endif
             if (net_event_callback) {
@@ -137,8 +133,9 @@ int dashio_ethernet_init(void)
 }
 #endif /* CONFIG_DASHIO_ETHERNET */
 
-#ifdef CONFIG_MDNS_RESPONDER
-int dashio_mdns_init(const char *hostname) {
+#ifdef CONFIG_DNS_SD
+int dashio_mdns_init(const char *hostname)
+{
     if (mdns_initialized) {
         return 0;
     }
@@ -151,23 +148,13 @@ int dashio_mdns_init(const char *hostname) {
 
     printk("Initializing mDNS...\n");
 
-    // Initialize mDNS responder (equivalent to mdns_init())
-    int ret = mdns_responder_init();
+    // Set the network hostname - this enables mDNS responses for hostname.local
+    int ret = net_hostname_set(mdns_hostname, strlen(mdns_hostname));
     if (ret < 0) {
-        printk("Failed to initialize mDNS responder: %d\n", ret);
-        return ret;
-    }
-
-    // Set mDNS hostname (equivalent to mdns_hostname_set())
-    ret = mdns_responder_set_hostname(mdns_hostname);
-    if (ret < 0) {
-        printk("Failed to set mDNS hostname: %d\n", ret);
+        printk("Failed to set hostname: %d\n", ret);
         return ret;
     }
     printk("mDNS hostname set to: [%s]\n", mdns_hostname);
-
-    // Set default mDNS instance name (equivalent to mdns_instance_name_set())
-    // Note: Zephyr handles this differently, the instance name is typically the same as hostname
 
     mdns_initialized = true;
     printk("mDNS responder initialized successfully\n");
@@ -175,40 +162,119 @@ int dashio_mdns_init(const char *hostname) {
     return 0;
 }
 
-int dashio_mdns_advertise_service(const char *service_name, uint16_t port, const char *txt_records[], int txt_count) {
+int dashio_mdns_advertise_service(const char *service_name, const char *service_type,
+                                  uint16_t port, const char *txt_records[], int txt_count)
+{
     if (!mdns_initialized) {
         printk("mDNS not initialized\n");
         return -EINVAL;
     }
 
-    if (!service_name) {
+    if (!service_name || !service_type) {
         return -EINVAL;
     }
 
-    printk("Adding mDNS service: %s on port %d\n", service_name, port);
+    printk("Adding mDNS service: %s.%s on port %d\n", service_name, service_type, port);
 
-    int ret = mdns_responder_add_service(service_name, "_DashIO", "_tcp", port, txt_records, txt_count);
+    // Create DNS-SD record for the service
+    static struct dns_sd_rec service_record;
+
+    // Set up the service record
+    service_record.instance = service_name;
+    service_record.service = "_DashIO";  // Service type without ._tcp
+    service_record.proto = "_tcp";       // Protocol
+    service_record.domain = "local";     // Domain
+    service_record.port = port;
+    service_record.text = NULL;          // TXT records (for now, set to NULL)
+    service_record.text_size = 0;
+
+    // Register the service
+    int ret = dns_sd_register_service(&service_record, DNS_SD_EMPTY_TXT, 1, &service_id);
     if (ret < 0) {
-        printk("Failed to add mDNS service: %d\n", ret);
+        printk("Failed to register DNS-SD service: %d\n", ret);
         return ret;
     }
 
-    printk("mDNS service added successfully\n");
+    printk("mDNS service registered successfully with ID: %d\n", service_id);
     return 0;
 }
 
-int dashio_mdns_stop_service(void) {
+int dashio_mdns_add_dashio_service(const char *instance_name, uint16_t tcp_port)
+{
     if (!mdns_initialized) {
+        printk("mDNS not initialized\n");
+        return -EINVAL;
+    }
+
+    if (!instance_name) {
+        instance_name = mdns_hostname; // Use hostname as default instance name
+    }
+
+    printk("Adding DashIO service: %s on port %d\n", instance_name, tcp_port);
+
+    // Create DNS-SD record for DashIO service
+    static struct dns_sd_rec dashio_service;
+
+    dashio_service.instance = instance_name;
+    dashio_service.service = "_DashIO";
+    dashio_service.proto = "_tcp";
+    dashio_service.domain = "local";
+    dashio_service.port = tcp_port;
+    dashio_service.text = NULL;
+    dashio_service.text_size = 0;
+
+    // Register the DashIO service
+    int ret = dns_sd_register_service(&dashio_service, DNS_SD_EMPTY_TXT, 1, &service_id);
+    if (ret < 0) {
+        printk("Failed to register DashIO service: %d\n", ret);
+        return ret;
+    }
+
+    printk("DashIO mDNS service registered successfully\n");
+    return 0;
+}
+
+int dashio_mdns_stop_service(void)
+{
+    if (!mdns_initialized || service_id == 0) {
         return 0;
     }
 
-    printk("Stopping mDNS service\n");
+    printk("Unregistering mDNS service\n");
 
-    // Note: Zephyr doesn't have a direct way to remove specific services
-    // You might need to restart the mDNS responder
-    mdns_initialized = false;
+    // Unregister the service
+    int ret = dns_sd_unregister_service(service_id);
+    if (ret < 0) {
+        printk("Failed to unregister service: %d\n", ret);
+    }
 
-    return 0;
+    service_id = 0;
+    return ret;
+}
+
+// Configuration functions
+void dashio_mdns_set_port(uint16_t port)
+{
+    dashio_tcp_port = port;
+    printk("DashIO TCP port set to: %d\n", port);
+}
+
+void dashio_mdns_set_instance_name(const char *instance_name)
+{
+    if (instance_name) {
+        snprintf(dashio_instance_name, sizeof(dashio_instance_name), "%s", instance_name);
+        printk("DashIO instance name set to: [%s]\n", dashio_instance_name);
+    }
+}
+
+void dashio_mdns_set_hostname(const char *hostname)
+{
+    if (hostname) {
+        snprintf(mdns_hostname, sizeof(mdns_hostname), "%s", hostname);
+        printk("mDNS hostname set to: [%s]\n", mdns_hostname);
+    } else {
+        snprintf(mdns_hostname, sizeof(mdns_hostname), "dashio-device");
+    }
 }
 
 #endif /* CONFIG_MDNS_RESPONDER */
