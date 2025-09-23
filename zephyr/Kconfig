@@ -92,6 +92,8 @@ if DASHIO
 		default n
 		select DASHIO_NETWORKING
 		select NET_TCP
+		select NET_IPV4_IGMP
+		select NET_MCAST
 		select MDNS_RESPONDER
 		select NET_HOSTNAME_ENABLE
 		help

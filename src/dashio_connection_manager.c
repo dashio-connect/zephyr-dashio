@@ -338,6 +338,11 @@ bool dashio_init(const char *device_type, const char *device_name)
         if (err){
             printk("Dashio net init err: %d\n", err);
         }
+
+        #if IS_ENABLED(CONFG_DASHIO_TCP)
+            err = dashio_mdns_init(dashio_device.device_id)
+        #endif
+
         #ifdef CONFIG_DASHIO_WIFI
             char ssid[256];
             char pwd_buff[256];
@@ -354,7 +359,6 @@ bool dashio_init(const char *device_type, const char *device_name)
 
         #endif
     #endif
-
     dcm_tid = k_thread_create(
         &dcm_thread_data,
         dcm_stack_area,
