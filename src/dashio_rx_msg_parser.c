@@ -125,12 +125,23 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t* dm) {
             }
             break;
         case DASHIO_CONTROL_DASHIO:
-        case DASHIO_CONTROL_WIFI:
             // Format: device_id + control + credential + password
             if (dm->token_len >= 4) {
                 rx_msg->control_data.credentials.credential = safe_strdup(dm->msg_tokens[2]);
                 rx_msg->control_data.credentials.password = safe_strdup(dm->msg_tokens[3]);
+                rx_msg->control_data.credentials.country_code = NULL;
                 if (!rx_msg->control_data.credentials.credential || !rx_msg->control_data.credentials.password) {
+                    return -ENOMEM;
+                }
+            }
+            break;
+        case DASHIO_CONTROL_WIFI:
+            // Format: device_id + control + country_code + credential + password
+            if (dm->token_len >= 5) {
+                rx_msg->control_data.credentials.country_code = safe_strdup(dm->msg_tokens[2]);
+                rx_msg->control_data.credentials.credential = safe_strdup(dm->msg_tokens[3]);
+                rx_msg->control_data.credentials.password = safe_strdup(dm->msg_tokens[4]);
+                if (!rx_msg->control_data.credentials.credential || !rx_msg->control_data.credentials.password || !rx_msg->control_data.credentials.country_code) {
                     return -ENOMEM;
                 }
             }

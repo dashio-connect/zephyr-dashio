@@ -50,6 +50,7 @@ typedef struct {
 typedef struct {
     char *credential;
     char *password;
+    char *country_code; // only used for wifi
 } dashio_credentials_t;
 
 typedef struct {
