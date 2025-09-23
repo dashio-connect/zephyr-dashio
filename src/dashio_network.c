@@ -10,39 +10,13 @@
 #include <zephyr/net/net_event.h>
 //static const uint16_t dashio_port = sys_cpu_to_be16(5650);
 
-// DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-//             "_dashio", "local", DNS_SD_EMPTY_TXT,
-//             &dashio_port);
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+            "_dashio", "local", DNS_SD_EMPTY_TXT,
+            5650);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
-
-
-static bool service_registered = false;
-
-static void register_dashio_service(void){
-    int ret;
-
-    if (service_registered) {
-        return;
-    }
-
-    printk("Registering DashIO service...\n");
-
-    ret = dns_sd_register_service(CONFIG_NET_HOSTNAME,
-                                  "_dashio._tcp",
-                                  "local",
-                                  NULL,  // No TXT records
-                                  5650);
-
-    if (ret < 0) {
-        printk("Failed to register mDNS service: %d\n", ret);
-    } else {
-        printk("DashIO mDNS service registered successfully\n");
-        service_registered = true;
-    }
-}
 
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
@@ -64,8 +38,6 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
 #endif
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4: Address added\n");
-            k_sleep(K_MSEC(1000));
-            register_dashio_service();
             // Try to start mDNS when any IPv4 address is added
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
