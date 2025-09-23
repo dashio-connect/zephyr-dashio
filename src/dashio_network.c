@@ -25,7 +25,7 @@ static void register_dashio_service(void){
         return;
     }
 
-    LOG_INF("Registering DashIO service...");
+    printk("Registering DashIO service...\n");
 
     ret = dns_sd_register_service(CONFIG_NET_HOSTNAME,
                                   "_dashio._tcp",
@@ -36,7 +36,7 @@ static void register_dashio_service(void){
     if (ret < 0) {
         printk("Failed to register mDNS service: %d\n", ret);
     } else {
-        printk("DashIO mDNS service registered successfully"\n);
+        printk("DashIO mDNS service registered successfully\n");
         service_registered = true;
     }
 }
