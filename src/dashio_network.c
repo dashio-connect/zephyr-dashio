@@ -34,9 +34,9 @@ static void register_dashio_service(void){
                                   5650);
 
     if (ret < 0) {
-        LOG_ERR("Failed to register mDNS service: %d", ret);
+        printk("Failed to register mDNS service: %d\n", ret);
     } else {
-        LOG_INF("DashIO mDNS service registered successfully");
+        printk("DashIO mDNS service registered successfully"\n);
         service_registered = true;
     }
 }
