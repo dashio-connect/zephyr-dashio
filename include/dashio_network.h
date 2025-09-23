@@ -38,26 +38,6 @@ int dashio_wifi_connect(const char *ssid, const char *psk);
 int dashio_ethernet_init(void);
 #endif /* CONFIG_DASHIO_ETHERNET */
 
-#ifdef CONFIG_MDNS_RESPONDER
-// Initialize mDNS responder with hostname
-int dashio_mdns_init(const char *hostname);
-
-// Add DashIO service (simplified)
-int dashio_mdns_add_dashio_service(const char *instance_name, uint16_t tcp_port);
-
-// Generic service advertisement
-int dashio_mdns_advertise_service(const char *service_name, const char *service_type,
-                                  uint16_t port, const char *txt_records[], int txt_count);
-
-// Configuration functions (call before connecting to WiFi)
-void dashio_mdns_set_port(uint16_t port);
-void dashio_mdns_set_instance_name(const char *instance_name);
-void dashio_mdns_set_hostname(const char *hostname);
-
-// Stop mDNS service
-int dashio_mdns_stop_service(void);
-#endif
-
 #endif /* CONFIG_DASHIO_NETWORKING */
 
 #ifdef __cplusplus

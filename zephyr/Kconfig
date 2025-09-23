@@ -93,15 +93,30 @@ if DASHIO
 		select DASHIO_NETWORKING
 		select DNS_SD
 		select NET_TCP
+		select NET_UDP
+		select NET_IPV4
 		select NET_IPV4_IGMP
 		select NET_MCAST
 		select NET_SOCKETS
+		select POSIX_API
 		select NET_SOCKETS_SERVICE
 		select NET_HOSTNAME_ENABLE
 		select MDNS_RESPONDER
 		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
+
+	config NET_PKT_RX_COUNT
+		default 10 if DASHIO_TCP
+
+	config NET_PKT_TX_COUNT
+		default 10 if DASHIO_TCP
+
+	config NET_BUF_RX_COUNT
+		default 20 if DASHIO_TCP
+
+	config NET_BUF_TX_COUNT
+		default 20 if DASHIO_TCP
 
 	config DASHIO_IPV6
 		bool "Enable IPv6 support"
