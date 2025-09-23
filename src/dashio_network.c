@@ -58,7 +58,19 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
         return -EINVAL;
     }
 
-    struct net_if *iface = net_if_get_default();
+    struct net_if *iface = NULL;
+    int retry_count = 0;
+    const int max_retries = 50; // 5 seconds with 100ms delay
+
+    while (retry_count < max_retries) {
+        iface = net_if_get_wifi(0); // Get first WiFi interface
+        if (iface) {
+            break;
+        }
+        k_msleep(100);
+        retry_count++;
+    }
+    
     if (!iface) {
         return -ENODEV;
     }
