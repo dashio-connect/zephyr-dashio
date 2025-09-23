@@ -58,13 +58,24 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
         return -EINVAL;
     }
 
+    // Wait longer for WiFi subsystem to be ready
+    k_msleep(5000);
+
     struct net_if *iface = net_if_get_default();
     if (!iface) {
         printk("No network interface available\n");
         return -ENODEV;
     }
 
-    // Wait a bit for WiFi to initialize
+    // Check if interface is up, if not try to bring it up
+    if (!net_if_is_up(iface)) {
+        printk("Interface is down, bringing it up...\n");
+        net_if_up(iface);
+        k_msleep(2000);
+    }
+
+    // Disconnect any existing connection first
+    net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
     k_msleep(1000);
 
     struct wifi_connect_req_params params = {0};
@@ -74,9 +85,13 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
     params.psk_length = strlen(psk);
     params.channel = WIFI_CHANNEL_ANY;
     params.security = WIFI_SECURITY_TYPE_PSK;
+    params.timeout = 30000; // 30 second timeout
 
     printk("Attempting WiFi connection to SSID: %s\n", ssid);
-    return net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
+    int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
+    printk("WiFi connect returned: %d\n", ret);
+
+    return ret;
 }
 #endif /* CONFIG_DASHIO_WIFI */
 
