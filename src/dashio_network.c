@@ -11,7 +11,7 @@ static const char dashio_service_txt[] = {
 };
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_dashio", "local", NULL,
+            "_dashio", "local", dashio_service_txt,
             5650);
 #endif
 
