@@ -15,7 +15,7 @@ static uint16_t dashio_tcp_port = 5650; // Default DashIO port
 static char dashio_instance_name[64] = "DashIO"; // Default instance name
 static uint32_t service_id = 0; // Store the registered service ID
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
-                           DNS_SD_EMPTY_TXT, dashio_tcp_port);
+                           DNS_SD_EMPTY_TXT, 5650);
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
