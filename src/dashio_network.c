@@ -58,31 +58,24 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
         return -EINVAL;
     }
 
-    struct net_if *iface = NULL;
-    int retry_count = 0;
-    const int max_retries = 50; // 5 seconds with 100ms delay
-
-    while (retry_count < max_retries) {
-        iface = net_if_get_wifi(0); // Get first WiFi interface
-        if (iface) {
-            break;
-        }
-        k_msleep(100);
-        retry_count++;
-    }
-    
+    struct net_if *iface = net_if_get_default();
     if (!iface) {
+        printk("No network interface available\n");
         return -ENODEV;
     }
 
+    // Wait a bit for WiFi to initialize
+    k_msleep(1000);
+
     struct wifi_connect_req_params params = {0};
-    params.ssid = ssid;
+    params.ssid = (uint8_t *)ssid;
     params.ssid_length = strlen(ssid);
-    params.psk = psk;
+    params.psk = (uint8_t *)psk;
     params.psk_length = strlen(psk);
     params.channel = WIFI_CHANNEL_ANY;
     params.security = WIFI_SECURITY_TYPE_PSK;
 
+    printk("Attempting WiFi connection to SSID: %s\n", ssid);
     return net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
 }
 #endif /* CONFIG_DASHIO_WIFI */
