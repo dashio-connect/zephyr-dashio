@@ -157,7 +157,7 @@ int dashio_ethernet_init(void)
 #endif /* CONFIG_DASHIO_ETHERNET */
 
 #ifdef CONFIG_DNS_SD
-nt dashio_mdns_init(const char *hostname)
+int dashio_mdns_init(const char *hostname)
 {
     if (mdns_initialized) {
         return 0;
