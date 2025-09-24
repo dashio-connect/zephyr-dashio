@@ -7,54 +7,10 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 
-void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
-    printk("=== NET MGMT EVENT RECEIVED ===\n");
-    printk("Event: 0x%llx (decimal: %llu)\n", mgmt_event, mgmt_event);
-    printk("Callback mask: 0x%llx\n", cb->event_mask);
-    printk("Interface: %p\n", iface);
-
-    switch (mgmt_event) {
-#ifdef CONFIG_DASHIO_WIFI
-        case NET_EVENT_WIFI_CONNECT_RESULT:
-            printk("WiFi: Connection result received\n");
-            if (net_event_callback) {
-                net_event_callback(DASHIO_NET_CONNECTED);
-            }
-            break;
-        case NET_EVENT_WIFI_DISCONNECT_RESULT:
-            printk("WiFi: Disconnection result received\n");
-            if (net_event_callback) {
-                net_event_callback(DASHIO_NET_DISCONNECTED);
-            }
-            break;
-#endif
-        case NET_EVENT_IPV4_ADDR_ADD:
-            printk("IPv4: Address added\n");
-            if (net_event_callback) {
-                net_event_callback(DASHIO_NET_CONNECTED);
-            }
-            break;
-        case NET_EVENT_IPV4_DHCP_BOUND:
-            printk("IPv4: DHCP bound\n");
-            if (net_event_callback) {
-                net_event_callback(DASHIO_NET_CONNECTED);
-            }
-            break;
-        case NET_EVENT_IPV6_ADDR_ADD:
-            printk("IPv6 address added\n");
-            break;
-        case NET_EVENT_IF_UP:
-            printk("Interface up\n");
-            break;
-        case NET_EVENT_IF_DOWN:
-            printk("Interface down\n");
-            break;
-        default:
-            printk("Unknown event: 0x%llx\n", mgmt_event);
-            break;
-    }
+static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+    // Use a different print mechanism to ensure it shows up
+    printk("!!! DASHIO HANDLER CALLED !!! Event: 0x%llx\n", mgmt_event);
 }
-
 
 // int dashio_net_init(dashio_net_event_cb_t callback)
 // {
@@ -114,13 +70,35 @@ void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_ev
 #include <zephyr/init.h>
 
 // Early initialization to catch all network events
-int dashio_net_early_init(void)
+
+static int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
+    // Clear the callback structure
+    memset(&mgmt_cb, 0, sizeof(mgmt_cb));
+
+    // Print addresses to verify everything is linked correctly
+    printk("mgmt_cb address: %p\n", &mgmt_cb);
+    printk("handler function address: %p\n", net_mgmt_event_handler);
+
+    // Initialize with ALL events
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, 0xFFFFFFFFFFFFFFFFULL);
+
+    // Verify the initialization worked
+    printk("After init - handler: %p\n", mgmt_cb.handler);
+    printk("After init - mask: 0x%llx\n", mgmt_cb.event_mask);
+
     net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Early callback registration returned\n");
+    printk("Registration returned\n");
+
+    // Verify it was added to the list by trying to remove it
+    net_mgmt_del_event_callback(&mgmt_cb);
+    printk("Removed callback\n");
+
+    // Add it back
+    net_mgmt_add_event_callback(&mgmt_cb);
+    printk("Re-added callback, returned\n");
 
     return 0;
 }
