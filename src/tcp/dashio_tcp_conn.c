@@ -9,11 +9,10 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 
-//Clean TCP usage example for Zephyr with multi-client support and mDNS service discovery
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
                            "_dashio", "local", DNS_SD_EMPTY_TXT,
-                           htons(CONFIG_DASHIO_TCP_PORT));
+                           CONFIG_DASHIO_TCP_PORT);
 
 
 // Client connection structure
@@ -24,9 +23,6 @@ struct tcp_client {
     bool active;                // Connection state
     struct sockaddr_in addr;    // Client address (for debugging)
 };
-
-// Network management callback for mDNS service registration
-static struct net_mgmt_event_callback net_cb;
 
 // Global state
 static struct tcp_client tcp_clients[CONFIG_DASHIO_TCP_MAX_CLIENTS];
