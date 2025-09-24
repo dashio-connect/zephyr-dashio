@@ -8,7 +8,12 @@ static struct net_mgmt_event_callback mgmt_cb;
 
 
 static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
-    printk("net mgmt event: %llu\n", mgmt_event);
+
+    printk("net mgmt event: 0x%llx (decimal: %llu)\n", mgmt_event, mgmt_event);
+
+    // Also check what events we're actually registered for
+    printk("Callback mask: 0x%llx\n", cb->event_mask);
+
     switch (mgmt_event) {
 #ifdef CONFIG_DASHIO_WIFI
         case NET_EVENT_WIFI_CONNECT_RESULT:
@@ -40,15 +45,18 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 {
     net_event_callback = callback;
 
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler,
+    int err = net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler,
 #ifdef CONFIG_DASHIO_WIFI
                                 NET_EVENT_WIFI_CONNECT_RESULT |
                                 NET_EVENT_WIFI_DISCONNECT_RESULT |
 #endif
+                                NET_EVENT_IPV4_DHCP_BOUND |  // Add this
+                                NET_EVENT_IPV4_DHCP_START |  // Add this
                                 NET_EVENT_IPV4_ADDR_ADD |
                                 NET_EVENT_IPV6_ADDR_ADD);
-
-    net_mgmt_add_event_callback(&mgmt_cb);
+    printk("Init net mgmt: %d\n", err);
+    err = net_mgmt_add_event_callback(&mgmt_cb);
+    printk("net mgmt add event: %d\n", err);
 
 #ifdef CONFIG_DASHIO_ETHERNET
     return dashio_ethernet_init();
