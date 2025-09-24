@@ -247,7 +247,7 @@ int wait_for_all_connections_free(k_timeout_t timeout)
 }
 
 /* Wait for connections to be free */
-int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+int wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 {
     uint32_t target_mask  = (1 << tx_msg->dashio_to_connection.connection);
     uint32_t busy_connections;
@@ -267,7 +267,7 @@ int wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 }
 
 /* Wait for connections to be free */
-int sequence_wait_for_connections_free(dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+int sequence_wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_timeout_t timeout)
 {
     uint32_t target_mask  = (1 << tx_msg->dashio_to_connection.connection);
     uint32_t busy_connections;
@@ -318,7 +318,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     /* Publish to zbus */
     err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
     if (err) {
-        printk("send message zbus err: &d\n", err);
+        printk("send message zbus err: %d\n", err);
         dashio_mark_connections_free(tx_msg->target_mask);
         return err;
     }
