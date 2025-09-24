@@ -10,7 +10,7 @@
 #include <zephyr/net/net_event.h>
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_dashio", "local", DNS_SD_EMPTY_TXT,
+            "_DashIO", "local", DNS_SD_EMPTY_TXT,
             htons(CONFIG_DASHIO_TCP_PORT));
 #endif
 
