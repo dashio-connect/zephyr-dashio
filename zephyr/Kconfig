@@ -59,7 +59,7 @@ if DASHIO
 		bool "Enable Wifi support"
 		default n
 		select DASHIO_NETWORKING
-#		select NET_L2_ETHERNET
+		select NET_L2_ETHERNET
 		select WIFI
 		select NET_L2_WIFI_MGMT
 		select NET_DHCPV4
