@@ -2,17 +2,6 @@
 #include "dashio_network.h"
 #include <string.h>
 
-#ifdef CONFIG_DASHIO_TCP
-#include <zephyr/net/dns_sd.h>
-
-#include <zephyr/net/mdns_responder.h>
-#include <zephyr/net/net_mgmt.h>
-#include <zephyr/net/net_event.h>
-
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_DashIO", "local", DNS_SD_EMPTY_TXT,
-            htons(CONFIG_DASHIO_TCP_PORT));
-#endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;

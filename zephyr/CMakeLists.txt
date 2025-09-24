@@ -100,11 +100,11 @@ if(CONFIG_DASHIO)
             )
         endif()
 
-        # if(CONFIG_DASHIO_TCP)
-        #     zephyr_library_sources(
-        #         ../src/tcp/dashio_tcp_conn.c
-        #     )
-        # endif()
+        if(CONFIG_DASHIO_TCP)
+            zephyr_library_sources(
+                ../src/tcp/dashio_tcp_conn.c
+            )
+        endif()
     endif()
 
     # Include the build directory for generated headers
