@@ -4,7 +4,6 @@
 #include <dashio_internals.h>
 
 /* Configuration */
-
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) && !IS_ENABLED(CONFIG_DASHIO_MQTT)
 #error "At least one DashIO transport (BLE, TCP, or MQTT) must be enabled"
 #endif
@@ -118,8 +117,6 @@ static uint32_t next_message_id = 1;
 /* Connection status tracking */
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
-
-
 /* zbus channel for outbound messages */
 ZBUS_CHAN_DEFINE(
     dashio_outbound_chan,
@@ -127,15 +124,7 @@ ZBUS_CHAN_DEFINE(
     NULL,
     NULL,
     ZBUS_OBSERVERS(
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
         ble_outbound_sub
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-        ,tcp_outbound_sub
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-        ,mqtt_outbound_sub
-#endif
     ),
     ZBUS_MSG_INIT(0)
 );
