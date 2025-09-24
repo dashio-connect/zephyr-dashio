@@ -8,11 +8,10 @@
 #include <zephyr/net/mdns_responder.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
-//static const uint16_t dashio_port = sys_cpu_to_be16(5650);
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
             "_dashio", "local", DNS_SD_EMPTY_TXT,
-            5650);
+            htons(CONFIG_DASHIO_TCP_PORT));
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
@@ -39,12 +38,11 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4: Address added\n");
             // Try to start mDNS when any IPv4 address is added
+            dns_sd_register_service(&dashio_service);
             break;
-        case NET_EVENT_IPV4_DHCP_BOUND:
-            printk("IPv4: DHCP bound - IP address assigned\n");
-            if (net_event_callback) {
-                net_event_callback(DASHIO_NET_CONNECTED);
-            }
+        case NET_EVENT_IPV6_ADDR_ADD:
+            printk("IPv6 address added, registering mDNS service\n");
+            dns_sd_register_service(&dashio_service);
             break;
         default:
             break;
@@ -60,11 +58,8 @@ int dashio_net_init(dashio_net_event_cb_t callback)
                                 NET_EVENT_WIFI_CONNECT_RESULT |
                                 NET_EVENT_WIFI_DISCONNECT_RESULT |
 #endif
-                                NET_EVENT_IPV4_DHCP_BOUND |
-                                NET_EVENT_IPV4_DHCP_START |
-                                NET_EVENT_IPV4_DHCP_STOP |
                                 NET_EVENT_IPV4_ADDR_ADD |
-                                NET_EVENT_IPV4_ADDR_DEL);
+                                NET_EVENT_IPV6_ADDR_ADD);
 
     net_mgmt_add_event_callback(&mgmt_cb);
 

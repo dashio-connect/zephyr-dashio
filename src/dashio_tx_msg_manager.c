@@ -120,7 +120,9 @@ ZBUS_CHAN_DEFINE(
     NULL,
     NULL,
     ZBUS_OBSERVERS(
-        ble_outbound_sub
+        ble_outbound_sub,
+        tcp_outbound_sub,
+        mqtt_outbound_sub
     ),
     ZBUS_MSG_INIT(0)
 );

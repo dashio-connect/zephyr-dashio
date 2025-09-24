@@ -106,6 +106,13 @@ if DASHIO
 		help
 			Enable the DashIO TCP connection.
 
+	config DASHIO_TCP_MAX_CLIENTS
+		int "Max number of TCP clients"
+		depends on DASHIO_TCP
+		default 2
+		help
+			Max number of TCP clients.
+
 	config NET_PKT_RX_COUNT
 		default 10 if DASHIO_TCP
 
