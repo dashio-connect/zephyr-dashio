@@ -357,7 +357,7 @@ bool dashio_init(const char *device_type, const char *device_name)
             }
 
         #endif
-        k_sleep(K_SEC(60));
+        k_sleep(K_MSEC(60000));
         #if IS_ENABLED(CONFIG_DASHIO_TCP)
             bool res = tcp_conn_init(CONFIG_DASHIO_TCP_MAX_CLIENTS);
             if (!res){
