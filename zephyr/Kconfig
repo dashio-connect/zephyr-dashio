@@ -100,6 +100,7 @@ if DASHIO
 		select POSIX_API
 		select NET_SOCKETS_SERVICE
 		select NET_HOSTNAME_ENABLE
+		select DNS_SD
 		select MDNS_RESPONDER
 		help
 			Enable the DashIO TCP connection.
