@@ -38,11 +38,9 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4: Address added\n");
             // Try to start mDNS when any IPv4 address is added
-            dns_sd_register_service(&dashio_service);
             break;
         case NET_EVENT_IPV6_ADDR_ADD:
             printk("IPv6 address added, registering mDNS service\n");
-            dns_sd_register_service(&dashio_service);
             break;
         default:
             break;
