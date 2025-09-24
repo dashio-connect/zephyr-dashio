@@ -48,6 +48,7 @@ if DASHIO
 	config DASHIO_NETWORKING
 		bool
 		select NETWORKING
+		select NET_CONFIG_SETTINGS
 		select NET_TCP
 		select NET_UDP
 		select NET_IPV4
