@@ -7,7 +7,7 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 
-static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
     // Use a different print mechanism to ensure it shows up
     printk("!!! DASHIO HANDLER CALLED !!! Event: 0x%llx\n", mgmt_event);
 }
