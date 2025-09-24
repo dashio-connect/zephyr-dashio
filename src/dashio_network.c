@@ -118,29 +118,7 @@ int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
-    // Print the actual event values for debugging
-    printk("NET_EVENT_IPV4_ADDR_ADD = 0x%llx\n", NET_EVENT_IPV4_ADDR_ADD);
-    printk("NET_EVENT_IPV4_DHCP_BOUND = 0x%llx\n", NET_EVENT_IPV4_DHCP_BOUND);
-    printk("NET_EVENT_IF_UP = 0x%llx\n", NET_EVENT_IF_UP);
-#ifdef CONFIG_DASHIO_WIFI
-    printk("NET_EVENT_WIFI_CONNECT_RESULT = 0x%llx\n", NET_EVENT_WIFI_CONNECT_RESULT);
-#endif
-
-    uint64_t event_mask =
-#ifdef CONFIG_DASHIO_WIFI
-        NET_EVENT_WIFI_CONNECT_RESULT |
-        NET_EVENT_WIFI_DISCONNECT_RESULT |
-#endif
-        NET_EVENT_IPV4_DHCP_BOUND |
-        NET_EVENT_IPV4_DHCP_START |
-        NET_EVENT_IPV4_ADDR_ADD |
-        NET_EVENT_IPV6_ADDR_ADD |
-        NET_EVENT_IF_UP |
-        NET_EVENT_IF_DOWN;
-
-    printk("Registering with event mask: 0x%llx\n", event_mask);
-
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, 0xFFFFFFFFFFFFFFFFULL);
     net_mgmt_add_event_callback(&mgmt_cb);
     printk("Early callback registration returned\n");
 
