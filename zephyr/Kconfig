@@ -94,14 +94,15 @@ if DASHIO
 		select NET_TCP
 		select NET_UDP
 		select NET_IPV4
-		select NET_IPV4_IGMP
-		select NET_MCAST
 		select NET_SOCKETS
 		select POSIX_API
+		select NET_SOCKETS
 		select NET_SOCKETS_SERVICE
 		select NET_HOSTNAME_ENABLE
 		select DNS_SD
 		select MDNS_RESPONDER
+		select DNS_RESOLVER
+		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
 
