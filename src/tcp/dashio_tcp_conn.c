@@ -77,7 +77,7 @@ static struct tcp_client* add_client(int socket_fd, struct sockaddr_in *addr) {
                 return NULL;
             }
 
-            dashio_conn_tcp_peripheral_init(&tcp_clients[i].parser.dashio_connection, socket_fd);
+            dashio_conn_tcp_init(&tcp_clients[i].parser.dashio_connection, socket_fd);
             sys_slist_append(&active_clients, &tcp_clients[i].node);
 
             k_mutex_unlock(&clients_mutex);
