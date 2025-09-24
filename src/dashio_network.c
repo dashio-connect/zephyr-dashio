@@ -114,14 +114,14 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
 #include <zephyr/init.h>
 
 // Early initialization to catch all network events
-static int dashio_net_early_init(void)
+int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
     // Print the actual event values for debugging
-    printk("NET_EVENT_IPV4_ADDR_ADD = 0x%x\n", NET_EVENT_IPV4_ADDR_ADD);
-    printk("NET_EVENT_IPV4_DHCP_BOUND = 0x%x\n", NET_EVENT_IPV4_DHCP_BOUND);
-    printk("NET_EVENT_IF_UP = 0x%x\n", NET_EVENT_IF_UP);
+    printk("NET_EVENT_IPV4_ADDR_ADD = 0x%llx\n", NET_EVENT_IPV4_ADDR_ADD);
+    printk("NET_EVENT_IPV4_DHCP_BOUND = 0x%llx\n", NET_EVENT_IPV4_DHCP_BOUND);
+    printk("NET_EVENT_IF_UP = 0x%llx\n", NET_EVENT_IF_UP);
 #ifdef CONFIG_DASHIO_WIFI
     printk("NET_EVENT_WIFI_CONNECT_RESULT = 0x%x\n", NET_EVENT_WIFI_CONNECT_RESULT);
 #endif
