@@ -118,17 +118,7 @@ static uint32_t next_message_id = 1;
 /* Connection status tracking */
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
-static const struct zbus_observer *dashio_observer_list[] = {
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
-    ble_outbound_sub,
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-    tcp_outbound_sub,
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-    mqtt_outbound_sub,
-#endif
-};
+
 
 /* zbus channel for outbound messages */
 ZBUS_CHAN_DEFINE(
@@ -136,7 +126,17 @@ ZBUS_CHAN_DEFINE(
     dashio_tx_message_t*,
     NULL,
     NULL,
-    dashio_observer_list,
+    ZBUS_OBSERVERS(
+#if IS_ENABLED(CONFIG_DASHIO_BLE)
+        ble_outbound_sub
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_TCP)
+        ,tcp_outbound_sub
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+        ,mqtt_outbound_sub
+#endif
+    ),
     ZBUS_MSG_INIT(0)
 );
 
