@@ -315,10 +315,11 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
             continue;
         }
 
-        // Set socket to non-blocking for better error handling
-        int flags = fcntl(client_fd, F_GETFL, 0);
-        if (flags >= 0) {
-            fcntl(client_fd, F_SETFL, flags | O_NONBLOCK);
+        // Set socket options for better handling
+        // Note: Non-blocking mode may not be necessary with proper polling
+        int keepalive = 1;
+        if (zsock_setsockopt(client_fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, sizeof(keepalive)) < 0) {
+            printk("Failed to set keepalive on client socket: %d\n", errno);
         }
 
 #if defined(CONFIG_DASHIO_IPV6)
