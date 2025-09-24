@@ -165,7 +165,7 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
     return messages_processed;
 }
 
-int send_message_chunk(int tcp_socket_fd, const char *chunk, uint16_t chunk_len) {
+int tcp_send_message_chunk(int tcp_socket_fd, const char *chunk, uint16_t chunk_len) {
     int err;
     int retry_count = 0;
     const int max_retries = 5;
@@ -205,7 +205,7 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
     int ret;
     if (message_length <= max_message_length) {
         // Single message
-        ret = send_message_chunk(tcp_socket_fd, message, message_length);
+        ret = tcp_send_message_chunk(tcp_socket_fd, message, message_length);
         if (ret != 0) {
             printk("Failed to send TCP err: %d\n", ret);
             return ret;
@@ -221,7 +221,7 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
             int chunk_size = (message_length - start > max_message_length) ?
                            max_message_length : (message_length - start);
 
-            ret = send_message_chunk(tcp_socket_fd, message + start, chunk_size);
+            ret = tcp_send_message_chunk(tcp_socket_fd, message + start, chunk_size);
             if (ret != 0) {
                 printk("Failed to send TCP chunk num: %d, err: %d\n", chunk_num, ret);
                 return ret;

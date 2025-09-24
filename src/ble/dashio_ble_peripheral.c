@@ -590,7 +590,7 @@ bool ble_client_init(uint8_t max_num_clients) {
     //     printk("Failed to register authorization info callbacks: %d\n", err);
     //     return false;
     // }
-    
+
     ble_task_tid = k_thread_create(
         &ble_task_thread_data,
         ble_task_stack_area,
@@ -608,7 +608,7 @@ bool ble_client_init(uint8_t max_num_clients) {
     return true;
 }
 
-int send_message_chunk(uint16_t handle, const char *chunk, uint16_t chunk_len) {
+int sble_end_message_chunk(uint16_t handle, const char *chunk, uint16_t chunk_len) {
     // ... chunking logic ...
     int err;
     int retry_count = 0;
@@ -656,7 +656,7 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
     int ret;
     if (message_length <= maxMessageLength) {
         // Single message
-        ret =  send_message_chunk(handle, message, message_length);
+        ret =  ble_send_message_chunk(handle, message, message_length);
         if (ret != 0) {
             printk("Failed to send BLE err: %d\n", ret);
             return ret;
@@ -673,7 +673,7 @@ int ble_send_chunky_message(uint16_t handle, const char* message, uint16_t messa
             int chunk_size = (message_length - start > maxMessageLength) ?
                            maxMessageLength : (message_length - start);
 
-            ret = send_message_chunk(handle, message + start, chunk_size);
+            ret = ble_send_message_chunk(handle, message + start, chunk_size);
             if (ret != 0) {
                 printk("Failed to send BLE chunk num: %d, err: %d", chunk_num, ret);
                 return ret;
