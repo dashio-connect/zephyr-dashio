@@ -539,7 +539,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
     struct sockaddr server_addr = {0};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    server_addr.sin_port = sys_cpu_to_be16(CONFIG_DASHIO_TCP_PORT);
+    server_addr.sin_port = CONFIG_DASHIO_TCP_PORT;
 
     if (bind(server_socket_fd, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
         printk("Failed to bind IPv4 server socket to port %d: %d\n", CONFIG_DASHIO_TCP_PORT, errno);
