@@ -451,11 +451,6 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 }
 
 void tcp_task_cleanup(void) {
-    // Unregister mDNS service
-    dns_sd_unregister_service(&dashio_service);
-
-    // Remove network event callback
-    net_mgmt_del_event_callback(&net_cb);
 
     k_mutex_lock(&clients_mutex, K_FOREVER);
 
