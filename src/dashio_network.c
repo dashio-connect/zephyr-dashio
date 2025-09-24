@@ -75,18 +75,19 @@ static int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
-    // Register for the EXACT events we see in the debug log:
-    uint64_t dhcp_bound = 0x3030080ULL;        // Layer 0x3, code 0x3, cmd 0x80
-    uint64_t iface_up1 = 0x3041000ULL;         // Layer 0x3, code 0x4, cmd 0x1000
-    uint64_t iface_up2 = 0x3048000ULL;         // Layer 0x3, code 0x4, cmd 0x8000
+    // Events from debug log with correct bit encoding:
+    uint64_t dhcp_bound = ((uint64_t)0x3 << 32) | ((uint64_t)0x3 << 16) | 0x80;      // 0x300030080
+    uint64_t iface_1000 = ((uint64_t)0x3 << 32) | ((uint64_t)0x4 << 16) | 0x1000;   // 0x300041000
+    uint64_t iface_8000 = ((uint64_t)0x3 << 32) | ((uint64_t)0x4 << 16) | 0x8000;   // 0x300048000
 
-    uint64_t event_mask = dhcp_bound | iface_up1 | iface_up2;
+    printk("DHCP bound: 0x%llx\n", dhcp_bound);
+    printk("Iface 1000: 0x%llx\n", iface_1000);
+    printk("Iface 8000: 0x%llx\n", iface_8000);
 
-    printk("Registering for mask: 0x%llx\n", event_mask);
-
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
-    net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Registration returned\n");
+    // Register for the DHCP bound event specifically
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, dhcp_bound);
+    int ret = net_mgmt_add_event_callback(&mgmt_cb);
+    printk("DHCP registration returned: %d\n", ret);
 
     return 0;
 }
