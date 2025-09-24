@@ -119,16 +119,16 @@ if DASHIO
 			Port to use for the TCP connection.
 
 	config NET_PKT_RX_COUNT
-		default 10 if DASHIO_TCP
+		default 32 if DASHIO_TCP
 
 	config NET_PKT_TX_COUNT
-		default 10 if DASHIO_TCP
+		default 32 if DASHIO_TCP
 
 	config NET_BUF_RX_COUNT
-		default 20 if DASHIO_TCP
+		default 32 if DASHIO_TCP
 
 	config NET_BUF_TX_COUNT
-		default 20 if DASHIO_TCP
+		default 32 if DASHIO_TCP
 
 	config DASHIO_IPV6
 		bool "Enable IPv6 support"
