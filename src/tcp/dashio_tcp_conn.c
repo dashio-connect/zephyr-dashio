@@ -11,6 +11,10 @@
 
 //Clean TCP usage example for Zephyr with multi-client support and mDNS service discovery
 
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+                           "_dashio", "local", DNS_SD_EMPTY_TXT,
+                           htons(CONFIG_DASHIO_TCP_PORT));
+
 
 // Client connection structure
 struct tcp_client {
