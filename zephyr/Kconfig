@@ -48,9 +48,14 @@ if DASHIO
 	config DASHIO_NETWORKING
 		bool
 		select NETWORKING
+		select NET_TCP
+		select NET_UDP
+		select NET_IPV4
+		select NET_DHCPV4
 		select NET_MGMT
 		select NET_MGMT_EVENT
 		select NET_MGMT_EVENT_INFO
+		select NET_HOSTNAME_ENABLE
 
 	config DASHIO_WIFI
 		bool "Enable Wifi support"
@@ -59,7 +64,6 @@ if DASHIO
 		select NET_L2_ETHERNET
 		select WIFI
 		select NET_L2_WIFI_MGMT
-		select NET_DHCPV4
 		select NET_CONFIG_AUTO_INIT
 		help
 			Enable WiFi support for DashIO. This is not needed for devices
@@ -79,7 +83,6 @@ if DASHIO
 		default n
 		select DASHIO_NETWORKING
 		select NET_L2_ETHERNET
-		select NET_DHCPV4
 		help
 			Enable Ethernet support for DashIO. Use this for devices
 			with hardware Ethernet ports instead of WiFi.
@@ -88,12 +91,9 @@ if DASHIO
 		bool "Enable TCP connection"
 		default n
 		select DASHIO_NETWORKING
-		select NET_TCP
-		select NET_UDP
 		select NET_SOCKETS
 		select POSIX_API
 		select NET_SOCKETS_SERVICE
-		select NET_HOSTNAME_ENABLE
 		select DNS_SD
 		select MDNS_RESPONDER
 		select DNS_RESOLVER
