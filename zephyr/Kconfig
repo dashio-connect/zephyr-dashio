@@ -99,7 +99,7 @@ if DASHIO
 		select NET_HOSTNAME_ENABLE
 		# select DNS_SD
 		select MDNS_RESPONDER
-		select DNS_RESOLVER
+		# select DNS_RESOLVER
 		# select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
