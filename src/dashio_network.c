@@ -123,7 +123,7 @@ static int dashio_net_early_init(void)
 }
 
 // This runs before networking starts
-SYS_INIT(dashio_net_early_init, POST_KERNEL, CONFIG_NET_INIT_PRIO - 1);
+SYS_INIT(dashio_net_early_init, APPLICATION, 10);
 
 // Your main init just sets the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
