@@ -608,7 +608,7 @@ bool ble_client_init(uint8_t max_num_clients) {
     return true;
 }
 
-int sble_end_message_chunk(uint16_t handle, const char *chunk, uint16_t chunk_len) {
+int ble_send_message_chunk(uint16_t handle, const char *chunk, uint16_t chunk_len) {
     // ... chunking logic ...
     int err;
     int retry_count = 0;
