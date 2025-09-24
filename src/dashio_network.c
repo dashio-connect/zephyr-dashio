@@ -123,7 +123,7 @@ int dashio_net_early_init(void)
     printk("NET_EVENT_IPV4_DHCP_BOUND = 0x%llx\n", NET_EVENT_IPV4_DHCP_BOUND);
     printk("NET_EVENT_IF_UP = 0x%llx\n", NET_EVENT_IF_UP);
 #ifdef CONFIG_DASHIO_WIFI
-    printk("NET_EVENT_WIFI_CONNECT_RESULT = 0x%x\n", NET_EVENT_WIFI_CONNECT_RESULT);
+    printk("NET_EVENT_WIFI_CONNECT_RESULT = 0x%llx\n", NET_EVENT_WIFI_CONNECT_RESULT);
 #endif
 
     uint64_t event_mask =
