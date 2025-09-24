@@ -151,7 +151,7 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
 
             // Reset for next message
             dashio_rx_message_reset(&client->parser);
-            dashio_conn_tcp_peripheral_init(&client->parser.dashio_connection, tcp_socket_fd);
+            dashio_conn_tcp_init(&client->parser.dashio_connection, tcp_socket_fd);
 
             // Continue with remaining fragment
             remaining = next;
