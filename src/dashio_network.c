@@ -43,19 +43,49 @@ void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_ev
 
 int dashio_net_init(dashio_net_event_cb_t callback)
 {
+    printk("=== DASHIO NET INIT START ===\n");
+
     net_event_callback = callback;
 
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler,
+    // Register callback first
+    uint64_t event_mask =
 #ifdef CONFIG_DASHIO_WIFI
-                                NET_EVENT_WIFI_CONNECT_RESULT |
-                                NET_EVENT_WIFI_DISCONNECT_RESULT |
+        NET_EVENT_WIFI_CONNECT_RESULT |
+        NET_EVENT_WIFI_DISCONNECT_RESULT |
 #endif
-                                NET_EVENT_IPV4_DHCP_BOUND |  // Add this
-                                NET_EVENT_IPV4_DHCP_START |  // Add this
-                                NET_EVENT_IPV4_ADDR_ADD |
-                                NET_EVENT_IPV6_ADDR_ADD);
+        NET_EVENT_IPV4_DHCP_BOUND |
+        NET_EVENT_IPV4_DHCP_START |
+        NET_EVENT_IPV4_ADDR_ADD |
+        NET_EVENT_IPV6_ADDR_ADD |
+        NET_EVENT_IF_UP |
+        NET_EVENT_IF_DOWN;
 
-    net_mgmt_add_event_callback(&mgmt_cb);
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
+    int ret = net_mgmt_add_event_callback(&mgmt_cb);
+    printk("Callback registration returned: %d\n", ret);
+
+    // Check if we already have an IP address
+    struct net_if *iface = net_if_get_default();
+    if (iface) {
+        struct net_if_ipv4 *ipv4 = iface->config.ip.ipv4;
+        if (ipv4) {
+            for (int i = 0; i < NET_IF_MAX_IPV4_ADDR; i++) {
+                if (ipv4->unicast[i].addr_state == NET_ADDR_PREFERRED) {
+                    char addr_str[NET_IPV4_ADDR_LEN];
+                    net_addr_ntop(AF_INET, &ipv4->unicast[i].address.in_addr,
+                                  addr_str, sizeof(addr_str));
+                    printk("Found existing IPv4 address: %s\n", addr_str);
+
+                    // Manually trigger our callback since we missed the event
+                    if (net_event_callback) {
+                        printk("Calling callback manually\n");
+                        net_event_callback(DASHIO_NET_CONNECTED);
+                    }
+                    break;
+                }
+            }
+        }
+    }
 
 #ifdef CONFIG_DASHIO_ETHERNET
     return dashio_ethernet_init();
