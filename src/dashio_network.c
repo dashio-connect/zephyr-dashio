@@ -61,8 +61,9 @@ int dashio_net_init(dashio_net_event_cb_t callback)
         NET_EVENT_IF_DOWN;
 
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
-    int ret = net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Callback registration returned: %d\n", ret);
+    net_mgmt_add_event_callback(&mgmt_cb);
+
+    printk("Callback registration returned\n");
 
     // Check if we already have an IP address
     struct net_if *iface = net_if_get_default();
