@@ -141,7 +141,7 @@ int dashio_net_early_init(void)
     printk("Registering with event mask: 0x%llx\n", event_mask);
 
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
-    int ret = net_mgmt_add_event_callback(&mgmt_cb);
+    net_mgmt_add_event_callback(&mgmt_cb);
     printk("Early callback registration returned: %d\n", ret);
 
     return 0;
