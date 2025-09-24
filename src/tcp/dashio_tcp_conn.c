@@ -11,11 +11,6 @@
 
 //Clean TCP usage example for Zephyr with multi-client support and mDNS service discovery
 
-// Register DashIO service for automatic discovery
-// Note: Port must be in network byte order for mDNS
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-                           "_dashio", "local", DNS_SD_EMPTY_TXT,
-                           htons(CONFIG_DASHIO_TCP_PORT));
 
 // Client connection structure
 struct tcp_client {
@@ -31,6 +26,7 @@ static struct net_mgmt_event_callback net_cb;
 
 // Global state
 static struct tcp_client tcp_clients[CONFIG_DASHIO_TCP_MAX_CLIENTS];
+static sys_slist_t active_clients = SYS_SLIST_STATIC_INIT(&active_clients);
 static struct k_mutex clients_mutex;
 static int server_socket_fd = -1;
 
@@ -555,6 +551,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
         close(server_socket_fd);
         return false;
     }
+
     printk("IPv4 TCP server listening on port %d\n", CONFIG_DASHIO_TCP_PORT);
 #endif
 
