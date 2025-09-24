@@ -93,7 +93,7 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
     params.psk_length = strlen(psk);
     params.channel = WIFI_CHANNEL_ANY;
     params.security = WIFI_SECURITY_TYPE_PSK;
-    params.timeout = 30000; // 30 second timeout
+    params.timeout = 5000; // 5 second timeout
 
     printk("Attempting WiFi connection to SSID: %s\n", ssid);
     int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
