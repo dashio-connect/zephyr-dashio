@@ -113,6 +113,13 @@ if DASHIO
 		help
 			Max number of TCP clients.
 
+	config DASHIO_TCP_PORT
+		int "DashIO TCP port number"
+		depends on DASHIO_TCP
+		default 5650
+		help
+			Port to use for the TCP connection.
+
 	config NET_PKT_RX_COUNT
 		default 10 if DASHIO_TCP
 
