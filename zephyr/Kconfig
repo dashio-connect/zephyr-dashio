@@ -98,7 +98,7 @@ if DASHIO
 		select DNS_SD
 		select MDNS_RESPONDER
 		#select DNS_RESOLVER
-		#select MDNS_RESPONDER_DNS_SD
+		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
 
