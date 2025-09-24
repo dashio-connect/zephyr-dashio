@@ -536,7 +536,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
     }
 
     // Bind to configured port
-    struct sockaddr server_addr = {0};
+    struct sockaddr_in server_addr = {0};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;
     server_addr.sin_port = CONFIG_DASHIO_TCP_PORT;
