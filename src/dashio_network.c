@@ -9,9 +9,9 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-            "_dashio", "local", DNS_SD_EMPTY_TXT,
-            htons(CONFIG_DASHIO_TCP_PORT));
+// DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+//             "_dashio", "local", DNS_SD_EMPTY_TXT,
+//             htons(CONFIG_DASHIO_TCP_PORT));
 #endif
 
 static dashio_net_event_cb_t net_event_callback = NULL;
