@@ -7,9 +7,35 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 
-void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
-    // Use a different print mechanism to ensure it shows up
-    printk("!!! DASHIO HANDLER CALLED !!! Event: 0x%llx\n", mgmt_event);
+static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+    printk("!!! DASHIO HANDLER CALLED !!!\n");
+    printk("Event: 0x%llx\n", mgmt_event);
+
+    if (mgmt_event == NET_EVENT_IPV4_DHCP_BOUND) {
+        printk("IPv4: DHCP bound event\n");
+        if (net_event_callback) {
+            net_event_callback(DASHIO_NET_CONNECTED);
+        }
+    } else if (mgmt_event == NET_EVENT_IPV4_ADDR_ADD) {
+        printk("IPv4: Address added\n");
+        if (net_event_callback) {
+            net_event_callback(DASHIO_NET_CONNECTED);
+        }
+#ifdef CONFIG_DASHIO_WIFI
+    } else if (mgmt_event == NET_EVENT_WIFI_CONNECT_RESULT) {
+        printk("WiFi: Connection result\n");
+        if (net_event_callback) {
+            net_event_callback(DASHIO_NET_CONNECTED);
+        }
+    } else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT) {
+        printk("WiFi: Disconnection result\n");
+        if (net_event_callback) {
+            net_event_callback(DASHIO_NET_DISCONNECTED);
+        }
+#endif
+    } else {
+        printk("Unknown event: 0x%llx\n", mgmt_event);
+    }
 }
 
 // int dashio_net_init(dashio_net_event_cb_t callback)
@@ -75,19 +101,20 @@ static int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
-    // Events from debug log with correct bit encoding:
-    uint64_t dhcp_bound = ((uint64_t)0x3 << 32) | ((uint64_t)0x3 << 16) | 0x80;      // 0x300030080
-    uint64_t iface_1000 = ((uint64_t)0x3 << 32) | ((uint64_t)0x4 << 16) | 0x1000;   // 0x300041000
-    uint64_t iface_8000 = ((uint64_t)0x3 << 32) | ((uint64_t)0x4 << 16) | 0x8000;   // 0x300048000
+    // Use the constants directly as shown in the documentation
+    uint64_t event_mask = NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD;
 
-    printk("DHCP bound: 0x%llx\n", dhcp_bound);
-    printk("Iface 1000: 0x%llx\n", iface_1000);
-    printk("Iface 8000: 0x%llx\n", iface_8000);
+#ifdef CONFIG_DASHIO_WIFI
+    event_mask |= NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT;
+#endif
 
-    // Register for the DHCP bound event specifically
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, dhcp_bound);
+    printk("Event mask: 0x%llx\n", event_mask);
+    printk("NET_EVENT_IPV4_DHCP_BOUND: 0x%llx\n", (uint64_t)NET_EVENT_IPV4_DHCP_BOUND);
+    printk("NET_EVENT_IPV4_ADDR_ADD: 0x%llx\n", (uint64_t)NET_EVENT_IPV4_ADDR_ADD);
+
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
     net_mgmt_add_event_callback(&mgmt_cb);
-    printk("DHCP registration returned\n");
+    printk("Registration returned\n");
 
     return 0;
 }
