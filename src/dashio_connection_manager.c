@@ -9,9 +9,9 @@
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
     #include <dashio_network.h>
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-    #include <dashio_tcp_conn.h>
+    #if IS_ENABLED(CONFIG_DASHIO_TCP)
+        #include <dashio_tcp_conn.h>
+    #endif
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
@@ -358,7 +358,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 
         #endif
         #if IS_ENABLED(CONFIG_DASHIO_TCP)
-            bool res = tcp_client_init(CONFIG_DASHIO_TCP_MAX_CLIENTS);
+            bool res = tcp_conn_init(CONFIG_DASHIO_TCP_MAX_CLIENTS);
             if (!res){
                 printk("TCP failed to start\n");
             }
