@@ -51,9 +51,6 @@ if DASHIO
 		select NET_MGMT
 		select NET_MGMT_EVENT
 		select NET_MGMT_EVENT_INFO
-		select NET_IPV4
-		select NET_UDP
-		select NET_CONFIG_SETTINGS
 
 	config DASHIO_WIFI
 		bool "Enable Wifi support"
@@ -99,8 +96,8 @@ if DASHIO
 		select NET_HOSTNAME_ENABLE
 		select DNS_SD
 		select MDNS_RESPONDER
-		# select DNS_RESOLVER
-		# select MDNS_RESPONDER_DNS_SD
+		select DNS_RESOLVER
+		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
 
