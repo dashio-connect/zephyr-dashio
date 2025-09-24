@@ -86,8 +86,8 @@ static int dashio_net_early_init(void)
 
     // Register for the DHCP bound event specifically
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, dhcp_bound);
-    int ret = net_mgmt_add_event_callback(&mgmt_cb);
-    printk("DHCP registration returned: %d\n", ret);
+    net_mgmt_add_event_callback(&mgmt_cb);
+    printk("DHCP registration returned\n");
 
     return 0;
 }
