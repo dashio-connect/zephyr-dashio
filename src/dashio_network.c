@@ -142,7 +142,7 @@ int dashio_net_early_init(void)
 
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
     net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Early callback registration returned: %d\n", ret);
+    printk("Early callback registration returned\n");
 
     return 0;
 }
