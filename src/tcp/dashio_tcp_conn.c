@@ -546,10 +546,12 @@ bool tcp_conn_init(uint8_t max_num_clients) {
         close(server_socket_fd);
         return false;
     }
+    static const char dash_txt[] = {
+        "\x06" "DashIO"
+        "\x0b" "TCP Service"
+    };
 
-    DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-                           "_DashIO", "local", DNS_SD_EMPTY_TXT,
-                           CONFIG_DASHIO_TCP_PORT);
+    DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local", dash_txt, CONFIG_DASHIO_TCP_PORT);
 
     printk("IPv4 TCP server listening on port %d\n", CONFIG_DASHIO_TCP_PORT);
 #endif
@@ -561,7 +563,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
         return false;
     }
 
-    printk("mDNS service: %s._dashio._tcp.local:%d\n", CONFIG_NET_HOSTNAME, CONFIG_DASHIO_TCP_PORT);
+    printk("mDNS service: %s._DashIO._tcp.local:%d\n", CONFIG_NET_HOSTNAME, CONFIG_DASHIO_TCP_PORT);
 
     // Create accept thread
     tcp_accept_tid = k_thread_create(
