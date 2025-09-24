@@ -75,30 +75,18 @@ static int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
-    // Clear the callback structure
-    memset(&mgmt_cb, 0, sizeof(mgmt_cb));
+    // Register for the EXACT events we see in the debug log:
+    uint64_t dhcp_bound = 0x3030080ULL;        // Layer 0x3, code 0x3, cmd 0x80
+    uint64_t iface_up1 = 0x3041000ULL;         // Layer 0x3, code 0x4, cmd 0x1000
+    uint64_t iface_up2 = 0x3048000ULL;         // Layer 0x3, code 0x4, cmd 0x8000
 
-    // Print addresses to verify everything is linked correctly
-    printk("mgmt_cb address: %p\n", &mgmt_cb);
-    printk("handler function address: %p\n", net_mgmt_event_handler);
+    uint64_t event_mask = dhcp_bound | iface_up1 | iface_up2;
 
-    // Initialize with ALL events
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, 0xFFFFFFFFFFFFFFFFULL);
+    printk("Registering for mask: 0x%llx\n", event_mask);
 
-    // Verify the initialization worked
-    printk("After init - handler: %p\n", mgmt_cb.handler);
-    printk("After init - mask: 0x%llx\n", mgmt_cb.event_mask);
-
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
     net_mgmt_add_event_callback(&mgmt_cb);
     printk("Registration returned\n");
-
-    // Verify it was added to the list by trying to remove it
-    net_mgmt_del_event_callback(&mgmt_cb);
-    printk("Removed callback\n");
-
-    // Add it back
-    net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Re-added callback, returned\n");
 
     return 0;
 }
