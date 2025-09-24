@@ -7,12 +7,11 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 
-void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
-
-    printk("net mgmt event: 0x%llx (decimal: %llu)\n", mgmt_event, mgmt_event);
-
-    // Also check what events we're actually registered for
+static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+    printk("=== NET MGMT EVENT RECEIVED ===\n");
+    printk("Event: 0x%llx (decimal: %llu)\n", mgmt_event, mgmt_event);
     printk("Callback mask: 0x%llx\n", cb->event_mask);
+    printk("Interface: %p\n", iface);
 
     switch (mgmt_event) {
 #ifdef CONFIG_DASHIO_WIFI
@@ -31,15 +30,31 @@ void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_ev
 #endif
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4: Address added\n");
-            // Try to start mDNS when any IPv4 address is added
+            if (net_event_callback) {
+                net_event_callback(DASHIO_NET_CONNECTED);
+            }
+            break;
+        case NET_EVENT_IPV4_DHCP_BOUND:
+            printk("IPv4: DHCP bound\n");
+            if (net_event_callback) {
+                net_event_callback(DASHIO_NET_CONNECTED);
+            }
             break;
         case NET_EVENT_IPV6_ADDR_ADD:
-            printk("IPv6 address added, registering mDNS service\n");
+            printk("IPv6 address added\n");
+            break;
+        case NET_EVENT_IF_UP:
+            printk("Interface up\n");
+            break;
+        case NET_EVENT_IF_DOWN:
+            printk("Interface down\n");
             break;
         default:
+            printk("Unknown event: 0x%llx\n", mgmt_event);
             break;
     }
 }
+
 
 // int dashio_net_init(dashio_net_event_cb_t callback)
 // {
@@ -103,6 +118,14 @@ static int dashio_net_early_init(void)
 {
     printk("=== DASHIO NET EARLY INIT ===\n");
 
+    // Print the actual event values for debugging
+    printk("NET_EVENT_IPV4_ADDR_ADD = 0x%x\n", NET_EVENT_IPV4_ADDR_ADD);
+    printk("NET_EVENT_IPV4_DHCP_BOUND = 0x%x\n", NET_EVENT_IPV4_DHCP_BOUND);
+    printk("NET_EVENT_IF_UP = 0x%x\n", NET_EVENT_IF_UP);
+#ifdef CONFIG_DASHIO_WIFI
+    printk("NET_EVENT_WIFI_CONNECT_RESULT = 0x%x\n", NET_EVENT_WIFI_CONNECT_RESULT);
+#endif
+
     uint64_t event_mask =
 #ifdef CONFIG_DASHIO_WIFI
         NET_EVENT_WIFI_CONNECT_RESULT |
@@ -115,9 +138,11 @@ static int dashio_net_early_init(void)
         NET_EVENT_IF_UP |
         NET_EVENT_IF_DOWN;
 
+    printk("Registering with event mask: 0x%llx\n", event_mask);
+
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
-    net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Early callback registration\n");
+    int ret = net_mgmt_add_event_callback(&mgmt_cb);
+    printk("Early callback registration returned: %d\n", ret);
 
     return 0;
 }
