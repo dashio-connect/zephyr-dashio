@@ -120,13 +120,13 @@ static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
 static const struct zbus_observer *dashio_observer_list[] = {
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
-    &ble_outbound_sub,
+    ble_outbound_sub,
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
-    &tcp_outbound_sub,
+    tcp_outbound_sub,
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-    &mqtt_outbound_sub,
+    mqtt_outbound_sub,
 #endif
 };
 
