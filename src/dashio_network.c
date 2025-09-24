@@ -45,7 +45,7 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 {
     net_event_callback = callback;
 
-    int err = net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler,
+    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler,
 #ifdef CONFIG_DASHIO_WIFI
                                 NET_EVENT_WIFI_CONNECT_RESULT |
                                 NET_EVENT_WIFI_DISCONNECT_RESULT |
@@ -54,9 +54,8 @@ int dashio_net_init(dashio_net_event_cb_t callback)
                                 NET_EVENT_IPV4_DHCP_START |  // Add this
                                 NET_EVENT_IPV4_ADDR_ADD |
                                 NET_EVENT_IPV6_ADDR_ADD);
-    printk("Init net mgmt: %d\n", err);
-    err = net_mgmt_add_event_callback(&mgmt_cb);
-    printk("net mgmt add event: %d\n", err);
+
+    net_mgmt_add_event_callback(&mgmt_cb);
 
 #ifdef CONFIG_DASHIO_ETHERNET
     return dashio_ethernet_init();
