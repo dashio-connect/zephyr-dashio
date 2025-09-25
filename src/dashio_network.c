@@ -8,11 +8,14 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 #define DASH_NET_MASK \
     (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD )
 
+    #define DASH_WIFI_EVENT_MASK \
+    (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
+
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                               void *info, size_t len, void *user_data)
 {
     printk("!!! DASHIO HANDLER CALLED !!!\n");
-    printk("Event: 0x%08llx\n", mgmt_event);
+    printk("Event: 0x%016llx\n", mgmt_event);
 
     switch (mgmt_event) {
         case NET_EVENT_IPV4_ADDR_ADD:
@@ -28,14 +31,32 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             printk("Wi-Fi disconnect result\n");
             break;
         default:
-            printk("Unknown event: 0x%08llx\n", mgmt_event);
+            printk("Unknown event: 0x%016llx\n", mgmt_event);
+            break;
+    }
+}
+static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface,
+                                    void *info, size_t len, void *user_data)
+{
+    printk(">>> WIFI EVENT <<<\n");
+    printk("Event: 0x%016llx\n", mgmt_event);
+
+    switch (mgmt_event) {
+        case NET_EVENT_WIFI_CONNECT_RESULT:
+            printk("Wi-Fi connect result\n");
+            break;
+        case NET_EVENT_WIFI_DISCONNECT_RESULT:
+            printk("Wi-Fi disconnect result\n");
+            break;
+        default:
+            printk("Unknown Wi-Fi event: 0x%016llx\n", mgmt_event);
             break;
     }
 }
 
-//NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
-
 NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
+NET_MGMT_REGISTER_EVENT_HANDLER(wifi_handler, DASH_WIFI_EVENT_MASK, dash_wifi_event_handler, NULL);
+
 
 // Set the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
