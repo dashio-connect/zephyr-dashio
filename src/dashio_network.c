@@ -9,11 +9,12 @@ static dashio_net_event_cb_t net_event_callback = NULL;
     (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD | \
      NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
-static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
-                              void *info, size_t len, void *user_data)
+static void net_event_handler(uint32_t mgmt_event,
+                              struct net_mgmt_event_callback *cb,
+                              struct net_if *iface)
 {
     printk("!!! DASHIO HANDLER CALLED !!!\n");
-    printk("Event: 0x%08llx\n", mgmt_event);
+    printk("Event: 0x%08x\n", mgmt_event);
 
     switch (mgmt_event) {
         case NET_EVENT_IPV4_ADDR_ADD:
@@ -29,18 +30,15 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             printk("Wi-Fi disconnect result\n");
             break;
         default:
-            printk("Unknown event: 0x%08llx\n", mgmt_event);
+            printk("Unknown event: 0x%08x\n", mgmt_event);
             break;
     }
 }
+//NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
 
-NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
+NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
 
-
-// This runs before networking starts
-//SYS_INIT(dashio_net_early_init, APPLICATION, 10);
-
-// Your main init just sets the callback pointer
+// Set the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
 {
     printk("=== DASHIO NET INIT (setting callback) ===\n");
