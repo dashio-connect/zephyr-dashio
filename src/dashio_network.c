@@ -6,7 +6,9 @@
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
-#define DASH_NET_MASK (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD)
+#define DASH_NET_MASK \
+    (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD | \
+     NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
 static void net_event_handler(uint32_t mgmt_event,
                               struct net_mgmt_event_callback *cb,
@@ -16,103 +18,27 @@ static void net_event_handler(uint32_t mgmt_event,
     printk("Event: 0x%08x\n", mgmt_event);
 
     switch (mgmt_event) {
-    case NET_EVENT_IPV4_ADDR_ADD:
-        printk("IPv4 address added\n");
-        break;
-    case NET_EVENT_IPV4_DHCP_BOUND:
-        printk("DHCP bound\n");
-        break;
-    default:
-        printk("Unknown event: 0x%08x\n", mgmt_event);
-        break;
+        case NET_EVENT_IPV4_ADDR_ADD:
+            printk("IPv4 address added\n");
+            break;
+        case NET_EVENT_IPV4_DHCP_BOUND:
+            printk("DHCP bound\n");
+            break;
+        case NET_EVENT_WIFI_CONNECT_RESULT:
+            printk("Wi-Fi connect result\n");
+            break;
+        case NET_EVENT_WIFI_DISCONNECT_RESULT:
+            printk("Wi-Fi disconnect result\n");
+            break;
+        default:
+            printk("Unknown event: 0x%08x\n", mgmt_event);
+            break;
     }
 }
 
 NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK,
                                 net_event_handler, NULL);
 
-
-// int dashio_net_init(dashio_net_event_cb_t callback)
-// {
-//     printk("=== DASHIO NET INIT START ===\n");
-
-//     net_event_callback = callback;
-
-//     // Register callback first
-//     uint64_t event_mask =
-// #ifdef CONFIG_DASHIO_WIFI
-//         NET_EVENT_WIFI_CONNECT_RESULT |
-//         NET_EVENT_WIFI_DISCONNECT_RESULT |
-// #endif
-//         NET_EVENT_IPV4_DHCP_BOUND |
-//         NET_EVENT_IPV4_DHCP_START |
-//         NET_EVENT_IPV4_ADDR_ADD |
-//         NET_EVENT_IPV6_ADDR_ADD |
-//         NET_EVENT_IF_UP |
-//         NET_EVENT_IF_DOWN;
-
-//     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
-//     net_mgmt_add_event_callback(&mgmt_cb);
-
-//     printk("Callback registration returned\n");
-
-//     // Check if we already have an IP address
-//     struct net_if *iface = net_if_get_default();
-//     if (iface) {
-//         struct net_if_ipv4 *ipv4 = iface->config.ip.ipv4;
-//         if (ipv4) {
-//             for (int i = 0; i < NET_IF_MAX_IPV4_ADDR; i++) {
-//                 if (ipv4->unicast[i].addr_state == NET_ADDR_PREFERRED) {
-//                     char addr_str[NET_IPV4_ADDR_LEN];
-//                     net_addr_ntop(AF_INET, &ipv4->unicast[i].address.in_addr,
-//                                   addr_str, sizeof(addr_str));
-//                     printk("Found existing IPv4 address: %s\n", addr_str);
-
-//                     // Manually trigger our callback since we missed the event
-//                     if (net_event_callback) {
-//                         printk("Calling callback manually\n");
-//                         net_event_callback(DASHIO_NET_CONNECTED);
-//                     }
-//                     break;
-//                 }
-//             }
-//         }
-//     }
-
-// #ifdef CONFIG_DASHIO_ETHERNET
-//     return dashio_ethernet_init();
-// #else
-//     return 0;
-// #endif
-// }
-
-
-#include <zephyr/init.h>
-
-// Early initialization to catch all network events
-
-static int dashio_net_early_init(void)
-{
-    printk("=== DASHIO NET EARLY INIT ===\n");
-
-    // Use the constants directly as shown in the documentation
-    uint32_t event_mask = NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD;
-
-#ifdef CONFIG_DASHIO_WIFI
-    event_mask |= NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT;
-#endif
-
-    printk("Event mask (32-bit): 0x%08x\n", event_mask);
-
-    net_mgmt_init_event_callback(&mgmt_cb, net_event_handler, event_mask);
-    net_mgmt_add_event_callback(&mgmt_cb);
-    printk("Registration returned\n");
-
-    printk("Callback struct address: %p\n", &mgmt_cb);
-    printk("Handler function address: %p\n", net_event_handler);
-
-    return 0;
-}
 
 // This runs before networking starts
 //SYS_INIT(dashio_net_early_init, APPLICATION, 10);
