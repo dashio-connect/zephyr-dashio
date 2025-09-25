@@ -119,72 +119,18 @@ static uint32_t next_message_id = 1;
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
 /* zbus channel for outbound messages */
-// ZBUS_CHAN_DEFINE(
-//     dashio_outbound_chan,
-//     dashio_tx_message_t*,
-//     NULL,
-//     NULL,
-//     ZBUS_OBSERVERS(
-//         ble_outbound_sub,
-//         tcp_outbound_sub
-//     ),
-//     ZBUS_MSG_INIT(0)
-// );
-
-/* Define the channel with maximum observers, but only declare the ones that are enabled */
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
-extern struct zbus_observer ble_outbound_sub;
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-extern struct zbus_observer tcp_outbound_sub;
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-extern struct zbus_observer mqtt_outbound_sub;
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
-extern struct zbus_observer serial_outbound_sub;
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_QUEUE)
-extern struct zbus_observer queue_outbound_sub;
-#endif
-
-/* Then define the channel and manually add observers at runtime */
+// TODO: ifdef the observers
 ZBUS_CHAN_DEFINE(
     dashio_outbound_chan,
     dashio_tx_message_t*,
     NULL,
     NULL,
-    ZBUS_OBSERVERS(), /* Empty observer list */
+    ZBUS_OBSERVERS(
+        ble_outbound_sub,
+        tcp_outbound_sub
+    ),
     ZBUS_MSG_INIT(0)
 );
-
-/* Add observers dynamically during initialization */
-void dashio_init_observers(void) {
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
-    zbus_chan_add_obs(&dashio_outbound_chan, &ble_outbound_sub, K_FOREVER);
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-    zbus_chan_add_obs(&dashio_outbound_chan, &tcp_outbound_sub, K_FOREVER);
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-    zbus_chan_add_obs(&dashio_outbound_chan, &mqtt_outbound_sub, K_FOREVER);
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
-    zbus_chan_add_obs(&dashio_outbound_chan, &serial_outbound_sub, K_FOREVER);
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_QUEUE)
-    zbus_chan_add_obs(&dashio_outbound_chan, &queue_outbound_sub, K_FOREVER);
-#endif
-}
-
 
 
 // Determine which pool tier to use based on message length
