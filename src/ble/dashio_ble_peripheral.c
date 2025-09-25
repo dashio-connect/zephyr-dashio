@@ -716,11 +716,11 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
         return;
     }
     /* Check if this message is for BLE connections using target_mask */
-    uint32_t ble_mask = DASHIO_BLE_PERIPHERAL_BIT | DASHIO_ALL_CONN_BIT;
+    uint32_t ble_mask = (1 << DASHIO_BLE_CONN);
     if (!(tx_msg->target_mask & ble_mask)) {
-        printk("mask read failed");
         return; /* Not for BLE */
     }
+
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN){
         ble_send_to_all(tx_msg->message, tx_msg->message_length);
     } else {
@@ -729,10 +729,8 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
         /* Send the message via BLE (no locking needed for reading) */
         ret = ble_send_chunky_message(ble_handle, tx_msg->message, tx_msg->message_length);
     }
-    /* Signal completion for the appropriate connection type(s) */
-    if (tx_msg->target_mask & DASHIO_BLE_PERIPHERAL_BIT) {
-        dashio_send_complete(DASHIO_BLE_PERIPHERAL_CONN);
-    }
+
+    dashio_send_complete(DASHIO_BLE_PERIPHERAL_CONN);
 }
 
 

@@ -263,15 +263,17 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
         printk("zbus read failed: %d\n", ret);
         return;
     }
+
+    /* Check if this message is for TCP connections using target_mask */
+    uint32_t tcp_mask = (1 << DASHIO_TCP_CONN);
+    if (!(tx_msg->target_mask & tcp_mask)) {
+        return; /* Not for TCP */
+    }
+
     printk("DEBUG: Outbound message - target_mask: 0x%x, connection_type: %d, tcp_socket_fd: %d\n",
         tx_msg->target_mask,
         tx_msg->dashio_to_connection.connection,
         tx_msg->dashio_to_connection.connection_id.tcp_socket_fd);
-    /* Check if this message is for TCP connections using target_mask */
-    uint32_t tcp_mask = DASHIO_TCP_CONN_BIT | DASHIO_ALL_CONN_BIT;
-    if (!(tx_msg->target_mask & tcp_mask)) {
-        return; /* Not for TCP */
-    }
 
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
         tcp_send_to_all(tx_msg->message, tx_msg->message_length);
@@ -284,11 +286,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
             printk("Failed to send TCP message: %d\n", ret);
         }
     }
-
-    /* Signal completion for the appropriate connection type(s) */
-    if (tx_msg->target_mask & DASHIO_TCP_CONN_BIT) {
-        dashio_send_complete(DASHIO_TCP_CONN);
-    }
+    dashio_send_complete(DASHIO_TCP_CONN);
 }
 
 /* TCP accept thread - handles new client connections */
