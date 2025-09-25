@@ -2,44 +2,35 @@
 #include "dashio_network.h"
 #include <string.h>
 
-#define DASH_NET_MASK (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD)
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
+#define DASH_NET_MASK (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD)
 
-static void net_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+static void net_event_handler(uint32_t mgmt_event,
+                              struct net_mgmt_event_callback *cb,
+                              struct net_if *iface)
+{
     printk("!!! DASHIO HANDLER CALLED !!!\n");
-    printk("Event: 0x%llx\n", mgmt_event);
+    printk("Event: 0x%08x\n", mgmt_event);
 
-    if (mgmt_event == NET_EVENT_IPV4_DHCP_BOUND) {
-        printk("IPv4: DHCP bound event\n");
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_CONNECTED);
-        }
-    } else if (mgmt_event == NET_EVENT_IPV4_ADDR_ADD) {
-        printk("IPv4: Address added\n");
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_CONNECTED);
-        }
-#ifdef CONFIG_DASHIO_WIFI
-    } else if (mgmt_event == NET_EVENT_WIFI_CONNECT_RESULT) {
-        printk("WiFi: Connection result\n");
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_CONNECTED);
-        }
-    } else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT) {
-        printk("WiFi: Disconnection result\n");
-        if (net_event_callback) {
-            net_event_callback(DASHIO_NET_DISCONNECTED);
-        }
-#endif
-    } else {
-        printk("Unknown event: 0x%llx\n", mgmt_event);
+    switch (mgmt_event) {
+    case NET_EVENT_IPV4_ADDR_ADD:
+        printk("IPv4 address added\n");
+        break;
+    case NET_EVENT_IPV4_DHCP_BOUND:
+        printk("DHCP bound\n");
+        break;
+    default:
+        printk("Unknown event: 0x%08x\n", mgmt_event);
+        break;
     }
 }
+
 NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK,
                                 net_event_handler, NULL);
+
 
 // int dashio_net_init(dashio_net_event_cb_t callback)
 // {
