@@ -29,7 +29,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             printk("Wi-Fi disconnect result\n");
             break;
         default:
-            printk("Unknown event: 0x%08x\n", mgmt_event);
+            printk("Unknown event: 0x%08llx\n", mgmt_event);
             break;
     }
 }
