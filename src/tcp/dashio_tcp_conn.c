@@ -263,16 +263,16 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
         printk("zbus read failed: %d\n", ret);
         return;
     }
-
+    printk("DEBUG: Outbound message - target_mask: 0x%x, connection_type: %d, tcp_socket_fd: %d\n",
+        tx_msg->target_mask,
+        tx_msg->dashio_to_connection.connection,
+        tx_msg->dashio_to_connection.connection_id.tcp_socket_fd);
     /* Check if this message is for TCP connections using target_mask */
     uint32_t tcp_mask = DASHIO_TCP_CONN_BIT | DASHIO_ALL_CONN_BIT;
     if (!(tx_msg->target_mask & tcp_mask)) {
         return; /* Not for TCP */
     }
-    printk("DEBUG: Outbound message - target_mask: 0x%x, connection_type: %d, tcp_socket_fd: %d\n",
-        tx_msg->target_mask,
-        tx_msg->dashio_to_connection.connection,
-        tx_msg->dashio_to_connection.connection_id.tcp_socket_fd);
+
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
         tcp_send_to_all(tx_msg->message, tx_msg->message_length);
     } else {
@@ -565,9 +565,6 @@ bool tcp_conn_init(uint8_t max_num_clients) {
         close(server_socket_fd);
         return false;
     }
-
-    printk("mDNS service: %s._DashIO._tcp.local:%d\n", CONFIG_NET_HOSTNAME, CONFIG_DASHIO_TCP_PORT);
-
     // Create accept thread
     tcp_accept_tid = k_thread_create(
         &tcp_accept_thread_data,
