@@ -36,8 +36,8 @@ static void net_event_handler(uint32_t mgmt_event,
     }
 }
 
-NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK,
-                                net_event_handler, NULL);
+NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK,
+                                     net_event_handler);
 
 
 // This runs before networking starts
