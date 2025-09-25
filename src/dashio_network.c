@@ -2,12 +2,13 @@
 #include "dashio_network.h"
 #include <string.h>
 
+#define DASH_NET_MASK (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD)
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
 
 
-static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
+static void net_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event, struct net_if *iface) {
     printk("!!! DASHIO HANDLER CALLED !!!\n");
     printk("Event: 0x%llx\n", mgmt_event);
 
@@ -37,6 +38,8 @@ static void net_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
         printk("Unknown event: 0x%llx\n", mgmt_event);
     }
 }
+NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK,
+                                net_event_handler, NULL);
 
 // int dashio_net_init(dashio_net_event_cb_t callback)
 // {
@@ -102,7 +105,7 @@ static int dashio_net_early_init(void)
     printk("=== DASHIO NET EARLY INIT ===\n");
 
     // Use the constants directly as shown in the documentation
-    uint64_t event_mask = NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD;
+    uint32_t event_mask = NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD;
 
 #ifdef CONFIG_DASHIO_WIFI
     event_mask |= NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT;
@@ -110,18 +113,18 @@ static int dashio_net_early_init(void)
 
     printk("Event mask (32-bit): 0x%08x\n", event_mask);
 
-    net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
+    net_mgmt_init_event_callback(&mgmt_cb, net_event_handler, event_mask);
     net_mgmt_add_event_callback(&mgmt_cb);
     printk("Registration returned\n");
 
     printk("Callback struct address: %p\n", &mgmt_cb);
-    printk("Handler function address: %p\n", net_mgmt_event_handler);
+    printk("Handler function address: %p\n", net_event_handler);
 
     return 0;
 }
 
 // This runs before networking starts
-SYS_INIT(dashio_net_early_init, APPLICATION, 10);
+//SYS_INIT(dashio_net_early_init, APPLICATION, 10);
 
 // Your main init just sets the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
