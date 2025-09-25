@@ -1,7 +1,7 @@
 // dashio_network.c
 #include "dashio_network.h"
 #include <string.h>
-
+#include <zephyr/net/net_mgmt.h>
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 static struct net_mgmt_event_callback mgmt_cb;
@@ -36,8 +36,7 @@ static void net_event_handler(uint32_t mgmt_event,
     }
 }
 
-NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK,
-                                     net_event_handler);
+NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler);
 
 
 // This runs before networking starts
