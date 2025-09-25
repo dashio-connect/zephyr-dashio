@@ -2,10 +2,6 @@
 #include "dashio_network.h"
 #include <string.h>
 
-#include <zephyr/net/mdns_responder.h>
-#include <zephyr/net/net_mgmt.h>
-#include <zephyr/net/net_event.h>
-
 static dashio_net_event_cb_t net_event_callback = NULL;
 
 #define DASH_NET_MASK \
@@ -25,7 +21,6 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             printk("IPv4 address added\n");
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
-            DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local", DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
             printk("DHCP bound\n");
             break;
         case NET_EVENT_WIFI_CONNECT_RESULT:

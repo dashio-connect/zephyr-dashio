@@ -11,6 +11,8 @@
 
 
 
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local", DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
+
 // Client connection structure
 struct tcp_client {
     sys_snode_t node;           // For linked list
