@@ -108,9 +108,7 @@ static int dashio_net_early_init(void)
     event_mask |= NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT;
 #endif
 
-    printk("Event mask: 0x%llx\n", event_mask);
-    printk("NET_EVENT_IPV4_DHCP_BOUND: 0x%llx\n", (uint64_t)NET_EVENT_IPV4_DHCP_BOUND);
-    printk("NET_EVENT_IPV4_ADDR_ADD: 0x%llx\n", (uint64_t)NET_EVENT_IPV4_ADDR_ADD);
+    printk("Event mask (32-bit): 0x%08x\n", event_mask);
 
     net_mgmt_init_event_callback(&mgmt_cb, net_mgmt_event_handler, event_mask);
     net_mgmt_add_event_callback(&mgmt_cb);
