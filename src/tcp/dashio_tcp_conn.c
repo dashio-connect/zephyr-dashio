@@ -9,10 +9,6 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 
-
-
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local", DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
-
 // Client connection structure
 struct tcp_client {
     sys_snode_t node;           // For linked list
@@ -541,13 +537,16 @@ bool tcp_conn_init(uint8_t max_num_clients) {
     struct sockaddr_in server_addr = {0};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;
-    server_addr.sin_port = CONFIG_DASHIO_TCP_PORT;
+    server_addr.sin_port = htons(CONFIG_DASHIO_TCP_PORT);
 
     if (bind(server_socket_fd, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
         printk("Failed to bind IPv4 server socket to port %d: %d\n", CONFIG_DASHIO_TCP_PORT, errno);
         close(server_socket_fd);
         return false;
     }
+    DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+                               "_DashIO", "local", DNS_SD_EMPTY_TXT,
+                               &server_addr.sin_port);
 
     printk("IPv4 TCP server listening on port %d\n", CONFIG_DASHIO_TCP_PORT);
 #endif
