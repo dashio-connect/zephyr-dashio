@@ -22,6 +22,13 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
             printk("DHCP bound\n");
+            struct net_if *iface = net_if_get_default();
+            if (!net_if_is_up(iface)) {
+                printk("Interface not up, bringing it up now\n");
+                net_if_up(iface);
+            } else {
+                printk("Interface is already up\n");
+            }
             break;
         case NET_EVENT_WIFI_CONNECT_RESULT:
             printk("Wi-Fi connect result\n");
