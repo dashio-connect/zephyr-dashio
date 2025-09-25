@@ -34,7 +34,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
     }
 }
 
-NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
+NET_MGMT_REGISTER_EVENT_INFO_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
 
 
 // This runs before networking starts
