@@ -546,7 +546,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
     }
     DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
                                "_DashIO", "local", DNS_SD_EMPTY_TXT,
-                               ntohs(server_addr.sin_port));
+                               CONFIG_DASHIO_TCP_PORT);
 
     printk("IPv4 TCP server listening on port %d\n", CONFIG_DASHIO_TCP_PORT);
 #endif
