@@ -136,8 +136,8 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
                 printk("Received type: %d from socket %d\n", completed_msg->control_type, tcp_socket_fd);
                 printk("DEBUG: Sending to DCM - socket_fd: %d, parser connection_id: %d, connection_type: %d\n",
                     tcp_socket_fd,
-                    completed_msg->dashio_connection.connection_id.tcp_socket_fd,
-                    completed_msg->dashio_connection.connection);
+                    completed_msg->dashio_from_connection.connection_id.tcp_socket_fd,
+                    completed_msg->dashio_from_connection.connection);
                 err = send_rx_msg_to_dcm(completed_msg);
                 if (err) {
                     printk("Failed to send message to DCM: %d\n", err);
