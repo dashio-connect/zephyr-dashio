@@ -458,7 +458,23 @@ void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
 }
 
 void tcp_task_cleanup(void) {
+    // Abort threads
+    if (tcp_zbus_tid) {
+        k_thread_abort(tcp_zbus_tid);
+        tcp_zbus_tid = 0;
+    }
 
+    if (tcp_accept_tid) {
+        k_thread_abort(tcp_accept_tid);
+        tcp_accept_tid = 0;
+    }
+
+    if (tcp_task_tid) {
+        k_thread_abort(tcp_task_tid);
+        tcp_task_tid = 0;
+    }
+
+    // Existing cleanup code...
     k_mutex_lock(&clients_mutex, K_FOREVER);
 
     // Clean up all clients
