@@ -173,7 +173,6 @@ static void free_message_buffer(char *buffer, msg_pool_tier_t tier) {
 int dashio_message_system_init(const dashio_device_t *dashio_device, const char *device_name)
 {
     k_mutex_init(&pool_lock);
-    dashio_init_observers();
     char _device_name[25];
     int ret = dashio_load_device_name(_device_name, 25);
     if (ret <= 0){
