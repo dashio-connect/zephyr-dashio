@@ -22,6 +22,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             printk("IPv4 address added\n");
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
+            DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local", DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
             printk("DHCP bound\n");
             break;
         case NET_EVENT_WIFI_CONNECT_RESULT:
@@ -53,6 +54,7 @@ static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface,
             break;
     }
 }
+
 
 NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
 NET_MGMT_REGISTER_EVENT_HANDLER(wifi_handler, DASH_WIFI_EVENT_MASK, dash_wifi_event_handler, NULL);
