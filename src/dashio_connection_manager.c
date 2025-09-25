@@ -358,7 +358,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 
         #endif
         #if IS_ENABLED(CONFIG_DASHIO_TCP)
-            bool res = tcp_conn_init(CONFIG_DASHIO_TCP_MAX_CLIENTS);
+            bool res = tcp_conn_init();
             if (!res){
                 printk("TCP failed to start\n");
             }

@@ -26,6 +26,7 @@ static int server_socket_fd = -1;
 
 K_THREAD_STACK_DEFINE(tcp_task_stack_area, TCP_CONN_STACK_SIZE);
 K_THREAD_STACK_DEFINE(tcp_accept_stack_area, 2048);
+
 struct k_thread tcp_task_thread_data;
 struct k_thread tcp_accept_thread_data;
 
@@ -37,7 +38,6 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3);
 static k_tid_t tcp_task_tid = 0;
 static k_tid_t tcp_accept_tid = 0;
 
-static uint16_t max_tcp_clients = CONFIG_DASHIO_TCP_MAX_CLIENTS;
 static uint16_t max_message_length = CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH;
 
 // Find client by socket fd
@@ -56,7 +56,7 @@ static struct tcp_client* add_client(int socket_fd, struct sockaddr_in *addr) {
     k_mutex_lock(&clients_mutex, K_FOREVER);
 
     // Find available slot
-    for (int i = 0; i < max_tcp_clients; i++) {
+    for (int i = 0; i < CONFIG_DASHIO_TCP_PORT; i++) {
         if (!tcp_clients[i].active) {
             tcp_clients[i].socket_fd = socket_fd;
             tcp_clients[i].active = true;
@@ -120,7 +120,6 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
 
         if (client->parser.error_state != 0) {
             // Error occurred
-            printk("Error processing fragment: %d\n", client->parser.error_state);
             return -client->parser.error_state;
         }
 
@@ -133,11 +132,6 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
 
             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
                 // Send the structured message to DCM
-                printk("Received type: %d from socket %d\n", completed_msg->control_type, tcp_socket_fd);
-                printk("DEBUG: Sending to DCM - socket_fd: %d, parser connection_id: %d, connection_type: %d\n",
-                    tcp_socket_fd,
-                    completed_msg->dashio_from_connection.connection_id.tcp_socket_fd,
-                    completed_msg->dashio_from_connection.connection);
                 err = send_rx_msg_to_dcm(completed_msg);
                 if (err) {
                     printk("Failed to send message to DCM: %d\n", err);
@@ -200,7 +194,6 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
         return -EINVAL;
     }
     int ret;
-    printk("Sending to socket: %d\n", tcp_socket_fd);
 
     if (message_length <= max_message_length) {
         // Single message
@@ -247,7 +240,6 @@ static void tcp_send_to_all(const char* message, uint16_t message_length) {
             }
         }
     }
-
     k_mutex_unlock(&clients_mutex);
 }
 
@@ -270,11 +262,6 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
         return; /* Not for TCP */
     }
 
-    printk("DEBUG: Outbound message - target_mask: 0x%x, connection_type: %d, tcp_socket_fd: %d\n",
-        tx_msg->target_mask,
-        tx_msg->dashio_to_connection.connection,
-        tx_msg->dashio_to_connection.connection_id.tcp_socket_fd);
-
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
         tcp_send_to_all(tx_msg->message, tx_msg->message_length);
     } else {
@@ -283,7 +270,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
         /* Send the message via TCP */
         ret = tcp_send_chunky_message(tcp_socket_fd, tx_msg->message, tx_msg->message_length);
         if (ret != 0) {
-            printk("Failed to send TCP message: %d\n", ret);
+            printk("Failed to send TCP message err: %d\n", ret);
         }
     }
     dashio_send_complete(DASHIO_TCP_CONN);
@@ -378,8 +365,6 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 
     struct zsock_pollfd poll_fds[CONFIG_DASHIO_TCP_MAX_CLIENTS];
 
-    printk("TCP thread started\n");
-
     /* Main loop - handle both incoming client data and outbound zbus messages */
     while (1) {
         // First, check for outbound zbus messages (non-blocking)
@@ -473,14 +458,13 @@ void tcp_task_cleanup(void) {
     }
 }
 
-bool tcp_conn_init(uint8_t max_num_clients) {
-    max_tcp_clients = max_num_clients;
+bool tcp_conn_init(void) {
 
     // Initialize mutex
     k_mutex_init(&clients_mutex);
 
     // Initialize client array
-    for (int i = 0; i < max_tcp_clients; i++) {
+    for (int i = 0; i < CONFIG_DASHIO_TCP_MAX_CLIENTS; i++) {
         tcp_clients[i].active = false;
         tcp_clients[i].socket_fd = -1;
     }
@@ -520,9 +504,9 @@ bool tcp_conn_init(uint8_t max_num_clients) {
         return false;
     }
 
-    // DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
-    //                        "_DashIO", "local", DNS_SD_EMPTY_TXT,
-    //                        &((struct sockaddr_in6 *)&server_addr)->sin6_port);
+    DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME,
+                           "_DashIO", "local", DNS_SD_EMPTY_TXT,
+                           CONFIG_DASHIO_TCP_PORT);
     printk("IPv6 TCP server listening on port %d (dual-stack)\n", CONFIG_DASHIO_TCP_PORT);
 #else
     server_socket_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -558,7 +542,7 @@ bool tcp_conn_init(uint8_t max_num_clients) {
 #endif
 
     // Start listening
-    if (listen(server_socket_fd, max_tcp_clients) < 0) {
+    if (listen(server_socket_fd, CONFIG_DASHIO_TCP_MAX_CLIENTS) < 0) {
         printk("Failed to listen on server socket: %d\n", errno);
         close(server_socket_fd);
         return false;

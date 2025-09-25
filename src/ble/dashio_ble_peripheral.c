@@ -77,7 +77,6 @@ int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char* ble_messag
 
             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
                 // Send the structured message to DCM
-                printk("Received type: %d\n", completed_msg->control_type);
                 err = send_rx_msg_to_dcm(completed_msg);
                 if (err) {
                     printk("Failed to send message to DCM: %d\n", err);
@@ -112,7 +111,6 @@ static void notify_complete_cb(struct bt_conn *conn, void *user_data) {
     struct ble_client_holder *client = (struct ble_client_holder *)user_data;
 
     if (!client) {
-        printk("ERROR: NULL client pointer\n");
         return;
     }
     atomic_set(&client->notify_pending, 0);
@@ -275,8 +273,6 @@ int ble_update_adv_data(const char *id) {
     int err = bt_le_adv_update_data(ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
     if (err) {
         printk("Failed to update adv data (err %d)\n", err);
-    } else {
-        printk("Advertising data updated\n");
     }
     return err;
 }
@@ -712,7 +708,6 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
     /* Get the message from the channel */
     ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
     if (ret != 0) {
-        printk("zbus read failed");
         return;
     }
     /* Check if this message is for BLE connections using target_mask */
