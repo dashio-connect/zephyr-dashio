@@ -116,6 +116,9 @@ static int dashio_net_early_init(void)
     net_mgmt_add_event_callback(&mgmt_cb);
     printk("Registration returned\n");
 
+    printk("Callback struct address: %p\n", &mgmt_cb);
+    printk("Handler function address: %p\n", net_mgmt_event_handler);
+
     return 0;
 }
 
