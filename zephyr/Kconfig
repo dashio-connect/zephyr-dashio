@@ -9,6 +9,7 @@ config DASHIO
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
 	select ZBUS_MSG_SUBSCRIBER
+	select ZBUS_RUNTIME_OBSERVERS_NODE_ALLOC_DYNAMIC
 	select SETTINGS
 	select HWINFO
 	help
