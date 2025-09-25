@@ -291,14 +291,12 @@ int sequence_wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_time
 /* Mark connections as busy */
 static void mark_connections_busy(uint32_t target_mask)
 {
-    printk("Marked BUSY: %d\n", target_mask);
     atomic_or(&connection_busy_mask, target_mask);
 }
 
 /* Mark connections as free */
 void dashio_mark_connections_free(uint32_t target_mask)
 {
-    printk("Marked FREE: %d\n", target_mask);
     atomic_and(&connection_busy_mask, ~target_mask);
 }
 
@@ -314,6 +312,8 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
     }
     if (err) {
         printk("send message wait for connection timeout\n");
+        // Mark them as free as they should have cleared after 1/2 sec
+        connection_busy_mask = ATOMIC_INIT(0);
         return err;
     }
 
