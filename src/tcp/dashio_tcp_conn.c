@@ -134,6 +134,10 @@ int tcp_rx_msg(int tcp_socket_fd, const char* tcp_message, uint16_t tcp_message_
             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
                 // Send the structured message to DCM
                 printk("Received type: %d from socket %d\n", completed_msg->control_type, tcp_socket_fd);
+                printk("DEBUG: Sending to DCM - socket_fd: %d, parser connection_id: %d, connection_type: %d\n",
+                    tcp_socket_fd,
+                    completed_msg->dashio_connection.connection_id.tcp_socket_fd,
+                    completed_msg->dashio_connection.connection);
                 err = send_rx_msg_to_dcm(completed_msg);
                 if (err) {
                     printk("Failed to send message to DCM: %d\n", err);
@@ -195,8 +199,9 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
     if (message == NULL || message_length == 0) {
         return -EINVAL;
     }
-
     int ret;
+    printk("Sending to socket: %d\n", tcp_socket_fd);
+
     if (message_length <= max_message_length) {
         // Single message
         ret = tcp_send_message_chunk(tcp_socket_fd, message, message_length);
@@ -264,7 +269,10 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
     if (!(tx_msg->target_mask & tcp_mask)) {
         return; /* Not for TCP */
     }
-
+    printk("DEBUG: Outbound message - target_mask: 0x%x, connection_type: %d, tcp_socket_fd: %d\n",
+        tx_msg->target_mask,
+        tx_msg->dashio_to_connection.connection,
+        tx_msg->dashio_to_connection.connection_id.tcp_socket_fd);
     if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
         tcp_send_to_all(tx_msg->message, tx_msg->message_length);
     } else {
