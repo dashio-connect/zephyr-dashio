@@ -2,6 +2,9 @@
 #include "dashio_network.h"
 #include <string.h>
 
+#include <zephyr/net/mdns_responder.h>
+#include <zephyr/net/net_mgmt.h>
+#include <zephyr/net/net_event.h>
 
 static dashio_net_event_cb_t net_event_callback = NULL;
 
