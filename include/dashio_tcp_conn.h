@@ -13,7 +13,6 @@ extern "C" {
 #define TCP_CONN_PRIORITY 5
 
 bool tcp_conn_init(void);
-
 bool tcp_has_connection(void);
 
 #ifdef __cplusplus

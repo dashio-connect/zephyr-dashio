@@ -26,7 +26,9 @@ static int server_socket_fd = -1;
 
 K_THREAD_STACK_DEFINE(tcp_task_stack_area, TCP_CONN_STACK_SIZE);
 K_THREAD_STACK_DEFINE(tcp_accept_stack_area, 2048);
+K_THREAD_STACK_DEFINE(tcp_zbus_stack_area, 2048);
 
+struct k_thread tcp_zbus_thread_data;
 struct k_thread tcp_task_thread_data;
 struct k_thread tcp_accept_thread_data;
 
@@ -37,6 +39,7 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3);
 
 static k_tid_t tcp_task_tid = 0;
 static k_tid_t tcp_accept_tid = 0;
+static k_tid_t tcp_zbus_tid = 0;
 
 static uint16_t max_message_length = CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH;
 
@@ -359,20 +362,13 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
     ARG_UNUSED(p2);
     ARG_UNUSED(p3);
 
-    int ret;
-    const struct zbus_channel *chan;
     static char rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
-
     struct zsock_pollfd poll_fds[CONFIG_DASHIO_TCP_MAX_CLIENTS];
 
-    /* Main loop - handle both incoming client data and outbound zbus messages */
-    while (1) {
-        // First, check for outbound zbus messages (non-blocking)
-        ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_NO_WAIT);
-        if (ret == 0) {
-            tcp_outbound_subscriber(chan);
-        }
+    printk("TCP socket thread started\n");
 
+    /* Main loop - handle incoming client data */
+    while (1) {
         // Setup poll array for client sockets
         int nfds = 0;
         k_mutex_lock(&clients_mutex, K_FOREVER);
@@ -387,50 +383,76 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
         }
         k_mutex_unlock(&clients_mutex);
 
-        // Poll client sockets for incoming data (short timeout to check zbus regularly)
-        if (nfds > 0) {
-            ret = zsock_poll(poll_fds, nfds, 100); // 100ms timeout
-            if (ret > 0) {
-                for (int i = 0; i < nfds; i++) {
-                    if (poll_fds[i].revents & ZSOCK_POLLIN) {
-                        // Receive data from client
-                        int bytes_received = recv(poll_fds[i].fd, rx_buffer, sizeof(rx_buffer) - 1, 0);
+        // Poll client sockets for incoming data
+        int poll_timeout = (nfds > 0) ? 1000 : 5000; // 1s with clients, 5s without
+        int ret = zsock_poll(poll_fds, nfds, poll_timeout);
 
-                        if (bytes_received > 0) {
-                            // Process received data and forward to DCM
-                            int processed = tcp_rx_msg(poll_fds[i].fd, rx_buffer, bytes_received);
-                            if (processed < 0) {
-                                printk("Error processing message from socket %d: %d\n",
-                                       poll_fds[i].fd, processed);
-                            } else if (processed > 0) {
-                                printk("Processed %d messages from socket %d\n", processed, poll_fds[i].fd);
-                            }
-                        } else if (bytes_received == 0) {
-                            // Client disconnected gracefully
-                            printk("Client disconnected (socket %d)\n", poll_fds[i].fd);
+        if (ret > 0) {
+            // Process socket events
+            for (int i = 0; i < nfds; i++) {
+                if (poll_fds[i].revents & ZSOCK_POLLIN) {
+                    // Receive data from client
+                    int bytes_received = recv(poll_fds[i].fd, rx_buffer, sizeof(rx_buffer) - 1, 0);
+
+                    if (bytes_received > 0) {
+                        // Process received data and forward to DCM
+                        int processed = tcp_rx_msg(poll_fds[i].fd, rx_buffer, bytes_received);
+                        if (processed < 0) {
+                            printk("Error processing message from socket %d: %d\n",
+                                   poll_fds[i].fd, processed);
+                        } else if (processed > 0) {
+                            printk("Processed %d messages from socket %d\n", processed, poll_fds[i].fd);
+                        }
+                    } else if (bytes_received == 0) {
+                        // Client disconnected gracefully
+                        printk("Client disconnected (socket %d)\n", poll_fds[i].fd);
+                        remove_client(poll_fds[i].fd);
+                    } else {
+                        // Receive error
+                        if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                            printk("Recv error on socket %d: %d\n", poll_fds[i].fd, errno);
                             remove_client(poll_fds[i].fd);
-                        } else {
-                            // Receive error
-                            if (errno != EAGAIN && errno != EWOULDBLOCK) {
-                                printk("Recv error on socket %d: %d\n", poll_fds[i].fd, errno);
-                                remove_client(poll_fds[i].fd);
-                            }
                         }
                     }
+                }
 
-                    // Check for socket errors
-                    if (poll_fds[i].revents & (ZSOCK_POLLHUP | ZSOCK_POLLERR)) {
-                        printk("Socket error/hangup on socket %d\n", poll_fds[i].fd);
-                        remove_client(poll_fds[i].fd);
-                    }
+                // Check for socket errors
+                if (poll_fds[i].revents & (ZSOCK_POLLHUP | ZSOCK_POLLERR)) {
+                    printk("Socket error/hangup on socket %d\n", poll_fds[i].fd);
+                    remove_client(poll_fds[i].fd);
                 }
             }
+        } else if (ret < 0) {
+            printk("Poll error: %d\n", errno);
+            k_msleep(1000); // Delay on error
+        }
+        // ret == 0 is timeout, which is normal - just continue
+    }
+}
+
+/* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
+void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
+
+    const struct zbus_channel *chan;
+    int ret;
+
+    printk("TCP ZBus thread started\n");
+
+    /* Main loop - handle ONLY outbound zbus messages */
+    while (1) {
+        // Wait for outbound zbus messages (blocking, no timeout)
+        ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_FOREVER);
+        if (ret == 0) {
+            printk("DEBUG: Processing zbus message in dedicated thread\n");
+            tcp_outbound_subscriber(chan);
         } else {
-            // No active clients, just wait for zbus messages
-            ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_MSEC(1000));
-            if (ret == 0) {
-                tcp_outbound_subscriber(chan);
-            }
+            printk("zbus_sub_wait failed: %d\n", ret);
+            // Small delay to prevent tight loop on persistent errors
+            k_msleep(100);
         }
     }
 }
@@ -572,6 +594,19 @@ bool tcp_conn_init(void) {
         K_NO_WAIT
     );
     k_thread_name_set(tcp_task_tid, "DashIO TCP Conn");
+
+    // Create ZBus subscriber thread
+    tcp_zbus_tid = k_thread_create(
+        &tcp_zbus_thread_data,
+        tcp_zbus_stack_area,
+        K_THREAD_STACK_SIZEOF(tcp_zbus_stack_area),
+        tcp_zbus_thread_function,
+        NULL, NULL, NULL,
+        TCP_CONN_PRIORITY - 1, // Higher priority for outbound messages
+        0,
+        K_NO_WAIT
+    );
+    k_thread_name_set(tcp_zbus_tid, "DashIO TCP ZBus");
 
     printk("TCP connection init successful\n");
     return true;
