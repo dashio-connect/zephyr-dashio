@@ -10,9 +10,8 @@ static struct net_mgmt_event_callback mgmt_cb;
     (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD | \
      NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
-static void net_event_handler(uint32_t mgmt_event,
-                              struct net_mgmt_event_callback *cb,
-                              struct net_if *iface)
+static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
+                              void *info, size_t len, void *user_data)
 {
     printk("!!! DASHIO HANDLER CALLED !!!\n");
     printk("Event: 0x%08x\n", mgmt_event);
