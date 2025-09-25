@@ -2,6 +2,7 @@
 #include <zephyr/sys/atomic.h>
 #include <string.h>
 #include <dashio_internals.h>
+#include <zephyr/zbus/zbus.h>
 
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) && !IS_ENABLED(CONFIG_DASHIO_MQTT)
