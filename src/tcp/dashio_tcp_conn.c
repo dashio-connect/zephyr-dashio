@@ -400,8 +400,6 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
                         if (processed < 0) {
                             printk("Error processing message from socket %d: %d\n",
                                    poll_fds[i].fd, processed);
-                        } else if (processed > 0) {
-                            printk("Processed %d messages from socket %d\n", processed, poll_fds[i].fd);
                         }
                     } else if (bytes_received == 0) {
                         // Client disconnected gracefully
@@ -447,10 +445,8 @@ void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
         // Wait for outbound zbus messages (blocking, no timeout)
         ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_FOREVER);
         if (ret == 0) {
-            printk("DEBUG: Processing zbus message in dedicated thread\n");
             tcp_outbound_subscriber(chan);
         } else {
-            printk("zbus_sub_wait failed: %d\n", ret);
             // Small delay to prevent tight loop on persistent errors
             k_msleep(100);
         }
