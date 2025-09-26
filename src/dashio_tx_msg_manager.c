@@ -118,20 +118,6 @@ static uint32_t next_message_id = 1;
 /* Connection status tracking */
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
-/* zbus channel for outbound messages */
-// TODO: ifdef the observers
-// ZBUS_CHAN_DEFINE(
-//     dashio_outbound_chan,
-//     dashio_tx_message_t*,
-//     NULL,
-//     NULL,
-//     ZBUS_OBSERVERS(
-//         ble_outbound_sub,
-//         tcp_outbound_sub
-//     ),
-//     ZBUS_MSG_INIT(0)
-// );
-
 /* Conditionally add each observer */
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 #define DASHIO_OBSERVERS_BLE ble_outbound_sub,
@@ -169,9 +155,7 @@ static atomic_t connection_busy_mask = ATOMIC_INIT(0);
     DASHIO_OBSERVERS_TCP \
     DASHIO_OBSERVERS_MQTT \
     DASHIO_OBSERVERS_SERIAL \
-    DASHIO_OBSERVERS_QUEUE \
-    /* Dummy entry to handle trailing comma */ \
-    NULL
+    DASHIO_OBSERVERS_QUEUE
 
 /* Helper macro to clean up trailing commas */
 #define REMOVE_TRAILING_COMMA(...) __VA_ARGS__
