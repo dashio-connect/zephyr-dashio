@@ -7,6 +7,16 @@
 
 //LOG_MODULE_REGISTER(blePeripheral, CONFIG_DASHIO_LOG_LEVEL);
 
+struct ble_client_holder {
+    struct bt_conn *conn;
+    uint16_t connection_handle;
+    uint8_t send_error_ctr;
+    struct k_sem notify_sem;
+    atomic_t notify_pending;
+};
+
+extern struct ble_client_holder *ble_clients;
+
 uint8_t max_ble_clients = 1;
 
 //Clean BLE usage example for Zephyr:

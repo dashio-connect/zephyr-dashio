@@ -10,16 +10,6 @@
 extern "C" {
 #endif
 
-struct ble_client_holder {
-    struct bt_conn *conn;
-    uint16_t connection_handle;
-    uint8_t send_error_ctr;
-    struct k_sem notify_sem;
-    atomic_t notify_pending;
-};
-
-extern struct ble_client_holder *ble_clients;
-
 #define BLE_MANAGER_STACK_SIZE 4096
 #define BLE_MANAGER_PRIORITY 5
 

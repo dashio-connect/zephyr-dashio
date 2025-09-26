@@ -439,8 +439,7 @@ void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
     int ret;
 
     printk("TCP ZBus thread started\n");
-
-    /* Main loop - handle ONLY outbound zbus messages */
+    /* Handle ONLY outbound zbus messages */
     while (1) {
         // Wait for outbound zbus messages (blocking, no timeout)
         ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_FOREVER);
