@@ -26,12 +26,11 @@ extern "C" {
 /* Queue Configuration */
 #define QUEUE_SIZE 8              /* Queue depth for bursty traffic */
 
-#define DSM_MANAGER_STACK_SIZE 3072
 #define DSM_MANAGER_PRIORITY 6
 #define DSM_HIGH_WATER_MARK 8192  // 8 KB reserve
 
 /* NVS-specific defines */
-#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(EXT_DATA)
+#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(CONFIG_DASHIO_DSM_PARTITION_LABEL)
 
 
 #define FNV_PRIME 16777619

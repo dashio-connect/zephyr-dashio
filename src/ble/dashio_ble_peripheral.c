@@ -37,7 +37,7 @@ uint8_t conn_power = 0;
 
 static k_tid_t ble_task_tid = 0;
 
-K_THREAD_STACK_DEFINE(ble_task_stack_area, BLE_MANAGER_STACK_SIZE);
+K_THREAD_STACK_DEFINE(ble_task_stack_area, CONFIG_DASHIO_BLE_STACK_SIZE);
 struct k_thread ble_task_thread_data;
 
 static const struct bt_le_adv_param *adv_param = BT_LE_ADV_PARAM(BT_LE_ADV_OPT_CONN, BT_GAP_ADV_FAST_INT_MIN_2, BT_GAP_ADV_FAST_INT_MAX_2, NULL);

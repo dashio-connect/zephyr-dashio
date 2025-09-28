@@ -10,7 +10,6 @@
 extern "C" {
 #endif
 
-#define BLE_MANAGER_STACK_SIZE 4096
 #define BLE_MANAGER_PRIORITY 5
 
 bool ble_client_init(uint8_t max_num_clients);

@@ -87,8 +87,6 @@ if(CONFIG_DASHIO)
             ../src/ble/ble_power.c
         )
     endif()
-
-    # In your library's CMakeLists.txt
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c
@@ -103,6 +101,12 @@ if(CONFIG_DASHIO)
         if(CONFIG_DASHIO_TCP)
             zephyr_library_sources(
                 ../src/tcp/dashio_tcp_conn.c
+            )
+        endif()
+
+        if(CONFIG_DASHIO_MQTT)
+            zephyr_library_sources(
+                ../src/mqtt/dashio_mqtt.c
             )
         endif()
     endif()

@@ -44,6 +44,39 @@ if DASHIO
 		help
 			Allow the App to set the device Name
 
+	config DASHIO_DCM_STACK_SIZE
+		int "Dashio Connection Manager Thread stack size"
+		default 2048
+		help
+			Connection manager thread stack size
+
+	config DASHIO_STORAGE_MANAGER
+		bool "Use Dashio Storage manager to store time series data"
+		default false
+		help
+			Dashio Storage manager to store time series data in NVS
+
+	config DASHIO_DSM_LOG_LEVEL
+		int "DashIO Storage Manager log level"
+		default 0
+		help
+			Set log level for DashIO Storage Manager.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+	config DASHIO_DSM_STACK_SIZE
+		int "Dashio Storage Manager Thread stack size"
+		depends on DASHIO_STORAGE_MANAGER
+		default 3072
+		help
+			Dashio Storage Manager Thread stack size.
+
+	config DASHIO_DSM_PARTITION_LABEL
+		string "NVS Partition to use for time series data storage"
+		depends on DASHIO_STORAGE_MANAGER
+		default "DSM_DATA"
+		help
+			Specify the partition label for to use for time series data storage.
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool
@@ -101,6 +134,27 @@ if DASHIO
 		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
+
+	config DASHIO_TCP_RX_STACK_SIZE
+		int "TCP Connection Thread stack size"
+		depends on DASHIO_TCP
+		default 2048
+		help
+			TCP Connection Thread stack size.
+
+	config DASHIO_TCP_TX_STACK_SIZE
+		int "TCP Connection Thread stack size"
+		depends on DASHIO_TCP
+		default 2048
+		help
+			TCP Connection Thread stack size.
+
+	config DASHIO_TCP_CONNECT_STACK_SIZE
+		int "TCP Connection Thread stack size"
+		depends on DASHIO_TCP
+		default 2048
+		help
+			TCP Connection Thread stack size.
 
 	config DASHIO_TCP_MAX_CLIENTS
 		int "Max number of TCP clients"
@@ -193,6 +247,13 @@ if DASHIO
 		default 2
 		help
 			Max number of BLE clients.
+
+	config DASHIO_BLE_STACK_SIZE
+		int "Dashio BLE Thread stack size"
+		depends on DASHIO_BLE
+		default 2048
+		help
+			BLE thread stack size.
 
 	config DASHIO_MQTT
 		bool "Enable MQTT connection"

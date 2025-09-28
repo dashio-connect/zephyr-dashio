@@ -24,9 +24,9 @@ static sys_slist_t active_clients = SYS_SLIST_STATIC_INIT(&active_clients);
 static struct k_mutex clients_mutex;
 static int server_socket_fd = -1;
 
-K_THREAD_STACK_DEFINE(tcp_task_stack_area, TCP_CONN_STACK_SIZE);
-K_THREAD_STACK_DEFINE(tcp_accept_stack_area, 2048);
-K_THREAD_STACK_DEFINE(tcp_zbus_stack_area, 2048);
+K_THREAD_STACK_DEFINE(tcp_task_stack_area, CONFIG_DASHIO_TCP_RX_STACK_SIZE);
+K_THREAD_STACK_DEFINE(tcp_accept_stack_area, CONFIG_DASHIO_TCP_CONNECT_STACK_SIZE);
+K_THREAD_STACK_DEFINE(tcp_zbus_stack_area, CONFIG_DASHIO_TCP_TX_STACK_SIZE);
 
 struct k_thread tcp_zbus_thread_data;
 struct k_thread tcp_task_thread_data;
@@ -41,7 +41,6 @@ static k_tid_t tcp_task_tid = 0;
 static k_tid_t tcp_accept_tid = 0;
 static k_tid_t tcp_zbus_tid = 0;
 
-static uint16_t max_message_length = CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH;
 
 // Find client by socket fd
 static struct tcp_client* find_client_by_socket(int socket_fd) {
@@ -198,7 +197,7 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
     }
     int ret;
 
-    if (message_length <= max_message_length) {
+    if (message_length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) {
         // Single message
         ret = tcp_send_message_chunk(tcp_socket_fd, message, message_length);
         if (ret != 0) {
@@ -213,8 +212,8 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char* message, uint16_t mes
         int chunk_num = 0;
 
         while (start < message_length) {
-            int chunk_size = (message_length - start > max_message_length) ?
-                           max_message_length : (message_length - start);
+            int chunk_size = (message_length - start > CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) ?
+                           CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH : (message_length - start);
 
             ret = tcp_send_message_chunk(tcp_socket_fd, message + start, chunk_size);
             if (ret != 0) {

@@ -11,14 +11,14 @@
 #include <rtc_utils.h>
 #include <dashio_internals.h>
 
-LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_LOG_LEVEL);
+LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_DSM_LOG_LEVEL);
 
 /* NVS IDs for storage items */
 #define NVS_ID_METADATA      0
 
 static k_tid_t dsm_task_tid = 0;
 
-K_THREAD_STACK_DEFINE(dsm_task_stack_area, DSM_MANAGER_STACK_SIZE);
+K_THREAD_STACK_DEFINE(dsm_task_stack_area, CONFIG_DASHIO_DSM_STACK_SIZE);
 struct k_thread dsm_task_thread_data;
 
 
@@ -68,7 +68,6 @@ struct dsm_entry* dsm_entry_alloc(time_t timestamp, uint64_t data_id, dashio_dsm
     if (!entry) {
         return NULL;
     }
-
     entry->timestamp = timestamp;
     entry->data_id = data_id;
     entry->cbor_data_len = cbor_len;
