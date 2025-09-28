@@ -106,7 +106,7 @@ if(CONFIG_DASHIO)
 
         if(CONFIG_DASHIO_MQTT)
             zephyr_library_sources(
-                ../src/mqtt/dashio_mqtt.c
+                ../src/mqtt/dashio_mqtt_conn.c
             )
         endif()
     endif()
