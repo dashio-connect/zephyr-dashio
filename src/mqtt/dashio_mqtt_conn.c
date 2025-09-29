@@ -32,7 +32,7 @@ static bool mqtt_connected = false;
 static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
-static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static uint8_t rx_buffer[CONFIG_DASHIO_MAX_RX_MESSAGE_LENGTH];
 static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 static char subscription_topic[128]; /* Buffer for subscription topic */
@@ -146,8 +146,8 @@ static int setup_tls_credentials(void)
     return 0;
 }
 
-/* Initialize MQTT client */
-static int mqtt_client_init(const char *username, const char *password)
+/* Initialize MQTT client configuration */
+static int mqtt_client_configure(const char *username, const char *password)
 {
     struct sockaddr_in *broker4 = (struct sockaddr_in *)&broker_addr;
     int ret;
@@ -545,10 +545,13 @@ bool mqtt_conn_init(const char *device_id, char *username, char *password) {
         return false;
     }
 
-    /* Initialize MQTT client */
-    ret = mqtt_client_init(username, password);
+    /* Initialize MQTT client structure */
+    mqtt_client_init(&mqtt_cli);
+
+    /* Configure MQTT client parameters */
+    ret = mqtt_client_configure(username, password);
     if (ret != 0) {
-        printk("Failed to initialize MQTT client: %d\n", ret);
+        printk("Failed to configure MQTT client: %d\n", ret);
         return false;
     }
 
