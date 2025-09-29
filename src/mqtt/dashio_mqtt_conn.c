@@ -32,7 +32,7 @@ static bool mqtt_connected = false;
 static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
-static uint8_t rx_buffer[CONFIG_DASHIO_MAX_RX_MESSAGE_LENGTH];
+static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 static char subscription_topic[128]; /* Buffer for subscription topic */
