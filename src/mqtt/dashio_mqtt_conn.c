@@ -161,31 +161,38 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     snprintf(client_id, sizeof(client_id), "dashio_client_%08x",
              (unsigned int)sys_rand32_get());
 
+    printk("MQTT Client ID: %s\n", client_id);
+
     /* Resolve broker address */
     memset(&broker_addr, 0, sizeof(broker_addr));
     broker4->sin_family = AF_INET;
     broker4->sin_port = htons(DASHIO_SERVER_PORT);
 
-    ret = zsock_inet_pton(AF_INET, DASHIO_SERVER_URL, &broker4->sin_addr);
-    if (ret != 1) {
-        /* Try hostname resolution */
-        struct zsock_addrinfo hints = {
-            .ai_family = AF_INET,
-            .ai_socktype = SOCK_STREAM,
-            .ai_protocol = IPPROTO_TCP
-        };
-        struct zsock_addrinfo *result;
+    /* Try hostname resolution */
+    struct zsock_addrinfo hints = {
+        .ai_family = AF_INET,
+        .ai_socktype = SOCK_STREAM,
+        .ai_protocol = IPPROTO_TCP
+    };
+    struct zsock_addrinfo *result;
 
-        ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
-        if (ret != 0) {
-            printk("Failed to resolve hostname: %d\n", ret);
-            return -ENOENT;
-        }
-
-        memcpy(broker4, result->ai_addr, result->ai_addrlen);
-        broker4->sin_port = htons(DASHIO_SERVER_PORT);
-        zsock_freeaddrinfo(result);
+    printk("Resolving hostname: %s\n", DASHIO_SERVER_URL);
+    ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
+    if (ret != 0) {
+        printk("Failed to resolve hostname %s: %d (errno: %d)\n",
+               DASHIO_SERVER_URL, ret, errno);
+        return -ENOENT;
     }
+
+    memcpy(broker4, result->ai_addr, result->ai_addrlen);
+    broker4->sin_port = htons(DASHIO_SERVER_PORT);
+
+    /* Print resolved IP address */
+    char ip_str[INET_ADDRSTRLEN];
+    zsock_inet_ntop(AF_INET, &broker4->sin_addr, ip_str, sizeof(ip_str));
+    printk("Resolved %s to %s:%d\n", DASHIO_SERVER_URL, ip_str, DASHIO_SERVER_PORT);
+
+    zsock_freeaddrinfo(result);
 
     /* Set MQTT connection parameters */
     mqtt_client_init(&mqtt_cli);
@@ -196,9 +203,9 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
     mqtt_cli.password = (uint8_t *)password;
-//    mqtt_cli.password_len = strlen(password);
+    // mqtt_cli.password_len = strlen(password);
     mqtt_cli.user_name = (uint8_t *)username;
-//    mqtt_cli.user_name_len = strlen(username);
+    // mqtt_cli.user_name_len = strlen(username);
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
     /* Set keep alive */
@@ -223,6 +230,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     /* Clean session for MQTT v5 */
     mqtt_cli.clean_session = 1;
 
+    printk("MQTT client configured successfully\n");
     return 0;
 }
 
