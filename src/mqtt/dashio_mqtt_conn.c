@@ -347,9 +347,10 @@ int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
         // Process fragment, get pointer to remaining data
         const char *next = dashio_message_append_fragment(&mqtt_parser, remaining, remaining_len);
 
-        if (client->parser.error_state != 0) {
+        if (mqtt_parser.error_state != 0) {
             // Error occurred
-            return -client->parser.error_state;
+            printk("Error processing fragment: %d", mqtt_parser.error_state);
+            return -mqtt_parser.error_state;
         }
 
         if (next != NULL) {
