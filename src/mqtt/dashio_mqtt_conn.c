@@ -102,12 +102,13 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     }
 }
 
-/* Setup TLS credentials */
+/* Setup TLS credentials *//* Setup TLS credentials */
 static int dashio_mqtt_setup_tls_credentials(void)
 {
     int ret;
 
     /* Let's Encrypt ISRG Root X1 certificate (used by dash.dashio.io) */
+    /* Store in flash memory instead of RAM by making it const and static */
     static const unsigned char isrg_root_x1_cert[] =
         "-----BEGIN CERTIFICATE-----\r\n"
         "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\r\n"
@@ -141,14 +142,31 @@ static int dashio_mqtt_setup_tls_credentials(void)
         "emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=\r\n"
         "-----END CERTIFICATE-----\r\n";
 
+    printk("Adding TLS certificate to sec_tag %d...\n", TLS_SEC_TAG);
+    printk("Certificate size: %d bytes\n", sizeof(isrg_root_x1_cert) - 1);
+
+    /* First, try to delete any existing credential with this tag */
+    tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
+
     ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
                            isrg_root_x1_cert, sizeof(isrg_root_x1_cert) - 1);
     if (ret < 0) {
-        printk("Failed to register Let's Encrypt CA certificate: %d\n", ret);
+        printk("ERROR: Failed to add CA certificate: %d\n", ret);
+        printk("  This usually means TLS credential storage is not available\n");
         return ret;
     }
 
-    printk("Let's Encrypt ISRG Root X1 certificate loaded\n");
+    printk("TLS certificate added successfully to sec_tag %d\n", TLS_SEC_TAG);
+
+    /* Verify the credential was added by trying to get it */
+    ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE, NULL, NULL);
+    if (ret < 0) {
+        printk("WARNING: Certificate verification failed: %d\n", ret);
+        printk("  Certificate may not be properly stored\n");
+    } else {
+        printk("Certificate verified in credential storage\n");
+    }
+
     return 0;
 }
 
