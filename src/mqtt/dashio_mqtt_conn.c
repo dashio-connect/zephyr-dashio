@@ -521,7 +521,7 @@ void mqtt_task_cleanup(void) {
     }
 }
 
-bool mqtt_conn_init(const char *device_id, char *username, char *password) {
+bool mqtt_conn_init(const char *device_id, const char *username, const char *password) {
     int ret;
 
     if (!device_id || !username || !password) {
