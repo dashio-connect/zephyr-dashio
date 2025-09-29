@@ -75,7 +75,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     case MQTT_EVT_PUBLISH:
         if (evt->param.publish.message.payload.len > 0) {
             // Process received message
-            int processed = mqtt_rx_msg((const char*)evt->param.publish.message.payload.data,
+            int processed = dashio_mqtt_rx_msg((const char*)evt->param.publish.message.payload.data,
                                       evt->param.publish.message.payload.len);
             printk("MQTT RX processed %d messages\n", processed);
         }
@@ -251,7 +251,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
     ARG_UNUSED(p3);
 
     int ret;
-    int poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2); // Half keepalive for ping
+    k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2); // Half keepalive for ping
 
     printk("MQTT RX thread started\n");
 
@@ -262,7 +262,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
         }
 
         /* Poll for MQTT events */
-        ret = zsock_poll(&mqtt_poll_fd, 1, poll_timeout);
+        ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
 
         if (ret < 0) {
             printk("Poll error: %d\n", errno);
@@ -324,7 +324,7 @@ static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t pay
     param.message.topic.qos = qos;
     param.message.topic.topic.utf8 = (uint8_t *)topic;
     param.message.topic.topic.size = strlen(topic);
-    param.message.payload.data = payload;
+    param.message.payload.data = (uint8_t *)payload;
     param.message.payload.len = payload_len;
     param.message_id = sys_rand32_get();
     param.dup_flag = 0U;
@@ -333,7 +333,7 @@ static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t pay
     return mqtt_publish(&mqtt_cli, &param);
 }
 
-int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
+int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
 
     int err;
     const char *remaining = mqtt_message;
