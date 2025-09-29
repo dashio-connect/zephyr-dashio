@@ -236,7 +236,6 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 }
 
 /* Connect to MQTT broker */
-* Connect to MQTT broker */
 static int dashio_mqtt_connect(void)
 {
     int ret;
