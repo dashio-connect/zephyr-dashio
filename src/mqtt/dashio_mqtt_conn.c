@@ -8,6 +8,7 @@
 #include <zephyr/net/tls_credentials.h>
 #include <zephyr/random/random.h>
 #include <string.h>
+#include <errno.h>
 
 #define DASHIO_SERVER_URL "dash.dashio.io"
 #define DASHIO_SERVER_PORT 8883
@@ -235,13 +236,38 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 }
 
 /* Connect to MQTT broker */
+* Connect to MQTT broker */
 static int dashio_mqtt_connect(void)
 {
     int ret;
 
+    printk("=== MQTT Connection Attempt ===\n");
+    printk("  Protocol: MQTT v5.0\n");
+    printk("  Transport: TLS (port %d)\n", DASHIO_SERVER_PORT);
+    printk("  Server: %s\n", DASHIO_SERVER_URL);
+    printk("  Client ID: %s\n", client_id);
+    printk("  Username: %s\n", (char *)mqtt_cli.user_name);
+    printk("  Keep-alive: %d seconds\n", mqtt_cli.keepalive);
+    printk("  TLS Sec Tag: %d\n", TLS_SEC_TAG);
+    printk("Calling mqtt_connect()...\n");
+
     ret = mqtt_connect(&mqtt_cli);
+
+    printk("mqtt_connect() returned: %d\n", ret);
+
     if (ret != 0) {
-        printk("Failed to connect to MQTT broker: %d\n", ret);
+        printk("ERROR: mqtt_connect() failed!\n");
+        printk("  Return code: %d\n", ret);
+        printk("  errno: %d\n", errno);
+        printk("  strerror: %s\n", strerror(errno));
+
+        /* Check if socket was created */
+        if (mqtt_cli.transport.tcp.sock < 0) {
+            printk("  Socket was NOT created (fd=%d)\n", mqtt_cli.transport.tcp.sock);
+        } else {
+            printk("  Socket WAS created (fd=%d)\n", mqtt_cli.transport.tcp.sock);
+        }
+
         return ret;
     }
 
@@ -249,9 +275,11 @@ static int dashio_mqtt_connect(void)
     mqtt_poll_fd.fd = mqtt_cli.transport.tcp.sock;
     mqtt_poll_fd.events = ZSOCK_POLLIN;
 
-    printk("MQTT connection initiated\n");
+    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tcp.sock);
+    printk("Waiting for CONNACK from broker...\n");
     return 0;
 }
+
 
 /* MQTT receive thread */
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
