@@ -2,6 +2,10 @@
 #include "dashio_network.h"
 #include <string.h>
 
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+    #include <dashio_mqtt_conn.h>
+#endif
+
 static dashio_net_event_cb_t net_event_callback = NULL;
 
 #define DASH_NET_MASK \

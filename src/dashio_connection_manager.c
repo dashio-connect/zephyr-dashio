@@ -12,9 +12,6 @@
     #if IS_ENABLED(CONFIG_DASHIO_TCP)
         #include <dashio_tcp_conn.h>
     #endif
-    #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-        #include <dashio_mqtt_conn.h>
-    #endif
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
