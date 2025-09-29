@@ -272,8 +272,6 @@ if DASHIO
 		select NET_CONFIG_NEED_IPV4
 		# MQTT v5 specific
 		select MQTT_LIB_TLS
-		# Socket polling support
-		select NET_SOCKETS_POLL_MAX if NET_SOCKETS_POLL_MAX_DEFAULT
 		# Random number generation for client IDs
 		select RANDOM_GENERATOR
 		# Threading support (likely already enabled but good to be explicit)
@@ -298,18 +296,6 @@ if DASHIO
 			Stack size for the MQTT transmit thread.
 
 	if DASHIO_MQTT
-
-		config DASHIO_MQTT_USERNAME
-			string "MQTT username"
-			default ""
-			help
-				MQTT username for DashIO server authentication.
-
-		config DASHIO_MQTT_PASSWORD
-			string "MQTT password"
-			default ""
-			help
-				MQTT password for DashIO server authentication.
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 			int "mbedTLS heap size"
