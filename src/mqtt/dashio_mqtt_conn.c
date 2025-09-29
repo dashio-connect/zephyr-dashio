@@ -543,6 +543,10 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
         return false;
     }
 
+    /* Give DNS resolver time to initialize */
+    printk("Waiting for network to stabilize...\n");
+    k_sleep(K_SECONDS(2));
+
     /* Create subscription topic: username/device_id/control */
     ret = snprintf(subscription_topic, sizeof(subscription_topic),
                    "%s/%s/control", username, device_id);
