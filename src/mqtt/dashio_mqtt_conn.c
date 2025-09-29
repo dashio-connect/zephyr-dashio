@@ -37,13 +37,13 @@ static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 static char subscription_topic[128]; /* Buffer for subscription topic */
 
-void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
-void mqtt_rx_thread_function(void *p1, void *p2, void *p3);
+void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
+void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
 /* MQTT event handler */
-static void mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
+static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
     switch (evt->type) {
     case MQTT_EVT_CONNACK:
@@ -52,7 +52,7 @@ static void mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_
             mqtt_connected = true;
 
             /* Subscribe to control topic after successful connection */
-            int ret = mqtt_subscribe_topic(subscription_topic);
+            int ret = dashio_mqtt_subscribe_topic(subscription_topic);
             if (ret != 0) {
                 printk("Failed to subscribe to topic %s: %d\n", subscription_topic, ret);
             } else {
@@ -97,7 +97,7 @@ static void mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_
 }
 
 /* Setup TLS credentials */
-static int setup_tls_credentials(void)
+static int dashio_mqtt_setup_tls_credentials(void)
 {
     int ret;
 
@@ -147,7 +147,7 @@ static int setup_tls_credentials(void)
 }
 
 /* Initialize MQTT client configuration */
-static int mqtt_client_configure(const char *username, const char *password)
+static int dashio_mqtt_client_configure(const char *username, const char *password)
 {
     struct sockaddr_in *broker4 = (struct sockaddr_in *)&broker_addr;
     int ret;
@@ -182,12 +182,12 @@ static int mqtt_client_configure(const char *username, const char *password)
         zsock_freeaddrinfo(result);
     }
 
-    /* Initialize MQTT client */
+    /* Set MQTT connection parameters */
     mqtt_client_init(&mqtt_cli);
 
     /* Set MQTT connection parameters */
     mqtt_cli.broker = &broker_addr;
-    mqtt_cli.evt_cb = mqtt_event_handler;
+    mqtt_cli.evt_cb = dashio_mqtt_event_handler;
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
     mqtt_cli.password = (uint8_t *)password;
@@ -222,7 +222,7 @@ static int mqtt_client_configure(const char *username, const char *password)
 }
 
 /* Connect to MQTT broker */
-static int mqtt_connect(void)
+static int dashio_mqtt_connect(void)
 {
     int ret;
 
@@ -241,7 +241,7 @@ static int mqtt_connect(void)
 }
 
 /* MQTT receive thread */
-void mqtt_rx_thread_function(void *p1, void *p2, void *p3)
+void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 {
     ARG_UNUSED(p1);
     ARG_UNUSED(p2);
@@ -294,7 +294,7 @@ void mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 }
 
 /* Subscribe to MQTT topic */
-static int mqtt_subscribe_topic(const char *topic)
+int dashio_mqtt_subscribe_topic(const char *topic)
 {
     struct mqtt_topic subscribe_topic = {
         .topic = {
@@ -314,7 +314,7 @@ static int mqtt_subscribe_topic(const char *topic)
 }
 
 /* Send MQTT message using the library's function */
-static int mqtt_send(const char *topic, const char *payload, uint16_t payload_len, uint8_t qos)
+static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t payload_len, uint8_t qos)
 {
     struct mqtt_publish_param param;
 
@@ -390,7 +390,7 @@ int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t 
     }
 
     do {
-        err = mqtt_send(mqtt_topic, chunk, chunk_len, MQTT_QOS_1_AT_LEAST_ONCE);
+        err = dashio_mqtt_send(mqtt_topic, chunk, chunk_len, MQTT_QOS_1_AT_LEAST_ONCE);
 
         if (err < 0) {
             if (err == -EAGAIN || err == -EWOULDBLOCK) {
@@ -451,7 +451,7 @@ int mqtt_send_chunky_message(const char *mqtt_topic, const char* message, uint16
 }
 
 /* MQTT outbound message subscriber */
-static void mqtt_outbound_subscriber(const struct zbus_channel *chan)
+static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 {
     dashio_tx_message_t *tx_msg;
     int ret;
@@ -495,7 +495,7 @@ void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
         // Wait for outbound zbus messages (blocking, no timeout)
         ret = zbus_sub_wait(&mqtt_outbound_sub, &chan, K_FOREVER);
         if (ret == 0) {
-            mqtt_outbound_subscriber(chan);
+            dashio_mqtt_outbound_subscriber(chan);
         } else {
             // Small delay to prevent tight loop on persistent errors
             k_msleep(100);
@@ -539,7 +539,7 @@ bool mqtt_conn_init(const char *device_id, char *username, char *password) {
     printk("MQTT subscription topic: %s\n", subscription_topic);
 
     /* Setup TLS credentials */
-    ret = setup_tls_credentials();
+    ret = dashio_mqtt_setup_tls_credentials();
     if (ret != 0) {
         printk("Failed to setup TLS credentials: %d\n", ret);
         return false;
@@ -549,14 +549,14 @@ bool mqtt_conn_init(const char *device_id, char *username, char *password) {
     mqtt_client_init(&mqtt_cli);
 
     /* Configure MQTT client parameters */
-    ret = mqtt_client_configure(username, password);
+    ret = dashio_mqtt_client_configure(username, password);
     if (ret != 0) {
         printk("Failed to configure MQTT client: %d\n", ret);
         return false;
     }
 
     /* Connect to broker */
-    ret = mqtt_connect();
+    ret = dashio_mqtt_connect();
     if (ret != 0) {
         printk("Failed to connect to MQTT broker: %d\n", ret);
         return false;
@@ -567,7 +567,7 @@ bool mqtt_conn_init(const char *device_id, char *username, char *password) {
         &mqtt_rx_thread_data,
         mqtt_rx_stack_area,
         K_THREAD_STACK_SIZEOF(mqtt_rx_stack_area),
-        mqtt_rx_thread_function,
+        dashio_mqtt_rx_thread_function,
         NULL, NULL, NULL,
         MQTT_CONN_PRIORITY,
         0,
@@ -580,7 +580,7 @@ bool mqtt_conn_init(const char *device_id, char *username, char *password) {
         &mqtt_zbus_thread_data,
         mqtt_zbus_stack_area,
         K_THREAD_STACK_SIZEOF(mqtt_zbus_stack_area),
-        mqtt_zbus_thread_function,
+        dashio_mqtt_tx_zbus_thread_function,
         NULL, NULL, NULL,
         MQTT_CONN_PRIORITY - 1, // Higher priority for outbound messages
         0,
