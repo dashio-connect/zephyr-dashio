@@ -43,6 +43,8 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
 
+int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
+
 static dashio_rx_message_t mqtt_parser;
 
 /* MQTT event handler */
