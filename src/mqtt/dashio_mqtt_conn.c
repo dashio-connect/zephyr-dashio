@@ -42,6 +42,9 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
+
+static dashio_rx_message_t mqtt_parser;
+
 /* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
@@ -337,9 +340,12 @@ int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
     size_t remaining_len = mqtt_message_len;
     int messages_processed = 0;
 
+    // Set connection info
+    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection);
+
     while (remaining_len > 0) {
         // Process fragment, get pointer to remaining data
-        const char *next = dashio_message_append_fragment(&client->parser, remaining, remaining_len);
+        const char *next = dashio_message_append_fragment(&mqtt_parser, remaining, remaining_len);
 
         if (client->parser.error_state != 0) {
             // Error occurred
@@ -351,7 +357,7 @@ int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
             messages_processed++;
 
             // Get the completed message structure
-            const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&client->parser);
+            const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&mqtt_parser);
 
             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
                 // Send the structured message to DCM
@@ -365,8 +371,8 @@ int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
             size_t consumed = next - remaining;
 
             // Reset for next message
-            dashio_rx_message_reset(&client->parser);
-            dashio_conn_mqtt_init(&client->parser.dashio_connection);
+            dashio_rx_message_reset(&mqtt_parser;
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection);
 
             // Continue with remaining fragment
             remaining = next;
@@ -526,6 +532,12 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
 
     if (!device_id || !username || !password) {
         printk("MQTT device_id, username and password required\n");
+        return false;
+    }
+
+    int ret = dashio_rx_message_init(&mqtt_parser);
+    if (ret < 0) {
+        printk("Failed to initialize MQTT parser: %d", ret);
         return false;
     }
 
