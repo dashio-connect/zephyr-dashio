@@ -26,7 +26,7 @@
             to_conn->connection_id.ble_connection_handle = from_conn->connection_id.ble_connection_handle;
             break;
         case DASHIO_MQTT_CONN:
-            to_conn->connection_id.mqtt_client_id = from_conn->connection_id.mqtt_client_id;
+            to_conn->connection_id.mqtt_topic = from_conn->connection_id.mqtt_topic;
             break;
         case DASHIO_SERIAL_CONN:
             to_conn->connection_id.generic_id = from_conn->connection_id.generic_id;
@@ -264,25 +264,6 @@ int dashio_conn_get_ble_handle(const dashio_connection_t *conn, uint16_t *handle
     return DASHIO_OK;
 }
 
-/**
- * @brief Get MQTT client ID
- * @param conn Pointer to connection structure
- * @param client_id Pointer to store the client ID
- * @return DASHIO_OK on success, negative error code on failure
- */
-  int dashio_conn_get_mqtt_id(const dashio_connection_t *conn, uint32_t *client_id)
-{
-    if ((conn == NULL) || (client_id == NULL)) {
-        return DASHIO_INVALID_PARAM;
-    }
-
-    if (!dashio_conn_is_mqtt(conn)) {
-        return DASHIO_INVALID_CONN_TYPE;
-    }
-
-    *client_id = conn->connection_id.mqtt_client_id;
-    return DASHIO_OK;
-}
 
 /**
  * @brief Get serial port number
