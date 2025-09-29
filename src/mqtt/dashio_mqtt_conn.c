@@ -489,7 +489,7 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 }
 
 /* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
-void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
+void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
 {
     ARG_UNUSED(p1);
     ARG_UNUSED(p2);
