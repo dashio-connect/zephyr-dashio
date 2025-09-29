@@ -12,6 +12,9 @@
     #if IS_ENABLED(CONFIG_DASHIO_TCP)
         #include <dashio_tcp_conn.h>
     #endif
+    #if IS_ENABLED(CONFIG_DASHIO_MQTT)
+        #include <dashio_mqtt_conn.h>
+    #endif
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
@@ -362,6 +365,26 @@ bool dashio_init(const char *device_type, const char *device_name)
             if (!res){
                 printk("TCP failed to start\n");
             }
+        #endif
+        #if IS_ENABLED(CONFIG_DASHIO_MQTT)
+            #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+                char dash_username[256];
+                char dash_password[256];
+                err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                if (!err){
+                    err = mqtt_conn_init(dashio_device.device_id, dash_username, dash_password);
+                    if (err){
+                        printk("mqtt connect err: %d\n", err);
+                    }
+                } else {
+                    printk("dash load creds err: %d\n", err);
+                }
+            #else
+                err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
+                if (err) {
+                    printk("mqtt connect err: %d\n", err);
+                }
+            #endif
         #endif
     #endif
     dcm_tid = k_thread_create(

@@ -304,6 +304,18 @@ if DASHIO
 			help
 				Heap size for mbedTLS operations. Adjust based on your needs.
 
+		config DASHIO_DASH_USERNAME
+			string "Dash MQTT username"
+			default ""
+			help
+				Dash MQTT username.
+
+		config DASHIO_DASH_PASSWORD
+			string "Dash MQTT password"
+			default ""
+			help
+				Dash MQTT password.
+
 	endif # DASHIO_MQTT
 
 	config DASHIO_STORAGE_MANAGER
