@@ -258,6 +258,7 @@ if DASHIO
 	config DASHIO_MQTT
 		bool "Enable MQTT connection"
 		default n
+		select DASHIO_NETWORKING
 		select MQTT_LIB
 		select NET_SOCKETS
 		select NET_SOCKETS_POSIX_NAMES
@@ -266,10 +267,35 @@ if DASHIO
 		select TLS_CREDENTIALS
 		select NET_SOCKETS_SOCKOPT_TLS
 		select MBEDTLS
+		# DNS resolution for hostname lookup
+		select DNS_RESOLVER
+		select NET_CONFIG_NEED_IPV4
+		# MQTT v5 specific
+		select MQTT_LIB_TLS
+		# Socket polling support
+		select NET_SOCKETS_POLL_MAX if NET_SOCKETS_POLL_MAX_DEFAULT
+		# Random number generation for client IDs
+		select RANDOM_GENERATOR
+		# Threading support (likely already enabled but good to be explicit)
+		# System calls for socket operations
+		select POSIX_API if POSIX_API_DEFAULT
 		help
 			Enable MQTT protocol support for DashIO. TLS/SSL encryption
 			is mandatory for secure communication with DashIO servers.
 
+	config DASHIO_MQTT_RX_STACK_SIZE
+		int "MQTT RX thread stack size"
+		depends on DASHIO_MQTT
+		default 4096
+		help
+			Stack size for the MQTT receive thread.
+
+	config DASHIO_MQTT_TX_STACK_SIZE
+		int "MQTT TX thread stack size"
+		depends on DASHIO_MQTT
+		default 2048
+		help
+			Stack size for the MQTT transmit thread.
 
 	if DASHIO_MQTT
 

@@ -8,11 +8,9 @@
 #include <dashio_internals.h>
 #include <stdio.h>
 
-
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
 #define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)  // Adjust as needed
-
 
 // Structure to hold config info
 struct config_info {
@@ -142,81 +140,6 @@ ssize_t dashio_load_device_type(char *device_type, size_t device_type_len) {
 
     return len;
 }
-
-// Settings load callback
-// static int config_settings_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
-// {
-//     const char *next;
-//     int rc;
-
-//     LOG_DBG("Loading setting: %s", key);
-
-//     // Parse config1 settings
-//     if (settings_name_steq(key, "config1", &next) && next) {
-//         if (settings_name_steq(next, "hash", NULL)) {
-//             if (len == sizeof(uint64_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[0].stored_hash, len);
-//                 if (rc >= 0) {
-//                     config_infos[0].has_stored_data = true;
-//                     LOG_DBG("Loaded config1 hash: 0x%016llx", config_infos[0].stored_hash);
-//                 }
-//                 return rc;
-//             }
-//         } else if (settings_name_steq(next, "size", NULL)) {
-//             if (len == sizeof(size_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[0].stored_size, len);
-//                 LOG_DBG("Loaded config1 size: %d", config_infos[0].stored_size);
-//                 return rc;
-//             }
-//         }
-//         // chunk data is loaded on-demand, not during init
-//     }
-
-//     // Parse config2 settings
-//     if (settings_name_steq(key, "config2", &next) && next) {
-//         if (settings_name_steq(next, "hash", NULL)) {
-//             if (len == sizeof(uint64_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[1].stored_hash, len);
-//                 if (rc >= 0) {
-//                     config_infos[1].has_stored_data = true;
-//                     LOG_DBG("Loaded config2 hash: 0x%016llx", config_infos[1].stored_hash);
-//                 }
-//                 return rc;
-//             }
-//         } else if (settings_name_steq(next, "size", NULL)) {
-//             if (len == sizeof(size_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[1].stored_size, len);
-//                 LOG_DBG("Loaded config2 size: %d", config_infos[1].stored_size);
-//                 return rc;
-//             }
-//         }
-//     }
-
-//     // Parse config3 settings
-//     if (settings_name_steq(key, "config3", &next) && next) {
-//         if (settings_name_steq(next, "hash", NULL)) {
-//             if (len == sizeof(uint64_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[2].stored_hash, len);
-//                 if (rc >= 0) {
-//                     config_infos[2].has_stored_data = true;
-//                     LOG_DBG("Loaded config3 hash: 0x%016llx", config_infos[2].stored_hash);
-//                 }
-//                 return rc;
-//             }
-//         } else if (settings_name_steq(next, "size", NULL)) {
-//             if (len == sizeof(size_t)) {
-//                 rc = read_cb(cb_arg, &config_infos[2].stored_size, len);
-//                 LOG_DBG("Loaded config3 size: %d", config_infos[2].stored_size);
-//                 return rc;
-//             }
-//         }
-//     }
-
-//     return 0;
-// }
-
-// Settings handler
-// SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, config_settings_set, NULL, NULL);
 
 // Check if config needs to be updated
 static bool config_needs_update(uint32_t config_id, const char *data, size_t len)

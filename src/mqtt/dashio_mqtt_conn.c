@@ -1,438 +1,590 @@
-// dashio_mqtt.c
-#ifdef CONFIG_DASHIO_MQTT
-
-#include "dashio_mqtt.h"
-#include <zephyr/logging/log.h>
-#include <zephyr/net/socket.h>
-#include <zephyr/random/random.h>
-#include <zephyr/net/tls_credentials.h>
-#include <string.h>
+#include <zephyr/zbus/zbus.h>
+#include <dashio_rx_msg_parser.h>
 #include <stdio.h>
+#include <dashio_mqtt_conn.h>
+#include <dashio_internals.h>
+#include <zephyr/net/mqtt.h>
+#include <zephyr/net/socket.h>
+#include <zephyr/net/tls_credentials.h>
+#include <zephyr/random/random.h>
+#include <string.h>
 
-LOG_MODULE_REGISTER(dashio_mqtt, LOG_LEVEL_DBG);
+#define DASHIO_SERVER_URL "dash.dashio.io"
+#define DASHIO_SERVER_PORT 8883
+#define MQTT_CLIENT_ID_MAX_LEN 64
+#define MQTT_KEEPALIVE 60
+#define MQTT_CONNECT_TIMEOUT_MS 30000
+#define TLS_SEC_TAG 1
 
-/* MQTT buffers */
-static uint8_t rx_buffer[2048];  /* Increased for TLS */
-static uint8_t tx_buffer[2048];  /* Increased for TLS */
+K_THREAD_STACK_DEFINE(mqtt_zbus_stack_area, CONFIG_DASHIO_MQTT_TX_STACK_SIZE);
+K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
+
+struct k_thread mqtt_zbus_thread_data;
+struct k_thread mqtt_rx_thread_data;
+
+ZBUS_SUBSCRIBER_DEFINE(mqtt_outbound_sub, 4);
 
 /* MQTT client instance */
-static struct mqtt_client client;
+static struct mqtt_client mqtt_cli;
 static struct sockaddr_storage broker_addr;
-static dashio_mqtt_event_cb_t event_callback = NULL;
-static dashio_mqtt_status_t current_status = DASHIO_MQTT_DISCONNECTED;
+static struct zsock_pollfd mqtt_poll_fd;
+static bool mqtt_connected = false;
+static k_tid_t mqtt_rx_tid = 0;
 
-/* Client ID buffer */
-static char client_id_buf[64];
+/* MQTT buffers */
+static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static char client_id[MQTT_CLIENT_ID_MAX_LEN];
+static char subscription_topic[128]; /* Buffer for subscription topic */
 
-/* TLS configuration */
-static sec_tag_t tls_sec_tags[] = {
-    CONFIG_DASHIO_MQTT_CA_CERT_TAG,
-    CONFIG_DASHIO_MQTT_CLIENT_CERT_TAG,  /* Optional - only if client cert auth */
-};
+void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
+void mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 
-/* Work queue for MQTT processing */
-static K_THREAD_STACK_DEFINE(mqtt_stack, 3072);  /* Increased for TLS */
-static struct k_work_q mqtt_work_q;
-static struct k_work mqtt_work;
+static k_tid_t mqtt_tx_zbus_tid = 0;
 
-static void send_error_event(int error_code, const char *description)
+/* MQTT event handler */
+static void mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
-    if (event_callback) {
-        dashio_mqtt_event_t evt = {
-            .type = DASHIO_MQTT_EVT_ERROR,
-            .data.error.error_code = error_code,
-            .data.error.description = description
-        };
-        event_callback(&evt);
-    }
-}
-
-static void mqtt_evt_handler(struct mqtt_client *const c,
-                            const struct mqtt_evt *evt)
-{
-    dashio_mqtt_event_t dashio_evt;
-
     switch (evt->type) {
     case MQTT_EVT_CONNACK:
-        if (evt->result != 0) {
-            LOG_ERR("MQTT connection rejected: %d", evt->result);
-            current_status = DASHIO_MQTT_ERROR;
-            send_error_event(evt->result, "MQTT connection rejected");
-            return;
-        }
+        if (evt->result == 0) {
+            printk("MQTT client connected!\n");
+            mqtt_connected = true;
 
-        LOG_INF("MQTT client connected over TLS");
-        current_status = DASHIO_MQTT_CONNECTED;
-
-        dashio_evt.type = DASHIO_MQTT_EVT_CONNECTED;
-        if (event_callback) {
-            event_callback(&dashio_evt);
+            /* Subscribe to control topic after successful connection */
+            int ret = mqtt_subscribe_topic(subscription_topic);
+            if (ret != 0) {
+                printk("Failed to subscribe to topic %s: %d\n", subscription_topic, ret);
+            } else {
+                printk("Subscribed to topic: %s\n", subscription_topic);
+            }
+        } else {
+            printk("MQTT connect failed: %d\n", evt->result);
+            mqtt_connected = false;
         }
         break;
 
     case MQTT_EVT_DISCONNECT:
-        LOG_INF("MQTT client disconnected");
-        current_status = DASHIO_MQTT_DISCONNECTED;
-
-        dashio_evt.type = DASHIO_MQTT_EVT_DISCONNECTED;
-        if (event_callback) {
-            event_callback(&dashio_evt);
-        }
+        printk("MQTT client disconnected: %d\n", evt->result);
+        mqtt_connected = false;
         break;
 
     case MQTT_EVT_PUBLISH:
-        LOG_INF("MQTT message received: topic=%.*s",
-                evt->param.publish.message.topic.topic.size,
-                evt->param.publish.message.topic.topic.utf8);
-
-        dashio_evt.type = DASHIO_MQTT_EVT_MESSAGE_RECEIVED;
-        dashio_evt.data.message.topic = evt->param.publish.message.topic.topic.utf8;
-        dashio_evt.data.message.payload = evt->param.publish.message.payload.data;
-        dashio_evt.data.message.payload_len = evt->param.publish.message.payload.len;
-
-        if (event_callback) {
-            event_callback(&dashio_evt);
+        if (evt->param.publish.message.payload.len > 0) {
+            // Process received message
+            int processed = mqtt_rx_msg((const char*)evt->param.publish.message.payload.data,
+                                      evt->param.publish.message.payload.len);
+            printk("MQTT RX processed %d messages\n", processed);
         }
         break;
 
     case MQTT_EVT_PUBACK:
-        LOG_DBG("MQTT PUBACK received");
-        dashio_evt.type = DASHIO_MQTT_EVT_PUBLISH_ACK;
-        if (event_callback) {
-            event_callback(&dashio_evt);
-        }
+        printk("MQTT PUBACK received\n");
+        break;
+
+    case MQTT_EVT_SUBACK:
+        printk("MQTT SUBACK received\n");
+        break;
+
+    case MQTT_EVT_PINGRESP:
+        printk("MQTT PINGRESP received\n");
         break;
 
     default:
-        LOG_WRN("Unhandled MQTT event: %d", evt->type);
+        printk("MQTT event: %d\n", evt->type);
         break;
     }
 }
 
-static void mqtt_work_handler(struct k_work *work)
+/* Setup TLS credentials */
+static int setup_tls_credentials(void)
 {
-    int rc;
+    int ret;
 
-    while (current_status == DASHIO_MQTT_CONNECTED) {
-        rc = mqtt_input(&client);
-        if (rc != 0) {
-            LOG_ERR("MQTT input error: %d", rc);
-            if (rc == -ENOTCONN || rc == -ECONNRESET) {
-                current_status = DASHIO_MQTT_DISCONNECTED;
-                send_error_event(rc, "Connection lost");
-            }
-            break;
-        }
+    /* Let's Encrypt ISRG Root X1 certificate (used by dash.dashio.io) */
+    static const char isrg_root_x1_cert[] =
+        "-----BEGIN CERTIFICATE-----\r\n"
+        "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\r\n"
+        "-----END CERTIFICATE-----\r\n";
 
-        rc = mqtt_live(&client);
-        if (rc != 0 && rc != -EAGAIN) {
-            LOG_ERR("MQTT live error: %d", rc);
-            break;
-        }
-
-        k_sleep(K_MSEC(100));
+    ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
+                           isrg_root_x1_cert, sizeof(isrg_root_x1_cert) - 1);
+    if (ret < 0) {
+        printk("Failed to register Let's Encrypt CA certificate: %d\n", ret);
+        return ret;
     }
-}
 
-static int broker_init(const char *hostname, uint16_t port)
-{
-    struct addrinfo hints, *result;
-    char port_str[6];
-
-    snprintf(port_str, sizeof(port_str), "%u", port);
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-
-    int rc = getaddrinfo(hostname, port_str, &hints, &result);
-    if (rc != 0) {
-        LOG_ERR("Failed to resolve hostname %s: %d", hostname, rc);
-        return -1;
-    }
-
-    memcpy(&broker_addr, result->ai_addr, result->ai_addrlen);
-    freeaddrinfo(result);
-
-    LOG_INF("Resolved %s:%u", hostname, port);
+    printk("Let's Encrypt ISRG Root X1 certificate loaded\n");
     return 0;
 }
 
-static void generate_client_id(const char *prefix)
+/* Initialize MQTT client */
+static int mqtt_client_init(const char *username, const char *password)
 {
-    uint32_t random_id = sys_rand32_get();
-    snprintf(client_id_buf, sizeof(client_id_buf), "%s%08x",
-             prefix ? prefix : CONFIG_DASHIO_MQTT_CLIENT_ID_PREFIX, random_id);
-}
+    struct sockaddr_in *broker4 = (struct sockaddr_in *)&broker_addr;
+    int ret;
 
-int dashio_mqtt_add_ca_certificate(sec_tag_t tag, const char *cert, size_t cert_len)
-{
-    int rc = tls_credential_add(tag, TLS_CREDENTIAL_CA_CERTIFICATE, cert, cert_len);
-    if (rc < 0) {
-        LOG_ERR("Failed to add CA certificate: %d", rc);
-        return rc;
-    }
-
-    LOG_INF("Added CA certificate with tag %d", tag);
-    return 0;
-}
-
-int dashio_mqtt_add_client_certificate(sec_tag_t cert_tag, const char *cert, size_t cert_len,
-                                      sec_tag_t key_tag, const char *key, size_t key_len)
-{
-    int rc;
-
-    rc = tls_credential_add(cert_tag, TLS_CREDENTIAL_SERVER_CERTIFICATE, cert, cert_len);
-    if (rc < 0) {
-        LOG_ERR("Failed to add client certificate: %d", rc);
-        return rc;
-    }
-
-    rc = tls_credential_add(key_tag, TLS_CREDENTIAL_PRIVATE_KEY, key, key_len);
-    if (rc < 0) {
-        LOG_ERR("Failed to add client private key: %d", rc);
-        tls_credential_delete(cert_tag, TLS_CREDENTIAL_SERVER_CERTIFICATE);
-        return rc;
-    }
-
-    LOG_INF("Added client certificate (tag %d) and key (tag %d)", cert_tag, key_tag);
-    return 0;
-}
-
-int dashio_mqtt_remove_certificates(sec_tag_t tag)
-{
-    /* Try to remove all credential types for this tag */
-    tls_credential_delete(tag, TLS_CREDENTIAL_CA_CERTIFICATE);
-    tls_credential_delete(tag, TLS_CREDENTIAL_SERVER_CERTIFICATE);
-    tls_credential_delete(tag, TLS_CREDENTIAL_PRIVATE_KEY);
-
-    LOG_INF("Removed certificates for tag %d", tag);
-    return 0;
-}
-
-int dashio_mqtt_init(const dashio_mqtt_config_t *config, dashio_mqtt_event_cb_t callback)
-{
-    if (!config || !callback) {
-        return -EINVAL;
-    }
-
-    event_callback = callback;
-
-    /* Initialize work queue */
-    k_work_queue_init(&mqtt_work_q);
-    k_work_queue_start(&mqtt_work_q, mqtt_stack, K_THREAD_STACK_SIZEOF(mqtt_stack),
-                      K_PRIO_COOP(7), NULL);
-    k_work_init(&mqtt_work, mqtt_work_handler);
+    /* Generate unique client ID */
+    snprintf(client_id, sizeof(client_id), "dashio_client_%08x",
+             (unsigned int)sys_rand32_get());
 
     /* Resolve broker address */
-    int rc = broker_init(config->broker_hostname, config->broker_port);
-    if (rc != 0) {
-        return rc;
-    }
+    memset(&broker_addr, 0, sizeof(broker_addr));
+    broker4->sin_family = AF_INET;
+    broker4->sin_port = htons(DASHIO_SERVER_PORT);
 
-    /* Generate client ID if not provided */
-    if (config->client_id) {
-        strncpy(client_id_buf, config->client_id, sizeof(client_id_buf) - 1);
-        client_id_buf[sizeof(client_id_buf) - 1] = '\0';
-    } else {
-        generate_client_id(CONFIG_DASHIO_MQTT_CLIENT_ID_PREFIX);
+    ret = zsock_inet_pton(AF_INET, DASHIO_SERVER_URL, &broker4->sin_addr);
+    if (ret != 1) {
+        /* Try hostname resolution */
+        struct zsock_addrinfo hints = {
+            .ai_family = AF_INET,
+            .ai_socktype = SOCK_STREAM,
+            .ai_protocol = IPPROTO_TCP
+        };
+        struct zsock_addrinfo *result;
+
+        ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
+        if (ret != 0) {
+            printk("Failed to resolve hostname: %d\n", ret);
+            return -ENOENT;
+        }
+
+        memcpy(broker4, result->ai_addr, result->ai_addrlen);
+        broker4->sin_port = htons(DASHIO_SERVER_PORT);
+        zsock_freeaddrinfo(result);
     }
 
     /* Initialize MQTT client */
-    mqtt_client_init(&client);
+    mqtt_client_init(&mqtt_cli);
 
-    /* Setup MQTT client parameters */
-    client.broker = &broker_addr;
-    client.evt_cb = mqtt_evt_handler;
-    client.client_id.utf8 = client_id_buf;
-    client.client_id.size = strlen(client_id_buf);
-    client.password = NULL;
-    client.user_name = NULL;
-    client.protocol_version = MQTT_VERSION_3_1_1;
-    client.keepalive = config->keepalive;
-    client.clean_session = config->clean_session ? 1 : 0;
+    /* Set MQTT connection parameters */
+    mqtt_cli.broker = &broker_addr;
+    mqtt_cli.evt_cb = mqtt_event_handler;
+    mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
+    mqtt_cli.client_id.size = strlen(client_id);
+    mqtt_cli.password = (uint8_t *)password;
+    mqtt_cli.password_len = strlen(password);
+    mqtt_cli.user_name = (uint8_t *)username;
+    mqtt_cli.user_name_len = strlen(username);
+    mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
-    /* Set username/password if provided */
-    if (config->username && strlen(config->username) > 0) {
-        client.user_name = config->username;
-    }
-    if (config->password && strlen(config->password) > 0) {
-        client.password = config->password;
-    }
-
-    /* Setup will message if provided */
-    if (config->will.topic && config->will.message) {
-        client.will_topic.utf8 = config->will.topic;
-        client.will_topic.size = strlen(config->will.topic);
-        client.will_message.utf8 = config->will.message;
-        client.will_message.size = strlen(config->will.message);
-        client.will_qos = config->will.qos;
-        client.will_retain = config->will.retain ? 1 : 0;
-    }
+    /* Set keep alive */
+    mqtt_cli.keepalive = MQTT_KEEPALIVE;
 
     /* Setup buffers */
-    client.rx_buf = rx_buffer;
-    client.rx_buf_size = sizeof(rx_buffer);
-    client.tx_buf = tx_buffer;
-    client.tx_buf_size = sizeof(tx_buffer);
+    mqtt_cli.rx_buf = rx_buffer;
+    mqtt_cli.rx_buf_size = sizeof(rx_buffer);
+    mqtt_cli.tx_buf = tx_buffer;
+    mqtt_cli.tx_buf_size = sizeof(tx_buffer);
 
-    /* Setup TLS configuration - MANDATORY */
-    client.transport.type = MQTT_TRANSPORT_SECURE;
+    /* Setup TLS */
+    mqtt_cli.transport.type = MQTT_TRANSPORT_SECURE;
 
-    struct mqtt_sec_config *tls_config = &client.transport.tls.config;
-    tls_config->peer_verify = config->tls.peer_verify;
+    struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
+    tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
     tls_config->cipher_list = NULL;
-    tls_config->sec_tag_list = tls_sec_tags;
-    tls_config->sec_tag_count = ARRAY_SIZE(tls_sec_tags);
-    tls_config->hostname = config->tls.hostname_verify ? config->broker_hostname : NULL;
+    tls_config->sec_tag_list = (sec_tag_t[]){TLS_SEC_TAG};
+    tls_config->sec_tag_count = 1;
+    tls_config->hostname = DASHIO_SERVER_URL;
 
-    LOG_INF("MQTT client initialized with TLS - ID: %s", client_id_buf);
-    LOG_INF("TLS peer verify: %d, hostname verify: %s",
-            config->tls.peer_verify,
-            config->tls.hostname_verify ? "enabled" : "disabled");
+    /* Clean session for MQTT v5 */
+    mqtt_cli.clean_session = 1;
 
     return 0;
 }
 
-int dashio_mqtt_init_default(dashio_mqtt_event_cb_t callback)
+/* Connect to MQTT broker */
+static int mqtt_connect(void)
 {
-    dashio_mqtt_config_t config = {
-        .broker_hostname = CONFIG_DASHIO_MQTT_BROKER_HOSTNAME,
-        .broker_port = CONFIG_DASHIO_MQTT_BROKER_PORT,
-        .client_id = NULL,  /* Will be auto-generated */
-        .username = strlen(CONFIG_DASHIO_MQTT_USERNAME) > 0 ? CONFIG_DASHIO_MQTT_USERNAME : NULL,
-        .password = strlen(CONFIG_DASHIO_MQTT_PASSWORD) > 0 ? CONFIG_DASHIO_MQTT_PASSWORD : NULL,
-        .keepalive = CONFIG_DASHIO_MQTT_KEEPALIVE,
-        .clean_session = CONFIG_DASHIO_MQTT_CLEAN_SESSION,
-        .will = {
-            .topic = CONFIG_DASHIO_MQTT_WILL_TOPIC,
-            .message = CONFIG_DASHIO_MQTT_WILL_MESSAGE,
-            .qos = CONFIG_DASHIO_MQTT_QOS,
-            .retain = CONFIG_DASHIO_MQTT_RETAIN
-        },
-        .tls = {
-            .ca_cert_tag = CONFIG_DASHIO_MQTT_CA_CERT_TAG,
-            .client_cert_tag = CONFIG_DASHIO_MQTT_CLIENT_CERT_TAG,
-            .client_key_tag = CONFIG_DASHIO_MQTT_CLIENT_KEY_TAG,
-            .hostname_verify = CONFIG_DASHIO_MQTT_TLS_HOSTNAME_VERIFY,
-            .peer_verify = CONFIG_DASHIO_MQTT_TLS_PEER_VERIFY
+    int ret;
+
+    ret = mqtt_connect(&mqtt_cli);
+    if (ret != 0) {
+        printk("Failed to connect to MQTT broker: %d\n", ret);
+        return ret;
+    }
+
+    /* Setup poll descriptor */
+    mqtt_poll_fd.fd = mqtt_cli.transport.tcp.sock;
+    mqtt_poll_fd.events = ZSOCK_POLLIN;
+
+    printk("MQTT connection initiated\n");
+    return 0;
+}
+
+/* MQTT receive thread */
+void mqtt_rx_thread_function(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
+
+    int ret;
+    int poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2); // Half keepalive for ping
+
+    printk("MQTT RX thread started\n");
+
+    while (1) {
+        if (!mqtt_connected) {
+            k_msleep(1000);
+            continue;
         }
-    };
 
-    return dashio_mqtt_init(&config, callback);
+        /* Poll for MQTT events */
+        ret = zsock_poll(&mqtt_poll_fd, 1, poll_timeout);
+
+        if (ret < 0) {
+            printk("Poll error: %d\n", errno);
+            k_msleep(1000);
+            continue;
+        }
+
+        if (ret == 0) {
+            /* Timeout - send ping */
+            ret = mqtt_ping(&mqtt_cli);
+            if (ret != 0) {
+                printk("Failed to send MQTT ping: %d\n", ret);
+                mqtt_connected = false;
+            }
+            continue;
+        }
+
+        /* Process MQTT input */
+        ret = mqtt_input(&mqtt_cli);
+        if (ret != 0) {
+            printk("MQTT input error: %d\n", ret);
+            mqtt_connected = false;
+        }
+
+        /* Send any pending output */
+        ret = mqtt_live(&mqtt_cli);
+        if (ret != 0 && ret != -EAGAIN) {
+            printk("MQTT live error: %d\n", ret);
+            mqtt_connected = false;
+        }
+    }
 }
 
-int dashio_mqtt_connect(void)
+/* Subscribe to MQTT topic */
+static int mqtt_subscribe_topic(const char *topic)
 {
-    if (current_status != DASHIO_MQTT_DISCONNECTED) {
-        return -EALREADY;
-    }
-
-    current_status = DASHIO_MQTT_CONNECTING;
-
-    LOG_INF("Connecting to MQTT broker with TLS...");
-
-    int rc = mqtt_connect(&client);
-    if (rc != 0) {
-        LOG_ERR("Failed to connect to MQTT broker: %d", rc);
-        current_status = DASHIO_MQTT_ERROR;
-        send_error_event(rc, "MQTT connect failed");
-        return rc;
-    }
-
-    /* Start the work handler */
-    k_work_submit_to_queue(&mqtt_work_q, &mqtt_work);
-
-    return 0;
-}
-
-int dashio_mqtt_disconnect(void)
-{
-    if (current_status != DASHIO_MQTT_CONNECTED) {
-        return -ENOTCONN;
-    }
-
-    int rc = mqtt_disconnect(&client);
-    current_status = DASHIO_MQTT_DISCONNECTED;
-
-    return rc;
-}
-
-int dashio_mqtt_publish(const char *topic, const void *payload, size_t payload_len,
-                       uint8_t qos, bool retain)
-{
-    if (current_status != DASHIO_MQTT_CONNECTED) {
-        return -ENOTCONN;
-    }
-
-    struct mqtt_publish_param param = {0};
-
-    param.message.topic.qos = qos;
-    param.message.topic.topic.utf8 = topic;
-    param.message.topic.topic.size = strlen(topic);
-    param.message.payload.data = payload;
-    param.message.payload.len = payload_len;
-    param.message_id = sys_rand32_get();
-    param.dup_flag = 0;
-    param.retain_flag = retain ? 1 : 0;
-
-    return mqtt_publish(&client, &param);
-}
-
-int dashio_mqtt_publish_simple(const char *topic, const char *message)
-{
-    return dashio_mqtt_publish(topic, message, strlen(message),
-                              CONFIG_DASHIO_MQTT_QOS, CONFIG_DASHIO_MQTT_RETAIN);
-}
-
-int dashio_mqtt_subscribe(const char *topic, uint8_t qos)
-{
-    if (current_status != DASHIO_MQTT_CONNECTED) {
-        return -ENOTCONN;
-    }
-
     struct mqtt_topic subscribe_topic = {
         .topic = {
-            .utf8 = topic,
+            .utf8 = (uint8_t *)topic,
             .size = strlen(topic)
         },
-        .qos = qos
+        .qos = MQTT_QOS_1_AT_LEAST_ONCE
     };
 
-    struct mqtt_subscription_list subscription_list = {
+    const struct mqtt_subscription_list subscription_list = {
         .list = &subscribe_topic,
         .list_count = 1,
         .message_id = sys_rand32_get()
     };
 
-    return mqtt_subscribe(&client, &subscription_list);
+    return mqtt_subscribe(&mqtt_cli, &subscription_list);
 }
 
-int dashio_mqtt_unsubscribe(const char *topic)
+/* Send MQTT message using the library's function */
+static int mqtt_send(const char *topic, const char *payload, uint16_t payload_len, uint8_t qos)
 {
-    if (current_status != DASHIO_MQTT_CONNECTED) {
+    struct mqtt_publish_param param;
+
+    param.message.topic.qos = qos;
+    param.message.topic.topic.utf8 = (uint8_t *)topic;
+    param.message.topic.topic.size = strlen(topic);
+    param.message.payload.data = payload;
+    param.message.payload.len = payload_len;
+    param.message_id = sys_rand32_get();
+    param.dup_flag = 0U;
+    param.retain_flag = 0U;
+
+    return mqtt_publish(&mqtt_cli, &param);
+}
+
+int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
+
+    int err;
+    const char *remaining = mqtt_message;
+    size_t remaining_len = mqtt_message_len;
+    int messages_processed = 0;
+
+    while (remaining_len > 0) {
+        // Process fragment, get pointer to remaining data
+        const char *next = dashio_message_append_fragment(&client->parser, remaining, remaining_len);
+
+        if (client->parser.error_state != 0) {
+            // Error occurred
+            return -client->parser.error_state;
+        }
+
+        if (next != NULL) {
+            // Message completed
+            messages_processed++;
+
+            // Get the completed message structure
+            const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&client->parser);
+
+            if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
+                // Send the structured message to DCM
+                err = send_rx_msg_to_dcm(completed_msg);
+                if (err) {
+                    printk("Failed to send message to DCM: %d\n", err);
+                }
+            }
+
+            // Calculate how many bytes were consumed
+            size_t consumed = next - remaining;
+
+            // Reset for next message
+            dashio_rx_message_reset(&client->parser);
+            dashio_conn_mqtt_init(&client->parser.dashio_connection);
+
+            // Continue with remaining fragment
+            remaining = next;
+            remaining_len -= consumed;
+        } else {
+            // Fragment completely processed, but message incomplete
+            // Wait for more data
+            break;
+        }
+    }
+    return messages_processed;
+}
+
+int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t chunk_len) {
+    int err;
+    int retry_count = 0;
+    const int max_retries = 5;
+
+    if (!mqtt_connected) {
         return -ENOTCONN;
     }
 
-    struct mqtt_topic unsubscribe_topic = {
-        .topic = {
-            .utf8 = topic,
-            .size = strlen(topic)
+    do {
+        err = mqtt_send(mqtt_topic, chunk, chunk_len, MQTT_QOS_1_AT_LEAST_ONCE);
+
+        if (err < 0) {
+            if (err == -EAGAIN || err == -EWOULDBLOCK) {
+                retry_count++;
+                if (retry_count < max_retries) {
+                    printk("MQTT buffers full, retry %d/%d\n", retry_count, max_retries);
+                    k_msleep(100 * retry_count);
+                } else {
+                    printk("Failed to send chunk after %d retries\n", max_retries);
+                    return err;
+                }
+            } else {
+                printk("Failed to send MQTT, err: %d\n", err);
+                return err;
+            }
         }
-    };
+    } while (err < 0 && (err == -EAGAIN || err == -EWOULDBLOCK) && retry_count < max_retries);
 
-    struct mqtt_subscription_list subscription_list = {
-        .list = &unsubscribe_topic,
-        .list_count = 1,
-        .message_id = sys_rand32_get()
-    };
-
-    return mqtt_unsubscribe(&client, &subscription_list);
+    return 0;
 }
 
-dashio_mqtt_status_t dashio_mqtt_get_status(void)
+int mqtt_send_chunky_message(const char *mqtt_topic, const char* message, uint16_t message_length) {
+    if (message == NULL || message_length == 0) {
+        return -EINVAL;
+    }
+    int ret;
+
+    if (message_length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) {
+        // Single message
+        ret = mqtt_send_message_chunk(mqtt_topic, message, message_length);
+        if (ret != 0) {
+            printk("Failed to send MQTT err: %d\n", ret);
+            return ret;
+        }
+        printk("--> MQTT Sent Length: %d to topic %s\n", message_length, mqtt_topic);
+        return 0;
+    } else {
+        // Multiple chunks - send directly from original buffer
+        int start = 0;
+        int chunk_num = 0;
+
+        while (start < message_length) {
+            int chunk_size = (message_length - start > CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) ?
+                           CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH : (message_length - start);
+
+            ret = mqtt_send_message_chunk(mqtt_topic, message + start, chunk_size);
+            if (ret != 0) {
+                printk("Failed to send MQTT chunk num: %d, err: %d\n", chunk_num, ret);
+                return ret;
+            }
+
+            start += chunk_size;
+            chunk_num++;
+        }
+    }
+    printk("--> MQTT Sent Length: %d bytes to topic %s\n", message_length, mqtt_topic);
+    return 0;
+}
+
+/* MQTT outbound message subscriber */
+static void mqtt_outbound_subscriber(const struct zbus_channel *chan)
 {
-    return current_status;
+    dashio_tx_message_t *tx_msg;
+    int ret;
+
+    /* Get the message from the channel */
+    ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
+    if (ret != 0) {
+        printk("zbus read failed: %d\n", ret);
+        return;
+    }
+
+    /* Check if this message is for MQTT connections using target_mask */
+    uint32_t mqtt_mask = (1 << DASHIO_MQTT_CONN);
+    if (!(tx_msg->target_mask & mqtt_mask)) {
+        return; /* Not for MQTT */
+    }
+
+    char *mqtt_topic = tx_msg->dashio_to_connection.connection_id.mqtt_topic;
+    /* Send the message via MQTT */
+    ret = mqtt_send_chunky_message(mqtt_topic, tx_msg->message, tx_msg->message_length);
+    if (ret != 0) {
+        printk("Failed to send MQTT message err: %d\n", ret);
+    }
+
+    dashio_send_complete(DASHIO_MQTT_CONN);
 }
 
-#endif /* CONFIG_DASHIO_MQTT */
+/* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
+void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
+
+    const struct zbus_channel *chan;
+    int ret;
+
+    printk("MQTT ZBus thread started\n");
+    /* Handle ONLY outbound zbus messages */
+    while (1) {
+        // Wait for outbound zbus messages (blocking, no timeout)
+        ret = zbus_sub_wait(&mqtt_outbound_sub, &chan, K_FOREVER);
+        if (ret == 0) {
+            mqtt_outbound_subscriber(chan);
+        } else {
+            // Small delay to prevent tight loop on persistent errors
+            k_msleep(100);
+        }
+    }
+}
+
+void mqtt_task_cleanup(void) {
+    // Disconnect MQTT client
+    if (mqtt_connected) {
+        mqtt_disconnect(&mqtt_cli);
+        mqtt_connected = false;
+    }
+
+    // Abort threads
+    if (mqtt_rx_tid) {
+        k_thread_abort(mqtt_rx_tid);
+        mqtt_rx_tid = 0;
+    }
+    if (mqtt_tx_zbus_tid) {
+        k_thread_abort(mqtt_tx_zbus_tid);
+        mqtt_tx_zbus_tid = 0;
+    }
+}
+
+bool mqtt_conn_init(const char *device_id, char *username, char *password) {
+    int ret;
+
+    if (!device_id || !username || !password) {
+        printk("MQTT device_id, username and password required\n");
+        return false;
+    }
+
+    /* Create subscription topic: username/device_id/control */
+    ret = snprintf(subscription_topic, sizeof(subscription_topic),
+                   "%s/%s/control", username, device_id);
+    if (ret >= sizeof(subscription_topic)) {
+        printk("Subscription topic too long\n");
+        return false;
+    }
+    printk("MQTT subscription topic: %s\n", subscription_topic);
+
+    /* Setup TLS credentials */
+    ret = setup_tls_credentials();
+    if (ret != 0) {
+        printk("Failed to setup TLS credentials: %d\n", ret);
+        return false;
+    }
+
+    /* Initialize MQTT client */
+    ret = mqtt_client_init(username, password);
+    if (ret != 0) {
+        printk("Failed to initialize MQTT client: %d\n", ret);
+        return false;
+    }
+
+    /* Connect to broker */
+    ret = mqtt_connect();
+    if (ret != 0) {
+        printk("Failed to connect to MQTT broker: %d\n", ret);
+        return false;
+    }
+
+    /* Create RX thread */
+    mqtt_rx_tid = k_thread_create(
+        &mqtt_rx_thread_data,
+        mqtt_rx_stack_area,
+        K_THREAD_STACK_SIZEOF(mqtt_rx_stack_area),
+        mqtt_rx_thread_function,
+        NULL, NULL, NULL,
+        MQTT_CONN_PRIORITY,
+        0,
+        K_NO_WAIT
+    );
+    k_thread_name_set(mqtt_rx_tid, "DashIO MQTT RX");
+
+    /* Create ZBus subscriber thread */
+    mqtt_tx_zbus_tid = k_thread_create(
+        &mqtt_zbus_thread_data,
+        mqtt_zbus_stack_area,
+        K_THREAD_STACK_SIZEOF(mqtt_zbus_stack_area),
+        mqtt_zbus_thread_function,
+        NULL, NULL, NULL,
+        MQTT_CONN_PRIORITY - 1, // Higher priority for outbound messages
+        0,
+        K_NO_WAIT
+    );
+    k_thread_name_set(mqtt_tx_zbus_tid, "DashIO MQTT ZBus");
+
+    printk("MQTT connection init successful\n");
+    return true;
+}

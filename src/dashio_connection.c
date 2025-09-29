@@ -95,17 +95,16 @@ int dashio_conn_ble_peripheral_init(dashio_connection_t *conn, uint16_t handle)
 /**
  * @brief Initialize an MQTT connection structure
  * @param conn Pointer to connection structure to initialize
- * @param client_id MQTT client identifier
  * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
  */
-  int dashio_conn_mqtt_init(dashio_connection_t *conn, uint32_t client_id)
+  int dashio_conn_mqtt_init(dashio_connection_t *conn)
 {
     if (conn == NULL) {
         return DASHIO_INVALID_PARAM;
     }
 
     conn->connection = DASHIO_MQTT_CONN;
-    conn->connection_id.mqtt_client_id = client_id;
+    conn->connection_id.mqtt_topic = NULL;
     return DASHIO_OK;
 }
 

@@ -26,14 +26,15 @@ typedef enum {
     DASHIO_ALL_CONN
 } dashio_connection_type;
 
+
 typedef struct {
     dashio_connection_type connection;
     union {
-        uint16_t ble_connection_handle;    // BLE connections
-        int tcp_socket_fd;                 // TCP connections
-        uint32_t mqtt_client_id;           // MQTT connections
-        uint8_t serial_port;               // serial connections
-        uint32_t generic_id;               // Generic fallback
+        uint16_t ble_connection_handle;  // BLE connections
+        int tcp_socket_fd;               // TCP connections
+        char *mqtt_topic;                // MQTT connections
+        uint8_t serial_port;             // serial connections
+        uint32_t generic_id;             // Generic fallback
     } connection_id;
 } dashio_connection_t;
 

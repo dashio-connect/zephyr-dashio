@@ -361,10 +361,9 @@ int dashio_conn_ble_central_init(dashio_connection_t *conn, uint16_t handle);
 /**
  * @brief Initialize an MQTT connection structure
  * @param conn Pointer to connection structure to initialize
- * @param client_id MQTT client identifier
  * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
  */
-int dashio_conn_mqtt_init(dashio_connection_t *conn, uint32_t client_id);
+int dashio_conn_mqtt_init(dashio_connection_t *conn);
 
 /**
  * @brief Initialize a serial connection structure

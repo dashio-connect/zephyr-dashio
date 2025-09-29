@@ -1,0 +1,22 @@
+#ifndef MQTT_CONN_H
+#define MQTT_CONN_H
+
+#pragma once
+
+#include <zephyr/sys/byteorder.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MQTT_CONN_PRIORITY 5
+
+bool mqtt_conn_init(const char *username, const char *password);
+bool mqtt_has_connection(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+
+#endif // MQTT_CONN_H
