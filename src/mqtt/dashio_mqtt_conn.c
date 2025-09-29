@@ -372,7 +372,7 @@ int mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
             size_t consumed = next - remaining;
 
             // Reset for next message
-            dashio_rx_message_reset(&mqtt_parser;
+            dashio_rx_message_reset(&mqtt_parser);
             dashio_conn_mqtt_init(&mqtt_parser.dashio_connection);
 
             // Continue with remaining fragment
