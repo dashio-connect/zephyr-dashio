@@ -194,9 +194,9 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
     mqtt_cli.password = (uint8_t *)password;
-    mqtt_cli.password_len = strlen(password);
+//    mqtt_cli.password_len = strlen(password);
     mqtt_cli.user_name = (uint8_t *)username;
-    mqtt_cli.user_name_len = strlen(username);
+//    mqtt_cli.user_name_len = strlen(username);
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
     /* Set keep alive */
