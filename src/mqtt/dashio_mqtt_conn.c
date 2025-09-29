@@ -107,7 +107,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
     int ret;
 
     /* Let's Encrypt ISRG Root X1 certificate (used by dash.dashio.io) */
-    static const char isrg_root_x1_cert[] =
+    static const unsigned char isrg_root_x1_cert[] =
         "-----BEGIN CERTIFICATE-----\r\n"
         "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\r\n"
         "TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh\r\n"
