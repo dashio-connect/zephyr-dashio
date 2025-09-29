@@ -513,7 +513,7 @@ void mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
 void mqtt_task_cleanup(void) {
     // Disconnect MQTT client
     if (mqtt_connected) {
-        mqtt_disconnect(&mqtt_cli);
+        mqtt_disconnect(&mqtt_cli, NULL);
         mqtt_connected = false;
     }
 
