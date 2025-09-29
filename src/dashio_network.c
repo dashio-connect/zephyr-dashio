@@ -11,8 +11,11 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 #define DASH_NET_MASK \
     (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD )
 
-    #define DASH_WIFI_EVENT_MASK \
-    (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
+#define DASH_WIFI_EVENT_MASK \
+(NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
+
+
+extern dashio_device_t dashio_device;
 
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                               void *info, size_t len, void *user_data)

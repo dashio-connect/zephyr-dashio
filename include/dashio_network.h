@@ -6,7 +6,7 @@
 
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
-
+#include <dashio_internals.h>
 #ifdef CONFIG_DASHIO_WIFI
 #include <zephyr/net/wifi_mgmt.h>
 #endif
