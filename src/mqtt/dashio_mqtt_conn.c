@@ -254,7 +254,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     // tls_config->sec_tag_count = 0;
     // tls_config->hostname = NULL;
 
-    tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
+    tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
     tls_config->cipher_list = NULL;
     tls_config->sec_tag_list = sec_tag_list;
     tls_config->sec_tag_count = 1;
