@@ -629,21 +629,21 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
     printk("MQTT subscription topic: %s\n", subscription_topic);
 
     /* Setup TLS credentials */
-    ret = dashio_mqtt_setup_tls_credentials();
-    if (ret != 0) {
-        printk("Failed to setup TLS credentials: %d\n", ret);
-        return false;
-    }
+    // ret = dashio_mqtt_setup_tls_credentials();
+    // if (ret != 0) {
+    //     printk("Failed to setup TLS credentials: %d\n", ret);
+    //     return false;
+    // }
 
     /* Initialize MQTT client structure */
     mqtt_client_init(&mqtt_cli);
 
     /* Configure MQTT client parameters */
-    // ret = dashio_mqtt_client_configure(username, password);
-    // if (ret != 0) {
-    //     printk("Failed to configure MQTT client: %d\n", ret);
-    //     return false;
-    // }
+    ret = dashio_mqtt_client_configure(username, password);
+    if (ret != 0) {
+        printk("Failed to configure MQTT client: %d\n", ret);
+        return false;
+    }
 
     /* Connect to broker */
     ret = dashio_mqtt_connect();
