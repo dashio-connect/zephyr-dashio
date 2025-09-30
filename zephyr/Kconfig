@@ -90,6 +90,7 @@ if DASHIO
 		select NET_MGMT_EVENT
 		select NET_MGMT_EVENT_INFO
 		select NET_HOSTNAME_ENABLE
+		select DNS_RESOLVER
 
 	config DASHIO_WIFI
 		bool "Enable Wifi support"
@@ -130,7 +131,6 @@ if DASHIO
 		select NET_SOCKETS_SERVICE
 		select DNS_SD
 		select MDNS_RESPONDER
-		select DNS_RESOLVER
 		select MDNS_RESPONDER_DNS_SD
 		help
 			Enable the DashIO TCP connection.
@@ -270,8 +270,6 @@ if DASHIO
 		select MBEDTLS
 		select MBEDTLS_ENABLE_TLS_CLIENT
 		select MBEDTLS_TLS_LIBRARY
-		# DNS resolution for hostname lookup
-		select DNS_RESOLVER
 		select NET_CONFIG_NEED_IPV4
 		# Random number generation for client IDs
 		select RANDOM_GENERATOR

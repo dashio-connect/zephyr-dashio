@@ -43,6 +43,9 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
+/* Setup TLS */
+static sec_tag_t sec_tag_list[] = { TLS_SEC_TAG };  // STATIC - persists beyond function
+
 
 int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
@@ -298,10 +301,14 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.evt_cb = dashio_mqtt_event_handler;
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
-    mqtt_cli.password = (uint8_t *)password;
-    //mqtt_cli.password_len = strlen(password);
-    mqtt_cli.user_name = (uint8_t *)username;
-    //mqtt_cli.user_name_len = strlen(username);
+    mqtt_cli.user_name = &(struct mqtt_utf8){
+        .utf8 = (uint8_t *)username,
+        .size = strlen(username)
+    };
+    mqtt_cli.password = &(struct mqtt_utf8){
+        .utf8 = (uint8_t *)password,
+        .size = strlen(password)
+    };
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
     /* Set keep alive */
@@ -320,10 +327,10 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
     tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
     tls_config->cipher_list = NULL;
-    tls_config->sec_tag_list = (sec_tag_t[]){TLS_SEC_TAG};
+    tls_config->sec_tag_list = sec_tag_list;
     tls_config->sec_tag_count = 1;
     tls_config->hostname = DASHIO_SERVER_URL;
-    
+
     /* Clean session for MQTT v5 */
     mqtt_cli.clean_session = 1;
 
