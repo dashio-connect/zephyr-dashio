@@ -253,21 +253,23 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
     struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
 
-    tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
-    tls_config->cipher_list = NULL;
-    tls_config->sec_tag_list = NULL;
-    tls_config->sec_tag_count = 0;
-    tls_config->hostname = NULL;
-
-    // tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
+    // tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
     // tls_config->cipher_list = NULL;
-    // tls_config->sec_tag_list = sec_tag_list;
-    // tls_config->sec_tag_count = 1;
-    // tls_config->hostname = DASHIO_SERVER_URL;
+    // tls_config->sec_tag_list = NULL;
+    // tls_config->sec_tag_count = 0;
+    // tls_config->hostname = NULL;
+
+    tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
+    tls_config->cipher_list = NULL;
+    tls_config->sec_tag_list = sec_tag_list;
+    tls_config->sec_tag_count = 1;
+    tls_config->hostname = DASHIO_SERVER_URL;
 
     /* Clean session for MQTT v5 */
     mqtt_cli.clean_session = 1;
 
+    printk("TLS config: peer_verify=%d, hostname=%s, sec_tag=%d\n",
+       tls_config->peer_verify, tls_config->hostname, sec_tag_list[0]);
     printk("MQTT client configured successfully\n");
     return 0;
 }
@@ -629,11 +631,11 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
     printk("MQTT subscription topic: %s\n", subscription_topic);
 
     /* Setup TLS credentials */
-    // ret = dashio_mqtt_setup_tls_credentials();
-    // if (ret != 0) {
-    //     printk("Failed to setup TLS credentials: %d\n", ret);
-    //     return false;
-    // }
+    ret = dashio_mqtt_setup_tls_credentials();
+    if (ret != 0) {
+        printk("Failed to setup TLS credentials: %d\n", ret);
+        return false;
+    }
 
     /* Initialize MQTT client structure */
     mqtt_client_init(&mqtt_cli);
