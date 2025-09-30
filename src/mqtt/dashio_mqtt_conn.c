@@ -53,40 +53,35 @@ static dashio_rx_message_t mqtt_parser;
 
 static const char isrg_root_x1_cert_pem[] =
 "-----BEGIN CERTIFICATE-----\n"
-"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\n"
+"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\n"
-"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\n"
-"V6LNQJ1+YiLa3hgn\n"
+"h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+\n"
+"0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U\n"
+"A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW\n"
+"T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH\n"
+"B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC\n"
+"B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv\n"
+"KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn\n"
+"OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn\n"
+"jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw\n"
+"qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI\n"
+"rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV\n"
+"HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq\n"
+"hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL\n"
+"ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ\n"
+"3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK\n"
+"NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5\n"
+"ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur\n"
+"TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC\n"
+"jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc\n"
+"oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq\n"
+"4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA\n"
+"mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d\n"
+"emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=\n"
 "-----END CERTIFICATE-----\n";
 
 
@@ -152,12 +147,12 @@ static int dashio_mqtt_setup_tls_credentials(void)
     size_t cred_len;
 
     printk("Adding TLS certificate (PEM format) to sec_tag %d (size: %d bytes)\n",
-           TLS_SEC_TAG, strlen(isrg_root_x1_cert_pem));
+           TLS_SEC_TAG, sizeof(isrg_root_x1_cert_pem));
 
     tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                           isrg_root_x1_cert_pem, strlen(isrg_root_x1_cert_pem));
+                           isrg_root_x1_cert_pem, sizeof(isrg_root_x1_cert_pem));
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
