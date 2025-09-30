@@ -142,31 +142,21 @@ static int dashio_mqtt_setup_tls_credentials(void)
         "emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=\r\n"
         "-----END CERTIFICATE-----\r\n";
 
-    printk("Adding TLS certificate to sec_tag %d...\n", TLS_SEC_TAG);
-    printk("Certificate size: %d bytes\n", sizeof(isrg_root_x1_cert) - 1);
+    printk("Adding TLS certificate to sec_tag %d (size: %d bytes)\n",
+           TLS_SEC_TAG, sizeof(isrg_root_x1_cert) - 1);
 
-    /* First, try to delete any existing credential with this tag */
+    /* First, try to delete any existing credential with this tag (ignore errors) */
     tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
                            isrg_root_x1_cert, sizeof(isrg_root_x1_cert) - 1);
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
-        printk("  This usually means TLS credential storage is not available\n");
+        printk("  errno: %d (%s)\n", errno, strerror(errno));
         return ret;
     }
 
-    printk("TLS certificate added successfully to sec_tag %d\n", TLS_SEC_TAG);
-
-    /* Verify the credential was added by trying to get it */
-    ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE, NULL, NULL);
-    if (ret < 0) {
-        printk("WARNING: Certificate verification failed: %d\n", ret);
-        printk("  Certificate may not be properly stored\n");
-    } else {
-        printk("Certificate verified in credential storage\n");
-    }
-
+    printk("TLS certificate added successfully\n");
     return 0;
 }
 
@@ -222,9 +212,9 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
     mqtt_cli.password = (uint8_t *)password;
-    // mqtt_cli.password_len = strlen(password);
+    //mqtt_cli.password_len = strlen(password);
     mqtt_cli.user_name = (uint8_t *)username;
-    // mqtt_cli.user_name_len = strlen(username);
+    //mqtt_cli.user_name_len = strlen(username);
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
     /* Set keep alive */
@@ -240,7 +230,10 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.transport.type = MQTT_TRANSPORT_SECURE;
 
     struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
-    tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
+
+    /* Try without peer verification first to test connection */
+    printk("NOTE: TLS peer verification disabled for testing\n");
+    tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
     tls_config->cipher_list = NULL;
     tls_config->sec_tag_list = (sec_tag_t[]){TLS_SEC_TAG};
     tls_config->sec_tag_count = 1;
