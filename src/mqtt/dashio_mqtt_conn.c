@@ -255,9 +255,15 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
     tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
     tls_config->cipher_list = NULL;
-    tls_config->sec_tag_list = sec_tag_list;
-    tls_config->sec_tag_count = 1;
-    tls_config->hostname = DASHIO_SERVER_URL;
+    tls_config->sec_tag_list = NULL;
+    tls_config->sec_tag_count = 0;
+    tls_config->hostname = NULL;
+
+    // tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
+    // tls_config->cipher_list = NULL;
+    // tls_config->sec_tag_list = sec_tag_list;
+    // tls_config->sec_tag_count = 1;
+    // tls_config->hostname = DASHIO_SERVER_URL;
 
     /* Clean session for MQTT v5 */
     mqtt_cli.clean_session = 1;
@@ -633,11 +639,11 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
     mqtt_client_init(&mqtt_cli);
 
     /* Configure MQTT client parameters */
-    ret = dashio_mqtt_client_configure(username, password);
-    if (ret != 0) {
-        printk("Failed to configure MQTT client: %d\n", ret);
-        return false;
-    }
+    // ret = dashio_mqtt_client_configure(username, password);
+    // if (ret != 0) {
+    //     printk("Failed to configure MQTT client: %d\n", ret);
+    //     return false;
+    // }
 
     /* Connect to broker */
     ret = dashio_mqtt_connect();
