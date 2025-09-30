@@ -44,7 +44,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
 /* Setup TLS */
-static sec_tag_t sec_tag_list[] = { TLS_SEC_TAG };  // STATIC - persists beyond function
+static sec_tag_t sec_tag_list[] = { CA_CERT_TAG };  // STATIC - persists beyond function
 
 
 int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
