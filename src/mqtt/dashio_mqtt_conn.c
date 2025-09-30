@@ -165,16 +165,16 @@ static int dashio_mqtt_setup_tls_credentials(void)
 
     printk("TLS certificate added successfully\n");
 
-    // VERIFY it was stored
-    ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                            &cred, &cred_len);
-    if (ret < 0) {
-        printk("ERROR: Certificate verification failed - not in store! %d\n", ret);
-        return ret;
-    }
+    // // VERIFY it was stored
+    // ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
+    //                         &cred, &cred_len);
+    // if (ret < 0) {
+    //     printk("ERROR: Certificate verification failed - not in store! %d\n", ret);
+    //     return ret;
+    // }
 
-    printk("✓ Certificate verified in sec_tag %d (stored size: %zu bytes)\n",
-           TLS_SEC_TAG, cred_len);
+    // printk("✓ Certificate verified in sec_tag %d (stored size: %zu bytes)\n",
+    //        TLS_SEC_TAG, cred_len);
     return 0;
 }
 
