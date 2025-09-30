@@ -18,8 +18,11 @@
 #endif
 
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
-#define DASH_USERNAME_UID 0x2001
-#define DASH_PASSWORD_UID 0x2002
+#define DASH_USERNAME_UID 0x1003
+#define DASH_PASSWORD_UID 0x1004
+
+#define DASH_USERNAME_UID_OLD 0x2001
+#define DASH_PASSWORD_UID_OLD 0x2002
 #endif
 
 #endif /* PSA Protected Storage enabled */
