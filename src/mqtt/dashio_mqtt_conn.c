@@ -147,11 +147,11 @@ static int dashio_mqtt_setup_tls_credentials(void)
     size_t cred_len;
 
     printk("Adding TLS certificate (PEM format) to sec_tag %d (size: %d bytes)\n",
-           TLS_SEC_TAG, sizeof(isrg_root_x1_cert_pem));
+           CA_CERT_TAG, sizeof(isrg_root_x1_cert_pem));
 
-    tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
+    tls_credential_delete(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
-    ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
+    ret = tls_credential_add(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
                            isrg_root_x1_cert_pem, sizeof(isrg_root_x1_cert_pem));
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
@@ -254,7 +254,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     // tls_config->sec_tag_count = 0;
     // tls_config->hostname = NULL;
 
-    tls_config->peer_verify = TLS_PEER_VERIFY_NONE;
+    tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
     tls_config->cipher_list = NULL;
     tls_config->sec_tag_list = sec_tag_list;
     tls_config->sec_tag_count = 1;
