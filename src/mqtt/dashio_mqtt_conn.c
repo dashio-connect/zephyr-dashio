@@ -325,7 +325,6 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     tls_config->sec_tag_list = (sec_tag_t[]){TLS_SEC_TAG};
     tls_config->sec_tag_count = 1;
     tls_config->hostname = DASHIO_SERVER_URL;
-    tls_config->session_cache = TLS_SESSION_CACHE_DISABLED;
 
     /* Clean session for MQTT v5 */
     mqtt_cli.clean_session = 1;
