@@ -52,42 +52,42 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 static dashio_rx_message_t mqtt_parser;
 
 static const unsigned char isrg_root_x1_cert_pem[] =
-"-----BEGIN CERTIFICATE-----\n"
-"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\n"
-"V6LNQJ1+YiLa3hgn\n"
-"-----END CERTIFICATE-----\n";
+"-----BEGIN CERTIFICATE-----\r\n"
+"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\r\n"
+"V6LNQJ1+YiLa3hgn\r\n"
+"-----END CERTIFICATE-----\r\n";
 
 
 /* MQTT event handler */
@@ -148,22 +148,33 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 static int dashio_mqtt_setup_tls_credentials(void)
 {
     int ret;
+    void *cred;
+    size_t cred_len;
 
     printk("Adding TLS certificate (PEM format) to sec_tag %d (size: %d bytes)\n",
            TLS_SEC_TAG, sizeof(isrg_root_x1_cert_pem));
 
-    /* First, try to delete any existing credential with this tag (ignore errors) */
     tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
                            isrg_root_x1_cert_pem, sizeof(isrg_root_x1_cert_pem));
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
-        printk("  errno: %d (%s)\n", errno, strerror(errno));
         return ret;
     }
 
-    printk("TLS certificate (PEM) added successfully\n");
+    printk("TLS certificate added successfully\n");
+
+    // VERIFY it was stored
+    ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
+                            &cred, &cred_len);
+    if (ret < 0) {
+        printk("ERROR: Certificate verification failed - not in store! %d\n", ret);
+        return ret;
+    }
+
+    printk("✓ Certificate verified in sec_tag %d (stored size: %zu bytes)\n",
+           TLS_SEC_TAG, cred_len);
     return 0;
 }
 
