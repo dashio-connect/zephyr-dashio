@@ -270,6 +270,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
     printk("TLS config: peer_verify=%d, hostname=%s, sec_tag=%d\n",
        tls_config->peer_verify, tls_config->hostname, sec_tag_list[0]);
+       
     printk("MQTT client configured successfully\n");
     return 0;
 }
