@@ -147,12 +147,12 @@ static int dashio_mqtt_setup_tls_credentials(void)
     size_t cred_len;
 
     printk("Adding TLS certificate (PEM format) to sec_tag %d (size: %d bytes)\n",
-           CA_CERT_TAG, strlen(isrg_root_x1_cert_pem));
+           CA_CERT_TAG, strlen(isrg_root_x1_cert_pem)+1);
 
     tls_credential_delete(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                           isrg_root_x1_cert_pem, strlen(isrg_root_x1_cert_pem));
+                           isrg_root_x1_cert_pem, strlen(isrg_root_x1_cert_pem)+1);
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
