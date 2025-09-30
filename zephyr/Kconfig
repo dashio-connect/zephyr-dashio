@@ -260,6 +260,7 @@ if DASHIO
 		default n
 		select DASHIO_NETWORKING
 		select MQTT_LIB
+		select MQTT_LIB_TLS
 		select NET_SOCKETS
 		select NET_SOCKETS_POSIX_NAMES
 		select ENTROPY_GENERATOR
@@ -272,8 +273,6 @@ if DASHIO
 		# DNS resolution for hostname lookup
 		select DNS_RESOLVER
 		select NET_CONFIG_NEED_IPV4
-		# MQTT v5 specific
-		select MQTT_LIB_TLS
 		# Random number generation for client IDs
 		select RANDOM_GENERATOR
 		# Threading support (likely already enabled but good to be explicit)
