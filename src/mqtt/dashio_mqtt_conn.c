@@ -15,7 +15,7 @@
 #define MQTT_CLIENT_ID_MAX_LEN 64
 #define MQTT_KEEPALIVE 60
 #define MQTT_CONNECT_TIMEOUT_MS 30000
-#define TLS_SEC_TAG 1
+#define CA_CERT_TAG 1
 
 K_THREAD_STACK_DEFINE(mqtt_zbus_stack_area, CONFIG_DASHIO_MQTT_TX_STACK_SIZE);
 K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
@@ -44,7 +44,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 static k_tid_t mqtt_tx_zbus_tid = 0;
 
 /* Setup TLS */
-static sec_tag_t sec_tag_list[] = { CA_CERT_TAG };  // STATIC - persists beyond function
+static sec_tag_t sec_tag_list[] = { CA_CERT_TAG };
 
 
 int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
@@ -160,16 +160,6 @@ static int dashio_mqtt_setup_tls_credentials(void)
 
     printk("TLS certificate added successfully\n");
 
-    // // VERIFY it was stored
-    // ret = tls_credential_get(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-    //                         &cred, &cred_len);
-    // if (ret < 0) {
-    //     printk("ERROR: Certificate verification failed - not in store! %d\n", ret);
-    //     return ret;
-    // }
-
-    // printk("✓ Certificate verified in sec_tag %d (stored size: %zu bytes)\n",
-    //        TLS_SEC_TAG, cred_len);
     return 0;
 }
 
