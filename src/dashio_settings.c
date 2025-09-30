@@ -617,6 +617,9 @@ int dashio_load_wifi_credentials(char* ssid_buf, size_t ssid_size, char* pwd_buf
 int dashio_store_dash_credentials(const char *username, const char *password) {
     psa_status_t status;
 
+    psa_ps_remove(DASH_USERNAME_UID);
+    psa_ps_remove(DASH_PASSWORD_UID);
+
     status = psa_ps_set(DASH_USERNAME_UID, strlen(username), username, PSA_STORAGE_FLAG_NONE);
     if (status != PSA_SUCCESS) return -1;
 
@@ -635,7 +638,6 @@ int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf
     status = psa_ps_get(DASH_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
     if (status != PSA_SUCCESS) return -1;
     pwd_buf[actual_len] = '\0';
-
     return 0;
 }
 #endif
