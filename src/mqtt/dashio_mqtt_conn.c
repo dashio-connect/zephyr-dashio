@@ -268,7 +268,7 @@ static int dashio_mqtt_connect(void)
     printk("  Transport: TLS (port %d)\n", DASHIO_SERVER_PORT);
     printk("  Server: %s\n", DASHIO_SERVER_URL);
     printk("  Client ID: %s\n", client_id);
-    printk("  Username: %s\n", (char *)mqtt_cli.user_name);
+    printk("  Username: %s\n", (char *)mqtt_cli.utf8);
     printk("  Keep-alive: %d seconds\n", mqtt_cli.keepalive);
     printk("  TLS CA Tag: %d\n", CA_CERT_TAG);
     printk("Calling mqtt_connect()...\n");
