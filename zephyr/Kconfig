@@ -46,7 +46,7 @@ if DASHIO
 
 	config DASHIO_DCM_STACK_SIZE
 		int "Dashio Connection Manager Thread stack size"
-		default 2048
+		default 3072
 		help
 			Connection manager thread stack size
 
