@@ -149,7 +149,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
     tls_credential_delete(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(TLS_SEC_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                           isrg_root_x1_cert, sizeof(isrg_root_x1_cert) - 1);
+                           isrg_root_x1_cert, strlen(isrg_root_x1_cert));
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         printk("  errno: %d (%s)\n", errno, strerror(errno));
