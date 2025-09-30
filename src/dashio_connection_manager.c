@@ -434,7 +434,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
              LOG_DBG("Rx: WIFI");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
             int err = dashio_set_wifi(&rx_message->dashio_from_connection, rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
-            printk("Cred: %s, pswd: %s\n", rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
             if (!err){
                 err = dashio_wifi_connect(rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
                 if (err){
@@ -447,7 +446,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
             LOG_DBG("Rx: DASHIO");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
             dashio_set_dash_login(&rx_message->dashio_from_connection, &rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
-            printk("Cred: %s, pswd: %s\n", rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
 
 #endif
             break;
