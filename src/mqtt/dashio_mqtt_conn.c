@@ -16,6 +16,7 @@
 #define MQTT_KEEPALIVE 60
 #define MQTT_CONNECT_TIMEOUT_MS 30000
 #define CA_CERT_TAG 1
+#define CA_CERT_TAG_INTERMEDIATE 2
 
 K_THREAD_STACK_DEFINE(mqtt_zbus_stack_area, CONFIG_DASHIO_MQTT_TX_STACK_SIZE);
 K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
@@ -186,9 +187,10 @@ static int dashio_mqtt_setup_tls_credentials(void)
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
     }
+    tls_credential_delete(TLS_SEC_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     printk("Adding R12 intermediate...\n");
-    ret = tls_credential_add(CA_CERT_TAG,
+    ret = tls_credential_add(CA_CERT_TAG_INTERMEDIATE,
                            TLS_CREDENTIAL_CA_CERTIFICATE,
                            r12_intermediate_pem,
                            strlen(r12_intermediate_pem)+1);
@@ -285,7 +287,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
     tls_config->cipher_list = NULL;
     tls_config->sec_tag_list = sec_tag_list;
-    tls_config->sec_tag_count = 1;
+    tls_config->sec_tag_count = 2;
     tls_config->hostname = DASHIO_SERVER_URL;
 
     /* Clean session for MQTT v5 */
