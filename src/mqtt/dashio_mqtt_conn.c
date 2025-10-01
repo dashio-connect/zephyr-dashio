@@ -51,6 +51,9 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
 static dashio_rx_message_t mqtt_parser;
 
+static struct mqtt_utf8 mqtt_user_name;
+static struct mqtt_utf8 mqtt_password;
+
 static const char isrg_root_x1_cert_pem[] =
 "-----BEGIN CERTIFICATE-----\n"
 "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\n"
@@ -206,19 +209,19 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     /* Set MQTT connection parameters */
     mqtt_client_init(&mqtt_cli);
 
+    mqtt_user_name.utf8 = (uint8_t *)safe_strdup(username);
+    mqtt_user_name.size = strlen(username);
+
+    mqtt_password.utf8 = (uint8_t *)safe_strdup(password);
+    mqtt_password.size = strlen(password);
+
     /* Set MQTT connection parameters */
     mqtt_cli.broker = &broker_addr;
     mqtt_cli.evt_cb = dashio_mqtt_event_handler;
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
-    mqtt_cli.user_name = &(struct mqtt_utf8){
-        .utf8 = (uint8_t *)username,
-        .size = strlen(username)
-    };
-    mqtt_cli.password = &(struct mqtt_utf8){
-        .utf8 = (uint8_t *)password,
-        .size = strlen(password)
-    };
+    mqtt_cli.user_name = &mqtt_user_name;
+    mqtt_cli.password = &mqtt_password;
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
     /* Set keep alive */
@@ -268,7 +271,7 @@ static int dashio_mqtt_connect(void)
     printk("  Transport: TLS (port %d)\n", DASHIO_SERVER_PORT);
     printk("  Server: %s\n", DASHIO_SERVER_URL);
     printk("  Client ID: %s\n", client_id);
-    printk("  Username: %s\n", (char *)mqtt_cli.user_name->utf8);
+    printk("  Username: %s\n", (char *)mqtt_cli.user_name.utf8);
     printk("  Keep-alive: %d seconds\n", mqtt_cli.keepalive);
     printk("  TLS CA Tag: %d\n", CA_CERT_TAG);
     printk("Calling mqtt_connect()...\n");
