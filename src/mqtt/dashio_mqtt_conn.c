@@ -182,7 +182,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
     tls_credential_delete(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                           isrg_root_x1_cert_pem, strlen(isrg_root_x1_cert_pem)+1);
+                           isrg_root_x1_cert_pem, sizeof(isrg_root_x1_cert_pem));
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
@@ -193,7 +193,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
     ret = tls_credential_add(CA_CERT_TAG_INTERMEDIATE,
                            TLS_CREDENTIAL_CA_CERTIFICATE,
                            r12_intermediate_pem,
-                           strlen(r12_intermediate_pem)+1);
+                           sizeof(r12_intermediate_pem));
     if (ret < 0) {
         printk("Failed to add intermediate: %d\n", ret);
         return ret;
@@ -326,20 +326,20 @@ static int dashio_mqtt_connect(void)
         printk("  strerror: %s\n", strerror(errno));
 
         /* Check if socket was created */
-        if (mqtt_cli.transport.tcp.sock < 0) {
-            printk("  Socket was NOT created (fd=%d)\n", mqtt_cli.transport.tcp.sock);
+        if (mqtt_cli.transport.tls.sock < 0) {
+            printk("  Socket was NOT created (fd=%d)\n", mqtt_cli.transport.tls.sock);
         } else {
-            printk("  Socket WAS created (fd=%d)\n", mqtt_cli.transport.tcp.sock);
+            printk("  Socket WAS created (fd=%d)\n", mqtt_cli.transport.tls.sock);
         }
 
         return ret;
     }
 
     /* Setup poll descriptor */
-    mqtt_poll_fd.fd = mqtt_cli.transport.tcp.sock;
+    mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
     mqtt_poll_fd.events = ZSOCK_POLLIN;
 
-    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tcp.sock);
+    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tls.sock);
     printk("Waiting for CONNACK from broker...\n");
     return 0;
 }
