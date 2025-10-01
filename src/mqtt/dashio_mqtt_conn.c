@@ -274,11 +274,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
     /* Setup TLS */
     mqtt_cli.transport.type = MQTT_TRANSPORT_SECURE;
-    ret = tls_init();
-	if (ret != 0) {
-		LOG_ERR("TLS init error");
-		return ret;
-	}
+
     struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
 
     mbedtls_ssl_conf_authmode(tls_config, TLS_PEER_VERIFY_NONE);
