@@ -187,7 +187,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
     }
-    tls_credential_delete(TLS_SEC_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE);
+    tls_credential_delete(CA_CERT_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     printk("Adding R12 intermediate...\n");
     ret = tls_credential_add(CA_CERT_TAG_INTERMEDIATE,
