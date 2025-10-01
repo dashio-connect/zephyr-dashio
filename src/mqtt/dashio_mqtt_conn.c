@@ -9,6 +9,7 @@
 #include <zephyr/random/random.h>
 #include <string.h>
 #include <errno.h>
+#include <isrgrootx1.h>
 
 #define DASHIO_SERVER_URL "dash.dashio.io"
 #define DASHIO_SERVER_PORT 8883
@@ -53,40 +54,6 @@ static dashio_rx_message_t mqtt_parser;
 
 static struct mqtt_utf8 mqtt_user_name;
 static struct mqtt_utf8 mqtt_password;
-
-static const char isrg_root_x1_cert_pem[] =
-"-----BEGIN CERTIFICATE-----\n"
-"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\n"
-"-----END CERTIFICATE-----\n";
 
 
 /* MQTT event handler */
@@ -147,16 +114,11 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 static int dashio_mqtt_setup_tls_credentials(void)
 {
     int ret;
-    void *cred;
-    size_t cred_len;
-
-    printk("Adding TLS certificate (PEM format) to sec_tag %d (size: %d bytes)\n",
-           CA_CERT_TAG, strlen(isrg_root_x1_cert_pem)+1);
 
     tls_credential_delete(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
 
     ret = tls_credential_add(CA_CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE,
-                           isrg_root_x1_cert_pem, strlen(isrg_root_x1_cert_pem)+1);
+                           isrgrootx1_pem, isrgrootx1_pem_len);
     if (ret < 0) {
         printk("ERROR: Failed to add CA certificate: %d\n", ret);
         return ret;
