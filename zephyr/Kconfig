@@ -271,7 +271,6 @@ if DASHIO
 		select MBEDTLS
 		select MBEDTLS_ENABLE_TLS_CLIENT
 		select MBEDTLS_TLS_LIBRARY
-		select MBEDTLS_PEM_CERTIFICATE_FORMAT
 		# Random number generation for client IDs
 		select RANDOM_GENERATOR
 		select POSIX_API if POSIX_API_DEFAULT
