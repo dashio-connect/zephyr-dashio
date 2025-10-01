@@ -10,6 +10,7 @@
 #include <string.h>
 #include <errno.h>
 #include <isrgrootx1.h>
+#include <lets-encrypt-r3.h>
 
 #define DASHIO_SERVER_URL "dash.dashio.io"
 #define DASHIO_SERVER_PORT 8883
@@ -124,6 +125,12 @@ static int dashio_mqtt_setup_tls_credentials(void)
         return ret;
     }
     tls_credential_delete(CA_CERT_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE);
+    ret = tls_credential_add(CA_CERT_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE,
+                             lets_encrypt_r3_der, lets_encrypt_r3_der_len);
+    if (ret < 0) {
+        printk("ERROR: Failed to add intermediate CA certificate: %d\n", ret);
+        return ret;
+    }
 
     return 0;
 }
