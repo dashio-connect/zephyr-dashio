@@ -211,10 +211,10 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.evt_cb = dashio_mqtt_event_handler;
     mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
     mqtt_cli.client_id.size = strlen(client_id);
-    mqtt_cli.user_name.utf8 = (uint8_t *)username;
-    mqtt_cli.user_name.size = strlen(username);
-    mqtt_cli.password.utf8 = (uint8_t *)password;
-    mqtt_cli.password.size = strlen(password);
+    mqtt_cli.user_name->utf8 = (uint8_t *)username;
+    mqtt_cli.user_name->size = strlen(username);
+    mqtt_cli.password->utf8 = (uint8_t *)password;
+    mqtt_cli.password->size = strlen(password);
 
     mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 
