@@ -267,14 +267,13 @@ if DASHIO
 		# TLS is mandatory for DashIO MQTT connections
 		select TLS_CREDENTIALS
 		select NET_SOCKETS_SOCKOPT_TLS
+		select NET_CONFIG_NEED_IPV4
 		select MBEDTLS
 		select MBEDTLS_ENABLE_TLS_CLIENT
 		select MBEDTLS_TLS_LIBRARY
-		select NET_CONFIG_NEED_IPV4
+		select MBEDTLS_PEM_CERTIFICATE_FORMAT
 		# Random number generation for client IDs
 		select RANDOM_GENERATOR
-		# Threading support (likely already enabled but good to be explicit)
-		# System calls for socket operations
 		select POSIX_API if POSIX_API_DEFAULT
 		help
 			Enable MQTT protocol support for DashIO. TLS/SSL encryption
