@@ -9,6 +9,7 @@
 #include <zephyr/random/random.h>
 #include <string.h>
 #include <errno.h>
+#include <dashio.h>
 #include <isrgrootx1.h>
 
 #define DASHIO_SERVER_URL "dash.dashio.io"
@@ -38,7 +39,7 @@ static k_tid_t mqtt_rx_tid = 0;
 static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
-static char subscription_topic[128]; /* Buffer for subscription topic */
+static char dash_topic[128]; /* Buffer for subscription topic */
 
 void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
@@ -47,7 +48,6 @@ static k_tid_t mqtt_tx_zbus_tid = 0;
 
 /* Setup TLS */
 static sec_tag_t sec_tag_list[] = { CA_CERT_TAG };
-
 
 int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
@@ -70,14 +70,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         if (evt->result == 0) {
             printk("MQTT client connected!\n");
             mqtt_connected = true;
-
-            /* Subscribe to control topic after successful connection */
-            int ret = dashio_mqtt_subscribe_topic(subscription_topic);
-            if (ret != 0) {
-                printk("Failed to subscribe to topic %s: %d\n", subscription_topic, ret);
-            } else {
-                printk("Subscribed to topic: %s\n", subscription_topic);
-            }
         } else {
             printk("MQTT connect failed!\n");
             printk("evt->result: %d\n", evt->result);
@@ -564,6 +556,7 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
     ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
     if (ret != 0) {
         printk("zbus read failed: %d\n", ret);
+        dashio_send_complete(DASHIO_MQTT_CONN);
         return;
     }
 
@@ -573,12 +566,40 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
         return; /* Not for MQTT */
     }
 
-    char *mqtt_topic = tx_msg->dashio_to_connection.connection_id.mqtt_topic;
-    /* Send the message via MQTT */
-    ret = mqtt_send_chunky_message(mqtt_topic, tx_msg->message, tx_msg->message_length);
-    if (ret != 0) {
-        printk("Failed to send MQTT message err: %d\n", ret);
+    if (tx_msg->dashio_to_connection.connection != DASHIO_MQTT_CONN) {
+        return; /* Not for MQTT */
     }
+
+    char *mqtt_topic = tx_msg->dashio_to_connection.connection_id.dash_cmd->mqtt_topic;
+    /* Create subscription topic: username/device_id/control */
+
+    ret = snprintf(dash_topic, sizeof(dash_topic), "%s/%s", (char *)mqtt_user_name.utf8, mqtt_topic);
+    if (ret >= sizeof(dash_topic)) {
+        printk("Subscription topic too long\n");
+        dashio_send_complete(DASHIO_MQTT_CONN);
+        return;
+    }
+
+    switch (tx_msg->dashio_to_connection.connection_id.dash_cmd->mqtt_cmd){
+        case DASHIO_MQTT_SUBSCRIBE: {
+            /* Subscribe to control topic after successful connection */
+            ret = dashio_mqtt_subscribe_topic(dash_topic);
+            if (ret != 0) {
+                printk("Failed to subscribe to topic %s: %d\n", dash_topic, ret);
+            } else {
+                printk("Subscribed to topic: %s\n", dash_topic);
+            }
+            break;
+        }
+        case DASHIO_MQTT_PUBLISH:
+            ret = mqtt_send_chunky_message(dash_topic, tx_msg->message, tx_msg->message_length);
+            if (ret != 0) {
+                printk("Failed to send MQTT message err: %d\n", ret);
+            }
+            break;
+    }
+
+    /* Send the message via MQTT */
 
     dashio_send_complete(DASHIO_MQTT_CONN);
 }
@@ -641,15 +662,6 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
     /* Give DNS resolver time to initialize */
     printk("Waiting for network to stabilize...\n");
     k_sleep(K_SECONDS(2));
-
-    /* Create subscription topic: username/device_id/control */
-    ret = snprintf(subscription_topic, sizeof(subscription_topic),
-                   "%s/%s/control", username, device_id);
-    if (ret >= sizeof(subscription_topic)) {
-        printk("Subscription topic too long\n");
-        return false;
-    }
-    printk("MQTT subscription topic: %s\n", subscription_topic);
 
     /* Setup TLS credentials */
     ret = dashio_mqtt_setup_tls_credentials();
