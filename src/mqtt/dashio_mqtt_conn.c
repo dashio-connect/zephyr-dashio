@@ -124,7 +124,7 @@ static int dashio_mqtt_setup_tls_credentials(void)
         return ret;
     }
     tls_credential_delete(CA_CERT_TAG_INTERMEDIATE, TLS_CREDENTIAL_CA_CERTIFICATE);
-    
+
     return 0;
 }
 
@@ -261,10 +261,10 @@ static int dashio_mqtt_connect(void)
     }
 
     /* Setup poll descriptor */
-    mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
+    mqtt_poll_fd.fd = mqtt_cli.transport.tcp.sock;
     mqtt_poll_fd.events = ZSOCK_POLLIN;
 
-    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tls.sock);
+    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tcp.sock);
     printk("Waiting for CONNACK from broker...\n");
     return 0;
 }
