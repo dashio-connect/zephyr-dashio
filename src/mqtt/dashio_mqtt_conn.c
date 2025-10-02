@@ -331,10 +331,10 @@ static int dashio_mqtt_connect(void)
     }
 
     /* Setup poll descriptor */
-    mqtt_poll_fd.fd = mqtt_cli.transport.tcp.sock;
+    mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
     mqtt_poll_fd.events = ZSOCK_POLLIN;
 
-    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tcp.sock);
+    printk("SUCCESS: MQTT connection initiated, socket fd=%d\n", mqtt_cli.transport.tls.sock);
     printk("Waiting for CONNACK from broker...\n");
     return 0;
 }
@@ -346,19 +346,13 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
     ARG_UNUSED(p1);
     ARG_UNUSED(p2);
     ARG_UNUSED(p3);
-
     int ret;
-    k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2); // Half keepalive for ping
+    k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2);
 
     printk("MQTT RX thread started\n");
 
     while (1) {
-        if (!mqtt_connected) {
-            k_msleep(1000);
-            continue;
-        }
-
-        /* Poll for MQTT events */
+        /* Poll for MQTT events - ALWAYS poll, even if not connected yet */
         ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
 
         if (ret < 0) {
@@ -368,27 +362,33 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
         }
 
         if (ret == 0) {
-            /* Timeout - send ping */
-            ret = mqtt_ping(&mqtt_cli);
-            if (ret != 0) {
-                printk("Failed to send MQTT ping: %d\n", ret);
-                mqtt_connected = false;
+            /* Timeout - send ping only if connected */
+            if (mqtt_connected) {
+                ret = mqtt_ping(&mqtt_cli);
+                if (ret != 0) {
+                    printk("Failed to send MQTT ping: %d\n", ret);
+                    mqtt_connected = false;
+                }
             }
             continue;
         }
 
-        /* Process MQTT input */
+        /* Process MQTT input - This is needed to receive CONNACK! */
         ret = mqtt_input(&mqtt_cli);
         if (ret != 0) {
             printk("MQTT input error: %d\n", ret);
-            mqtt_connected = false;
+            if (mqtt_connected) {
+                mqtt_connected = false;
+            }
         }
 
         /* Send any pending output */
         ret = mqtt_live(&mqtt_cli);
         if (ret != 0 && ret != -EAGAIN) {
             printk("MQTT live error: %d\n", ret);
-            mqtt_connected = false;
+            if (mqtt_connected) {
+                mqtt_connected = false;
+            }
         }
     }
 }
