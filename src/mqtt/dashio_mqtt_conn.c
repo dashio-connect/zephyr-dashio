@@ -57,10 +57,16 @@ static struct mqtt_utf8 mqtt_user_name;
 static struct mqtt_utf8 mqtt_password;
 
 /* MQTT event handler */
+/* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
     switch (evt->type) {
     case MQTT_EVT_CONNACK:
+        printk("=== MQTT CONNACK Event ===\n");
+        printk("evt->result: %d\n", evt->result);
+        printk("return_code: 0x%02x\n", evt->param.connack.return_code);
+        printk("session_present: %d\n", evt->param.connack.session_present_flag);
+
         if (evt->result == 0) {
             printk("MQTT client connected!\n");
             mqtt_connected = true;
@@ -73,7 +79,69 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 printk("Subscribed to topic: %s\n", subscription_topic);
             }
         } else {
-            printk("MQTT connect failed: %d\n", evt->result);
+            printk("MQTT connect failed!\n");
+            printk("evt->result: %d\n", evt->result);
+
+            /* Decode MQTT v5.0 reason codes */
+            switch (evt->param.connack.return_code) {
+            case 0x00:
+                printk("Reason: Success (shouldn't be here!)\n");
+                break;
+            case 0x80:
+                printk("Reason: Unspecified error\n");
+                break;
+            case 0x81:
+                printk("Reason: Malformed packet\n");
+                break;
+            case 0x82:
+                printk("Reason: Protocol error\n");
+                break;
+            case 0x84:
+                printk("Reason: Unsupported protocol version\n");
+                break;
+            case 0x85:
+                printk("Reason: Client identifier not valid\n");
+                break;
+            case 0x86:
+                printk("Reason: Bad username or password\n");
+                break;
+            case 0x87:
+                printk("Reason: Not authorized\n");
+                break;
+            case 0x88:
+                printk("Reason: Server unavailable\n");
+                break;
+            case 0x89:
+                printk("Reason: Server busy\n");
+                break;
+            case 0x8A:
+                printk("Reason: Banned\n");
+                break;
+            case 0x8C:
+                printk("Reason: Bad authentication method\n");
+                break;
+            case 0x90:
+                printk("Reason: Topic name invalid\n");
+                break;
+            case 0x95:
+                printk("Reason: Packet too large\n");
+                break;
+            case 0x97:
+                printk("Reason: Quota exceeded\n");
+                break;
+            case 0x99:
+                printk("Reason: Payload format invalid\n");
+                break;
+            case 0x9A:
+                printk("Reason: Retain not supported\n");
+                break;
+            case 0x9B:
+                printk("Reason: QoS not supported\n");
+                break;
+            default:
+                printk("Reason: Unknown (0x%02x)\n", evt->param.connack.return_code);
+                break;
+            }
             mqtt_connected = false;
         }
         break;
@@ -86,8 +154,9 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     case MQTT_EVT_PUBLISH:
         if (evt->param.publish.message.payload.len > 0) {
             // Process received message
-            int processed = dashio_mqtt_rx_msg((const char*)evt->param.publish.message.payload.data,
-                                      evt->param.publish.message.payload.len);
+            int processed = dashio_mqtt_rx_msg(
+                (const char*)evt->param.publish.message.payload.data,
+                evt->param.publish.message.payload.len);
             printk("MQTT RX processed %d messages\n", processed);
         }
         break;
