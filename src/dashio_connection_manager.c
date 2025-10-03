@@ -461,6 +461,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
                 case DASHIO_MQTT_EVT_DISCONNECTED:
                 break;
             }
+            break;
 #endif
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
