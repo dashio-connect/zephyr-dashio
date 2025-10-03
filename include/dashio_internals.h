@@ -192,12 +192,14 @@ void dcm_task_function(void *p1, void *p2, void *p3);
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
 
 int make_who_msg(const char *device_id, const char *device_type, const char *device_name, const char *revision, char *result_msg, ssize_t result_msg_len);
-
+int make_who_announce_msg(const char *device_id, const char *device_type, const char *device_name, char *result_msg, ssize_t result_msg_len);
+int make_ste_msg(const char *device_id, const char *control_type, const char *control_id, char *result_msg, ssize_t result_msg_len);
+int make_clk_request_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
-
 int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len);
 int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 int make_dashio_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
+
 int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
 
 int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
@@ -364,9 +366,11 @@ int dashio_conn_ble_central_init(dashio_connection_t *conn, uint16_t handle);
 /**
  * @brief Initialize an MQTT connection structure
  * @param conn Pointer to connection structure to initialize
+ * @param dash_cmd Type of mqtt command
+ * @param topic Topic to publish/subscribe to.
  * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
  */
-int dashio_conn_mqtt_init(dashio_connection_t *conn);
+int dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_mqtt_command dash_cmd, char *topic);
 
 /**
  * @brief Initialize a serial connection structure

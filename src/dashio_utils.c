@@ -280,7 +280,7 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t* src, dashio_rx_msg_t* dst) {
             dst->control_data.rx_int_value = src->control_data.rx_int_value;
             break;
         case DASHIO_CONTROL_MQTT:
-            dst->control_data.mqtt_event = src->control_data.mqtt_event
+            dst->control_data.mqtt_event = src->control_data.mqtt_event;
             break;
         default:
             break;

@@ -1,4 +1,3 @@
-
 #ifndef DASHIO_H
 #define DASHIO_H
 
@@ -27,23 +26,28 @@ typedef enum {
 } dashio_connection_type;
 
 typedef enum {
-    DASHIO_MQTT_PUBLISH,
-    DASHIO_MQTT_SUBSCRIBE
-} dashio_mqtt_command;
+    DASHIO_MQTT_DATA,
+    DASHIO_MQTT_ALARM,
+    DASHIO_MQTT_ANNOUNCE
+} dashio_dash_msg_type;
 
-typedef struct {
-    dashio_mqtt_command mqtt_cmd;
-    char *mqtt_topic;
-} dashio_mqtt_command_t;
+typedef enum {
+    DASHIO_MQTT_EVT_CONNECTED,
+    DASHIO_MQTT_EVT_DISCONNECTED,
+    DASHIO_MQTT_EVT_MESSAGE_RECEIVED,
+    DASHIO_MQTT_EVT_PUBLISH_ACK,
+    DASHIO_MQTT_EVT_TLS_ERROR,
+    DASHIO_MQTT_EVT_ERROR
+} dashio_mqtt_event_type;
 
 typedef struct {
     dashio_connection_type connection;
     union {
-        uint16_t ble_connection_handle;  // BLE connections
-        int tcp_socket_fd;               // TCP connections
-        dashio_mqtt_command_t *dash_cmd; // MQTT connections
-        uint8_t serial_port;             // serial connections
-        uint32_t generic_id;             // Generic fallback
+        uint16_t ble_connection_handle;      // BLE connections
+        int tcp_socket_fd;                   // TCP connections
+        dashio_dash_msg_type dash_msg_type;  // DASH MQTT connections
+        uint8_t serial_port;                 // serial connections
+        uint32_t generic_id;                 // Generic fallback
     } connection_id;
 } dashio_connection_t;
 
@@ -72,6 +76,7 @@ typedef struct {
         dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
         dashio_cfg_request_msg_t cfg_request; // CFG
         dashio_credentials_t credentials;     // DASHIO, WIFI
+        dashio_mqtt_event_type mqtt_event;    // MQTT
         float rx_float_value;                 // KNOB, SLDR
         char *text;                           // TEXT, CLR, NAME
         int rx_int_value;                     // SLCTR
