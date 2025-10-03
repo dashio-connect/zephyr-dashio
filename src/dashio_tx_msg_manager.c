@@ -216,7 +216,7 @@ static void free_message_buffer(char *buffer, msg_pool_tier_t tier) {
 /* Initialize the message system */
 int dashio_message_system_init(void) {
     k_mutex_init(&pool_lock);
-    
+
     /* load the configs*/
     if (has_cfg_1){
         save_config1_if_changed(config_1);
@@ -384,7 +384,7 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection){
 
     message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
     dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-    message_pool[DASH_SMALL_MSG].message_length = make_who_msg(dashio_device.device_id, dashio_device.device_type, dashio_device., dashio_device.config_revision_str, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    message_pool[DASH_SMALL_MSG].message_length = make_who_msg(dashio_device.device_id, dashio_device.device_type, dashio_device.name, dashio_device.config_revision_str, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
     send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 

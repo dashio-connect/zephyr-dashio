@@ -26,6 +26,7 @@ typedef enum {
 } dashio_connection_type;
 
 typedef enum {
+    DASHIO_MQTT_NONE,
     DASHIO_MQTT_DATA,
     DASHIO_MQTT_ALARM,
     DASHIO_MQTT_ANNOUNCE
