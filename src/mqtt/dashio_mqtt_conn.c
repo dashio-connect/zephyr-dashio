@@ -682,8 +682,8 @@ void mqtt_task_cleanup(void) {
 
 bool mqtt_conn_init(const char *username, const char *password) {
 
-    if (!device_id || !username || !password) {
-        printk("MQTT device_id, username and password required\n");
+    if (!!username || !password) {
+        printk("username and password required\n");
         return false;
     }
 

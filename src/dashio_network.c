@@ -43,7 +43,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     // int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
                     int err = 0;
                     if (!err){
-                        err = mqtt_conn_init(dashio_device.device_id, "james", "Internet1");
+                        err = mqtt_conn_init("james", "Internet1");
                         if (err){
                             printk("mqtt connect err: %d\n", err);
                         }
