@@ -310,13 +310,23 @@ bool dashio_init(const char *device_type, const char *device_name) {
     }
 
     snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
+
     int ret = dashio_format_layout_revisions(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN);
     if (!ret){
         snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%d", 0);
     }
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
 
-    dashio_message_system_init(&dashio_device, device_name);
+    int ret = dashio_load_device_name(dashio_device.name, DASHIO_DEVICE_NAME_LEN);
+    if (ret <= 0){
+        ret = dashio_save_device_name(device_name, strlen(device_name));
+        if (!ret){
+            return ret;
+        }
+        snprintk(dashio_device.name, DASHIO_DEVICE_NAME_LEN, "%s", device_name);
+    }
+
+    dashio_message_system_init();
 
     #if IS_ENABLED(CONFIG_DASHIO_BLE)
         if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)){

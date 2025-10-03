@@ -133,6 +133,7 @@ typedef struct {
 
 #define DASHIO_DEVICE_ID_LEN 13
 #define DASHIO_DEVICE_TYPE_LEN 25
+#define DASHIO_DEVICE_NAME_LEN 25
 #define DASHIO_CFG_REV_LEN 12
 
 typedef struct {
@@ -140,6 +141,7 @@ typedef struct {
     uint64_t device_id_hash;
     char device_type[DASHIO_DEVICE_TYPE_LEN];
     char config_revision_str[DASHIO_CFG_REV_LEN]; // nnn,nnn,nnn + null
+    char device_name[DASHIO_DEVICE_NAME_LEN];
 } dashio_device_t;
 
 // Switch-based hasher
@@ -487,7 +489,7 @@ int dashio_conn_get_generic_id(const dashio_connection_t *conn, uint32_t *generi
  */
 const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
 
-int dashio_message_system_init(const dashio_device_t *dashio_device, const char *device_name);
+int dashio_message_system_init(void);
 
 void dashio_send_complete(dashio_connection_type conn_type);
 
