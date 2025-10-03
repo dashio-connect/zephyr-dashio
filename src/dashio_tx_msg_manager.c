@@ -22,10 +22,8 @@
 #define DASHIO_SMALL_POOL_SIZE  22
 #define DASHIO_LONG_POOL_SIZE 11
 
-#define WHO_INDEX 0
-#define CONNECT_INDEX 1
-#define CONFIG_INDEX 2
-#define DASH_REPLY 3
+#define DASH_SMALL_MSG 0
+#define DASH_LARGE_MSG 0
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
     #define USE_DASH_REPLY
@@ -95,7 +93,7 @@ static int status_count = 0;
 static int total_count = 0;
 
 /* Message Array and management */
-static dashio_tx_message_t message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 3]; // Add two for WHO, CFG, and CONNECT messages
+static dashio_tx_message_t message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 2]; // Add two for dashio messages
 static dashio_tx_message_t* status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS]; // Pointers to status messages
 
 // Tiered message buffer pools
@@ -246,31 +244,20 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
         message_pool[i].control_type_id_hash = 0;
         message_pool[i].target_mask = 0;
         message_pool[i].message_length = 0;
+        // Setup none status message space
         switch(i){
-            case WHO_INDEX: // WHO
+            case DASH_SMALL_MSG: // WHO, CONNECT etc
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-                message_pool[i].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, _device_name, dashio_device->config_revision_str, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_WHO << 56;
+                message_pool[i].message_length = 0
+                message_pool[i].control_type_id_hash = 0;
                 total_count++;
                 break;
-            case CONNECT_INDEX: // CONNECT
-                message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-                message_pool[i].message_length = make_connect_msg(dashio_device->device_id, message_pool[i].message, DASHIO_MSG_SIZE_SMALL);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONNECT << 56;
-                total_count++;
-                break;
-            case CONFIG_INDEX: // Only need one buffer for sending all the configs.
+            case DASH_LARGE_MSG: // configs and other large messages.
                 message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_CONFIG64 << 56;
+                message_pool[i].message_length = 0
+                message_pool[i].control_type_id_hash = 0;
                 total_count++;
             break;
-#ifdef USE_DASH_REPLY
-            case DASH_REPLY:
-                message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-                message_pool[i].control_type_id_hash = (uint64_t)DASHIO_CONTROL_DEVICE_NAME << 56;
-                total_count++;
-            break;
-#endif
         }
     }
     return 0;
@@ -404,18 +391,30 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection){
     if (dashio_to_connection == NULL){
         return;
     }
-    message_pool[WHO_INDEX].target_mask = (1 << dashio_to_connection->connection);
-    dashio_conn_copy(dashio_to_connection, &message_pool[WHO_INDEX].dashio_to_connection);
-    send_message_internal(&message_pool[WHO_INDEX]);
+
+    message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    message_pool[DASH_SMALL_MSG].message_length = make_who_msg(dashio_device->device_id, dashio_device->device_type, dashio_device->device_name, dashio_device->config_revision_str, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     if (dashio_to_connection == NULL){
         return;
     }
-    message_pool[CONNECT_INDEX].target_mask = (1 << dashio_to_connection->connection);
-    dashio_conn_copy(dashio_to_connection, &message_pool[CONNECT_INDEX].dashio_to_connection);
-    send_message_internal(&message_pool[CONNECT_INDEX]);
+    message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    message_pool[DASH_SMALL_MSG].message_length = make_connect_msg(dashio_device->device_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    send_message_internal(&message_pool[DASH_SMALL_MSG]);
+}
+
+void dashio_send_mqtt_on_connect_message(const dashio_connection_t *dashio_to_connection, const char *device_id) {
+    if (dashio_to_connection == NULL){
+        return;
+    }
+    message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    message_pool[DASH_SMALL_MSG].message_length = make_who_announce_msg(dashio_device->device_id, dashio_device->device_type, dashio_device->device_name, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
@@ -430,12 +429,10 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, con
     if (err) {
         return;
     }
-    message_pool[WHO_INDEX].message_length = make_who_msg(dashio_device.device_id, dashio_device.device_type, device_name, dashio_device.config_revision_str, message_pool[WHO_INDEX].message, DASHIO_MSG_SIZE_SMALL);
-    // Start a send sequence
-    message_pool[DASH_REPLY].target_mask = DASHIO_ALL_CONN_BIT;
-    message_pool[DASH_REPLY].message_length = make_name_msg(dashio_device.device_id, device_name, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
-    dashio_conn_all_init(&message_pool[DASH_REPLY].dashio_to_connection);
-    send_message_internal(&message_pool[DASH_REPLY]);
+    message_pool[DASH_SMALL_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+    message_pool[DASH_SMALL_MSG].message_length = make_name_msg(dashio_device.device_id, device_name, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_all_init(&message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 #endif
 
@@ -453,10 +450,10 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
         return err;
     }
     // Start a send sequence
-    message_pool[DASH_REPLY].target_mask = (1 << dashio_to_connection->connection);
-    message_pool[DASH_REPLY].message_length = make_wifi_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
-    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_REPLY].dashio_to_connection);
-    send_message_internal(&message_pool[DASH_REPLY]);
+    message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+    message_pool[DASH_SMALL_MSG].message_length = make_wifi_msg(dashio_device.device_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_SMALL_MSG]);
     return 0;
 }
 #endif
@@ -475,10 +472,10 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
         return;
     }
     // Start a send sequence
-    message_pool[DASH_REPLY].target_mask = (1 << dashio_to_connection->connection);
-    message_pool[DASH_REPLY].message_length = make_dashio_msg(dashio_device.device_id, message_pool[DASH_REPLY].message, DASHIO_MSG_SIZE_SMALL);
-    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_REPLY].dashio_to_connection);
-    send_message_internal(&message_pool[DASH_REPLY]);
+    message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+    message_pool[DASH_SMALL_MSG].message_length = make_dashio_msg(dashio_device.device_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 #endif
 
@@ -493,38 +490,38 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
         return;
     }
     // Start a send sequence
-    message_pool[CONFIG_INDEX].target_mask  = (1 << dashio_to_connection->connection);
+    message_pool[DASH_LARGE_MSG].target_mask  = (1 << dashio_to_connection->connection);
     mark_connections_busy(DASHIO_SEQUENCE_BIT);
-    message_pool[CONFIG_INDEX].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[CONFIG_INDEX].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-    dashio_conn_copy(dashio_to_connection, &message_pool[CONFIG_INDEX].dashio_to_connection);
-    send_message_internal(&message_pool[CONFIG_INDEX]);
+    message_pool[DASH_LARGE_MSG].message_length = make_cfg_msg_hdr(dashio_device.device_id, app_id, message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+    dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+    send_message_internal(&message_pool[DASH_LARGE_MSG]);
 
     switch (config_number){
         case 1:
             if (has_cfg_1) {
-                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_2) {
-                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_3) {
-                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
             }
             break;
         case 2:
             if (has_cfg_2){
-                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_1) {
-                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_3) {
-                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
             }
             break;
         case 3:
             if (has_cfg_3){
-                send_config_from_settings(3, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_2) {
-                send_config_from_settings(2, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
             } else if (has_cfg_1) {
-                send_config_from_settings(1, &message_pool[CONFIG_INDEX]);
+                send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
             }
             break;
         default:

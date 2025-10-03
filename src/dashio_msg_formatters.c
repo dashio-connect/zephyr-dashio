@@ -14,6 +14,41 @@ int make_who_msg(const char *device_id, const char *device_type, const char *dev
     return -ENOMEM;
 }
 
+int make_who_announce_msg(const char *device_id, const char *device_type, const char *device_name, char *result_msg, ssize_t result_msg_len) {
+    int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\n",
+        device_id,
+        device_type,
+        device_name
+    );
+    if (ret > 0 && (ssize_t)ret < result_msg_len){
+        return ret;
+    }
+    return -ENOMEM;
+}
+
+int make_ste_msg(const char *device_id, const char *control_type, const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    int ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\t%s\n",
+        device_id,
+        control_type,
+        control_id
+    );
+    if (ret > 0 && (ssize_t)ret < result_msg_len){
+        return ret;
+    }
+    return -ENOMEM;
+}
+
+int make_clk_request_msg(const char *device_id, char *result_msg, ssize_t result_msg_len) {
+    int ret = snprintk(result_msg, result_msg_len, "\t%s\tCLK\n",
+        device_id
+    );
+    if (ret > 0 && (ssize_t)ret < result_msg_len){
+        return ret;
+    }
+    return -ENOMEM;
+}
+
+
 int make_base_dash_reply(const char *device_id, const char *cmd, char *result_msg, ssize_t result_msg_len){
     int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\n",
         device_id,
@@ -23,7 +58,6 @@ int make_base_dash_reply(const char *device_id, const char *cmd, char *result_ms
         return ret;
     }
     return -ENOMEM;
-
 }
 
 int _make_control_hdr(

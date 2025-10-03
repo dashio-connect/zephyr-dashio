@@ -39,7 +39,9 @@ static k_tid_t mqtt_rx_tid = 0;
 static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
-static char dash_topic[128]; /* Buffer for subscription topic */
+
+static char dash_sub_topic[128]; /* Buffer for subscription topic */
+static char dash_send_topic[128]; /* Buffer for data topic */
 
 void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
@@ -56,6 +58,8 @@ static dashio_rx_message_t mqtt_parser;
 static struct mqtt_utf8 mqtt_user_name;
 static struct mqtt_utf8 mqtt_password;
 
+extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
+
 /* MQTT event handler */
 /* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
@@ -70,6 +74,20 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         if (evt->result == 0) {
             printk("MQTT client connected!\n");
             mqtt_connected = true;
+
+            int ret = dashio_mqtt_subscribe_topic(dash_sub_topic);
+            if (ret != 0) {
+                printk("Failed to subscribe to topic %s: %d\n", dash_sub_topic, ret);
+            } else {
+                printk("Subscribed to topic: %s\n", dash_sub_topic);
+            }
+            break;
+
+            const dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
+            completed_msg->control_type = DASHIO_CONTROL_MQTT;
+            completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
+            send_rx_msg_to_dcm(completed_msg);
         } else {
             printk("MQTT connect failed!\n");
             printk("evt->result: %d\n", evt->result);
@@ -134,12 +152,22 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 printk("Reason: Unknown (0x%02x)\n", evt->param.connack.return_code);
                 break;
             }
+            const dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
+            completed_msg->control_type = DASHIO_CONTROL_MQTT;
+            completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
+            send_rx_msg_to_dcm(completed_msg);
             mqtt_connected = false;
         }
         break;
 
     case MQTT_EVT_DISCONNECT:
         printk("MQTT client disconnected: %d\n", evt->result);
+        const dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+        dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
+        completed_msg->control_type = DASHIO_CONTROL_MQTT;
+        completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
+        send_rx_msg_to_dcm(completed_msg);
         mqtt_connected = false;
         break;
 
@@ -430,7 +458,7 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
     int messages_processed = 0;
 
     // Set connection info
-    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection);
+    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
 
     while (remaining_len > 0) {
         // Process fragment, get pointer to remaining data
@@ -462,7 +490,7 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
 
             // Reset for next message
             dashio_rx_message_reset(&mqtt_parser);
-            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection);
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
 
             // Continue with remaining fragment
             remaining = next;
@@ -506,6 +534,26 @@ int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t 
     } while (err < 0 && (err == -EAGAIN || err == -EWOULDBLOCK) && retry_count < max_retries);
 
     return 0;
+}
+
+int set_send_topic(char *dest) {
+    int ret = snprintf(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s", (char *)mqtt_user_name.utf8, dashio_device.device_id, dest);
+    if (ret >= sizeof(dash_send_topic)) {
+        return -1;
+    }
+    return ret;
+}
+
+int set_send_data_topic(void) {
+    return set_send_topic("data");
+}
+
+int set_send_alarm_topic(void) {
+    return set_send_topic("alarm");
+}
+
+int set_send_announce_topic(void) {
+    return set_send_topic("announce");
 }
 
 int mqtt_send_chunky_message(const char *mqtt_topic, const char* message, uint16_t message_length) {
@@ -565,42 +613,28 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
     if (!(tx_msg->target_mask & mqtt_mask)) {
         return; /* Not for MQTT */
     }
-
-    if (tx_msg->dashio_to_connection.connection != DASHIO_MQTT_CONN) {
-        return; /* Not for MQTT */
-    }
-
-    char *mqtt_topic = tx_msg->dashio_to_connection.connection_id.dash_cmd->mqtt_topic;
     /* Create subscription topic: username/device_id/control */
-
-    ret = snprintf(dash_topic, sizeof(dash_topic), "%s/%s", (char *)mqtt_user_name.utf8, mqtt_topic);
-    if (ret >= sizeof(dash_topic)) {
-        printk("Subscription topic too long\n");
-        dashio_send_complete(DASHIO_MQTT_CONN);
-        return;
-    }
-
-    switch (tx_msg->dashio_to_connection.connection_id.dash_cmd->mqtt_cmd){
-        case DASHIO_MQTT_SUBSCRIBE: {
-            /* Subscribe to control topic after successful connection */
-            ret = dashio_mqtt_subscribe_topic(dash_topic);
-            if (ret != 0) {
-                printk("Failed to subscribe to topic %s: %d\n", dash_topic, ret);
-            } else {
-                printk("Subscribed to topic: %s\n", dash_topic);
-            }
-            break;
+    if (tx_msg->dashio_to_connection.connection == DASHIO_MQTT_CONN) {
+        switch (tx_msg->dashio_to_connection.connection_id.dash_msg_type){
+            case DASHIO_MQTT_DATA:
+                ret = set_send_data_topic();
+                break;
+            case DASHIO_MQTT_ALARM:
+                ret = set_send_alarm_topic();
+                break;
+            case DASHIO_MQTT_ANNOUNCE:
+                ret = set_send_announce_topic();
+                break;
         }
-        case DASHIO_MQTT_PUBLISH:
-            ret = mqtt_send_chunky_message(dash_topic, tx_msg->message, tx_msg->message_length);
-            if (ret != 0) {
-                printk("Failed to send MQTT message err: %d\n", ret);
-            }
-            break;
+    } else {
+        ret = set_send_data_topic();
     }
-
-    /* Send the message via MQTT */
-
+    if (ret > 0) {
+        ret = mqtt_send_chunky_message(dash_send_topic, tx_msg->message, tx_msg->message_length);
+        if (ret != 0) {
+            printk("Failed to send MQTT message err: %d\n", ret);
+        }
+    }
     dashio_send_complete(DASHIO_MQTT_CONN);
 }
 
@@ -646,7 +680,7 @@ void mqtt_task_cleanup(void) {
     }
 }
 
-bool mqtt_conn_init(const char *device_id, const char *username, const char *password) {
+bool mqtt_conn_init(const char *username, const char *password) {
 
     if (!device_id || !username || !password) {
         printk("MQTT device_id, username and password required\n");
@@ -675,6 +709,12 @@ bool mqtt_conn_init(const char *device_id, const char *username, const char *pas
     if (ret != 0) {
         printk("Failed to configure MQTT client: %d\n", ret);
         return false;
+    }
+
+    ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control", (char *)mqtt_user_name.utf8, dashio_device.device_id);
+    if (ret >= sizeof(dash_sub_topic)) {
+        printk("Subscription topic too long\n");
+        return;
     }
 
     /* Connect to broker */

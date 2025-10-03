@@ -82,8 +82,7 @@ uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id
 }
 
 // Free a message slot back to the pool
-static void free_msg_slot(int slot_index)
-{
+static void free_msg_slot(int slot_index) {
     if (slot_index < 0 || slot_index >= DCM_RX_QUEUE_SIZE) {
         return;
     }
@@ -100,8 +99,7 @@ static void free_msg_slot(int slot_index)
 }
 
 // Allocate a message slot from the pool
-static int allocate_msg_slot(void)
-{
+static int allocate_msg_slot(void) {
     k_mutex_lock(&msg_pool_mutex, K_FOREVER);
 
     for (int i = 0; i < DCM_RX_QUEUE_SIZE; i++) {
@@ -116,8 +114,7 @@ static int allocate_msg_slot(void)
     return -1; // No free slots
 }
 
-int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
-{
+int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message) {
     // Allocate a slot from the message pool
     int slot_index = allocate_msg_slot();
     if (slot_index < 0) {
@@ -144,8 +141,7 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 }
 
 // Function to receive messages from the queue
-int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
-{
+int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout) {
     int slot_index;
 
     // Get the index from the queue
@@ -196,8 +192,7 @@ static void bt_ready(int err) {
  * @param buffer_size Size of the output buffer
  * @return Length of the formatted string, or -1 on error
  */
-int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
-{
+int dashio_format_layout_revisions(char *buffer, size_t buffer_size) {
     if (buffer == NULL || buffer_size == 0) {
         return -1;
     }
@@ -303,8 +298,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 }
 
 // init dashio and start all the connections and options.
-bool dashio_init(const char *device_type, const char *device_name)
-{
+bool dashio_init(const char *device_type, const char *device_name) {
     config_settings_init();
 
     // Add this for debugging - clears all settings
@@ -400,8 +394,7 @@ bool dashio_init(const char *device_type, const char *device_name)
     return true;
 }
 
-void process_dashio_message(dashio_rx_msg_t *rx_message)
-{
+void process_dashio_message(dashio_rx_msg_t *rx_message) {
     printk("DCM RX control type: %d\n", rx_message->control_type);
     if (rx_message->control_type == DASHIO_CONTROL_WHO){
         dashio_send_who(&rx_message->dashio_from_connection);
@@ -449,6 +442,16 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 
 #endif
             break;
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+        case DASHIO_CONTROL_MQTT:
+            switch(rx_message->control_data.mqtt_event){
+                case DASHIO_MQTT_EVT_CONNECTED:
+                    dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection, dash_device.device_id);
+                    break;
+                case DASHIO_MQTT_EVT_DISCONNECTED:
+                break;
+            }
+#endif
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
         case DASHIO_CONTROL_MAP:
@@ -469,15 +472,13 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 }
 
 // Function to free the message after processing
-void free_received_msg(dashio_rx_msg_t *msg)
-{
+void free_received_msg(dashio_rx_msg_t *msg) {
     // Calculate the slot index from the message pointer
     int slot_index = msg - msg_pool;
     free_msg_slot(slot_index);
 }
 
-void dcm_task_function(void *p1, void *p2, void *p3)
-{
+void dcm_task_function(void *p1, void *p2, void *p3) {
     ARG_UNUSED(p1);
     ARG_UNUSED(p2);
     ARG_UNUSED(p3);
