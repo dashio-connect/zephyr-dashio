@@ -458,7 +458,7 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
     int messages_processed = 0;
 
     // Set connection info
-    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
+    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE);
 
     while (remaining_len > 0) {
         // Process fragment, get pointer to remaining data
@@ -490,7 +490,7 @@ int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
 
             // Reset for next message
             dashio_rx_message_reset(&mqtt_parser);
-            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE, NULL);
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE);
 
             // Continue with remaining fragment
             remaining = next;
