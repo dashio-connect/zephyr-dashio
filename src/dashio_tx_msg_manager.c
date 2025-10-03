@@ -23,7 +23,7 @@
 #define DASHIO_LONG_POOL_SIZE 11
 
 #define DASH_SMALL_MSG 0
-#define DASH_LARGE_MSG 0
+#define DASH_LARGE_MSG 1
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
     #define USE_DASH_REPLY
@@ -248,13 +248,13 @@ int dashio_message_system_init(const dashio_device_t *dashio_device, const char 
         switch(i){
             case DASH_SMALL_MSG: // WHO, CONNECT etc
                 message_pool[i].message = alloc_message_buffer(DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-                message_pool[i].message_length = 0
+                message_pool[i].message_length = 0;
                 message_pool[i].control_type_id_hash = 0;
                 total_count++;
                 break;
             case DASH_LARGE_MSG: // configs and other large messages.
                 message_pool[i].message = alloc_message_buffer(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-                message_pool[i].message_length = 0
+                message_pool[i].message_length = 0;
                 message_pool[i].control_type_id_hash = 0;
                 total_count++;
             break;
