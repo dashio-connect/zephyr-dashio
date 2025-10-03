@@ -317,7 +317,7 @@ bool dashio_init(const char *device_type, const char *device_name) {
     }
     dashio_device.device_id_hash = fnv1a_hash(dashio_device.device_id, DASHIO_DEVICE_ID_LEN-1); //Don't include the null
 
-    int ret = dashio_load_device_name(dashio_device.device_name, DASHIO_DEVICE_NAME_LEN);
+    ret = dashio_load_device_name(dashio_device.device_name, DASHIO_DEVICE_NAME_LEN);
     if (ret <= 0){
         ret = dashio_save_device_name(device_name, strlen(device_name));
         if (!ret){
