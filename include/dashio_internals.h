@@ -366,11 +366,10 @@ int dashio_conn_ble_central_init(dashio_connection_t *conn, uint16_t handle);
 /**
  * @brief Initialize an MQTT connection structure
  * @param conn Pointer to connection structure to initialize
- * @param dash_cmd Type of mqtt command
- * @param topic Topic to publish/subscribe to.
+ * @param dash_msg_type Type of mqtt msg
  * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
  */
-int dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_mqtt_command dash_cmd, char *topic);
+int dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
 
 /**
  * @brief Initialize a serial connection structure
