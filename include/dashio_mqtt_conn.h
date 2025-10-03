@@ -11,7 +11,7 @@ extern "C" {
 
 #define MQTT_CONN_PRIORITY 5
 
-bool mqtt_conn_init(const char *device_id, const char *username, const char *password);
+bool mqtt_conn_init(const char *username, const char *password);
 bool mqtt_has_connection(void);
 
 #ifdef __cplusplus
