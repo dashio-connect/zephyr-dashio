@@ -398,10 +398,11 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection){
     send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
-void dashio_send_mqtt_on_connect_message(const dashio_connection_t *dashio_to_connection, const char *device_id) {
+void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection, const char *device_id) {
     if (dashio_to_connection == NULL){
         return;
     }
+    dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_ANNOUNCE;
     message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
     dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
     message_pool[DASH_SMALL_MSG].message_length = make_who_announce_msg(dashio_device.device_id, dashio_device.device_type, dashio_device.device_name, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);

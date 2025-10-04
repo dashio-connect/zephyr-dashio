@@ -456,6 +456,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
         case DASHIO_CONTROL_MQTT:
             switch(rx_message->control_data.mqtt_event){
                 case DASHIO_MQTT_EVT_CONNECTED:
+                    printk("Sending announce\n");
                     dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection, dashio_device.device_id);
                     break;
                 case DASHIO_MQTT_EVT_DISCONNECTED:
