@@ -147,9 +147,9 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 break;
             }
             dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_ANNOUNCE);
-            completed_msg->device_id_hash = dashio_device.device_id_hash;
-            completed_msg->control_type = DASHIO_CONTROL_MQTT;
-            completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
+            completed_msg.device_id_hash = dashio_device.device_id_hash;
+            completed_msg.control_type = DASHIO_CONTROL_MQTT;
+            completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
             send_rx_msg_to_dcm(completed_msg);
             mqtt_connected = false;
         }
@@ -158,9 +158,9 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     case MQTT_EVT_DISCONNECT:
         printk("MQTT client disconnected: %d\n", evt->result);
         dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_NONE);
-        completed_msg->device_id_hash = dashio_device.device_id_hash;
-        completed_msg->control_type = DASHIO_CONTROL_MQTT;
-        completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
+        completed_msg.device_id_hash = dashio_device.device_id_hash;
+        completed_msg.control_type = DASHIO_CONTROL_MQTT;
+        completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
         send_rx_msg_to_dcm(completed_msg);
         mqtt_connected = false;
         break;
@@ -182,9 +182,9 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     case MQTT_EVT_SUBACK:
         printk("MQTT SUBACK received\n");
         dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_ANNOUNCE);
-        completed_msg->device_id_hash = dashio_device.device_id_hash;
-        completed_msg->control_type = DASHIO_CONTROL_MQTT;
-        completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
+        completed_msg.device_id_hash = dashio_device.device_id_hash;
+        completed_msg.control_type = DASHIO_CONTROL_MQTT;
+        completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
         send_rx_msg_to_dcm(completed_msg);
         break;
 
