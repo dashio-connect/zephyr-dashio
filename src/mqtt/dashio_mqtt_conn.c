@@ -468,7 +468,7 @@ int dashio_mqtt_subscribe_topic(const char *topic)
         {
             .topic = {
                 .utf8 = (uint8_t *)topic,
-                .size = strlen(sub_topics->topic.utf8)
+                .size = strlen(subscribe_topics->topic.utf8)
             },
             .qos = MQTT_QOS_0_AT_MOST_ONCE
         }
