@@ -81,12 +81,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             } else {
                 printk("Subscribed to topic: %s\n", dash_sub_topic);
             }
-
-            dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
-            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE);
-            completed_msg->control_type = DASHIO_CONTROL_MQTT;
-            completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
-            send_rx_msg_to_dcm(completed_msg);
         } else {
             printk("MQTT connect failed!\n");
             printk("evt->result: %d\n", evt->result);
@@ -186,6 +180,11 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
     case MQTT_EVT_SUBACK:
         printk("MQTT SUBACK received\n");
+        dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+        dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_ANNOUNCE);
+        completed_msg->control_type = DASHIO_CONTROL_MQTT;
+        completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
+        send_rx_msg_to_dcm(completed_msg);
         break;
 
     case MQTT_EVT_PINGRESP:
