@@ -64,6 +64,7 @@ extern dashio_device_t dashio_device; // Declaration from dashio_connection_mana
 /* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
+    dashio_rx_msg_t* completed_msg = NULL;
     switch (evt->type) {
     case MQTT_EVT_CONNACK:
         printk("=== MQTT CONNACK Event ===\n");
@@ -145,7 +146,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 printk("Reason: Unknown (0x%02x)\n", evt->param.connack.return_code);
                 break;
             }
-            dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+            completed_msg = mqtt_parser.completed_msg;
             dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_ANNOUNCE);
             completed_msg->control_type = DASHIO_CONTROL_MQTT;
             completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
@@ -156,7 +157,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
     case MQTT_EVT_DISCONNECT:
         printk("MQTT client disconnected: %d\n", evt->result);
-        dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+        completed_msg = mqtt_parser.completed_msg;
         dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE);
         completed_msg->control_type = DASHIO_CONTROL_MQTT;
         completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
@@ -180,7 +181,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
     case MQTT_EVT_SUBACK:
         printk("MQTT SUBACK received\n");
-        dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
+        completed_msg = mqtt_parser.completed_msg;
         dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_ANNOUNCE);
         completed_msg->control_type = DASHIO_CONTROL_MQTT;
         completed_msg->control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
