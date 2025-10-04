@@ -357,69 +357,45 @@ static int dashio_mqtt_connect(void)
     printk("Waiting for CONNACK from broker...\n");
     return 0;
 }
-
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 {
     ARG_UNUSED(p1);
     ARG_UNUSED(p2);
     ARG_UNUSED(p3);
     int ret;
-    k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2);
 
     printk("MQTT RX thread started\n");
 
-    int loop_count = 0;  // Debug counter
-
     while (1) {
-        /* Poll for MQTT events */
-        ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
-
-        if (ret < 0) {
-            printk("Poll error: %d (errno: %d)\n", ret, errno);
+        if (!mqtt_connected) {
             k_msleep(1000);
             continue;
         }
 
-        if (ret == 0) {
-            /* Timeout - send ping only if connected */
-            if (mqtt_connected) {
-                printk("Poll timeout - sending ping\n");  // Debug
-                ret = mqtt_ping(&mqtt_cli);
-                if (ret != 0) {
-                    printk("Failed to send MQTT ping: %d\n", ret);
-                    mqtt_connected = false;
-                }
-            }
-            continue;
-        }
-
-        // Data available
-        printk("Poll returned %d - data available on socket\n", ret);  // Debug
-
-        /* Process MQTT input */
+        /* Process MQTT input with timeout */
         ret = mqtt_input(&mqtt_cli);
-        if (ret != 0) {
+
+        if (ret == -EAGAIN || ret == -ETIMEDOUT) {
+            /* Normal timeout, send keepalive */
+            ret = mqtt_live(&mqtt_cli);
+            if (ret != 0 && ret != -EAGAIN) {
+                printk("MQTT live error: %d\n", ret);
+                mqtt_connected = false;
+            }
+        } else if (ret < 0) {
             printk("MQTT input error: %d\n", ret);
-            if (mqtt_connected) {
-                mqtt_connected = false;
-            }
+            mqtt_connected = false;
+            k_msleep(100);
+        } else {
+            /* Successfully received data, process output */
+            mqtt_live(&mqtt_cli);
         }
 
-        /* Send any pending output */
-        ret = mqtt_live(&mqtt_cli);
-        if (ret != 0 && ret != -EAGAIN) {
-            printk("MQTT live error: %d\n", ret);
-            if (mqtt_connected) {
-                mqtt_connected = false;
-            }
-        }
-
-        loop_count++;
-        if (loop_count % 10 == 0) {
-            printk("RX thread alive - loop count: %d\n", loop_count);  // Heartbeat
-        }
+        /* Small yield to prevent tight loop */
+        k_yield();
     }
 }
+
 /* MQTT receive thread */
 // void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 // {
