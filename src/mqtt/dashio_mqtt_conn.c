@@ -36,8 +36,8 @@ static bool mqtt_connected = false;
 static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
-static uint8_t rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
-static uint8_t tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static uint8_t mqtt_rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static uint8_t mqtt_tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 
 static char dash_sub_topic[128]; /* Buffer for subscription topic */
@@ -51,7 +51,7 @@ static k_tid_t mqtt_tx_zbus_tid = 0;
 /* Setup TLS */
 static sec_tag_t sec_tag_list[] = { CA_CERT_TAG };
 
-int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
+//int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
 static dashio_rx_message_t mqtt_parser;
 
@@ -114,32 +114,80 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         printk("Payload length: %d\n", pub->message.payload.len);
 
         if (pub->message.payload.len > 0) {
-            // Allocate buffer for payload
-            uint8_t payload_buf[512];  // Adjust size as needed
-            int payload_len = pub->message.payload.len;
+            uint8_t fragment_buf[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];  // Reasonable chunk size
+            int total_bytes_read = 0;
+            int messages_processed = 0;
+            int remaining_payload = pub->message.payload.len;
 
-            if (payload_len > sizeof(payload_buf) - 1) {
-                printk("Payload too large, truncating\n");
-                payload_len = sizeof(payload_buf) - 1;
+            // Read payload in chunks
+            while (remaining_payload > 0) {
+                int chunk_size = (remaining_payload < sizeof(fragment_buf))
+                            ? remaining_payload
+                            : sizeof(fragment_buf);
+
+                int bytes_read = mqtt_read_publish_payload_blocking(
+                    cli, fragment_buf, chunk_size);
+
+                if (bytes_read < 0) {
+                    printk("Failed to read payload chunk: %d\n", bytes_read);
+                    break;
+                }
+
+                if (bytes_read == 0) {
+                    break;  // No more data
+                }
+
+                total_bytes_read += bytes_read;
+                remaining_payload -= bytes_read;
+
+                // Process this fragment
+                const char *remaining = (const char*)fragment_buf;
+                size_t remaining_len = bytes_read;
+
+                while (remaining_len > 0) {
+                    const char *next = dashio_message_append_fragment(
+                        &mqtt_parser, remaining, remaining_len);
+
+                    if (mqtt_parser.error_state != 0) {
+                        printk("Error processing fragment: %d\n", mqtt_parser.error_state);
+                        goto publish_done;
+                    }
+
+                    if (next != NULL) {
+                        // Message completed
+                        messages_processed++;
+
+                        const dashio_rx_msg_t* completed_msg =
+                            dashio_get_completed_rx_msg(&mqtt_parser);
+
+                        if (completed_msg &&
+                            completed_msg->control_type != DASHIO_CONTROL_INVALID) {
+                            int err = send_rx_msg_to_dcm(completed_msg);
+                            if (err) {
+                                printk("Failed to send message to DCM: %d\n", err);
+                            }
+                        }
+
+                        // Calculate consumed bytes
+                        size_t consumed = next - remaining;
+
+                        // Reset for next message
+                        dashio_rx_message_reset(&mqtt_parser);
+
+                        // Continue with remaining data in this fragment
+                        remaining = next;
+                        remaining_len -= consumed;
+                    } else {
+                        // Fragment processed but message incomplete
+                        // Continue to next chunk
+                        break;
+                    }
+                }
             }
 
-            // CRITICAL: Must read payload using this function
-            int bytes_read = mqtt_read_publish_payload_blocking(
-                cli, payload_buf, payload_len);
-
-            if (bytes_read < 0) {
-                printk("Failed to read payload: %d\n", bytes_read);
-                break;
-            }
-
-            payload_buf[bytes_read] = '\0';  // Null terminate for string processing
-            printk("Payload (%d bytes): %s\n", bytes_read, payload_buf);
-
-            // Process received message
-            int processed = dashio_mqtt_rx_msg(
-                (const char*)payload_buf,
-                bytes_read);
-            printk("MQTT RX processed %d messages\n", processed);
+    publish_done:
+            printk("MQTT RX: %d bytes read, %d messages processed\n",
+                total_bytes_read, messages_processed);
 
             // Send ACK for QoS 1 or 2
             if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
@@ -147,6 +195,8 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             } else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
                 mqtt_publish_qos2_receive(cli, pub->message_id);
             }
+        } else {
+            printk("Empty payload received\n");
         }
         break;
 
@@ -257,10 +307,10 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     mqtt_cli.keepalive = MQTT_KEEPALIVE;
 
     /* Setup buffers */
-    mqtt_cli.rx_buf = rx_buffer;
-    mqtt_cli.rx_buf_size = sizeof(rx_buffer);
-    mqtt_cli.tx_buf = tx_buffer;
-    mqtt_cli.tx_buf_size = sizeof(tx_buffer);
+    mqtt_cli.rx_buf = mqtt_rx_buffer;
+    mqtt_cli.rx_buf_size = sizeof(mqtt_rx_buffer);
+    mqtt_cli.tx_buf = mqtt_tx_buffer;
+    mqtt_cli.tx_buf_size = sizeof(mqtt_tx_buffer);
 
     /* Setup TLS */
     mqtt_cli.transport.type = MQTT_TRANSPORT_SECURE;
@@ -475,59 +525,59 @@ static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t pay
     return mqtt_publish(&mqtt_cli, &param);
 }
 
-int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
+// int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len) {
 
-    int err;
-    const char *remaining = mqtt_message;
-    size_t remaining_len = mqtt_message_len;
-    int messages_processed = 0;
+//     int err;
+//     const char *remaining = mqtt_message;
+//     size_t remaining_len = mqtt_message_len;
+//     int messages_processed = 0;
 
-    // Set connection info
-    err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
+//     // Set connection info
+//     err = dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
 
-    while (remaining_len > 0) {
-        // Process fragment, get pointer to remaining data
-        const char *next = dashio_message_append_fragment(&mqtt_parser, remaining, remaining_len);
+//     while (remaining_len > 0) {
+//         // Process fragment, get pointer to remaining data
+//         const char *next = dashio_message_append_fragment(&mqtt_parser, remaining, remaining_len);
 
-        if (mqtt_parser.error_state != 0) {
-            // Error occurred
-            printk("Error processing fragment: %d", mqtt_parser.error_state);
-            return -mqtt_parser.error_state;
-        }
+//         if (mqtt_parser.error_state != 0) {
+//             // Error occurred
+//             printk("Error processing fragment: %d", mqtt_parser.error_state);
+//             return -mqtt_parser.error_state;
+//         }
 
-        if (next != NULL) {
-            // Message completed
-            messages_processed++;
+//         if (next != NULL) {
+//             // Message completed
+//             messages_processed++;
 
-            // Get the completed message structure
-            const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&mqtt_parser);
+//             // Get the completed message structure
+//             const dashio_rx_msg_t* completed_msg = dashio_get_completed_rx_msg(&mqtt_parser);
 
-            if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
-                // Send the structured message to DCM
-                err = send_rx_msg_to_dcm(completed_msg);
-                if (err) {
-                    printk("Failed to send message to DCM: %d\n", err);
-                }
-            }
+//             if (completed_msg && completed_msg->control_type != DASHIO_CONTROL_INVALID) {
+//                 // Send the structured message to DCM
+//                 err = send_rx_msg_to_dcm(completed_msg);
+//                 if (err) {
+//                     printk("Failed to send message to DCM: %d\n", err);
+//                 }
+//             }
 
-            // Calculate how many bytes were consumed
-            size_t consumed = next - remaining;
+//             // Calculate how many bytes were consumed
+//             size_t consumed = next - remaining;
 
-            // Reset for next message
-            dashio_rx_message_reset(&mqtt_parser);
-            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
+//             // Reset for next message
+//             dashio_rx_message_reset(&mqtt_parser);
+//             dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
 
-            // Continue with remaining fragment
-            remaining = next;
-            remaining_len -= consumed;
-        } else {
-            // Fragment completely processed, but message incomplete
-            // Wait for more data
-            break;
-        }
-    }
-    return messages_processed;
-}
+//             // Continue with remaining fragment
+//             remaining = next;
+//             remaining_len -= consumed;
+//         } else {
+//             // Fragment completely processed, but message incomplete
+//             // Wait for more data
+//             break;
+//         }
+//     }
+//     return messages_processed;
+// }
 
 int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t chunk_len) {
     int err;
