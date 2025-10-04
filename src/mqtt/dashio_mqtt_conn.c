@@ -358,8 +358,6 @@ static int dashio_mqtt_connect(void)
     return 0;
 }
 
-
-/* MQTT receive thread */
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 {
     ARG_UNUSED(p1);
@@ -370,12 +368,14 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 
     printk("MQTT RX thread started\n");
 
+    int loop_count = 0;  // Debug counter
+
     while (1) {
-        /* Poll for MQTT events - ALWAYS poll, even if not connected yet */
+        /* Poll for MQTT events */
         ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
 
         if (ret < 0) {
-            printk("Poll error: %d\n", errno);
+            printk("Poll error: %d (errno: %d)\n", ret, errno);
             k_msleep(1000);
             continue;
         }
@@ -383,6 +383,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
         if (ret == 0) {
             /* Timeout - send ping only if connected */
             if (mqtt_connected) {
+                printk("Poll timeout - sending ping\n");  // Debug
                 ret = mqtt_ping(&mqtt_cli);
                 if (ret != 0) {
                     printk("Failed to send MQTT ping: %d\n", ret);
@@ -392,7 +393,10 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
             continue;
         }
 
-        /* Process MQTT input - This is needed to receive CONNACK! */
+        // Data available
+        printk("Poll returned %d - data available on socket\n", ret);  // Debug
+
+        /* Process MQTT input */
         ret = mqtt_input(&mqtt_cli);
         if (ret != 0) {
             printk("MQTT input error: %d\n", ret);
@@ -409,8 +413,65 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
                 mqtt_connected = false;
             }
         }
+
+        loop_count++;
+        if (loop_count % 10 == 0) {
+            printk("RX thread alive - loop count: %d\n", loop_count);  // Heartbeat
+        }
     }
 }
+/* MQTT receive thread */
+// void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
+// {
+//     ARG_UNUSED(p1);
+//     ARG_UNUSED(p2);
+//     ARG_UNUSED(p3);
+//     int ret;
+//     k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2);
+
+//     printk("MQTT RX thread started\n");
+
+//     while (1) {
+//         /* Poll for MQTT events - ALWAYS poll, even if not connected yet */
+//         ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
+
+//         if (ret < 0) {
+//             printk("Poll error: %d\n", errno);
+//             k_msleep(1000);
+//             continue;
+//         }
+
+//         if (ret == 0) {
+//             /* Timeout - send ping only if connected */
+//             if (mqtt_connected) {
+//                 ret = mqtt_ping(&mqtt_cli);
+//                 if (ret != 0) {
+//                     printk("Failed to send MQTT ping: %d\n", ret);
+//                     mqtt_connected = false;
+//                 }
+//             }
+//             continue;
+//         }
+
+//         /* Process MQTT input - This is needed to receive CONNACK! */
+//         ret = mqtt_input(&mqtt_cli);
+//         if (ret != 0) {
+//             printk("MQTT input error: %d\n", ret);
+//             if (mqtt_connected) {
+//                 mqtt_connected = false;
+//             }
+//         }
+
+//         /* Send any pending output */
+//         ret = mqtt_live(&mqtt_cli);
+//         if (ret != 0 && ret != -EAGAIN) {
+//             printk("MQTT live error: %d\n", ret);
+//             if (mqtt_connected) {
+//                 mqtt_connected = false;
+//             }
+//         }
+//     }
+// }
 
 /* Subscribe to MQTT topic */
 int dashio_mqtt_subscribe_topic(const char *topic)
