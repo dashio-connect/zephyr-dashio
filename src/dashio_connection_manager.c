@@ -454,6 +454,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
             break;
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
         case DASHIO_CONTROL_MQTT: {
+                printk("DASHIO MQTT EVENT: %d\n", rx_message->control_data.mqtt_event);
                 switch(rx_message->control_data.mqtt_event){
                     case DASHIO_MQTT_EVT_CONNECTED:
                         printk("Sending announce\n");
