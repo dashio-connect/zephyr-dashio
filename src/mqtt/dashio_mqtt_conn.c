@@ -61,7 +61,6 @@ static struct mqtt_utf8 mqtt_password;
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
 /* MQTT event handler */
-/* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
     dashio_rx_msg_t completed_msg;
@@ -86,66 +85,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             printk("MQTT connect failed!\n");
             printk("evt->result: %d\n", evt->result);
 
-            /* Decode MQTT v5.0 reason codes */
-            switch (evt->param.connack.return_code) {
-            case 0x00:
-                printk("Reason: Success (shouldn't be here!)\n");
-                break;
-            case 0x80:
-                printk("Reason: Unspecified error\n");
-                break;
-            case 0x81:
-                printk("Reason: Malformed packet\n");
-                break;
-            case 0x82:
-                printk("Reason: Protocol error\n");
-                break;
-            case 0x84:
-                printk("Reason: Unsupported protocol version\n");
-                break;
-            case 0x85:
-                printk("Reason: Client identifier not valid\n");
-                break;
-            case 0x86:
-                printk("Reason: Bad username or password\n");
-                break;
-            case 0x87:
-                printk("Reason: Not authorized\n");
-                break;
-            case 0x88:
-                printk("Reason: Server unavailable\n");
-                break;
-            case 0x89:
-                printk("Reason: Server busy\n");
-                break;
-            case 0x8A:
-                printk("Reason: Banned\n");
-                break;
-            case 0x8C:
-                printk("Reason: Bad authentication method\n");
-                break;
-            case 0x90:
-                printk("Reason: Topic name invalid\n");
-                break;
-            case 0x95:
-                printk("Reason: Packet too large\n");
-                break;
-            case 0x97:
-                printk("Reason: Quota exceeded\n");
-                break;
-            case 0x99:
-                printk("Reason: Payload format invalid\n");
-                break;
-            case 0x9A:
-                printk("Reason: Retain not supported\n");
-                break;
-            case 0x9B:
-                printk("Reason: QoS not supported\n");
-                break;
-            default:
-                printk("Reason: Unknown (0x%02x)\n", evt->param.connack.return_code);
-                break;
-            }
             dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_ANNOUNCE);
             completed_msg.device_id_hash = dashio_device.device_id_hash;
             completed_msg.control_type = DASHIO_CONTROL_MQTT;
@@ -166,12 +105,48 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         break;
 
     case MQTT_EVT_PUBLISH:
-        if (evt->param.publish.message.payload.len > 0) {
+        printk("=== MQTT PUBLISH received ===\n");
+        const struct mqtt_publish_param *pub = &evt->param.publish;
+
+        printk("Topic: %.*s\n",
+            pub->message.topic.topic.size,
+            pub->message.topic.topic.utf8);
+        printk("Payload length: %d\n", pub->message.payload.len);
+
+        if (pub->message.payload.len > 0) {
+            // Allocate buffer for payload
+            uint8_t payload_buf[512];  // Adjust size as needed
+            int payload_len = pub->message.payload.len;
+
+            if (payload_len > sizeof(payload_buf) - 1) {
+                printk("Payload too large, truncating\n");
+                payload_len = sizeof(payload_buf) - 1;
+            }
+
+            // CRITICAL: Must read payload using this function
+            int bytes_read = mqtt_read_publish_payload_blocking(
+                cli, payload_buf, payload_len);
+
+            if (bytes_read < 0) {
+                printk("Failed to read payload: %d\n", bytes_read);
+                break;
+            }
+
+            payload_buf[bytes_read] = '\0';  // Null terminate for string processing
+            printk("Payload (%d bytes): %s\n", bytes_read, payload_buf);
+
             // Process received message
             int processed = dashio_mqtt_rx_msg(
-                (const char*)evt->param.publish.message.payload.data,
-                evt->param.publish.message.payload.len);
+                (const char*)payload_buf,
+                bytes_read);
             printk("MQTT RX processed %d messages\n", processed);
+
+            // Send ACK for QoS 1 or 2
+            if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
+                mqtt_publish_qos1_ack(cli, pub->message_id);
+            } else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
+                mqtt_publish_qos2_receive(cli, pub->message_id);
+            }
         }
         break;
 
