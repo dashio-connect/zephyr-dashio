@@ -317,7 +317,7 @@ if DASHIO
 	config DASHIO_MQTT_TX_STACK_SIZE
 		int "MQTT TX thread stack size"
 		depends on DASHIO_MQTT
-		default 2048
+		default 4096
 		help
 			Stack size for the MQTT transmit thread.
 
