@@ -150,7 +150,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             completed_msg.device_id_hash = dashio_device.device_id_hash;
             completed_msg.control_type = DASHIO_CONTROL_MQTT;
             completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
-            send_rx_msg_to_dcm(completed_msg);
+            send_rx_msg_to_dcm(&completed_msg);
             mqtt_connected = false;
         }
         break;
@@ -161,7 +161,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         completed_msg.device_id_hash = dashio_device.device_id_hash;
         completed_msg.control_type = DASHIO_CONTROL_MQTT;
         completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
-        send_rx_msg_to_dcm(completed_msg);
+        send_rx_msg_to_dcm(&completed_msg);
         mqtt_connected = false;
         break;
 
@@ -185,7 +185,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         completed_msg.device_id_hash = dashio_device.device_id_hash;
         completed_msg.control_type = DASHIO_CONTROL_MQTT;
         completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
-        send_rx_msg_to_dcm(completed_msg);
+        send_rx_msg_to_dcm(&completed_msg);
         break;
 
     case MQTT_EVT_PINGRESP:
