@@ -403,7 +403,6 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
             /* Process output */
             mqtt_live(&mqtt_cli);
         }
-
         /* CRITICAL: Reset revents */
         mqtt_poll_fd.revents = 0;
     }
