@@ -658,12 +658,13 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
         dashio_send_complete(DASHIO_MQTT_CONN);
         return;
     }
-    printk("zbus read\n");
+
     /* Check if this message is for MQTT connections using target_mask */
     uint32_t mqtt_mask = (1 << DASHIO_MQTT_CONN);
     if (!(tx_msg->target_mask & mqtt_mask)) {
         return; /* Not for MQTT */
     }
+    printk("zbus read\n");
     /* Create subscription topic: username/device_id/control */
     if (tx_msg->dashio_to_connection.connection == DASHIO_MQTT_CONN) {
         switch (tx_msg->dashio_to_connection.connection_id.dash_msg_type){
