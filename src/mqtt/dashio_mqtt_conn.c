@@ -81,7 +81,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             } else {
                 printk("Subscribed to topic: %s\n", dash_sub_topic);
             }
-            break;
 
             dashio_rx_msg_t* completed_msg = mqtt_parser.completed_msg;
             dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_NONE);
