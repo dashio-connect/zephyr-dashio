@@ -114,12 +114,14 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         printk("Payload length: %d\n", pub->message.payload.len);
 
         if (pub->message.payload.len > 0) {
-            uint8_t fragment_buf[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];  // Reasonable chunk size
+            // Initialize connection info once at the start
+            dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
+
+            uint8_t fragment_buf[256];
             int total_bytes_read = 0;
             int messages_processed = 0;
             int remaining_payload = pub->message.payload.len;
 
-            // Read payload in chunks
             while (remaining_payload > 0) {
                 int chunk_size = (remaining_payload < sizeof(fragment_buf))
                             ? remaining_payload
@@ -134,13 +136,12 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 }
 
                 if (bytes_read == 0) {
-                    break;  // No more data
+                    break;
                 }
 
                 total_bytes_read += bytes_read;
                 remaining_payload -= bytes_read;
 
-                // Process this fragment
                 const char *remaining = (const char*)fragment_buf;
                 size_t remaining_len = bytes_read;
 
@@ -154,7 +155,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                     }
 
                     if (next != NULL) {
-                        // Message completed
                         messages_processed++;
 
                         const dashio_rx_msg_t* completed_msg =
@@ -168,18 +168,15 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                             }
                         }
 
-                        // Calculate consumed bytes
                         size_t consumed = next - remaining;
 
                         // Reset for next message
                         dashio_rx_message_reset(&mqtt_parser);
+                        dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
 
-                        // Continue with remaining data in this fragment
                         remaining = next;
                         remaining_len -= consumed;
                     } else {
-                        // Fragment processed but message incomplete
-                        // Continue to next chunk
                         break;
                     }
                 }
@@ -189,14 +186,11 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
             printk("MQTT RX: %d bytes read, %d messages processed\n",
                 total_bytes_read, messages_processed);
 
-            // Send ACK for QoS 1 or 2
             if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
                 mqtt_publish_qos1_ack(cli, pub->message_id);
             } else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
                 mqtt_publish_qos2_receive(cli, pub->message_id);
             }
-        } else {
-            printk("Empty payload received\n");
         }
         break;
 
@@ -432,59 +426,6 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
         mqtt_poll_fd.revents = 0;
     }
 }
-
-/* MQTT receive thread */
-// void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
-// {
-//     ARG_UNUSED(p1);
-//     ARG_UNUSED(p2);
-//     ARG_UNUSED(p3);
-//     int ret;
-//     k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2);
-
-//     printk("MQTT RX thread started\n");
-
-//     while (1) {
-//         /* Poll for MQTT events - ALWAYS poll, even if not connected yet */
-//         ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
-
-//         if (ret < 0) {
-//             printk("Poll error: %d\n", errno);
-//             k_msleep(1000);
-//             continue;
-//         }
-
-//         if (ret == 0) {
-//             /* Timeout - send ping only if connected */
-//             if (mqtt_connected) {
-//                 ret = mqtt_ping(&mqtt_cli);
-//                 if (ret != 0) {
-//                     printk("Failed to send MQTT ping: %d\n", ret);
-//                     mqtt_connected = false;
-//                 }
-//             }
-//             continue;
-//         }
-
-//         /* Process MQTT input - This is needed to receive CONNACK! */
-//         ret = mqtt_input(&mqtt_cli);
-//         if (ret != 0) {
-//             printk("MQTT input error: %d\n", ret);
-//             if (mqtt_connected) {
-//                 mqtt_connected = false;
-//             }
-//         }
-
-//         /* Send any pending output */
-//         ret = mqtt_live(&mqtt_cli);
-//         if (ret != 0 && ret != -EAGAIN) {
-//             printk("MQTT live error: %d\n", ret);
-//             if (mqtt_connected) {
-//                 mqtt_connected = false;
-//             }
-//         }
-//     }
-// }
 
 /* Subscribe to MQTT topic */
 int dashio_mqtt_subscribe_topic(const char *topic)
