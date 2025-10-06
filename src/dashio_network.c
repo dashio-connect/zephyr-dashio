@@ -16,44 +16,10 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 
 static bool mqtt_is_initialized = false;  // Add this global flag
 
-static struct k_work mqtt_init_work;
 extern dashio_device_t dashio_device;
 
 static char dash_username[256];
 static char dash_password[256];
-
-static void mqtt_init_work_handler(struct k_work *work)
-{
-    printk("=== MQTT Init Work Handler Started ===\n");
-
-    printk("Loading Dash credentials from PSA...\n");
-    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
-
-    if (err) {
-        printk("Failed to load dash credentials: %d\n", err);
-        return;
-    }
-
-    // ADD THESE DEBUG PRINTS
-    printk("Loaded credentials successfully\n");
-    printk("Username address: %p\n", dash_username);
-    printk("Password address: %p\n", dash_password);
-    printk("Username: '%s' (len=%zu)\n", dash_username, strlen(dash_username));
-    printk("Password: '%s' (len=%zu)\n", dash_password, strlen(dash_password));
-
-    // Dump first few bytes in hex
-    printk("Username hex: ");
-    for (int i = 0; i < 16 && i < strlen(dash_username); i++) {
-        printk("%02x ", (unsigned char)dash_username[i]);
-    }
-    printk("\n");
-
-    printk("About to call mqtt_conn_init...\n");
-    bool result = mqtt_conn_init(dash_username, dash_password);
-    if (result) {
-        mqtt_is_initialized = true;
-    }
-}
 
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                               void *info, size_t len, void *user_data)
@@ -84,7 +50,15 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     break;
                 }
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    k_work_submit(&mqtt_init_work);
+                    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    if (err) {
+                        printk("Failed to load dash credentials: %d\n", err);
+                        return;
+                    }
+                    bool result = mqtt_conn_init(dash_username, dash_password);
+                    if (result) {
+                        mqtt_is_initialized = true;
+                    }
                 #else
                     int err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
                     if (err) {
@@ -135,10 +109,6 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 {
     printk("=== DASHIO NET INIT (setting callback) ===\n");
     net_event_callback = callback;
-
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-    k_work_init(&mqtt_init_work, mqtt_init_work_handler);
-#endif
 
 #ifdef CONFIG_DASHIO_ETHERNET
     dashio_ethernet_init();
