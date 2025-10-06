@@ -128,15 +128,16 @@ int dashio_net_init(dashio_net_event_cb_t callback)
     printk("=== DASHIO NET INIT (setting callback) ===\n");
     net_event_callback = callback;
 
-#ifdef CONFIG_DASHIO_ETHERNET
-    return dashio_ethernet_init();
-#else
-    return 0;
-#endif
-
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
     k_work_init(&mqtt_init_work, mqtt_init_work_handler);
 #endif
+
+#ifdef CONFIG_DASHIO_ETHERNET
+    return dashio_ethernet_init();
+#endif
+
+    return 0;
+
 }
 
 #ifdef CONFIG_DASHIO_WIFI
