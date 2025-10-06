@@ -45,9 +45,10 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
                     char dash_username[256];
                     char dash_password[256];
-                    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    //int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    int err = 0;
                     if (!err){
-                        err = mqtt_conn_init(dash_username, dash_password);
+                        err = mqtt_conn_init("james", "Internet1");
                         if (err){
                             printk("mqtt connect err: %d\n", err);
                         } else {
