@@ -46,12 +46,12 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     break;
                 }
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    // int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
-                    // if (err) {
-                    //     printk("Failed to load dash credentials: %d\n", err);
-                    //     break;
-                    // }
-                    bool result = mqtt_conn_init("james", "Internet1");
+                    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    if (err) {
+                        printk("Failed to load dash credentials: %d\n", err);
+                        break;
+                    }
+                    bool result = mqtt_conn_init(dash_username, dash_password);
                     if (result) {
                         mqtt_is_initialized = true;
                     }
