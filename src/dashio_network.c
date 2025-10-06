@@ -18,6 +18,9 @@ static bool mqtt_is_initialized = false;  // Add this global flag
 
 extern dashio_device_t dashio_device;
 
+char dash_username[256];
+char dash_password[256];
+
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                               void *info, size_t len, void *user_data)
 {
@@ -43,12 +46,11 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     break;
                 }
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    char dash_username[256];
-                    char dash_password[256];
-                    //int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
-                    int err = 0;
+                    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    //int err = 0;
                     if (!err){
-                        err = mqtt_conn_init("james", "Internet1");
+                        //err = mqtt_conn_init("james", "Internet1");
+                        err = mqtt_conn_init(dash_username, dash_password);
                         if (err){
                             printk("mqtt connect err: %d\n", err);
                         } else {
