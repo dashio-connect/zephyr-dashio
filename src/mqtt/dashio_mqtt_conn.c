@@ -281,6 +281,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
     /* Set MQTT connection parameters */
     mqtt_client_init(&mqtt_cli);
 
+    printk("  About to set MQTT username to: '%s'\n", username);
     mqtt_user_name.utf8 = (uint8_t *)safe_strdup(username);
     mqtt_user_name.size = strlen(username);
 
@@ -701,6 +702,10 @@ void mqtt_task_cleanup(void) {
 }
 
 bool mqtt_conn_init(const char *username, const char *password) {
+    printk("=== dashio_mqtt_client_configure ===\n");
+    printk("  Input username: '%s' at %p\n", username, username);
+    printk("  Input password: '%s' at %p\n", password, password);
+
 
     if (!username || !password) {
         printk("username and password required\n");

@@ -34,13 +34,22 @@ static void mqtt_init_work_handler(struct k_work *work)
         return;
     }
 
+    // ADD THESE DEBUG PRINTS
     printk("Loaded credentials successfully\n");
+    printk("Username address: %p\n", dash_username);
+    printk("Password address: %p\n", dash_password);
+    printk("Username: '%s' (len=%zu)\n", dash_username, strlen(dash_username));
+    printk("Password: '%s' (len=%zu)\n", dash_password, strlen(dash_password));
+
+    // Dump first few bytes in hex
+    printk("Username hex: ");
+    for (int i = 0; i < 16 && i < strlen(dash_username); i++) {
+        printk("%02x ", (unsigned char)dash_username[i]);
+    }
+    printk("\n");
+
     printk("About to call mqtt_conn_init...\n");
-
     bool result = mqtt_conn_init(dash_username, dash_password);
-
-    printk("mqtt_conn_init returned: %d\n", result);
-
     if (result) {
         mqtt_is_initialized = true;
     }
