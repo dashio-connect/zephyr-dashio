@@ -85,7 +85,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     break;
                 }
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    k_work_submit(&mqtt_init_work);
+                    //k_work_submit(&mqtt_init_work);
                 #else
                     int err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
                     if (err) {
