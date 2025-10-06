@@ -19,11 +19,11 @@ static bool mqtt_is_initialized = false;  // Add this global flag
 static struct k_work mqtt_init_work;
 extern dashio_device_t dashio_device;
 
+static char dash_username[256];
+static char dash_password[256];
+
 static void mqtt_init_work_handler(struct k_work *work)
 {
-    static char dash_username[256];
-    static char dash_password[256];
-
     printk("=== MQTT Init Work Handler Started ===\n");
 
     printk("Loading Dash credentials from PSA...\n");
@@ -133,7 +133,7 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 #endif
 
 #ifdef CONFIG_DASHIO_ETHERNET
-    return dashio_ethernet_init();
+    dashio_ethernet_init();
 #endif
 
     return 0;
