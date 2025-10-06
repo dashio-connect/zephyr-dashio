@@ -14,6 +14,7 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 #define DASH_WIFI_EVENT_MASK \
 (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
+static bool mqtt_is_initialized = false;  // Add this global flag
 
 extern dashio_device_t dashio_device;
 
@@ -37,15 +38,21 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                 printk("Interface is already up\n");
             }
             #if IS_ENABLED(CONFIG_DASHIO_MQTT)
+                if (mqtt_is_initialized) {
+                    printk("MQTT already connected, skipping initialization\n");
+                    break;
+                }
                 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    // char dash_username[256];
-                    // char dash_password[256];
-                    // int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
+                    char dash_username[256];
+                    char dash_password[256];
+                    int err = dashio_load_dash_credentials(dash_username, 256, dash_password, 256);
                     int err = 0;
                     if (!err){
-                        err = mqtt_conn_init("james", "Internet1");
+                        err = mqtt_conn_init(dash_username, dash_password);
                         if (err){
                             printk("mqtt connect err: %d\n", err);
+                        } else {
+                            mqtt_is_initialized = true;
                         }
                     } else {
                         printk("dash load creds err: %d\n", err);
@@ -54,6 +61,8 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                     int err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
                     if (err) {
                         printk("mqtt connect err: %d\n", err);
+                    } else {
+                        mqtt_is_initialized = true;
                     }
                 #endif
             #endif
