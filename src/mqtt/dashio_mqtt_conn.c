@@ -734,7 +734,7 @@ bool mqtt_conn_init(const char *username, const char *password) {
     ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control", (char *)mqtt_user_name.utf8, dashio_device.device_id);
     if (ret >= sizeof(dash_sub_topic)) {
         printk("Subscription topic too long\n");
-        return;
+        return false;
     }
 
     /* Connect to broker */
