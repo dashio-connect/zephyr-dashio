@@ -95,7 +95,6 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
     case MQTT_EVT_DISCONNECT:
         printk("MQTT client disconnected: %d\n", evt->result);
-        dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_NONE);
         send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
         mqtt_connected = false;
         break;
