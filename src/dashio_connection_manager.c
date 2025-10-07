@@ -23,8 +23,6 @@
     #endif
 #endif
 
-
-
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
 K_THREAD_STACK_DEFINE(dcm_stack_area, CONFIG_DASHIO_DCM_STACK_SIZE);
@@ -497,7 +495,13 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
 
             break;
         case DASHIO_EVENT_WIFI:
-#if IS_ENABLED(DASHIO_WIFI)
+#if IS_ENABLED(CONFIG_DASHIO_WIFI)
+#endif
+            break;
+        case DASHIO_CONTROL_RESET:
+            LOG_DBG("Rx: Reset Request\n");
+#if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
+            safe_reset();
 #endif
             break;
         case DASHIO_CONTROL_LOG:

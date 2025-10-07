@@ -5,6 +5,10 @@
 #include <string.h>
 #include <stdlib.h>
 
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+    extern k_tid_t dsm_task_tid;
+#endif
+
 // Switch-based version that can handle up to 16 chars with length parameter
 uint64_t fnv1a_hash(const char* str, size_t len) {
     uint64_t hash = 0xcbf29ce484222325ULL;
@@ -357,3 +361,19 @@ void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashi
 }
 
 
+void safe_reset() {
+
+    LOG_WRN("Preparing for safe reboot...\n");
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+    // 1. Stop any tasks that write to NVS
+    // Abort dsm thread
+    if (dsm_task_tid) {
+        k_thread_abort(dsm_task_tid);
+        dsm_task_tid = 0;
+    }
+    // 2. Wait for pending operations
+    k_msleep(200);
+#endif
+    LOG_WRN("Rebooting...\n");
+    sys_reboot(SYS_REBOOT_COLD);
+}

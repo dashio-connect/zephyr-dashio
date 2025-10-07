@@ -16,7 +16,7 @@ LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_DSM_LOG_LEVEL);
 /* NVS IDs for storage items */
 #define NVS_ID_METADATA      0
 
-static k_tid_t dsm_task_tid = 0;
+k_tid_t dsm_task_tid = 0;
 
 K_THREAD_STACK_DEFINE(dsm_task_stack_area, CONFIG_DASHIO_DSM_STACK_SIZE);
 struct k_thread dsm_task_thread_data;

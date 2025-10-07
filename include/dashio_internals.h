@@ -520,8 +520,8 @@ int sequence_wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_time
  * Note sscanf free version as sscanf crashes the nrf5340
  */
 time_t parse_iso8601_utc(const char *iso_str);
-
 void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashio_controls_t event_control, const dashio_event_type event);
+void safe_reset();
 // Conditional function definitions
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
 int dashio_store_wifi_credentials(const char* ssid, const char* password);

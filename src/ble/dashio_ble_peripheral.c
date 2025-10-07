@@ -558,14 +558,10 @@ static void on_connected(struct bt_conn *conn, uint8_t err) {
             if (!update_mtu(conn)) {
                 err = bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
             } else {
-                //k_sleep(K_MSEC(200));  // Delay added to avoid link layer collisions.
                 update_data_length(conn);
-                //k_sleep(K_MSEC(200));  // Delay added to avoid link layer collisions.
                 update_phy(conn);
-                //k_sleep(K_MSEC(200));  // Delay added to avoid link layer collisions.
                 printk("Requesting connection power: %d db\n", handle);
                 set_tx_power(BT_HCI_VS_LL_HANDLE_TYPE_CONN, handle, conn_power);
-                //adv_start();
             }
         }
         adv_start();

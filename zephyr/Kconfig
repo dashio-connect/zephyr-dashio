@@ -77,6 +77,12 @@ if DASHIO
 		help
 			Specify the partition label for to use for time series data storage.
 
+	config DASHIO_APP_RESET
+		bool "Allow dashio app to reset device"
+		default false
+		help
+			Allow the App to reset the device.
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool
