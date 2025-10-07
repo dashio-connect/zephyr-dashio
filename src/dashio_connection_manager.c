@@ -15,6 +15,10 @@
     #endif
     #if IS_ENABLED(CONFIG_DASHIO_MQTT)
         #include <dashio_mqtt_conn.h>
+
+        static char dash_username[32];
+        static char dash_password[32];
+
         static bool mqtt_is_initialized = false;
     #endif
 #endif
@@ -456,7 +460,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
 #endif
             break;
         case DASHIO_EVENT_NET:
-                printk("DASHIO_EVENT_NET\n");
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
                 printk("DASHIO_EVENT_NET: %d\n", x_message->control_data.dashio_event);
                 switch(rx_message->control_data.dashio_event){

@@ -18,9 +18,6 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 
 extern dashio_device_t dashio_device;
 
-static char dash_username[32];
-static char dash_password[32];
-
 dashio_rx_msg_t network_msg;
 
 static void send_net_event(dashio_event_type net_event) {
