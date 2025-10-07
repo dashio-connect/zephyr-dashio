@@ -436,7 +436,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
             LOG_DBG("Rx: DASHIO");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
             dashio_set_dash_login(&rx_message->dashio_from_connection, rx_message->control_data.credentials.credential, rx_message->control_data.credentials.password);
-
 #endif
             break;
         case DASHIO_EVENT_MQTT:
@@ -459,6 +458,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
         case DASHIO_EVENT_NET:
                 printk("DASHIO_EVENT_NET\n");
 #if IS_ENABLED(DASHIO_NETWORKING)
+                printk("DASHIO_EVENT_NET: %d\n", x_message->control_data.dashio_event);
                 switch(rx_message->control_data.dashio_event){
                     case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
     #if IS_ENABLED(CONFIG_DASHIO_MQTT)
@@ -493,7 +493,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
 #endif
 
             break;
-
         case DASHIO_EVENT_WIFI:
 #if IS_ENABLED(DASHIO_WIFI)
 #endif
