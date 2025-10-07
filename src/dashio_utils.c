@@ -349,7 +349,7 @@ void dashio_rx_message_reset(dashio_rx_message_t* dm) {
 
 
 // Assumes destination is properly setup by caller
-static void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashio_controls_t event_control, const dashio_event_type event) {
+void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashio_controls_t event_control, const dashio_event_type event) {
     msg->device_id_hash = device_id_hash;
     msg->control_type = event_control;
     msg->control_data.dashio_event = event;
