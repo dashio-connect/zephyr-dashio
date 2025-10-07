@@ -279,8 +279,11 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t* src, dashio_rx_msg_t* dst) {
         case DASHIO_CONTROL_SELECTOR:
             dst->control_data.rx_int_value = src->control_data.rx_int_value;
             break;
-        case DASHIO_CONTROL_MQTT:
-            dst->control_data.mqtt_event = src->control_data.mqtt_event;
+        case DASHIO_EVENT_MQTT:
+        case DASHIO_EVENT_BLE:
+        case DASHIO_EVENT_NET:
+        case DASHIO_EVENT_WIFI:
+            dst->control_data.dashio_event = src->control_data.dashio_event;
             break;
         default:
             break;
@@ -349,7 +352,7 @@ void dashio_rx_message_reset(dashio_rx_message_t* dm) {
 static void send_event(dashio_rx_msg_t *msg, dashio_controls_t event_control, dashio_event_type event) {
     ms->device_id_hash = dashio_device.device_id_hash;
     msg->control_type = event_control;
-    msg->control_data.mqtt_event = event;
+    msg->control_data.dashio_event = event;
     send_rx_msg_to_dcm(msg);
 }
 
