@@ -38,8 +38,17 @@ typedef enum {
     DASHIO_MQTT_EVT_MESSAGE_RECEIVED,
     DASHIO_MQTT_EVT_PUBLISH_ACK,
     DASHIO_MQTT_EVT_TLS_ERROR,
-    DASHIO_MQTT_EVT_ERROR
-} dashio_mqtt_event_type;
+    DASHIO_MQTT_EVT_ERROR,
+    DASHIO_WIFI_EVT_CONNECTED,
+    DASHIO_WIFI_EVT_DISCONNECTED,
+    DASHIO_BLE_EVT_CONNECTED,
+    DASHIO_BLE_EVT_DISCONNECTED,
+    DASHIO_BLE_EVT_CONNECTED,
+    DASHIO_BLE_EVT_DISCONNECTED,
+    DASHIO_NET_EVT_IPV4_ADDR_ADD,
+    DASHIO_NET_EVT_IPV4_DHCP_BOUND
+} dashio_event_type;
+
 
 typedef struct {
     dashio_connection_type connection;
@@ -77,7 +86,7 @@ typedef struct {
         dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
         dashio_cfg_request_msg_t cfg_request; // CFG
         dashio_credentials_t credentials;     // DASHIO, WIFI
-        dashio_mqtt_event_type mqtt_event;    // MQTT
+        dashio_event_type dashio_event;         // MQTT, WIFI, NET, BLE EVENTs
         float rx_float_value;                 // KNOB, SLDR
         char *text;                           // TEXT, CLR, NAME
         int rx_int_value;                     // SLCTR

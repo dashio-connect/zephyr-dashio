@@ -1,6 +1,8 @@
 // dashio_network.c
-#include "dashio_network.h"
+#include <dashio_network.h>
+#include <dashio.h>
 #include <string.h>
+#include <dashio_internals.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
     #include <dashio_mqtt_conn.h>
@@ -14,38 +16,33 @@ static dashio_net_event_cb_t net_event_callback = NULL;
 #define DASH_WIFI_EVENT_MASK \
 (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
-static bool mqtt_is_initialized = false;  // Add this global flag
-
-static struct k_work mqtt_init_work;
 extern dashio_device_t dashio_device;
 
 static char dash_username[32];
 static char dash_password[32];
 
-static void mqtt_init_work_handler(struct k_work *work)
-{
-    printk("Loading Dash credentials from PSA...\n");
-    int err = dashio_load_dash_credentials(dash_username, 32, dash_password, 32);
+dashio_rx_msg_t network_msg;
 
-    if (err) {
-        printk("Failed to load dash credentials: %d\n", err);
-        return;
-    }
-    bool result = mqtt_conn_init(dash_username, dash_password);
-    if (result) {
-        mqtt_is_initialized = true;
-    }
+static void send_net_event(dashio_event_type net_event){
+    dashio_conn_all_init(&network_msg.dashio_from_connection);
+    send_event(&network_msg, DASHIO_EVENT_NET, net_event);
+}
+
+static void send_wifi_event(dashio_event_type net_event){
+    dashio_conn_all_init(&network_msg.dashio_from_connection);
+    send_event(&network_msg, DASHIO_EVENT_WIFI, net_event);
 }
 
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
                               void *info, size_t len, void *user_data)
 {
-    printk("!!! DASHIO HANDLER CALLED !!!\n");
+    printk("DASHIO NET HANDLER CALLED\n");
     printk("Event: 0x%016llx\n", mgmt_event);
 
     switch (mgmt_event) {
         case NET_EVENT_IPV4_ADDR_ADD:
             printk("IPv4 address added\n");
+            send_net_event(DASHIO_NET_EVT_IPV4_ADDR_ADD);
             break;
         case NET_EVENT_IPV4_DHCP_BOUND:
             printk("DHCP bound\n");
@@ -56,32 +53,7 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             } else {
                 printk("Interface is already up\n");
             }
-            #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-                if (mqtt_is_initialized) {
-                    printk("MQTT already connected, skipping initialization\n");
-                    break;
-                }
-                if (mqtt_is_initialized) {
-                    printk("MQTT already connected, skipping initialization\n");
-                    break;
-                }
-                #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-                    k_work_submit(&mqtt_init_work);
-                #else
-                    int err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
-                    if (err) {
-                        printk("mqtt connect err: %d\n", err);
-                    } else {
-                        mqtt_is_initialized = true;
-                    }
-                #endif
-            #endif
-            break;
-        case NET_EVENT_WIFI_CONNECT_RESULT:
-            printk("Wi-Fi connect result\n");
-            break;
-        case NET_EVENT_WIFI_DISCONNECT_RESULT:
-            printk("Wi-Fi disconnect result\n");
+            send_net_event(DASHIO_NET_EVT_IPV4_DHCP_BOUND);
             break;
         default:
             printk("Unknown event: 0x%016llx\n", mgmt_event);
@@ -91,15 +63,17 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
 static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface,
                                     void *info, size_t len, void *user_data)
 {
-    printk(">>> WIFI EVENT <<<\n");
+    printk("DASHIO WIFI EVENT HANDLER\n");
     printk("Event: 0x%016llx\n", mgmt_event);
 
     switch (mgmt_event) {
         case NET_EVENT_WIFI_CONNECT_RESULT:
             printk("Wi-Fi connect result\n");
+            send_wifi_event(DASHIO_WIFI_EVT_CONNECTED);
             break;
         case NET_EVENT_WIFI_DISCONNECT_RESULT:
             printk("Wi-Fi disconnect result\n");
+            send_wifi_event(DASHIO_WIFI_EVT_DISCONNECTED);
             break;
         default:
             printk("Unknown Wi-Fi event: 0x%016llx\n", mgmt_event);
@@ -117,10 +91,6 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 {
     printk("=== DASHIO NET INIT (setting callback) ===\n");
     net_event_callback = callback;
-
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-    k_work_init(&mqtt_init_work, mqtt_init_work_handler);
-#endif
 
 #ifdef CONFIG_DASHIO_ETHERNET
     dashio_ethernet_init();

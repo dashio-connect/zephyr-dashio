@@ -4,6 +4,7 @@
 #include <zephyr/kernel.h>             // For k_malloc, k_free, k_strdup, etc.
 #include <zephyr/sys/util.h>           // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
+#include <dashio.h>
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
     #include <dashio_ble_peripheral.h>
 #endif
@@ -12,7 +13,13 @@
     #if IS_ENABLED(CONFIG_DASHIO_TCP)
         #include <dashio_tcp_conn.h>
     #endif
+    #if IS_ENABLED(CONFIG_DASHIO_MQTT)
+        #include <dashio_mqtt_conn.h>
+        static bool mqtt_is_initialized = false;
+    #endif
 #endif
+
+
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -452,10 +459,10 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
 
 #endif
             break;
+        case DASHIO_EVENT_MQTT:
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-        case DASHIO_CONTROL_MQTT: {
-                printk("DASHIO MQTT EVENT: %d\n", rx_message->control_data.mqtt_event);
-                switch(rx_message->control_data.mqtt_event){
+            printk("DASHIO MQTT EVENT: %d\n", rx_message->control_data.dashio_event);
+                switch(rx_message->control_data.dashio_event){
                     case DASHIO_MQTT_EVT_CONNECTED:
                         printk("Sending announce\n");
                         dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection, dashio_device.device_id);
@@ -463,9 +470,53 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
                     case DASHIO_MQTT_EVT_DISCONNECTED:
                         break;
                 }
-            }
-            break;
 #endif
+            break;
+        case DASHIO_EVENT_BLE:
+#if IS_ENABLED(CONFIG_DASHIO_BLE)
+#endif
+            break;
+        case DASHIO_EVENT_NET:
+#if IS_ENABLED(DASHIO_NETWORKING)
+                switch(rx_message->control_data.dashio_event){
+                    case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
+    #if IS_ENABLED(CONFIG_DASHIO_MQTT)
+                        if (mqtt_is_initialized) {
+                            printk("MQTT already connected, skipping initialization\n");
+                            break;
+                        }
+        #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+                        printk("Loading Dash credentials from PSA...\n");
+                        int err = dashio_load_dash_credentials(dash_username, 32, dash_password, 32);
+                        if (err) {
+                            printk("Failed to load dash credentials: %d\n", err);
+                            break;
+                        }
+                        bool result = mqtt_conn_init(dash_username, dash_password);
+                        if (result) {
+                            mqtt_is_initialized = true;
+                        }
+        #else
+                        err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME, CONFIG_DASHIO_DASH_USERNAME);
+                        if (err) {
+                            printk("mqtt connect err: %d\n", err);
+                        } else {
+                            mqtt_is_initialized = true;
+                        }
+                    break;
+        #endif
+    #endif
+                case DASHIO_NET_EVT_IPV4_ADDR_ADD:
+                    break;
+                }
+#endif
+
+            break;
+
+        case DASHIO_EVENT_WIFI:
+#if IS_ENABLED(DASHIO_WIFI)
+#endif
+            break;
         case DASHIO_CONTROL_LOG:
         case DASHIO_CONTROL_TIME_GRAPH:
         case DASHIO_CONTROL_MAP:

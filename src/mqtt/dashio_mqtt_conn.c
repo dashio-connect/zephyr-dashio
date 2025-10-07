@@ -60,10 +60,17 @@ static struct mqtt_utf8 mqtt_password;
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
+// For Internal MQTT messages
+dashio_rx_msg_t mqtt_msg;
+
+static void send_mqtt_event(dashio_event_type mqtt_event){
+    dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_NONE);
+    send_event(&mqtt_msg, DASHIO_EVENT_MQTT, mqtt_event);
+}
+
 /* MQTT event handler */
 static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struct mqtt_evt *evt)
 {
-    dashio_rx_msg_t completed_msg;
     switch (evt->type) {
     case MQTT_EVT_CONNACK:
         printk("=== MQTT CONNACK Event ===\n");
@@ -74,22 +81,14 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         if (evt->result == 0) {
             printk("MQTT client connected!\n");
             mqtt_connected = true;
-
             int ret = dashio_mqtt_subscribe_topic(dash_sub_topic);
             if (ret != 0) {
                 printk("Failed to subscribe to topic %s: %d\n", dash_sub_topic, ret);
-            } else {
-                printk("Subscribed to topic: %s\n", dash_sub_topic);
             }
         } else {
             printk("MQTT connect failed!\n");
             printk("evt->result: %d\n", evt->result);
-
-            dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_ANNOUNCE);
-            completed_msg.device_id_hash = dashio_device.device_id_hash;
-            completed_msg.control_type = DASHIO_CONTROL_MQTT;
-            completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
-            send_rx_msg_to_dcm(&completed_msg);
+            send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
             mqtt_connected = false;
         }
         break;
@@ -97,10 +96,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
     case MQTT_EVT_DISCONNECT:
         printk("MQTT client disconnected: %d\n", evt->result);
         dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_NONE);
-        completed_msg.device_id_hash = dashio_device.device_id_hash;
-        completed_msg.control_type = DASHIO_CONTROL_MQTT;
-        completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_DISCONNECTED;
-        send_rx_msg_to_dcm(&completed_msg);
+        send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
         mqtt_connected = false;
         break;
 
@@ -189,16 +185,12 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
         break;
 
     case MQTT_EVT_PUBACK:
-        printk("MQTT PUBACK received\n");
+        send_mqtt_event(DASHIO_MQTT_EVT_PUBLISH_ACK);
         break;
 
     case MQTT_EVT_SUBACK:
         printk("MQTT SUBACK received\n");
-        dashio_conn_mqtt_init(&completed_msg.dashio_from_connection, DASHIO_MQTT_ANNOUNCE);
-        completed_msg.device_id_hash = dashio_device.device_id_hash;
-        completed_msg.control_type = DASHIO_CONTROL_MQTT;
-        completed_msg.control_data.mqtt_event = DASHIO_MQTT_EVT_CONNECTED;
-        send_rx_msg_to_dcm(&completed_msg);
+        send_mqtt_event(DASHIO_MQTT_EVT_CONNECTED);
         break;
 
     case MQTT_EVT_PINGRESP:

@@ -343,3 +343,14 @@ void dashio_rx_message_reset(dashio_rx_message_t* dm) {
         dm->completed_msg->dashio_from_connection = dm->dashio_connection;
     }
 }
+
+
+// Assumes destination is properly setup by caller
+static void send_event(dashio_rx_msg_t *msg, dashio_controls_t event_control, dashio_event_type event) {
+    ms->device_id_hash = dashio_device.device_id_hash;
+    msg->control_type = event_control;
+    msg->control_data.mqtt_event = event;
+    send_rx_msg_to_dcm(msg);
+}
+
+
