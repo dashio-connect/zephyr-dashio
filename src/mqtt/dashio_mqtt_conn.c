@@ -65,7 +65,7 @@ dashio_rx_msg_t mqtt_msg;
 
 static void send_mqtt_event(dashio_event_type mqtt_event){
     dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_NONE);
-    send_event(&mqtt_msg, DASHIO_EVENT_MQTT, mqtt_event);
+    send_event(&mqtt_msg, dashio_device.device_id_hash, DASHIO_EVENT_MQTT, mqtt_event);
 }
 
 /* MQTT event handler */

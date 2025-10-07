@@ -23,19 +23,17 @@ static char dash_password[32];
 
 dashio_rx_msg_t network_msg;
 
-static void send_net_event(dashio_event_type net_event){
+static void send_net_event(dashio_event_type net_event) {
     dashio_conn_all_init(&network_msg.dashio_from_connection);
-    send_event(&network_msg, DASHIO_EVENT_NET, net_event);
+    send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_NET, net_event);
 }
 
-static void send_wifi_event(dashio_event_type net_event){
+static void send_wifi_event(dashio_event_type net_event) {
     dashio_conn_all_init(&network_msg.dashio_from_connection);
-    send_event(&network_msg, DASHIO_EVENT_WIFI, net_event);
+    send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_WIFI, net_event);
 }
 
-static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
-                              void *info, size_t len, void *user_data)
-{
+static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info, size_t len, void *user_data) {
     printk("DASHIO NET HANDLER CALLED\n");
     printk("Event: 0x%016llx\n", mgmt_event);
 
@@ -60,8 +58,8 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface,
             break;
     }
 }
-static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface,
-                                    void *info, size_t len, void *user_data)
+
+static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info, size_t len, void *user_data)
 {
     printk("DASHIO WIFI EVENT HANDLER\n");
     printk("Event: 0x%016llx\n", mgmt_event);
@@ -81,10 +79,8 @@ static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface,
     }
 }
 
-
 NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
 NET_MGMT_REGISTER_EVENT_HANDLER(wifi_handler, DASH_WIFI_EVENT_MASK, dash_wifi_event_handler, NULL);
-
 
 // Set the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
