@@ -87,7 +87,6 @@ int dashio_net_init(dashio_net_event_cb_t callback)
 {
     printk("=== DASHIO NET INIT (setting callback) ===\n");
     net_event_callback = callback;
-    network_msg.device_id_hash = dashio_device.device_id_hash;
 #ifdef CONFIG_DASHIO_ETHERNET
     dashio_ethernet_init();
 #endif
