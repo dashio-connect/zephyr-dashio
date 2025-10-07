@@ -491,8 +491,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
                 case DASHIO_NET_EVT_IPV4_ADDR_ADD:
                     break;
                 }
+                default:
+                    break;
 #endif
-
             break;
         case DASHIO_EVENT_WIFI:
 #if IS_ENABLED(CONFIG_DASHIO_WIFI)
