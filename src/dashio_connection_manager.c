@@ -457,7 +457,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message) {
             break;
         case DASHIO_EVENT_NET:
                 printk("DASHIO_EVENT_NET\n");
-#if IS_ENABLED(DASHIO_NETWORKING)
+#if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
                 printk("DASHIO_EVENT_NET: %d\n", x_message->control_data.dashio_event);
                 switch(rx_message->control_data.dashio_event){
                     case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
