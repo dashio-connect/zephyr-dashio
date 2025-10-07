@@ -632,6 +632,8 @@ bool mqtt_conn_init(const char *username, const char *password) {
         return false;
     }
 
+    mqtt_msg.device_id_hash = dashio_device.device_id_hash;
+
     ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control", (char *)mqtt_user_name.utf8, dashio_device.device_id);
     if (ret >= sizeof(dash_sub_topic)) {
         printk("Subscription topic too long\n");
