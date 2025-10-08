@@ -15,6 +15,87 @@
 extern "C" {
 #endif
 
+#define DASHIO_CONTROL_ID_LEN 8
+
+#if IS_DEFINED(CONFIG_DASHIO_CHART)
+
+    #define DASHIO_CHART_MAX_LINE_NAME_LEN 32
+
+    typedef enum {
+        DASHIO_CHART_LINE_TYPE_DELETE,
+        DASHIO_CHART_LINE_TYPE_LINE,
+        DASHIO_CHART_LINE_TYPE_BAR,
+        DASHIO_CHART_LINE_TYPE_SEGBAR,
+        DASHIO_CHART_LINE_TYPE_PEAKBAR
+    } dashio_chart_line_type_t;
+
+    typedef struct {
+        char name[DASHIO_CHART_MAX_LINE_NAME_LEN];
+        dashio_chart_line_type_t line_type;
+        dashio_color_t color;
+        float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
+        uint16_t data_count;
+        bool right_axis;
+    } dashio_chart_line_t;
+
+    typedef struct {
+        char control_id[DASHIO_CONTROL_ID_LEN];
+        char line_ids[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES][DASHIO_CONTROL_ID_LEN];
+        chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
+        uint8_t line_count;
+    } dashio_chart_control_t;
+
+    /**
+     * @brief Initialize a chart control
+     *
+     * @param chart Pointer to chart control structure
+     * @param control_id Control identifier string
+     */
+    void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id);
+
+    /**
+     * @brief Add a line to the chart
+     *
+     * @param chart Pointer to chart control structure
+     * @param line_id Unique line identifier
+     * @param name Line name for display
+     * @param line_type Type of line (LINE, BAR, SCATTER)
+     * @param color Line color
+     * @param right_axis Use right Y-axis if true
+     * @return int 0 on success, -1 on failure
+     */
+    int dashio_chart_add_line(dashio_chart_control_t *chart,
+                    const char *line_id,
+                    const char *name,
+                    dashio_chart_line_type_t line_type,
+                    dashio_color_t color,
+                    bool right_axis);
+
+    /**
+     * @brief Add data points to a specific line
+     *
+     * @param chart Pointer to chart control structure
+     * @param line_id Line identifier
+     * @param data Array of data points
+     * @param count Number of data points
+     * @return int 0 on success, -1 on failure
+     */
+    int dashio_chart_add_data(dashio_chart_control_t *chart,
+                    const char *line_id,
+                    const float *data,
+                    uint16_t count);
+
+    /**
+     * @brief Clear all data from a specific line
+     *
+     * @param chart Pointer to chart control structure
+     * @param line_id Line identifier
+     * @return int 0 on success, -1 on failure
+     */
+    int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
+
+#endif
+
 typedef enum {
     DASHIO_TCP_CONN,
     DASHIO_BLE_PERIPHERAL_CONN,

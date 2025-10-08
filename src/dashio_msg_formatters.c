@@ -387,7 +387,6 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
     return -ENOMEM;
 }
 
-
 int make_chart_msg_hdr(
     const char *control_id,
     char *result_msg,

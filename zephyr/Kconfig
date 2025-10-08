@@ -416,4 +416,24 @@ if DASHIO
 		help
 			Layout revision number for 3 column screen configs.
 
+
+	config DASHIO_CHART
+		bool "Include Dashio Chart Control"
+		default n
+		help
+			Provide support for Dashio Charts
+
+	if DASHIO_CHART
+		config DASHIO_MAX_NUMBER_CHART_LINES
+			int "Maximum number of chart lines"
+			default 4
+			help
+				The maximum number of lines a chart can have.
+
+		config DASHIO_MAX_NUMBER_CHART_DATA_POINTS
+			int "Maximum number of data points in a chart line"
+			default 128
+			help
+				The maximum number of points in a chart line.
+	endif
 endif # DASHIO
