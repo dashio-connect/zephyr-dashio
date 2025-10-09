@@ -86,9 +86,7 @@ int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line
     return 0;
 }
 
-// TODO: redo this for the pool buffers.
-
-int chart_get_state(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index) {
+int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index) {
     size_t offset = 0;
     int written;
     int total_sent = 0;
