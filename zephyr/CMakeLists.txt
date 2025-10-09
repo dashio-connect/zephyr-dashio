@@ -87,6 +87,11 @@ if(CONFIG_DASHIO)
             ../src/ble/ble_power.c
         )
     endif()
+    if(CONFIG_DASHIO_CHART)
+        zephyr_library_sources(
+            ../src/chart/dashio_chart.c
+        )
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c
