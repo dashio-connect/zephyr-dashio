@@ -524,6 +524,7 @@ void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashi
 void safe_reset();
 const char* dashio_color_to_str(dashio_color_t color);
 void sanitize_string(char *dest, const char *src, size_t max_len);
+int send_pool_message(uint8_t pool_index);
 // Conditional function definitions
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
 int dashio_store_wifi_credentials(const char* ssid, const char* password);

@@ -377,6 +377,10 @@ void unlock_message_after_read(dashio_tx_message_t *msg)
     }
 }
 
+int send_pool_message(uint8_t pool_index) {
+    return send_message_internal(&message_pool[pool_index]);
+}
+
 void dashio_send_who(const dashio_connection_t *dashio_to_connection){
     if (dashio_to_connection == NULL){
         return;

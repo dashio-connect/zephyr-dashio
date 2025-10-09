@@ -87,23 +87,38 @@ int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line
 }
 
 // TODO: redo this for the pool buffers.
-int dashio_chart_get_state(dashio_chart_control_t *chart, char *buffer, size_t buffer_size)
-{
+
+int chart_get_state(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index) {
     size_t offset = 0;
     int written;
+    int total_sent = 0;
+    // Reserve some space for safety margin before buffer overflow
+    const size_t safety_margin = 64;
+    const size_t max_fill = buffer_size - safety_margin;
 
     for (uint8_t i = 0; i < chart->line_count; i++) {
         chart_line_t *line = &chart->lines[i];
         const char *axis_side = line->right_axis ? "right" : "left";
 
+        // Check if we need to send before writing header
+        // Estimate: header is typically < 100 bytes
+        if (offset > max_fill - 100) {
+            buffer[offset] = '\0';
+            if (send_pool_message(pool_index) != 0) {
+                return -1;
+            }
+            total_sent += offset;
+            offset = 0;
+        }
+
         // Write control header + line ID + line info
         written = snprintf(buffer + offset, buffer_size - offset,
-                          "\tCHRT\t%s\t%s\t%s\t%d\t%d\t%s\t",
+                          "\tCHRT\t%s\t%s\t%s\t%d\t%s\t%s\t",
                           chart->control_id,
                           chart->line_ids[i],
                           line->name,
                           line->line_type,
-                          line->color,
+                          dashio_color_to_str(line->color),
                           axis_side);
 
         if (written < 0 || (size_t)written >= buffer_size - offset) {
@@ -113,6 +128,17 @@ int dashio_chart_get_state(dashio_chart_control_t *chart, char *buffer, size_t b
 
         // Write data points
         for (uint16_t j = 0; j < line->data_count; j++) {
+            // Check if we're approaching buffer limit
+            // Estimate: each float is ~12 bytes max ("xxx.xxx\t" or "xxx.xxx")
+            if (offset > max_fill - 15) {
+                buffer[offset] = '\0';
+                if (send_pool_message(pool_index) != 0) {
+                    return -1;
+                }
+                total_sent += offset;
+                offset = 0;
+            }
+
             written = snprintf(buffer + offset, buffer_size - offset,
                              "%.3f%s",
                              line->data[j],
@@ -124,6 +150,16 @@ int dashio_chart_get_state(dashio_chart_control_t *chart, char *buffer, size_t b
             offset += written;
         }
 
+        // Check if we can fit the newline
+        if (offset > max_fill - 2) {
+            buffer[offset] = '\0';
+            if (send_pool_message(pool_index) != 0) {
+                return -1;
+            }
+            total_sent += offset;
+            offset = 0;
+        }
+
         // Add newline
         if (offset + 1 >= buffer_size) {
             return -1;
@@ -131,6 +167,14 @@ int dashio_chart_get_state(dashio_chart_control_t *chart, char *buffer, size_t b
         buffer[offset++] = '\n';
     }
 
-    buffer[offset] = '\0';
-    return offset;
+    // Send any remaining data
+    if (offset > 0) {
+        buffer[offset] = '\0';
+        if (send_pool_message(pool_index) != 0) {
+            return -1;
+        }
+        total_sent += offset;
+    }
+
+    return total_sent;
 }

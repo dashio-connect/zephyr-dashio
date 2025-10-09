@@ -45,16 +45,16 @@ if DASHIO
 			Allow the App to set the device Name
 
 	config DASHIO_DCM_STACK_SIZE
-		int "Dashio Connection Manager Thread stack size"
+		int "DashIO Connection Manager Thread stack size"
 		default 3072
 		help
 			Connection manager thread stack size
 
 	config DASHIO_STORAGE_MANAGER
-		bool "Use Dashio Storage manager to store time series data"
+		bool "Use DashIO Storage manager to store time series data"
 		default false
 		help
-			Dashio Storage manager to store time series data in NVS
+			DashIO Storage manager to store time series data in NVS
 
 	config DASHIO_DSM_LOG_LEVEL
 		int "DashIO Storage Manager log level"
@@ -64,11 +64,11 @@ if DASHIO
 			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
 	config DASHIO_DSM_STACK_SIZE
-		int "Dashio Storage Manager Thread stack size"
+		int "DashIO Storage Manager Thread stack size"
 		depends on DASHIO_STORAGE_MANAGER
 		default 3072
 		help
-			Dashio Storage Manager Thread stack size.
+			DashIO Storage Manager Thread stack size.
 
 	config DASHIO_DSM_PARTITION_LABEL
 		string "NVS Partition to use for time series data storage"
@@ -255,14 +255,14 @@ if DASHIO
 			Max number of BLE clients.
 
 	config DASHIO_BLE_STACK_SIZE
-		int "Dashio BLE Thread stack size"
+		int "DashIO BLE Thread stack size"
 		depends on DASHIO_BLE
 		default 2048
 		help
 			BLE thread stack size.
 
 	config DASHIO_MQTT
-		bool "Enable MQTT connection"
+		bool "Enable MQTT connection to the Dash Server"
 		default n
 		select DASHIO_NETWORKING
 		select MQTT_LIB
@@ -310,8 +310,7 @@ if DASHIO
 		select RANDOM_GENERATOR
 		select POSIX_API if POSIX_API_DEFAULT
 		help
-			Enable MQTT protocol support for DashIO. TLS/SSL encryption
-			is mandatory for secure communication with DashIO servers.
+			Enable MQTT protocol support to connect to the DashIO server.
 
 	config DASHIO_MQTT_RX_STACK_SIZE
 		int "MQTT RX thread stack size"
@@ -337,13 +336,13 @@ if DASHIO
 				Heap size for mbedTLS operations. Adjust based on your needs.
 
 		config DASHIO_DASH_USERNAME
-			string "Dash MQTT username"
+			string "Dash server username"
 			default ""
 			help
 				Dash MQTT username.
 
 		config DASHIO_DASH_PASSWORD
-			string "Dash MQTT password"
+			string "Dash server password"
 			default ""
 			help
 				Dash MQTT password.
@@ -351,7 +350,7 @@ if DASHIO
 	endif # DASHIO_MQTT
 
 	config DASHIO_STORAGE_MANAGER
-		bool "Enable Dashio Storage Manager"
+		bool "Enable DashIO Storage Manager"
 		select ZCBOR
 		select ZCBOR_CANONICAL
 		select POSIX_API
@@ -418,10 +417,10 @@ if DASHIO
 
 
 	config DASHIO_CHART
-		bool "Include Dashio Chart Control"
+		bool "Include DashIO Chart Control"
 		default n
 		help
-			Provide support for Dashio Charts
+			Provide support for DashIO Charts
 
 	if DASHIO_CHART
 		config DASHIO_MAX_NUMBER_CHART_LINES
