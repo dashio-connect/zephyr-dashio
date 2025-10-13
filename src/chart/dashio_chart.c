@@ -12,6 +12,8 @@
 #include <stdio.h>
 #include <ctype.h>
 
+extern dashio_device_t dashio_device;
+
 void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 {
     memset(chart, 0, sizeof(cdashio_hart_control_t));
@@ -176,3 +178,5 @@ int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, ui
 
     return total_sent;
 }
+
+#endif // CHART_CONTROL_H

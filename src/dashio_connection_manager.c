@@ -388,7 +388,9 @@ bool dashio_init(const char *device_type, const char *device_name) {
         0,
         K_NO_WAIT
     );
-     k_thread_name_set(dcm_tid, "DashIO Connection Manager");
+#if IS_DEFINED(CONFIG_THREAD_NAME)
+    k_thread_name_set(dcm_tid, "DashIO Connection Manager");
+#endif
     return true;
 }
 

@@ -590,8 +590,9 @@ bool tcp_conn_init(void) {
         0,
         K_NO_WAIT
     );
+#if IS_DEFINED(CONFIG_THREAD_NAME)
     k_thread_name_set(tcp_accept_tid, "DashIO TCP Accept");
-
+#endif
     // Create main TCP thread
     tcp_task_tid = k_thread_create(
         &tcp_task_thread_data,
@@ -603,8 +604,9 @@ bool tcp_conn_init(void) {
         0,
         K_NO_WAIT
     );
+#if IS_DEFINED(CONFIG_THREAD_NAME)
     k_thread_name_set(tcp_task_tid, "DashIO TCP Conn");
-
+#endif
     // Create ZBus subscriber thread
     tcp_zbus_tid = k_thread_create(
         &tcp_zbus_thread_data,
@@ -616,8 +618,13 @@ bool tcp_conn_init(void) {
         0,
         K_NO_WAIT
     );
+#if IS_DEFINED(CONFIG_THREAD_NAME)
     k_thread_name_set(tcp_zbus_tid, "DashIO TCP ZBus");
-
+#endif
     printk("TCP connection init successful\n");
     return true;
 }
+
+
+
+

@@ -19,7 +19,7 @@ extern "C" {
 
 #if IS_DEFINED(CONFIG_DASHIO_CHART)
 
-    #define DASHIO_CHART_MAX_LINE_NAME_LEN 32
+    #define DASHIO_CHART_MAX_LINE_NAME_LEN 12
 
     typedef enum {
         DASHIO_CHART_LINE_TYPE_DELETE,
@@ -31,6 +31,7 @@ extern "C" {
 
     typedef struct {
         char name[DASHIO_CHART_MAX_LINE_NAME_LEN];
+        char line_id[DASHIO_CONTROL_ID_LEN];
         dashio_chart_line_type_t line_type;
         dashio_color_t color;
         float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
@@ -40,7 +41,6 @@ extern "C" {
 
     typedef struct {
         char control_id[DASHIO_CONTROL_ID_LEN];
-        char line_ids[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES][DASHIO_CONTROL_ID_LEN];
         chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
         uint8_t line_count;
     } dashio_chart_control_t;
@@ -93,6 +93,30 @@ extern "C" {
      * @return int 0 on success, -1 on failure
      */
     int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
+
+#endif
+#if IS_DEFINED(CONFIG_DASHIO_TABLE)
+
+    #define DASHIO_TABLE_MAX_RAW_NAME_LEN 12
+    #define DASHIO_TABLE_MAX_ITEM_LEN 16
+
+    typedef struct {
+        char[DASHIO_TABLE_MAX_ITEM_LEN] str_data;
+    } dashio_row_data_t
+
+    typedef struct {
+        char label[DASHIO_TABLE_MAX_RAW_NAME_LEN];
+        char units[DASHIO_TABLE_MAX_RAW_NAME_LEN];
+        dashio_row_data_t row_data[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS];
+        uint16_t column_data_count;
+    } dashio_table_row_t;
+
+    typedef struct {
+        char control_id[DASHIO_CONTROL_ID_LEN];
+        dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
+
+        uint8_t row_count;
+    } dashio_table_control_t;
 
 #endif
 

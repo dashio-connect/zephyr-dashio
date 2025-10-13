@@ -1,6 +1,9 @@
 #include <dashio_internals.h>
 #include <zephyr/sys/printk.h>
 
+
+#define SMALLEST_FLOAT_VALUE 1.0e-10f
+
 extern dashio_device_t dashio_device;
 
 int make_who_msg(const char *device_type, const char *device_name, const char *revision, char *result_msg, ssize_t result_msg_len){
@@ -387,69 +390,149 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
     return -ENOMEM;
 }
 
-int make_chart_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
 
-    return _make_control_hdr("CHRT", control_id, result_msg, result_msg_len);
+int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, uint8_t blue, char *result_msg, ssize_t result_msg_len)
+{
+    char color_value[8];  // "#rrggbb\0"
+    int required_len;
+
+    snprintf(color_value, sizeof(color_value), "#%02x%02x%02x", red, green, blue);
+
+    required_len = strlen(dashio_device.device_id) +  strlen(control_id) + strlen(color_value) + 9;
+
+    if (result_msg_len < required_len) {
+        return -1;
+    }
+
+    snprintf(result_msg, result_msg_len, "\t%s\tCLR\t%s\t%s\n", dashio_device.device_id, control_id, color_value);
+
+    return 0;
 }
 
-int make_color_picker_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("CLR", control_id, result_msg, result_msg_len);
+void formatFloat(char *buffer, size_t buffer_len, float value) {
+    if (isnan(value)) {
+        snprintf(buffer, buffer_len, "nan");
+    } else if (fabsf(value) < SMALLEST_FLOAT_VALUE) {
+        snprintf(buffer, buffer_len, "0");
+    } else {
+        if ((fabsf(value) < 1.0f) || (fabsf(value) >= 100000.0f)) {
+            snprintf(buffer, buffer_len, "%5.2e", value);
+        } else {
+            snprintf(buffer, buffer_len, "%5.2f", value);
+        }
+    }
 }
 
-int make_dial_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("DIAL", control_id, result_msg, result_msg_len);
+int make_inactive_msg(const char *control_id, const char *control_type, char *result_msg, ssize_t result_msg_len) {
+    snprintf(result_msg, result_msg_len, "\t%s\t%s\t%s\tna\n", dashio_device.device_id, control_type, control_id);
+    return 0;
 }
 
-int make_direction_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("DIR", control_id, result_msg, result_msg_len);
+int make_dial_msg(const char *control_id, float dial_value, char *result_msg, ssize_t result_msg_len) {
+    char dial_value_str[16];
+    formatFloat(dial_value_str, sizeof(dial_value_str), dial_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tDIAL\t%s\t%s\n", dashio_device.device_id, control_id, dial_value_str);
+    return 0;
 }
 
-int make_knob_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("KNOB", control_id, result_msg, result_msg_len);
+int make_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return make_inactive_msg(control_id, "DIAL", result_msg, result_msg_len);
 }
 
-int make_knob_dial_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("KBDL", control_id, result_msg, result_msg_len);
+int make_direction_msg(const char *control_id, float direction_value, char *result_msg, ssize_t result_msg_len) {
+    char direction_value_str[16];
+    formatFloat(direction_value_str, sizeof(direction_value), direction_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tDIR\t%s\t%s\n", dashio_device.device_id, control_id, direction_value_str);
+    return 0;
 }
 
-int make_selector_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("SLCTR", control_id, result_msg, result_msg_len);
+int make_direction_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return make_inactive_msg(control_id, "DIR", result_msg, result_msg_len);
 }
 
-int make_slider_msg_hdr(
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len){
-
-    return _make_control_hdr("SLDR", control_id, result_msg, result_msg_len);
+int make_knob_msg(const char *control_id, float knob_value, char *result_msg, ssize_t result_msg_len) {
+    char knob_value_str[16];
+    formatFloat(knob_value_str, sizeof(knob_value_str), knob_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tDIAL\t%s\t%s\n", dashio_device.device_id, control_id, knob_value_str);
+    return 0;
 }
+
+int make_knob_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return make_inactive_msg(control_id, "KNOB", result_msg, result_msg_len);
+}
+
+int make_knob_dial_msg(const char *control_id, float knob_dial_value, char *result_msg, ssize_t result_msg_len) {
+    char knob_dial_value_str[16];
+    formatFloat(knob_dial_value_str, sizeof(knob_dial_value_str), knob_dial_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tKBDL\t%s\t%s\n", dashio_device.device_id, control_id, knob_dial_value_str);
+    return 0;
+}
+
+int make_knob_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return make_inactive_msg(control_id, "KBDL", result_msg, result_msg_len);
+}
+
+int make_selector_position_msg(const char *control_id, uint8_t position, char *result_msg, ssize_t result_msg_len) {
+    snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d\n", dashio_device.device_id, control_id, position);
+    return 0;
+}
+
+int make_selector_list_msg(const char *control_id, uint8_t position, const char **selection_list, size_t list_size, char *result_msg, ssize_t result_msg_len) {
+    int offset;
+
+    offset = snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d",
+                      dashio_device.device_id, control_id, position);
+
+    if (offset < 0 || offset >= result_msg_len) {
+        return -1;  // Buffer overflow
+    }
+
+    for (size_t i = 0; i < list_size; i++) {
+        offset += snprintf(result_msg + offset, result_msg_len - offset,
+                          "\t%s", selection_list[i]);
+
+        if (offset >= result_msg_len) {
+            return -1;  // Buffer overflow
+        }
+    }
+
+    // Add final newline
+    offset += snprintf(result_msg + offset, result_msg_len - offset, "\n");
+
+    if (offset >= result_msg_len) {
+        return -1;  // Buffer overflow
+    }
+
+    return 0;
+}
+
+int make_single_slider_msg(const char *control_id, float slider_value, char *result_msg, ssize_t result_msg_len) {
+    char slider_value_str[16];
+    formatFloat(slider_value_str, sizeof(slider_value_str), slider_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\t%s\n", dashio_device.device_id, control_id, slider_value_str);
+    return 0;
+}
+
+int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return make_inactive_msg(control_id, "SLDR", result_msg, result_msg_len);
+}
+
+int make_double_slider_msg(const char *control_id, float slider1_value, float slider2_value, char *result_msg, ssize_t result_msg_len) {
+    char slider_value1_str[16];
+    char slider_value2_str[16];
+    formatFloat(slider_value1_str, sizeof(slider_value1_str), slider1_value);
+    formatFloat(slider_value2_str, sizeof(slider_value2_str), slider2_value);
+    snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\t%s\t%s\n", dashio_device.device_id, control_id, slider_value1_str, slider_value2_str);
+    return 0;
+}
+
+int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len) {
+    return snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\tna\tna\n", dashio_device.device_id, control_id);
+}
+
+
+
+
 
 int make_table_msg_hdr(
     const char *control_id,

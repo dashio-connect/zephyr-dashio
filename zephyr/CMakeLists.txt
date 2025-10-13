@@ -92,6 +92,11 @@ if(CONFIG_DASHIO)
             ../src/chart/dashio_chart.c
         )
     endif()
+    if(CONFIG_DASHIO_TABLE)
+        zephyr_library_sources(
+            ../src/table/dashio_table.c
+        )
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c
