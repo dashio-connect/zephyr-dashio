@@ -124,7 +124,7 @@ int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, ui
         if (written < 0 || (size_t)written >= buffer_size - offset) {
             return -1;
         }
-        offset += written;
+       column_data_count
 
         // Write data points
         for (uint16_t j = 0; j < line->data_count; j++) {

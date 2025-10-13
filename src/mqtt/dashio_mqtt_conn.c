@@ -171,7 +171,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
                 }
             }
 
-    publish_done:
+        publish_done:
             printk("MQTT RX: %d bytes read, %d messages processed\n",
                 total_bytes_read, messages_processed);
 
