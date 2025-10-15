@@ -24,7 +24,7 @@ extern "C" {
 
 #define DASHIO_CONTROL_ID_LEN 8
 
-#if IS_ENABLED(CONFIG_DASHIO_CHART)
+#ifdef CONFIG_DASHIO_CHART
 
 #define DASHIO_CHART_MAX_LINE_NAME_LEN 12
 
@@ -98,7 +98,7 @@ int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line
 
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+#ifdef CONFIG_DASHIO_TABLE
 
 #define DASHIO_TABLE_MAX_RAW_NAME_LEN 12
 #define DASHIO_TABLE_MAX_ITEM_LEN     16
