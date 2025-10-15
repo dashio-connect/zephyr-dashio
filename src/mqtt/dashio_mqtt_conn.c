@@ -189,12 +189,14 @@ publish_done:
 			printk("MQTT RX: %d bytes read, %d messages processed\n", total_bytes_read,
 			       messages_processed);
 
-			const struct mqtt_puback_param ack = {.message_id = pub->message_id};
-
 			if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
+				const struct mqtt_puback_param ack = {.message_id =
+									      pub->message_id};
 				mqtt_publish_qos1_ack(cli, &ack);
 			} else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
-				mqtt_publish_qos2_receive(cli, &ack);
+				const struct mqtt_pubrec_param rec = {.message_id =
+									      pub->message_id};
+				mqtt_publish_qos2_receive(cli, &rec);
 			}
 		}
 		break;
