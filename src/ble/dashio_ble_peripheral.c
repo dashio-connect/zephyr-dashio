@@ -644,7 +644,7 @@ bool ble_client_init(uint8_t max_num_clients)
 		k_thread_create(&ble_task_thread_data, ble_task_stack_area,
 				K_THREAD_STACK_SIZEOF(ble_task_stack_area), ble_thread_function,
 				NULL, NULL, NULL, BLE_MANAGER_PRIORITY, 0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(ble_task_tid, "DashIO BLE Conn");
 #endif
 	printk("Bluetooth Peripheral init successful\n");
