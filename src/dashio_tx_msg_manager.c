@@ -401,8 +401,8 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	message_pool[DASH_SMALL_MSG].message_length =
-		make_who_msg(dashio_device.device_id, dashio_device.device_type,
-			     dashio_device.device_name, dashio_device.config_revision_str,
+		make_who_msg(dashio_device.device_type, dashio_device.device_name,
+			     dashio_device.config_revision_str,
 			     message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
@@ -415,8 +415,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	message_pool[DASH_SMALL_MSG].message_length =
-		make_connect_msg(dashio_device.device_id, message_pool[DASH_SMALL_MSG].message,
-				 DASHIO_MSG_SIZE_SMALL);
+		make_connect_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
@@ -429,9 +428,9 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_ANNOUNCE;
 	message_pool[DASH_SMALL_MSG].target_mask = (1 << DASHIO_MQTT_CONN);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	message_pool[DASH_SMALL_MSG].message_length = make_who_announce_msg(
-		dashio_device.device_id, dashio_device.device_type, dashio_device.device_name,
-		message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+	message_pool[DASH_SMALL_MSG].message_length =
+		make_who_announce_msg(dashio_device.device_type, dashio_device.device_name,
+				      message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
@@ -450,9 +449,8 @@ void dashio_set_device_name(const dashio_connection_t *dashio_to_connection,
 		return;
 	}
 	message_pool[DASH_SMALL_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_name_msg(dashio_device.device_id, device_name,
-			      message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
+	message_pool[DASH_SMALL_MSG].message_length = make_name_msg(
+		device_name, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
@@ -476,8 +474,7 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 	// Start a send sequence
 	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
 	message_pool[DASH_SMALL_MSG].message_length =
-		make_wifi_msg(dashio_device.device_id, message_pool[DASH_SMALL_MSG].message,
-			      DASHIO_MSG_SIZE_SMALL);
+		make_wifi_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 	return 0;
@@ -502,8 +499,7 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 	// Start a send sequence
 	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
 	message_pool[DASH_SMALL_MSG].message_length =
-		make_dashio_msg(dashio_device.device_id, message_pool[DASH_SMALL_MSG].message,
-				DASHIO_MSG_SIZE_SMALL);
+		make_dashio_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
@@ -525,8 +521,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 	message_pool[DASH_LARGE_MSG].target_mask = (1 << dashio_to_connection->connection);
 	mark_connections_busy(DASHIO_SEQUENCE_BIT);
 	message_pool[DASH_LARGE_MSG].message_length = make_cfg_msg_hdr(
-		dashio_device.device_id, app_id, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		app_id, message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
 	send_message_internal(&message_pool[DASH_LARGE_MSG]);
 
