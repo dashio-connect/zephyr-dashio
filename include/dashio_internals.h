@@ -521,6 +521,11 @@ int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection);
 #endif
 
+#ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
+void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
+			   const char *password);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
