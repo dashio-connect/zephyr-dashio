@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <zephyr/sys/reboot.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 extern k_tid_t dsm_task_tid;
@@ -516,5 +517,5 @@ int sanitize_string(char *dest, const char *src, size_t max_len)
 		}
 	}
 	dest[j] = '\0';
-	return j
+	return j;
 }
