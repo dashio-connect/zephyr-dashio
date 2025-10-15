@@ -471,6 +471,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
+			dashio_mqtt_connect();
 			break;
 		default:
 			break;
