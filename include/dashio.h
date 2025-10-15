@@ -11,6 +11,7 @@
 #define LIBDASHIO_VERSION "1.0"
 #include <stdbool.h>
 #include <dashio_controls.h>
+#include <dashio_color.h>
 
 #include <time.h>
 #include <zephyr/posix/sys/time.h>
@@ -96,6 +97,7 @@ int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, co
 int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
 
 #endif
+
 #if IS_DEFINED(CONFIG_DASHIO_TABLE)
 
 #define DASHIO_TABLE_MAX_RAW_NAME_LEN 12

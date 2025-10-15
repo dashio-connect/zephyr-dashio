@@ -195,80 +195,91 @@ void dcm_task_function(void *p1, void *p2, void *p3);
 
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
 
-int make_who_msg(const char *device_id, const char *device_type, const char *device_name,
-		 const char *revision, char *result_msg, ssize_t result_msg_len);
-int make_who_announce_msg(const char *device_id, const char *device_type, const char *device_name,
-			  char *result_msg, ssize_t result_msg_len);
-int make_ste_msg(const char *device_id, const char *control_type, const char *control_id,
+int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len);
-int make_clk_request_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
-int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
-int make_name_msg(const char *device_id, const char *device_name, char *result_msg,
-		  ssize_t result_msg_len);
-int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
-int make_dashio_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
+int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
+		 ssize_t result_msg_len);
 
-int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg,
+int make_clk_request_msg(char *result_msg, ssize_t result_msg_len);
+
+int make_connect_msg(char *result_msg, ssize_t result_msg_len);
+
+int make_name_msg(const char *device_name, char *result_msg, ssize_t result_msg_len);
+int make_wifi_msg(char *result_msg, ssize_t result_msg_len);
+int make_dashio_msg(char *result_msg, ssize_t result_msg_len);
+
+int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_len);
+
+int make_log_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
 		     ssize_t result_msg_len);
-
-int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
-		     char *result_msg, ssize_t result_msg_len);
 
 int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,
 		    const char *wifi_password);
 
-int make_time_graph_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
-			    const char *line_id, const char *line_name, const char *line_type,
-			    const char *color, const char *axis, char *result_msg,
-			    ssize_t result_msg_len);
+int make_time_graph_msg_hdr(const char *control_id, const char *app_id, const char *line_id,
+			    const char *line_name, const char *line_type, const char *color,
+			    const char *axis, char *result_msg, ssize_t result_msg_len);
 
-int make_map_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
-		     char *result_msg, ssize_t result_msg_len);
+int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
+		     ssize_t result_msg_len);
 
-int make_alarm_msg_hdr(const char *device_id, const char *alarm_id, char *result_msg,
-		       ssize_t result_msg_len);
+int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
+		   ssize_t result_msg_len);
 
-int make_alarm_msg_hdr(const char *device_id, const char *alarm_id, char *result_msg,
-		       ssize_t result_msg_len);
-
-int make_audio_visual_display_msg_hdr(const char *device_id, const char *control_id,
-				      char *result_msg, ssize_t result_msg_len);
-
-int make_button_hdr(const char *device_id, const char *control_id, char *result_msg,
-		    ssize_t result_msg_len);
-
-int make_chart_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-		       ssize_t result_msg_len);
-
-int make_color_picker_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			      ssize_t result_msg_len);
-
-int make_dial_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-		      ssize_t result_msg_len);
-
-int make_direction_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			   ssize_t result_msg_len);
-
-int make_knob_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-		      ssize_t result_msg_len);
-
-int make_knob_dial_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			   ssize_t result_msg_len);
-
-int make_selector_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			  ssize_t result_msg_len);
-
-int make_slider_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			ssize_t result_msg_len);
-
-int make_table_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-		       ssize_t result_msg_len);
-
-int make_text_box_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
-			  ssize_t result_msg_len);
-
-int make_text_box_caption_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
 				  ssize_t result_msg_len);
+
+int make_button_state(const char *control_id, dashio_button_state btn_state, char *result_msg,
+		      ssize_t result_msg_len);
+
+int make_button_state_icon_text(const char *control_id, const dashio_button_state btn_state,
+				const dashio_icon icon, const char *text, char *result_msg,
+				ssize_t result_msg_len);
+
+int make_button_state_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon,
+			   char *result_msg, ssize_t result_msg_len);
+
+int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, uint8_t blue,
+			  char *result_msg, ssize_t result_msg_len);
+
+int make_dial_msg(const char *control_id, float dial_value, char *result_msg,
+		  ssize_t result_msg_len);
+
+int make_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_direction_msg(const char *control_id, float direction_value, char *result_msg,
+		       ssize_t result_msg_len);
+
+int make_direction_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_knob_msg(const char *control_id, float knob_value, char *result_msg,
+		  ssize_t result_msg_len);
+
+int make_knob_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_knob_dial_msg(const char *control_id, float knob_dial_value, char *result_msg,
+		       ssize_t result_msg_len);
+
+int make_knob_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_selector_position_msg(const char *control_id, uint8_t position, char *result_msg,
+			       ssize_t result_msg_len);
+
+int make_selector_list_msg(const char *control_id, uint8_t position, const char **selection_list,
+			   size_t list_size, char *result_msg, ssize_t result_msg_len);
+
+int make_single_slider_msg(const char *control_id, float slider_value, char *result_msg,
+			   ssize_t result_msg_len);
+
+int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_double_slider_msg(const char *control_id, float slider1_value, float slider2_value,
+			   char *result_msg, ssize_t result_msg_len);
+
+int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+
+int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
+		      char *result_msg, ssize_t result_msg_len);
 
 int save_config1_if_changed(const char *config1_data);
 int save_config2_if_changed(const char *config2_data);
@@ -479,10 +490,22 @@ time_t parse_iso8601_utc(const char *iso_str);
 void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
 		const dashio_controls_t event_control, const dashio_event_type event);
 void safe_reset();
+
+/**
+ * @brief Get the string representation of a color enum value
+ *
+ * @param color The color enum value
+ * @return const char* String containing the numeric value of the color
+ */
 const char *dashio_color_to_str(dashio_color_t color);
+
 int sanitize_string(char *dest, const char *src, size_t max_len);
 int send_pool_message(uint8_t pool_index);
+
+#if IS_DEFINED(CONFIG_DASHIO_CHART)
 int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index);
+#endif
+
 // Conditional function definitions
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
 int dashio_store_wifi_credentials(const char *ssid, const char *password);

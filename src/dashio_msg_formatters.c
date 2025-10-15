@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
- #include <dashio_internals.h>
+#include <dashio_internals.h>
 #include <zephyr/sys/printk.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f
@@ -16,17 +16,6 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 {
 	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
-}
-
-int make_who_announce_msg(const char *device_type, const char *device_name, char *result_msg,
-			  ssize_t result_msg_len)
-{
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\n",
-			   dashio_device.device_id, device_type, device_name);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -46,7 +35,7 @@ int make_ste_msg(const char *control_type, const char *control_id, char *result_
 
 int make_clk_request_msg(char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCLK\n", device_id);
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCLK\n", dashio_device.device_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -543,7 +532,7 @@ int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t 
 }
 
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
-		      *result_msg, ssize_t result_msg_len)
+		      char *result_msg, ssize_t result_msg_len)
 {
 	int written = snprintf(result_msg, result_msg_len, "\t%s\tTEXT\t%s\t",
 			       dashio_device.device_id, control_id);
