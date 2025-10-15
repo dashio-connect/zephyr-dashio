@@ -473,6 +473,8 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
 			break;
+		default:
+			break;
 		}
 #endif
 		break;
