@@ -384,9 +384,9 @@ void formatFloat(char *buffer, size_t buffer_len, float value)
 		snprintf(buffer, buffer_len, "0");
 	} else {
 		if ((fabsf(value) < 1.0f) || (fabsf(value) >= 100000.0f)) {
-			snprintf(buffer, buffer_len, "%5.2e", value);
+			snprintf(buffer, buffer_len, "%5.2e", (double)value);
 		} else {
-			snprintf(buffer, buffer_len, "%5.2f", value);
+			snprintf(buffer, buffer_len, "%5.2f", (double)value);
 		}
 	}
 }
@@ -538,7 +538,7 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 			       dashio_device.device_id, control_id);
 	written += sanitize_string(result_msg + written, textbox_text,
 				   CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH - written);
-	snprintf(result_msg[written], result_msg_len - written, "\t%s\n",
+	snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
 		 dashio_color_to_str(text_color));
 	return 0;
 }
