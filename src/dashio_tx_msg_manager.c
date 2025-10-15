@@ -419,8 +419,8 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
-void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection,
-					 const char *device_id)
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
 {
 	if (dashio_to_connection == NULL) {
 		return;
@@ -434,6 +434,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 			     message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
 void dashio_set_device_name(const dashio_connection_t *dashio_to_connection,
