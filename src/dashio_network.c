@@ -38,6 +38,10 @@ static void send_wifi_event(dashio_event_type net_event)
 static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info, size_t len,
 			      void *user_data)
 {
+	ARG_UNUSED(info);
+	ARG_UNUSED(len);
+	ARG_UNUSED(user_data);
+
 	printk("DASHIO NET HANDLER CALLED\n");
 	printk("Event: 0x%016llx\n", mgmt_event);
 
@@ -48,7 +52,6 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *i
 		break;
 	case NET_EVENT_IPV4_DHCP_BOUND:
 		printk("DHCP bound\n");
-		struct net_if *iface = net_if_get_default();
 		if (!net_if_is_up(iface)) {
 			printk("Interface not up, bringing it up now\n");
 			net_if_up(iface);
@@ -66,6 +69,10 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *i
 static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info,
 				    size_t len, void *user_data)
 {
+	ARG_UNUSED(iface);
+	ARG_UNUSED(info);
+	ARG_UNUSED(len);
+	ARG_UNUSED(user_data);
 	printk("DASHIO WIFI EVENT HANDLER\n");
 	printk("Event: 0x%016llx\n", mgmt_event);
 
