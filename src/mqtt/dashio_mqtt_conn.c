@@ -664,7 +664,7 @@ bool mqtt_conn_init(const char *username, const char *password)
 	mqtt_rx_tid = k_thread_create(
 		&mqtt_rx_thread_data, mqtt_rx_stack_area, K_THREAD_STACK_SIZEOF(mqtt_rx_stack_area),
 		dashio_mqtt_rx_thread_function, NULL, NULL, NULL, MQTT_CONN_PRIORITY, 0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(mqtt_rx_tid, "DashIO MQTT RX");
 #endif
 	/* Create ZBus subscriber thread */
@@ -674,7 +674,7 @@ bool mqtt_conn_init(const char *username, const char *password)
 				dashio_mqtt_tx_zbus_thread_function, NULL, NULL, NULL,
 				MQTT_CONN_PRIORITY - 1, // Higher priority for outbound messages
 				0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(mqtt_tx_zbus_tid, "DashIO MQTT ZBus");
 #endif
 	return true;
