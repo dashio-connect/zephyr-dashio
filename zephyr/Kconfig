@@ -83,6 +83,57 @@ if DASHIO
 		help
 			Allow the App to reset the device.
 
+	config DASHIO_MAX_TX_MESSAGE_LENGTH
+		int "Max message transmit length"
+		default 1024
+		help
+			Max message transmit length. Default 1024 bytes. Can be reduced if you require memory at the expense of throughput.
+
+	config DASHIO_MAX_NUMBER_CONTROLS
+		int "Max number of controls"
+		default 30
+		help
+			Max number of controls. Can be reduced to the number of controls you have if you require the memory.
+
+	config DASHIO_CFG_FILE_COLUMN_1
+		bool "Use configuration file config_1.c64 for 1 column devices"
+		default y
+		help
+			Enable to use the configuration file for 1 column devices (phones).
+
+	config DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
+		int "Layout revision for column 1 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_1
+		default 1
+		help
+			Layout revision number for 1 column screen configs.
+
+	config DASHIO_CFG_FILE_COLUMN_2
+		bool  "Use configuration file config_2.c64 for 2 column devices"
+		default n
+		help
+			Enable to use the configuration file for 2 column devices (foldout phones).
+
+	config DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
+		int "Layout revision for column 2 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_2
+		default 1
+		help
+			Layout revision number for 2 column screen configs.
+
+	config DASHIO_CFG_FILE_COLUMN_3
+		bool "Use configuration file config_3.c64 for 3 column devices"
+		default n
+		help
+			Enable to use the configuration file for 3 column devices (tablets/pads).
+
+	config DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
+		int "Layout revision for column 3 configs"
+		depends on DASHIO_CFG_FILE_COLUMN_3
+		default 1
+		help
+			Layout revision number for 3 column screen configs.
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool
@@ -363,58 +414,6 @@ if DASHIO
 		help
 			Enable the DashIO Storage manager. The DSM uses nvs
 			to store time graph lines, log entries, and map tracks.
-
-	config DASHIO_MAX_TX_MESSAGE_LENGTH
-		int "Max message transmit length"
-		default 1024
-		help
-			Max message transmit length. Default 1024 bytes. Can be reduced if you require memory at the expense of throughput.
-
-	config DASHIO_MAX_NUMBER_CONTROLS
-		int "Max number of controls"
-		default 30
-		help
-			Max number of controls. Can be reduced to the number of controls you have if you require the memory.
-
-	config DASHIO_CFG_FILE_COLUMN_1
-		bool "Use configuration file config_1.c64 for 1 column devices"
-		default y
-		help
-			Enable to use the configuration file for 1 column devices (phones).
-
-	config DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
-		int "Layout revision for column 1 configs"
-		depends on DASHIO_CFG_FILE_COLUMN_1
-		default 1
-		help
-			Layout revision number for 1 column screen configs.
-
-	config DASHIO_CFG_FILE_COLUMN_2
-		bool  "Use configuration file config_2.c64 for 2 column devices"
-		default n
-		help
-			Enable to use the configuration file for 2 column devices (foldout phones).
-
-	config DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
-		int "Layout revision for column 2 configs"
-		depends on DASHIO_CFG_FILE_COLUMN_2
-		default 1
-		help
-			Layout revision number for 2 column screen configs.
-
-	config DASHIO_CFG_FILE_COLUMN_3
-		bool "Use configuration file config_3.c64 for 3 column devices"
-		default n
-		help
-			Enable to use the configuration file for 3 column devices (tablets/pads).
-
-	config DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
-		int "Layout revision for column 3 configs"
-		depends on DASHIO_CFG_FILE_COLUMN_3
-		default 1
-		help
-			Layout revision number for 3 column screen configs.
-
 
 	config DASHIO_CHART
 		bool "Include DashIO Chart Control"

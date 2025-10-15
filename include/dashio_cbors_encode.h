@@ -23,36 +23,20 @@ extern "C" {
 #error "The type file was generated with a different default_max_qty than this file"
 #endif
 
+int cbor_encode_TimegraphData(uint8_t *payload, size_t payload_len,
+			      const struct TimegraphData *input, size_t *payload_len_out);
 
-int cbor_encode_TimegraphData(
-		uint8_t *payload, size_t payload_len,
-		const struct TimegraphData *input,
-		size_t *payload_len_out);
+int cbor_encode_MapData(uint8_t *payload, size_t payload_len, const struct MapData *input,
+			size_t *payload_len_out);
 
+int cbor_encode_LogData(uint8_t *payload, size_t payload_len, const struct LogData *input,
+			size_t *payload_len_out);
 
-int cbor_encode_MapData(
-		uint8_t *payload, size_t payload_len,
-		const struct MapData *input,
-		size_t *payload_len_out);
+int cbor_encode_TimegraphLine(uint8_t *payload, size_t payload_len,
+			      const struct TimegraphLine *input, size_t *payload_len_out);
 
-
-int cbor_encode_LogData(
-		uint8_t *payload, size_t payload_len,
-		const struct LogData *input,
-		size_t *payload_len_out);
-
-
-int cbor_encode_TimegraphLine(
-		uint8_t *payload, size_t payload_len,
-		const struct TimegraphLine *input,
-		size_t *payload_len_out);
-
-
-int cbor_encode_MapTrack(
-		uint8_t *payload, size_t payload_len,
-		const struct MapTrack *input,
-		size_t *payload_len_out);
-
+int cbor_encode_MapTrack(uint8_t *payload, size_t payload_len, const struct MapTrack *input,
+			 size_t *payload_len_out);
 
 #ifdef __cplusplus
 }

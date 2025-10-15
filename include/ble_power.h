@@ -7,7 +7,6 @@
 #include <zephyr/bluetooth/hci_vs.h>
 #include <zephyr/sys/byteorder.h>
 
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,6 +19,5 @@ void get_tx_power(uint8_t handle_type, uint16_t handle, int8_t *tx_pwr_lvl);
 #ifdef __cplusplus
 }
 #endif
-
 
 #endif

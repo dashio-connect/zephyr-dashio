@@ -12,15 +12,15 @@ static const struct device *rtc;
  */
 time_t get_time_time_t(void)
 {
-    struct timespec ts;
-    int ret;
+	struct timespec ts;
+	int ret;
 
-    ret = clock_gettime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to get time: %d", ret);
-        return 0;
-    }
-    return ts.tv_sec;
+	ret = clock_gettime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to get time: %d", ret);
+		return 0;
+	}
+	return ts.tv_sec;
 }
 
 /**
@@ -28,16 +28,16 @@ time_t get_time_time_t(void)
  */
 uint64_t get_time_ms(void)
 {
-    struct timespec ts;
-    int ret;
+	struct timespec ts;
+	int ret;
 
-    ret = clock_gettime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to get time: %d", ret);
-        return 0;
-    }
+	ret = clock_gettime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to get time: %d", ret);
+		return 0;
+	}
 
-    return (uint64_t)(ts.tv_sec) * 1000 + (uint64_t)(ts.tv_nsec) / 1000000;
+	return (uint64_t)(ts.tv_sec) * 1000 + (uint64_t)(ts.tv_nsec) / 1000000;
 }
 
 /**
@@ -45,16 +45,16 @@ uint64_t get_time_ms(void)
  */
 uint64_t get_time_us(void)
 {
-    struct timespec ts;
-    int ret;
+	struct timespec ts;
+	int ret;
 
-    ret = clock_gettime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to get time: %d", ret);
-        return 0;
-    }
+	ret = clock_gettime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to get time: %d", ret);
+		return 0;
+	}
 
-    return (uint64_t)(ts.tv_sec) * 1000000 + (uint64_t)(ts.tv_nsec) / 1000;
+	return (uint64_t)(ts.tv_sec) * 1000000 + (uint64_t)(ts.tv_nsec) / 1000;
 }
 
 /**
@@ -62,26 +62,22 @@ uint64_t get_time_us(void)
  */
 bool set_utc_unix_time(time_t new_time)
 {
-    struct timespec ts = {
-        .tv_sec = new_time,
-        .tv_nsec = 0
-    };
+	struct timespec ts = {.tv_sec = new_time, .tv_nsec = 0};
 
-    int ret = clock_settime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to set time: %d", ret);
-        return false;
-    }
-    // Log the time change
-    struct tm *timeinfo = localtime(&new_time);
-    if (timeinfo) {
-        LOG_INF("System time set to: %04d-%02d-%02d %02d:%02d:%02d UTC",
-                timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday,
-                timeinfo->tm_hour, timeinfo->tm_min, timeinfo->tm_sec);
-    }
+	int ret = clock_settime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to set time: %d", ret);
+		return false;
+	}
+	// Log the time change
+	struct tm *timeinfo = localtime(&new_time);
+	if (timeinfo) {
+		LOG_INF("System time set to: %04d-%02d-%02d %02d:%02d:%02d UTC",
+			timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday,
+			timeinfo->tm_hour, timeinfo->tm_min, timeinfo->tm_sec);
+	}
 
-
-    return true;
+	return true;
 }
 
 /**
@@ -89,89 +85,90 @@ bool set_utc_unix_time(time_t new_time)
  */
 void set_initial_time(void)
 {
-    struct tm time_info = {
-        .tm_year = 125,  /* 2025 - 1900 */
-        .tm_mon = 4,     /* May (0-based) */
-        .tm_mday = 20,   /* 20th */
-        .tm_hour = 12,   /* 12 hours */
-        .tm_min = 0,     /* 0 minutes */
-        .tm_sec = 0      /* 0 seconds */
-    };
+	struct tm time_info = {
+		.tm_year = 125, /* 2025 - 1900 */
+		.tm_mon = 4,    /* May (0-based) */
+		.tm_mday = 20,  /* 20th */
+		.tm_hour = 12,  /* 12 hours */
+		.tm_min = 0,    /* 0 minutes */
+		.tm_sec = 0     /* 0 seconds */
+	};
 
-    time_t initial_time = mktime(&time_info);
+	time_t initial_time = mktime(&time_info);
 
-    // Use your existing function - it now handles timer updates
-    if (!set_utc_unix_time(initial_time)) {
-        LOG_ERR("Failed to set initial time");
-        return;
-    }
-    // The clock is not set to the correct time.
-    LOG_INF("Initial system time set and storage timer synchronized");
+	// Use your existing function - it now handles timer updates
+	if (!set_utc_unix_time(initial_time)) {
+		LOG_ERR("Failed to set initial time");
+		return;
+	}
+	// The clock is not set to the correct time.
+	LOG_INF("Initial system time set and storage timer synchronized");
 }
 
 /* Format and print the current time */
 void print_current_time(void)
 {
-    struct timespec ts;
-    struct tm *tm_info;
-    char time_str[32];
-    int ret;
+	struct timespec ts;
+	struct tm *tm_info;
+	char time_str[32];
+	int ret;
 
-    ret = clock_gettime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to get time: %d", ret);
-        return;
-    }
+	ret = clock_gettime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to get time: %d", ret);
+		return;
+	}
 
-    tm_info = gmtime(&ts.tv_sec);
-    if (!tm_info) {
-        LOG_ERR("Failed to convert time");
-        return;
-    }
+	tm_info = gmtime(&ts.tv_sec);
+	if (!tm_info) {
+		LOG_ERR("Failed to convert time");
+		return;
+	}
 
-    strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
-    LOG_INF("Current time: %s.%03ld UTC", time_str, ts.tv_nsec / 1000000);
-    return;
+	strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S", tm_info);
+	LOG_INF("Current time: %s.%03ld UTC", time_str, ts.tv_nsec / 1000000);
+	return;
 }
 
 /* Format and print the current time */
 int get_current_time(char *time_str, size_t time_str_size)
 {
-    struct timespec ts;
-    struct tm *tm_info;
-    int ret;
+	struct timespec ts;
+	struct tm *tm_info;
+	int ret;
 
-    ret = clock_gettime(CLOCK_REALTIME, &ts);
-    if (ret < 0) {
-        LOG_ERR("Failed to get time: %d", ret);
-        return ret;
-    }
+	ret = clock_gettime(CLOCK_REALTIME, &ts);
+	if (ret < 0) {
+		LOG_ERR("Failed to get time: %d", ret);
+		return ret;
+	}
 
-    tm_info = gmtime(&ts.tv_sec);
-    if (!tm_info) {
-        LOG_ERR("Failed to convert time");
-        return -ENOTSUP ;
-    }
+	tm_info = gmtime(&ts.tv_sec);
+	if (!tm_info) {
+		LOG_ERR("Failed to convert time");
+		return -ENOTSUP;
+	}
 
-    strftime(time_str, time_str_size, "%Y-%m-%dT%H:%M:%SZ", tm_info);
-    LOG_INF("Current time: %s.%03ld UTC", time_str, ts.tv_nsec / 1000000);
-    return 0;
+	strftime(time_str, time_str_size, "%Y-%m-%dT%H:%M:%SZ", tm_info);
+	LOG_INF("Current time: %s.%03ld UTC", time_str, ts.tv_nsec / 1000000);
+	return 0;
 }
 
-bool init_rtc(void){
-    /* Get RTC device */
+bool init_rtc(void)
+{
+	/* Get RTC device */
 	rtc = DEVICE_DT_GET(DT_NODELABEL(rtc0));
 	if (!device_is_ready(rtc)) {
 		printk("Error: RTC device %s not ready\n", rtc->name);
 		return false;
 	}
 
-    LOG_INF("RTC device is ready");
+	LOG_INF("RTC device is ready");
 
-    /* Set up initial time */
-    set_initial_time();
-    print_current_time();
-    return true;
+	/* Set up initial time */
+	set_initial_time();
+	print_current_time();
+	return true;
 }
 
 /**
@@ -186,13 +183,14 @@ bool init_rtc(void){
  *
  * @return None. The result is written into the provided buffer.
  */
-bool epoch_to_iso8601(const time_t epoch, char *buffer, size_t buffer_size) {
-    struct tm *utc_time = gmtime(&epoch);  // Convert to UTC time
-    if (utc_time == NULL) {
-        return CONFIG_POSIX_FD_MGMT_ALIAS_LSEEK;
-    }
+bool epoch_to_iso8601(const time_t epoch, char *buffer, size_t buffer_size)
+{
+	struct tm *utc_time = gmtime(&epoch); // Convert to UTC time
+	if (utc_time == NULL) {
+		return CONFIG_POSIX_FD_MGMT_ALIAS_LSEEK;
+	}
 
-    // Format the time as "YYYY-MM-DDTHH:MM:SSZ"
-    strftime(buffer, buffer_size, "%Y-%m-%dT%H:%M:%SZ", utc_time);
-    return true;
+	// Format the time as "YYYY-MM-DDTHH:MM:SSZ"
+	strftime(buffer, buffer_size, "%Y-%m-%dT%H:%M:%SZ", utc_time);
+	return true;
 }

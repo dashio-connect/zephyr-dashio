@@ -19,259 +19,253 @@ extern "C" {
 
 #if IS_DEFINED(CONFIG_DASHIO_CHART)
 
-    #define DASHIO_CHART_MAX_LINE_NAME_LEN 12
+#define DASHIO_CHART_MAX_LINE_NAME_LEN 12
 
-    typedef enum {
-        DASHIO_CHART_LINE_TYPE_DELETE,
-        DASHIO_CHART_LINE_TYPE_LINE,
-        DASHIO_CHART_LINE_TYPE_BAR,
-        DASHIO_CHART_LINE_TYPE_SEGBAR,
-        DASHIO_CHART_LINE_TYPE_PEAKBAR
-    } dashio_chart_line_type_t;
+typedef enum {
+	DASHIO_CHART_LINE_TYPE_DELETE,
+	DASHIO_CHART_LINE_TYPE_LINE,
+	DASHIO_CHART_LINE_TYPE_BAR,
+	DASHIO_CHART_LINE_TYPE_SEGBAR,
+	DASHIO_CHART_LINE_TYPE_PEAKBAR
+} dashio_chart_line_type_t;
 
-    typedef struct {
-        char name[DASHIO_CHART_MAX_LINE_NAME_LEN];
-        char line_id[DASHIO_CONTROL_ID_LEN];
-        dashio_chart_line_type_t line_type;
-        dashio_color_t color;
-        float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
-        uint16_t data_count;
-        bool right_axis;
-    } dashio_chart_line_t;
+typedef struct {
+	char name[DASHIO_CHART_MAX_LINE_NAME_LEN];
+	char line_id[DASHIO_CONTROL_ID_LEN];
+	dashio_chart_line_type_t line_type;
+	dashio_color_t color;
+	float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
+	uint16_t data_count;
+	bool right_axis;
+} dashio_chart_line_t;
 
-    typedef struct {
-        char control_id[DASHIO_CONTROL_ID_LEN];
-        chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
-        uint8_t line_count;
-    } dashio_chart_control_t;
+typedef struct {
+	char control_id[DASHIO_CONTROL_ID_LEN];
+	chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
+	uint8_t line_count;
+} dashio_chart_control_t;
 
-    /**
-     * @brief Initialize a chart control
-     *
-     * @param chart Pointer to chart control structure
-     * @param control_id Control identifier string
-     */
-    void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id);
+/**
+ * @brief Initialize a chart control
+ *
+ * @param chart Pointer to chart control structure
+ * @param control_id Control identifier string
+ */
+void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id);
 
-    /**
-     * @brief Add a line to the chart
-     *
-     * @param chart Pointer to chart control structure
-     * @param line_id Unique line identifier
-     * @param name Line name for display
-     * @param line_type Type of line (LINE, BAR, SCATTER)
-     * @param color Line color
-     * @param right_axis Use right Y-axis if true
-     * @return int 0 on success, -1 on failure
-     */
-    int dashio_chart_add_line(dashio_chart_control_t *chart,
-                    const char *line_id,
-                    const char *name,
-                    dashio_chart_line_type_t line_type,
-                    dashio_color_t color,
-                    bool right_axis);
+/**
+ * @brief Add a line to the chart
+ *
+ * @param chart Pointer to chart control structure
+ * @param line_id Unique line identifier
+ * @param name Line name for display
+ * @param line_type Type of line (LINE, BAR, SCATTER)
+ * @param color Line color
+ * @param right_axis Use right Y-axis if true
+ * @return int 0 on success, -1 on failure
+ */
+int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, const char *name,
+			  dashio_chart_line_type_t line_type, dashio_color_t color,
+			  bool right_axis);
 
-    /**
-     * @brief Add data points to a specific line
-     *
-     * @param chart Pointer to chart control structure
-     * @param line_id Line identifier
-     * @param data Array of data points
-     * @param count Number of data points
-     * @return int 0 on success, -1 on failure
-     */
-    int dashio_chart_add_data(dashio_chart_control_t *chart,
-                    const char *line_id,
-                    const float *data,
-                    uint16_t count);
+/**
+ * @brief Add data points to a specific line
+ *
+ * @param chart Pointer to chart control structure
+ * @param line_id Line identifier
+ * @param data Array of data points
+ * @param count Number of data points
+ * @return int 0 on success, -1 on failure
+ */
+int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, const float *data,
+			  uint16_t count);
 
-    /**
-     * @brief Clear all data from a specific line
-     *
-     * @param chart Pointer to chart control structure
-     * @param line_id Line identifier
-     * @return int 0 on success, -1 on failure
-     */
-    int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
+/**
+ * @brief Clear all data from a specific line
+ *
+ * @param chart Pointer to chart control structure
+ * @param line_id Line identifier
+ * @return int 0 on success, -1 on failure
+ */
+int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
 
 #endif
 #if IS_DEFINED(CONFIG_DASHIO_TABLE)
 
-    #define DASHIO_TABLE_MAX_RAW_NAME_LEN 12
-    #define DASHIO_TABLE_MAX_ITEM_LEN 16
+#define DASHIO_TABLE_MAX_RAW_NAME_LEN 12
+#define DASHIO_TABLE_MAX_ITEM_LEN     16
 
-    typedef struct {
-        char[DASHIO_TABLE_MAX_ITEM_LEN] str_data;
-    } dashio_row_data_t
+typedef struct {
+	char[DASHIO_TABLE_MAX_ITEM_LEN] str_data;
+} dashio_row_data_t
 
-    typedef struct {
-        char label[DASHIO_TABLE_MAX_RAW_NAME_LEN];
-        char units[DASHIO_TABLE_MAX_RAW_NAME_LEN];
-        dashio_row_data_t row_data[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS];
-        uint16_t column_data_count;
-    } dashio_table_row_t;
+	typedef struct {
+	char label[DASHIO_TABLE_MAX_RAW_NAME_LEN];
+	char units[DASHIO_TABLE_MAX_RAW_NAME_LEN];
+	dashio_row_data_t row_data[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS];
+	uint16_t column_data_count;
+} dashio_table_row_t;
 
-    typedef struct {
-        char control_id[DASHIO_CONTROL_ID_LEN];
-        dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
+typedef struct {
+	char control_id[DASHIO_CONTROL_ID_LEN];
+	dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
 
-        uint8_t row_count;
-    } dashio_table_control_t;
+	uint8_t row_count;
+} dashio_table_control_t;
 
 #endif
 
 typedef enum {
-    DASHIO_TCP_CONN,
-    DASHIO_BLE_PERIPHERAL_CONN,
-    DASHIO_BLE_CENTRAL_CONN,
-    DASHIO_MQTT_CONN,
-    DASHIO_SERIAL_CONN,
-    DASHIO_QUEUE_CONN,
-    DASHIO_ALL_CONN
+	DASHIO_TCP_CONN,
+	DASHIO_BLE_PERIPHERAL_CONN,
+	DASHIO_BLE_CENTRAL_CONN,
+	DASHIO_MQTT_CONN,
+	DASHIO_SERIAL_CONN,
+	DASHIO_QUEUE_CONN,
+	DASHIO_ALL_CONN
 } dashio_connection_type;
 
 typedef enum {
-    DASHIO_MQTT_NONE,
-    DASHIO_MQTT_DATA,
-    DASHIO_MQTT_ALARM,
-    DASHIO_MQTT_ANNOUNCE
+	DASHIO_MQTT_NONE,
+	DASHIO_MQTT_DATA,
+	DASHIO_MQTT_ALARM,
+	DASHIO_MQTT_ANNOUNCE
 } dashio_dash_msg_type;
 
 typedef enum {
-    DASHIO_MQTT_EVT_CONNECTED,
-    DASHIO_MQTT_EVT_DISCONNECTED,
-    DASHIO_MQTT_EVT_MESSAGE_RECEIVED,
-    DASHIO_MQTT_EVT_PUBLISH_ACK,
-    DASHIO_MQTT_EVT_TLS_ERROR,
-    DASHIO_MQTT_EVT_ERROR,
-    DASHIO_WIFI_EVT_CONNECTED,
-    DASHIO_WIFI_EVT_DISCONNECTED,
-    DASHIO_BLE_EVT_ADVERTISING_START,
-    DASHIO_BLE_EVT_ADVERTISING_STOP,
-    DASHIO_TCP_EVT_MDNS_START,
-    DASHIO_TCP_EVT_MDNS_STOP,
-    DASHIO_NET_EVT_IPV4_ADDR_ADD,
-    DASHIO_NET_EVT_IPV4_DHCP_BOUND
+	DASHIO_MQTT_EVT_CONNECTED,
+	DASHIO_MQTT_EVT_DISCONNECTED,
+	DASHIO_MQTT_EVT_MESSAGE_RECEIVED,
+	DASHIO_MQTT_EVT_PUBLISH_ACK,
+	DASHIO_MQTT_EVT_TLS_ERROR,
+	DASHIO_MQTT_EVT_ERROR,
+	DASHIO_WIFI_EVT_CONNECTED,
+	DASHIO_WIFI_EVT_DISCONNECTED,
+	DASHIO_BLE_EVT_ADVERTISING_START,
+	DASHIO_BLE_EVT_ADVERTISING_STOP,
+	DASHIO_TCP_EVT_MDNS_START,
+	DASHIO_TCP_EVT_MDNS_STOP,
+	DASHIO_NET_EVT_IPV4_ADDR_ADD,
+	DASHIO_NET_EVT_IPV4_DHCP_BOUND
 } dashio_event_type;
 
 typedef enum {
-    DASHIO_BUTTON_ON,
-    DASHIO_BUTTON_OFF,
-    DASHIO_BUTTON_FLASH
+	DASHIO_BUTTON_ON,
+	DASHIO_BUTTON_OFF,
+	DASHIO_BUTTON_FLASH
 } dashio_button_state;
 
 typedef enum {
-    DASHIO_ICON_NONE,
-    DASHIO_ICON_DOT,
-    DASHIO_ICON_UP,
-    DASHIO_ICON_DOWN,
-    DASHIO_ICON_LEFT,
-    DASHIO_ICON_RIGHT,
-    DASHIO_ICON_UP_LEFT,
-    DASHIO_ICON_DOWN_LEFT,
-    DASHIO_ICON_DOWN_RIGHT,
-    DASHIO_ICON_UP_RIGHT,
-    DASHIO_ICON_LEFT_DOUBLE,
-    DASHIO_ICON_RIGHT_DOUBLE,
-    DASHIO_ICON_BEGINNING,
-    DASHIO_ICON_END,
-    DASHIO_ICON_PAUSE,
-    DASHIO_ICON_STOP,
-    DASHIO_ICON_PLAY,
-    DASHIO_ICON_COG,
-    DASHIO_ICON_LIGHT_BULB,
-    DASHIO_ICON_SPOTLIGHT,
-    DASHIO_ICON_ON_OFF,
-    DASHIO_ICON_REFRESH,
-    DASHIO_ICON_TRASH,
-    DASHIO_ICON_MUSIC,
-    DASHIO_ICON_SOUND,
-    DASHIO_ICON_SOUND_OFF,
-    DASHIO_ICON_BELL,
-    DASHIO_ICON_BELL_OFF,
-    DASHIO_ICON_ATTENTION_1,
-    DASHIO_ICON_ATTENTION_2,
-    DASHIO_ICON_CIRCLE,
-    DASHIO_ICON_SQUARE,
-    DASHIO_ICON_TRIANGLE,
-    DASHIO_ICON_TICK,
-    DASHIO_ICON_CROSS,
-    DASHIO_ICON_MAIL,
-    DASHIO_ICON_BOAT,
-    DASHIO_ICON_SAILBOAT,
-    DASHIO_ICON_CAR,
-    DASHIO_ICON_BRIGHTNESS,
-    DASHIO_ICON_TEMPERATURE,
-    DASHIO_ICON_CLOUD,
-    DASHIO_ICON_WEATHER,
-    DASHIO_ICON_LIGHTNING,
-    DASHIO_ICON_DOOR_OPEN,
-    DASHIO_ICON_DOOR_CLOSED,
-    DASHIO_ICON_BEDROOM,
-    DASHIO_ICON_GARAGE,
-    DASHIO_ICON_HOUSE,
-    DASHIO_ICON_LED,
-    DASHIO_ICON_PADLOCK,
-    DASHIO_ICON_PROPELLER_1,
-    DASHIO_ICON_PROPELLER_2,
-    DASHIO_ICON_FAN,
-    DASHIO_ICON_MENU,
-    DASHIO_ICON_ZOOM_IN,
-    DASHIO_ICON_ZOOM_OUT,
-    DASHIO_ICON_RIGHT_DOUBLE_2,
-    DASHIO_ICON_LOCATION,
-    DASHIO_ICON_DIRECTION,
-    DASHIO_ICON_SWITCH,
-    DASHIO_ICON_GROUP,
-    DASHIO_ICON_EVENT_LOG
+	DASHIO_ICON_NONE,
+	DASHIO_ICON_DOT,
+	DASHIO_ICON_UP,
+	DASHIO_ICON_DOWN,
+	DASHIO_ICON_LEFT,
+	DASHIO_ICON_RIGHT,
+	DASHIO_ICON_UP_LEFT,
+	DASHIO_ICON_DOWN_LEFT,
+	DASHIO_ICON_DOWN_RIGHT,
+	DASHIO_ICON_UP_RIGHT,
+	DASHIO_ICON_LEFT_DOUBLE,
+	DASHIO_ICON_RIGHT_DOUBLE,
+	DASHIO_ICON_BEGINNING,
+	DASHIO_ICON_END,
+	DASHIO_ICON_PAUSE,
+	DASHIO_ICON_STOP,
+	DASHIO_ICON_PLAY,
+	DASHIO_ICON_COG,
+	DASHIO_ICON_LIGHT_BULB,
+	DASHIO_ICON_SPOTLIGHT,
+	DASHIO_ICON_ON_OFF,
+	DASHIO_ICON_REFRESH,
+	DASHIO_ICON_TRASH,
+	DASHIO_ICON_MUSIC,
+	DASHIO_ICON_SOUND,
+	DASHIO_ICON_SOUND_OFF,
+	DASHIO_ICON_BELL,
+	DASHIO_ICON_BELL_OFF,
+	DASHIO_ICON_ATTENTION_1,
+	DASHIO_ICON_ATTENTION_2,
+	DASHIO_ICON_CIRCLE,
+	DASHIO_ICON_SQUARE,
+	DASHIO_ICON_TRIANGLE,
+	DASHIO_ICON_TICK,
+	DASHIO_ICON_CROSS,
+	DASHIO_ICON_MAIL,
+	DASHIO_ICON_BOAT,
+	DASHIO_ICON_SAILBOAT,
+	DASHIO_ICON_CAR,
+	DASHIO_ICON_BRIGHTNESS,
+	DASHIO_ICON_TEMPERATURE,
+	DASHIO_ICON_CLOUD,
+	DASHIO_ICON_WEATHER,
+	DASHIO_ICON_LIGHTNING,
+	DASHIO_ICON_DOOR_OPEN,
+	DASHIO_ICON_DOOR_CLOSED,
+	DASHIO_ICON_BEDROOM,
+	DASHIO_ICON_GARAGE,
+	DASHIO_ICON_HOUSE,
+	DASHIO_ICON_LED,
+	DASHIO_ICON_PADLOCK,
+	DASHIO_ICON_PROPELLER_1,
+	DASHIO_ICON_PROPELLER_2,
+	DASHIO_ICON_FAN,
+	DASHIO_ICON_MENU,
+	DASHIO_ICON_ZOOM_IN,
+	DASHIO_ICON_ZOOM_OUT,
+	DASHIO_ICON_RIGHT_DOUBLE_2,
+	DASHIO_ICON_LOCATION,
+	DASHIO_ICON_DIRECTION,
+	DASHIO_ICON_SWITCH,
+	DASHIO_ICON_GROUP,
+	DASHIO_ICON_EVENT_LOG
 } dashio_icon;
 
 typedef struct {
-    dashio_connection_type connection;
-    union {
-        uint16_t ble_connection_handle;      // BLE connections
-        int tcp_socket_fd;                   // TCP connections
-        dashio_dash_msg_type dash_msg_type;  // DASH MQTT connections
-        uint8_t serial_port;                 // serial connections
-        uint32_t generic_id;                 // Generic fallback
-    } connection_id;
+	dashio_connection_type connection;
+	union {
+		uint16_t ble_connection_handle;     // BLE connections
+		int tcp_socket_fd;                  // TCP connections
+		dashio_dash_msg_type dash_msg_type; // DASH MQTT connections
+		uint8_t serial_port;                // serial connections
+		uint32_t generic_id;                // Generic fallback
+	} connection_id;
 } dashio_connection_t;
 
 typedef struct {
-    char *req_id;
-    time_t from_time;
+	char *req_id;
+	time_t from_time;
 } dashio_dsm_request_msg_t;
 
 typedef struct {
-    char *req_id;
-    uint8_t screen_width;
+	char *req_id;
+	uint8_t screen_width;
 } dashio_cfg_request_msg_t;
 
 typedef struct {
-    char *credential;
-    char *password;
-    char *country_code; // only used for wifi
+	char *credential;
+	char *password;
+	char *country_code; // only used for wifi
 } dashio_credentials_t;
 
 typedef struct {
-    uint64_t device_id_hash;              // Device_id hash
-    uint64_t control_id_hash;             // control_id hash
-    dashio_controls_t control_type;
-    dashio_connection_t dashio_from_connection;
-    union{
-        dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
-        dashio_cfg_request_msg_t cfg_request; // CFG
-        dashio_credentials_t credentials;     // DASHIO, WIFI
-        dashio_event_type dashio_event;         // MQTT, WIFI, NET, BLE EVENTs
-        float rx_float_value;                 // KNOB, SLDR
-        char *text;                           // TEXT, CLR, NAME
-        int rx_int_value;                     // SLCTR
-    } control_data;
+	uint64_t device_id_hash;  // Device_id hash
+	uint64_t control_id_hash; // control_id hash
+	dashio_controls_t control_type;
+	dashio_connection_t dashio_from_connection;
+	union {
+		dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
+		dashio_cfg_request_msg_t cfg_request; // CFG
+		dashio_credentials_t credentials;     // DASHIO, WIFI
+		dashio_event_type dashio_event;       // MQTT, WIFI, NET, BLE EVENTs
+		float rx_float_value;                 // KNOB, SLDR
+		char *text;                           // TEXT, CLR, NAME
+		int rx_int_value;                     // SLCTR
+	} control_data;
 } dashio_rx_msg_t;
 
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
-
 
 /**
  * @brief Initialize the DashIO system with device configuration
@@ -287,7 +281,8 @@ typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
  */
 bool dashio_init(const char *device_type, const char *device_name);
 
-int dashio_register_handler(dashio_controls_t control_type, const char *control_id, dashio_handler_t handler);
+int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
+			    dashio_handler_t handler);
 
 // TODO: Move these back to internals
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);
@@ -298,7 +293,6 @@ int dashio_save_device_name(const char *new_name, const size_t new_name_len);
 ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
-
 
 #ifdef __cplusplus
 }

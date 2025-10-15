@@ -1,28 +1,29 @@
 #include "ble_power.h"
 #include <zephyr/logging/log.h>
 
-//LOG_MODULE_REGISTER(blePower, CONFIG_DASHIO_LOG_LEVEL);
+// LOG_MODULE_REGISTER(blePower, CONFIG_DASHIO_LOG_LEVEL);
 
-
-int check_ipc_radio_alive(void) {
-    struct bt_hci_rp_read_local_version_info *rp;
-    struct net_buf *rsp;
-    int err;
+int check_ipc_radio_alive(void)
+{
+	struct bt_hci_rp_read_local_version_info *rp;
+	struct net_buf *rsp;
+	int err;
 
 	printk("Checking ipc-radio\n");
-    err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_LOCAL_VERSION_INFO, NULL, &rsp);
-    if (err) {
-        printk("IPC-Radio check failed: %d\n", err);
-        return -1;
-    }
+	err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_LOCAL_VERSION_INFO, NULL, &rsp);
+	if (err) {
+		printk("IPC-Radio check failed: %d\n", err);
+		return -1;
+	}
 
-    rp = (void *)rsp->data;
-    printk("HCI version: %u\n", rp->hci_version);
-    net_buf_unref(rsp);
-    return 0;
+	rp = (void *)rsp->data;
+	printk("HCI version: %u\n", rp->hci_version);
+	net_buf_unref(rsp);
+	return 0;
 }
 
-void read_conn_rssi(uint16_t handle, int8_t *rssi) {
+void read_conn_rssi(uint16_t handle, int8_t *rssi)
+{
 	struct net_buf *buf, *rsp = NULL;
 	struct bt_hci_cp_read_rssi *cp;
 	struct bt_hci_rp_read_rssi *rp;
@@ -50,7 +51,8 @@ void read_conn_rssi(uint16_t handle, int8_t *rssi) {
 	net_buf_unref(rsp);
 }
 
-void set_tx_power(uint8_t handle_type, uint16_t handle, int8_t tx_pwr_lvl) {
+void set_tx_power(uint8_t handle_type, uint16_t handle, int8_t tx_pwr_lvl)
+{
 	struct bt_hci_cp_vs_write_tx_power_level *cp;
 	struct bt_hci_rp_vs_write_tx_power_level *rp;
 	struct net_buf *buf, *rsp = NULL;
@@ -79,7 +81,8 @@ void set_tx_power(uint8_t handle_type, uint16_t handle, int8_t tx_pwr_lvl) {
 	net_buf_unref(rsp);
 }
 
-void get_tx_power(uint8_t handle_type, uint16_t handle, int8_t *tx_pwr_lvl) {
+void get_tx_power(uint8_t handle_type, uint16_t handle, int8_t *tx_pwr_lvl)
+{
 	struct bt_hci_cp_vs_read_tx_power_level *cp;
 	struct bt_hci_rp_vs_read_tx_power_level *rp;
 	struct net_buf *buf, *rsp = NULL;

@@ -18,5 +18,4 @@ bool mqtt_has_connection(void);
 }
 #endif
 
-
 #endif // MQTT_CONN_H

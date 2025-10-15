@@ -28,5 +28,4 @@ bool has_connection(void);
 }
 #endif
 
-
 #endif

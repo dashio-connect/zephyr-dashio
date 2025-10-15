@@ -13,7 +13,6 @@
 extern "C" {
 #endif
 
-
 void print_current_time(void);
 int get_current_time(char *time_str, size_t time_str_size);
 time_t get_time_time_t(void);
@@ -22,7 +21,6 @@ uint64_t get_time_us(void);
 void set_initial_time(void);
 bool set_utc_unix_time(time_t new_time);
 bool init_rtc(void);
-
 
 /**
  * @brief Converts a Unix epoch timestamp to an ISO 8601 UTC string.

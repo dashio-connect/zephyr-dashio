@@ -18,9 +18,9 @@ extern "C" {
 #ifdef CONFIG_DASHIO_NETWORKING
 
 typedef enum {
-    DASHIO_NET_CONNECTED,
-    DASHIO_NET_DISCONNECTED,
-    DASHIO_NET_ERROR
+	DASHIO_NET_CONNECTED,
+	DASHIO_NET_DISCONNECTED,
+	DASHIO_NET_ERROR
 } dashio_net_event_t;
 
 typedef void (*dashio_net_event_cb_t)(dashio_net_event_t event);

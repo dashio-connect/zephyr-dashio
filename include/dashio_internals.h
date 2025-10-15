@@ -7,7 +7,6 @@
 #include <time.h>
 #include <dashio_controls.h>
 
-
 #if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 #include <psa/protected_storage.h>
 
@@ -32,26 +31,27 @@ extern "C" {
 #endif
 
 /* Error codes */
-#define DASHIO_OK                    0
-#define DASHIO_INVALID_PARAM        -EINVAL
-#define DASHIO_INVALID_CONN_TYPE    -ENOTSUP
+#define DASHIO_OK                0
+#define DASHIO_INVALID_PARAM     -EINVAL
+#define DASHIO_INVALID_CONN_TYPE -ENOTSUP
 
 /* Invalid connection identifiers */
-#define DASHIO_INVALID_SOCKET_FD    -1
-#define DASHIO_INVALID_BLE_HANDLE   0
-#define DASHIO_INVALID_CLIENT_ID    0
-#define DASHIO_INVALID_SERIAL_PORT  0xFF
-#define DASHIO_INVALID_GENERIC_ID   0
+#define DASHIO_INVALID_SOCKET_FD   -1
+#define DASHIO_INVALID_BLE_HANDLE  0
+#define DASHIO_INVALID_CLIENT_ID   0
+#define DASHIO_INVALID_SERIAL_PORT 0xFF
+#define DASHIO_INVALID_GENERIC_ID  0
 
 /* Connection type bitmasks for targeting */
-#define DASHIO_TCP_CONN_BIT         (1 << DASHIO_TCP_CONN)
-#define DASHIO_BLE_PERIPHERAL_BIT   (1 << DASHIO_BLE_PERIPHERAL_CONN)
-#define DASHIO_BLE_CENTRAL_BIT      (1 << DASHIO_BLE_CENTRAL_CONN)
-#define DASHIO_MQTT_CONN_BIT        (1 << DASHIO_MQTT_CONN)
-#define DASHIO_SERIAL_CONN_BIT      (1 << DASHIO_SERIAL_CONN)
-#define DASHIO_QUEUE_CONN_BIT       (1 << DASHIO_QUEUE_CONN)
+#define DASHIO_TCP_CONN_BIT       (1 << DASHIO_TCP_CONN)
+#define DASHIO_BLE_PERIPHERAL_BIT (1 << DASHIO_BLE_PERIPHERAL_CONN)
+#define DASHIO_BLE_CENTRAL_BIT    (1 << DASHIO_BLE_CENTRAL_CONN)
+#define DASHIO_MQTT_CONN_BIT      (1 << DASHIO_MQTT_CONN)
+#define DASHIO_SERIAL_CONN_BIT    (1 << DASHIO_SERIAL_CONN)
+#define DASHIO_QUEUE_CONN_BIT     (1 << DASHIO_QUEUE_CONN)
 
-#define DASHIO_SEQUENCE_BIT         (1 << DASHIO_ALL_CONN) // Used to signal consecutive transmit of CFG message.
+#define DASHIO_SEQUENCE_BIT                                                                        \
+	(1 << DASHIO_ALL_CONN) // Used to signal consecutive transmit of CFG message.
 
 /* Build DASHIO_ALL_CONN_BIT step by step */
 #define DASHIO_ALL_CONN_BIT_BASE 0x00
@@ -86,106 +86,102 @@ extern "C" {
 #define DASHIO_ALL_CONN_BIT_QUEUE 0
 #endif
 
-#define DASHIO_ALL_CONN_BIT (DASHIO_ALL_CONN_BIT_BASE \
-    | DASHIO_ALL_CONN_BIT_BLE \
-    | DASHIO_ALL_CONN_BIT_TCP \
-    | DASHIO_ALL_CONN_BIT_MQTT \
-    | DASHIO_ALL_CONN_BIT_SERIAL \
-    | DASHIO_ALL_CONN_BIT_QUEUE)
+#define DASHIO_ALL_CONN_BIT                                                                        \
+	(DASHIO_ALL_CONN_BIT_BASE | DASHIO_ALL_CONN_BIT_BLE | DASHIO_ALL_CONN_BIT_TCP |            \
+	 DASHIO_ALL_CONN_BIT_MQTT | DASHIO_ALL_CONN_BIT_SERIAL | DASHIO_ALL_CONN_BIT_QUEUE)
 
-#ifndef  CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
-    #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
+#ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
+#define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
 #endif
 
 typedef enum {
-    MSG_POOL_SMALL,
-    MSG_POOL_LONG,
-    MSG_POOL_COUNT
+	MSG_POOL_SMALL,
+	MSG_POOL_LONG,
+	MSG_POOL_COUNT
 } msg_pool_tier_t;
 
 /* message structure with locking */
 typedef struct {
-    dashio_connection_t dashio_to_connection;   // Target connection
-    uint64_t control_type_id_hash;              // Control type and control_id hash
-    uint32_t target_mask;                       // Bitmask for targeting connections
-    struct k_mutex lock;                        // Message lock
-    size_t message_length;                      // Actual message length
-    msg_pool_tier_t message_pool;               // which message pool
-    char *message;                              // Message
+	dashio_connection_t dashio_to_connection; // Target connection
+	uint64_t control_type_id_hash;            // Control type and control_id hash
+	uint32_t target_mask;                     // Bitmask for targeting connections
+	struct k_mutex lock;                      // Message lock
+	size_t message_length;                    // Actual message length
+	msg_pool_tier_t message_pool;             // which message pool
+	char *message;                            // Message
 } dashio_tx_message_t;
 
 // Structure for incremental message parsing
 typedef struct {
-    char *message;                         // Dynamic buffer for the complete message
-    size_t message_length;                 // Current length of message
-    size_t buffer_capacity;                // Allocated capacity of message buffer
-    char **msg_tokens;                     // Temporary array of token pointers for parsing
-    size_t token_len;                      // Number of tokens parsed
-    size_t tokens_capacity;                // Allocated capacity of tokens array
-    size_t last_token_start;               // Start position of current token being built
-    dashio_controls_t control_type;        // Parsed control type
-    int started;                           // Has message parsing started?
-    int is_complete;                       // Is message complete?
-    int error_state;                       // Error code if parsing failed
-    dashio_rx_msg_t *completed_msg;        // Populated when message is complete
-    dashio_connection_t dashio_connection; // Received connection info
+	char *message;                         // Dynamic buffer for the complete message
+	size_t message_length;                 // Current length of message
+	size_t buffer_capacity;                // Allocated capacity of message buffer
+	char **msg_tokens;                     // Temporary array of token pointers for parsing
+	size_t token_len;                      // Number of tokens parsed
+	size_t tokens_capacity;                // Allocated capacity of tokens array
+	size_t last_token_start;               // Start position of current token being built
+	dashio_controls_t control_type;        // Parsed control type
+	int started;                           // Has message parsing started?
+	int is_complete;                       // Is message complete?
+	int error_state;                       // Error code if parsing failed
+	dashio_rx_msg_t *completed_msg;        // Populated when message is complete
+	dashio_connection_t dashio_connection; // Received connection info
 } dashio_rx_message_t;
 
-#define DASHIO_DEVICE_ID_LEN 13
+#define DASHIO_DEVICE_ID_LEN   13
 #define DASHIO_DEVICE_TYPE_LEN 25
 #define DASHIO_DEVICE_NAME_LEN 25
-#define DASHIO_CFG_REV_LEN 12
+#define DASHIO_CFG_REV_LEN     12
 
 typedef struct {
-    char device_id[DASHIO_DEVICE_ID_LEN];
-    uint64_t device_id_hash;
-    char device_type[DASHIO_DEVICE_TYPE_LEN];
-    char config_revision_str[DASHIO_CFG_REV_LEN]; // nnn,nnn,nnn + null
-    char device_name[DASHIO_DEVICE_NAME_LEN];
+	char device_id[DASHIO_DEVICE_ID_LEN];
+	uint64_t device_id_hash;
+	char device_type[DASHIO_DEVICE_TYPE_LEN];
+	char config_revision_str[DASHIO_CFG_REV_LEN]; // nnn,nnn,nnn + null
+	char device_name[DASHIO_DEVICE_NAME_LEN];
 } dashio_device_t;
 
 // Switch-based hasher
-uint64_t fnv1a_hash(const char* str, size_t len);
+uint64_t fnv1a_hash(const char *str, size_t len);
 
 // get the device_id from hwinfo
 int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len);
 
 // Helper function to safely duplicate a string
-char* safe_strdup(const char* str);
+char *safe_strdup(const char *str);
 
 // Helper function to safely copy string data with null termination
 void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len);
 
 // Helper function to safely parse integer
-int safe_parse_int(const char* str, int* result);
+int safe_parse_int(const char *str, int *result);
 
 // Helper function to safely parse float
-int safe_parse_float(const char* str, float* result);
+int safe_parse_float(const char *str, float *result);
 
 // Helper function to safely parse uint8_t
-int safe_parse_uint8(const char* str, uint8_t* result);
+int safe_parse_uint8(const char *str, uint8_t *result);
 
 // Helper function to safely parse time_t (assuming Unix timestamp)
-int safe_parse_time(const char* str, time_t* result);
+int safe_parse_time(const char *str, time_t *result);
 
 // Initialize a dashio_rx_msg_t structure
-void dashio_rx_msg_init(dashio_rx_msg_t* msg);
+void dashio_rx_msg_init(dashio_rx_msg_t *msg);
 
 // Free all allocated memory in a dashio_rx_msg_t structure (Zephyr-safe)
-void dashio_rx_msg_free(dashio_rx_msg_t* msg);
+void dashio_rx_msg_free(dashio_rx_msg_t *msg);
 
 // Deep copy a dashio_rx_msg_t structure
-int dashio_rx_msg_copy(const dashio_rx_msg_t* src, dashio_rx_msg_t* dst);
+int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst);
 
 // Initialize dashio_rx_message_t parser (Zephyr-safe)
-int dashio_rx_message_init(dashio_rx_message_t* dm);
+int dashio_rx_message_init(dashio_rx_message_t *dm);
 
 // Free dashio_message_t parser (Zephyr-safe)
-void dashio_rx_message_free(dashio_rx_message_t* dm);
+void dashio_rx_message_free(dashio_rx_message_t *dm);
 
 // Reset parser for next message
-void dashio_rx_message_reset(dashio_rx_message_t* dm);
-
+void dashio_rx_message_reset(dashio_rx_message_t *dm);
 
 extern bool dcm_start();
 
@@ -193,144 +189,98 @@ void dcm_task_function(void *p1, void *p2, void *p3);
 
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
 
-int make_who_msg(const char *device_id, const char *device_type, const char *device_name, const char *revision, char *result_msg, ssize_t result_msg_len);
-int make_who_announce_msg(const char *device_id, const char *device_type, const char *device_name, char *result_msg, ssize_t result_msg_len);
-int make_ste_msg(const char *device_id, const char *control_type, const char *control_id, char *result_msg, ssize_t result_msg_len);
+int make_who_msg(const char *device_id, const char *device_type, const char *device_name,
+		 const char *revision, char *result_msg, ssize_t result_msg_len);
+int make_who_announce_msg(const char *device_id, const char *device_type, const char *device_name,
+			  char *result_msg, ssize_t result_msg_len);
+int make_ste_msg(const char *device_id, const char *control_type, const char *control_id,
+		 char *result_msg, ssize_t result_msg_len);
 int make_clk_request_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 int make_connect_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
-int make_name_msg(const char *device_id, const char *device_name, char *result_msg, ssize_t result_msg_len);
+int make_name_msg(const char *device_id, const char *device_name, char *result_msg,
+		  ssize_t result_msg_len);
 int make_wifi_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 int make_dashio_msg(const char *device_id, char *result_msg, ssize_t result_msg_len);
 
-int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
+int make_cfg_msg_hdr(const char *device_id, const char *app_id, char *result_msg,
+		     ssize_t result_msg_len);
 
-int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id, char *result_msg, ssize_t result_msg_len);
+int make_log_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
+		     char *result_msg, ssize_t result_msg_len);
 
-int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,  const char *wifi_password);
+int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,
+		    const char *wifi_password);
 
-int make_time_graph_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    const char *app_id,
-    const char *line_id,
-    const char *line_name,
-    const char *line_type,
-    const char *color,
-    const char *axis,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_time_graph_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
+			    const char *line_id, const char *line_name, const char *line_type,
+			    const char *color, const char *axis, char *result_msg,
+			    ssize_t result_msg_len);
 
-int make_map_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    const char *app_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_map_msg_hdr(const char *device_id, const char *control_id, const char *app_id,
+		     char *result_msg, ssize_t result_msg_len);
 
-int make_alarm_msg_hdr(
-    const char *device_id,
-    const char *alarm_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_alarm_msg_hdr(const char *device_id, const char *alarm_id, char *result_msg,
+		       ssize_t result_msg_len);
 
-int make_alarm_msg_hdr(
-    const char *device_id,
-    const char *alarm_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_alarm_msg_hdr(const char *device_id, const char *alarm_id, char *result_msg,
+		       ssize_t result_msg_len);
 
-int make_audio_visual_display_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_audio_visual_display_msg_hdr(const char *device_id, const char *control_id,
+				      char *result_msg, ssize_t result_msg_len);
 
-int make_button_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_button_hdr(const char *device_id, const char *control_id, char *result_msg,
+		    ssize_t result_msg_len);
 
-int make_chart_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_chart_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+		       ssize_t result_msg_len);
 
-int make_color_picker_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_color_picker_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			      ssize_t result_msg_len);
 
-int make_dial_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_dial_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+		      ssize_t result_msg_len);
 
-int make_direction_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_direction_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			   ssize_t result_msg_len);
 
-int make_knob_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_knob_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+		      ssize_t result_msg_len);
 
-int make_knob_dial_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_knob_dial_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			   ssize_t result_msg_len);
 
-int make_selector_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_selector_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			  ssize_t result_msg_len);
 
-int make_slider_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_slider_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			ssize_t result_msg_len);
 
-int make_table_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_table_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+		       ssize_t result_msg_len);
 
-int make_text_box_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_text_box_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+			  ssize_t result_msg_len);
 
-int make_text_box_caption_msg_hdr(
-    const char *device_id,
-    const char *control_id,
-    char *result_msg,
-    ssize_t result_msg_len);
+int make_text_box_caption_msg_hdr(const char *device_id, const char *control_id, char *result_msg,
+				  ssize_t result_msg_len);
 
 int save_config1_if_changed(const char *config1_data);
 int save_config2_if_changed(const char *config2_data);
 int save_config3_if_changed(const char *config3_data);
 
-inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t control_id_hash) {
-    return ((uint64_t)control_type << 56) | (control_id_hash & 0x00FFFFFFFFFFFFFF);
+inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t control_id_hash)
+{
+	return ((uint64_t)control_type << 56) | (control_id_hash & 0x00FFFFFFFFFFFFFF);
 }
 
 /****************************/
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection);
-void dashio_set_device_name(const dashio_connection_t *dashio_to_connection, const char *device_name);
+void dashio_set_device_name(const dashio_connection_t *dashio_to_connection,
+			    const char *device_name);
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
-void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char* app_id, int config_number);
+void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
+			int config_number);
 
 /* Helper function prototypes */
 /**
@@ -520,23 +470,23 @@ int sequence_wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_time
  * Note sscanf free version as sscanf crashes the nrf5340
  */
 time_t parse_iso8601_utc(const char *iso_str);
-void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash, const dashio_controls_t event_control, const dashio_event_type event);
+void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
+		const dashio_controls_t event_control, const dashio_event_type event);
 void safe_reset();
-const char* dashio_color_to_str(dashio_color_t color);
-void sanitize_string(char *dest, const char *src, size_t max_len);
+const char *dashio_color_to_str(dashio_color_t color);
+int sanitize_string(char *dest, const char *src, size_t max_len);
 int send_pool_message(uint8_t pool_index);
 int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index);
 // Conditional function definitions
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
-int dashio_store_wifi_credentials(const char* ssid, const char* password);
-int dashio_load_wifi_credentials(char* ssid_buf, size_t ssid_size, char* pwd_buf, size_t pwd_size);
+int dashio_store_wifi_credentials(const char *ssid, const char *password);
+int dashio_load_wifi_credentials(char *ssid_buf, size_t ssid_size, char *pwd_buf, size_t pwd_size);
 #endif
 
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
-int dashio_store_dash_credentials(const char* username, const char* password);
-int dashio_load_dash_credentials(char* user_buf, size_t user_size, char* pwd_buf, size_t pwd_size);
+int dashio_store_dash_credentials(const char *username, const char *password);
+int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size);
 #endif
-
 
 #ifdef __cplusplus
 }
