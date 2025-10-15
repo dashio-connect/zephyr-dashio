@@ -189,10 +189,12 @@ publish_done:
 			printk("MQTT RX: %d bytes read, %d messages processed\n", total_bytes_read,
 			       messages_processed);
 
+			const struct mqtt_puback_param ack = {.message_id = pub->message_id};
+
 			if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
-				mqtt_publish_qos1_ack(cli, pub->message_id);
+				mqtt_publish_qos1_ack(cli, &ack);
 			} else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
-				mqtt_publish_qos2_receive(cli, pub->message_id);
+				mqtt_publish_qos2_receive(cli, &ack);
 			}
 		}
 		break;
@@ -463,9 +465,9 @@ int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t 
 
 int set_send_topic(char *dest)
 {
-	int ret = snprintf(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s",
+	int ret = snprintk(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s",
 			   (char *)mqtt_user_name.utf8, dashio_device.device_id, dest);
-	if (ret >= sizeof(dash_send_topic)) {
+	if (ret >= (int)sizeof(dash_send_topic)) {
 		return -1;
 	}
 	return ret;
@@ -558,6 +560,8 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 		case DASHIO_MQTT_ANNOUNCE:
 			ret = set_send_announce_topic();
 			break;
+		default:
+			break;
 		}
 	} else {
 		ret = set_send_data_topic();
@@ -648,7 +652,7 @@ bool mqtt_conn_init(const char *username, const char *password)
 
 	ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control",
 		       (char *)mqtt_user_name.utf8, dashio_device.device_id);
-	if (ret >= sizeof(dash_sub_topic)) {
+	if (ret >= (int)sizeof(dash_sub_topic)) {
 		printk("Subscription topic too long\n");
 		return false;
 	}
