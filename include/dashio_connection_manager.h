@@ -1,4 +1,10 @@
-#ifndef DASHIO_CONNECTION_MANAGER_H
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+ #ifndef DASHIO_CONNECTION_MANAGER_H
 #define DASHIO_CONNECTION_MANAGER_H
 
 #pragma once

@@ -23,7 +23,7 @@
             "~/zephyrproject/zephyr/arch/arm/include/**",
             "~/zephyrproject/zephyr/drivers/**"
         ],
-        "C_Cpp.default.compilerPath": "~/zephyr-sdk-0.17.2/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc",
+        "C_Cpp.default.compilerPath": "~/zephyr-sdk-0.17.4/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc",
         "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
         "C_Cpp.configurationProvider": "ms-vscode.cmake-tools",
         "C_Cpp.default.cStandard": "c99",
@@ -35,7 +35,7 @@
         "terminal.integrated.defaultProfile.osx": "zsh",
         "terminal.integrated.env.osx": {
             "ZEPHYR_BASE": "~/zephyrproject/zephyr",
-            "ZEPHYR_SDK_INSTALL_DIR": "~/zephyr-sdk-0.17.2",
+            "ZEPHYR_SDK_INSTALL_DIR": "~/zephyr-sdk-0.17.4",
             "ZEPHYR_TOOLCHAIN_VARIANT": "zephyr"
         },
 

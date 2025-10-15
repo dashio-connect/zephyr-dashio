@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #ifndef TABLE_CONTROL_H
 #define CHART_CONTROL_H
 

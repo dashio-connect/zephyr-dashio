@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (c) 2025, DashIO Connect Ltd
+
 if(CONFIG_DASHIO)
     # Create a Zephyr library for DashIO module
     zephyr_library_named(dashio)

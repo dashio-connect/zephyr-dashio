@@ -1,4 +1,9 @@
-// dashio_network.c
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include <dashio_network.h>
 #include <dashio.h>
 #include <string.h>

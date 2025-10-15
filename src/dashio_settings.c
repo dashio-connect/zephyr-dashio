@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
 #include <zephyr/logging/log.h>
 #include <dashio_internals.h>

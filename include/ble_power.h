@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #ifndef BLEPOWER_H
 #define BLEPOWER_H
 

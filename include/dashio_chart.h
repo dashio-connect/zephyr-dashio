@@ -1,12 +1,7 @@
-/**
- * @file dashio_chart.h
- * @author James Boulton
- * @brief Interface for a dashio chart
- * @version 1
- * @date 2025-10-08
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
  *
- * @copyright Copyright (c) 2025
- *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #ifndef DASHIO_CHART_H

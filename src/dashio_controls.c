@@ -1,4 +1,10 @@
-#include "dashio_controls.h"
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+ #include "dashio_controls.h"
 #include "dashio_controls_lookup.c" // Gperf Generated file
 
 dashio_controls_t parse_dashio_control(const char *str)

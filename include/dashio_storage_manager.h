@@ -1,6 +1,7 @@
-/**
- * @file time_series_storage.h
- * @brief Circular time series storage using CBOR and NVS for Zephyr
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #ifndef DASHIO_STORAGE_MANAGER_H

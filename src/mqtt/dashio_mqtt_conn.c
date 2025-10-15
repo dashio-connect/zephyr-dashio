@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #include <zephyr/zbus/zbus.h>
 #include <dashio_rx_msg_parser.h>
 #include <stdio.h>

@@ -1,4 +1,10 @@
-#include <dashio_internals.h>
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+ #include <dashio_internals.h>
 #include <zephyr/sys/printk.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f

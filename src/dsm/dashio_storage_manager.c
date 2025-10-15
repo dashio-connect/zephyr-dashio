@@ -1,4 +1,9 @@
 /**
+ *
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
  * @file dashio_storage_manager.c
  * @brief Implementation of circular time series storage using CBOR and NVS.
  *        Implementation of a settings store for DashIO settings, Timegraph line data, Map tracks,

@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2025 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 #ifndef DASHIO_BLE_DEFINES_H
 #define DASHIO_BLE_DEFINES_H
 
