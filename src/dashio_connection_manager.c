@@ -516,9 +516,10 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 #endif
 		case DASHIO_NET_EVT_IPV4_ADDR_ADD:
 			break;
+
+		default:
+			break;
 		}
-	default:
-		break;
 #endif
 		break;
 	case DASHIO_EVENT_WIFI:
@@ -539,13 +540,13 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		// TODO: dsm request
 #endif
 		break;
-	default: {
-		uint16_t index =
-			find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
-		if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS) {
-			handler_table[index].handler(rx_message);
-		}
-	} break;
+		default: {
+			uint16_t index =
+				find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
+			if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS) {
+				handler_table[index].handler(rx_message);
+			}
+		} break;
 	}
 }
 
