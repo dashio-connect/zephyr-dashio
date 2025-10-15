@@ -121,9 +121,8 @@ int send_table_data(dashio_table_control_t *table, char *buffer, size_t buffer_s
 
 	for (uint8_t i = 0; i < table->row_count; i++) {
 		if (table->rows[i].column_data_count == 0) {
-			err = send_clear_table_row(table, i, buffer, buffer_size,
-						   pool_index) if (err != 0)
-			{
+			err = send_clear_table_row(table, i, buffer, buffer_size, pool_index);
+			if (err != 0) {
 				return err;
 			}
 			continue;

@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-
+#include <math.h>
 #include <dashio_internals.h>
 #include <zephyr/sys/printk.h>
 
@@ -536,7 +536,7 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 {
 	int written = snprintf(result_msg, result_msg_len, "\t%s\tTEXT\t%s\t",
 			       dashio_device.device_id, control_id);
-	written += sanitize_string(result_msg[written], textbox_text,
+	written += sanitize_string(result_msg + written, textbox_text,
 				   CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH - written);
 	snprintf(result_msg[written], result_msg_len - written, "\t%s\n",
 		 dashio_color_to_str(text_color));
