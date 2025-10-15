@@ -280,9 +280,8 @@ int wait_for_all_connections_free(k_timeout_t timeout)
 }
 
 /* Wait for connections to be free */
-int wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
 {
-	uint32_t target_mask = (1 << tx_msg->dashio_to_connection.connection);
 	uint32_t busy_connections;
 	int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
 
@@ -300,9 +299,8 @@ int wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_timeout_t tim
 }
 
 /* Wait for connections to be free */
-int sequence_wait_for_connections_free(const dashio_tx_message_t *tx_msg, k_timeout_t timeout)
+int sequence_wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
 {
-	uint32_t target_mask = (1 << tx_msg->dashio_to_connection.connection);
 	uint32_t busy_connections;
 	int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
 
@@ -335,11 +333,12 @@ void dashio_mark_connections_free(uint32_t target_mask)
 int send_message_internal(dashio_tx_message_t *tx_msg)
 {
 	int err = 0;
+	uint32_t target_mask = (1 << tx_msg->dashio_to_connection.connection);
 	/* Wait for target connections to be free */
 	if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
 		err = wait_for_all_connections_free(K_MSEC(500));
 	} else {
-		err = wait_for_connections_free(tx_msg, K_MSEC(500));
+		err = wait_for_connections_free(target_mask, K_MSEC(500));
 	}
 	if (err) {
 		printk("send message wait for connection timeout\n");
@@ -469,12 +468,13 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 		return err;
 	}
 	/* Wait for target connections to be free */
-	err = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	err = wait_for_connections_free(target_mask, K_MSEC(500));
 	if (err) {
 		return err;
 	}
 	// Start a send sequence
-	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
 	message_pool[DASH_SMALL_MSG].message_length =
 		make_wifi_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
@@ -494,12 +494,13 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 		return;
 	}
 	/* Wait for target connections to be free */
-	err = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	err = wait_for_connections_free(target_mask, K_MSEC(500));
 	if (err) {
 		return;
 	}
 	// Start a send sequence
-	message_pool[DASH_SMALL_MSG].target_mask = (1 << dashio_to_connection->connection);
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
 	message_pool[DASH_SMALL_MSG].message_length =
 		make_dashio_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
@@ -514,13 +515,14 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 		return;
 	}
 	/* Wait for target connections to be free */
-	int ret = wait_for_connections_free(dashio_to_connection, K_MSEC(500));
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int ret = wait_for_connections_free(target_mask, K_MSEC(500));
 	if (ret != 0) {
 		printk("send message wait for connection timeout");
 		return;
 	}
 	// Start a send sequence
-	message_pool[DASH_LARGE_MSG].target_mask = (1 << dashio_to_connection->connection);
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
 	mark_connections_busy(DASHIO_SEQUENCE_BIT);
 	message_pool[DASH_LARGE_MSG].message_length = make_cfg_msg_hdr(
 		app_id, message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
