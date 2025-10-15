@@ -25,9 +25,6 @@
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
 #define DASH_USERNAME_UID 0x1003
 #define DASH_PASSWORD_UID 0x1004
-
-#define DASH_USERNAME_UID_OLD 0x2001
-#define DASH_PASSWORD_UID_OLD 0x2002
 #endif
 
 #endif /* PSA Protected Storage enabled */
@@ -55,9 +52,8 @@ extern "C" {
 #define DASHIO_MQTT_CONN_BIT      (1 << DASHIO_MQTT_CONN)
 #define DASHIO_SERIAL_CONN_BIT    (1 << DASHIO_SERIAL_CONN)
 #define DASHIO_QUEUE_CONN_BIT     (1 << DASHIO_QUEUE_CONN)
-
-#define DASHIO_SEQUENCE_BIT                                                                        \
-	(1 << DASHIO_ALL_CONN) // Used to signal consecutive transmit of CFG message.
+// Used to signal consecutive transmit of CFG message.
+#define DASHIO_SEQUENCE_BIT       (1 << DASHIO_ALL_CONN)
 
 /* Build DASHIO_ALL_CONN_BIT step by step */
 #define DASHIO_ALL_CONN_BIT_BASE 0x00
@@ -109,9 +105,8 @@ typedef enum {
 /* message structure with locking */
 typedef struct {
 	dashio_connection_t dashio_to_connection; // Target connection
-	uint64_t control_type_id_hash;            // Control type and control_id hash
+	uint64_t control_id_hash;                 // Control type and control_id hash
 	uint32_t target_mask;                     // Bitmask for targeting connections
-	struct k_mutex lock;                      // Message lock
 	size_t message_length;                    // Actual message length
 	msg_pool_tier_t message_pool;             // which message pool
 	char *message;                            // Message
