@@ -19,7 +19,7 @@ extern "C" {
 
 bool mqtt_conn_init(const char *username, const char *password);
 bool mqtt_has_connection(void);
-
+int dashio_mqtt_subscribe_topic(const char *topic);
 #ifdef __cplusplus
 }
 #endif

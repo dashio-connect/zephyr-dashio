@@ -115,9 +115,9 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 			dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
 
 			uint8_t fragment_buf[256];
-			int total_bytes_read = 0;
-			int messages_processed = 0;
-			int remaining_payload = pub->message.payload.len;
+			uint32_t total_bytes_read = 0;
+			uint32_t messages_processed = 0;
+			uint32_t remaining_payload = pub->message.payload.len;
 
 			while (remaining_payload > 0) {
 				int chunk_size = (remaining_payload < sizeof(fragment_buf))

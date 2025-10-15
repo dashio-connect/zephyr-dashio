@@ -119,7 +119,7 @@ static const struct {
 	[MSG_POOL_LONG] = {&long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, "long"}};
 
 static struct k_mutex pool_lock;
-static uint32_t next_message_id = 1;
+//static uint32_t next_message_id = 1;
 
 /* Connection status tracking */
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
@@ -210,12 +210,12 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 }
 
 // Free message buffer back to appropriate tier
-static void free_message_buffer(char *buffer, msg_pool_tier_t tier)
-{
-	if (tier < MSG_POOL_COUNT && buffer) {
-		k_mem_slab_free(msg_pools[tier].slab, buffer);
-	}
-}
+// static void free_message_buffer(char *buffer, msg_pool_tier_t tier)
+// {
+// 	if (tier < MSG_POOL_COUNT && buffer) {
+// 		k_mem_slab_free(msg_pools[tier].slab, buffer);
+// 	}
+// }
 
 /* Initialize the message system */
 int dashio_message_system_init(void)
@@ -436,8 +436,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
-void dashio_set_device_name(const dashio_connection_t *dashio_to_connection,
-			    const char *device_name)
+void dashio_set_device_name(const char *device_name)
 {
 	printk("Changing name to %s\n", device_name);
 	int err = dashio_save_device_name(device_name, strlen(device_name));
@@ -566,4 +565,6 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 
 void dashio_send_button_bool(const dashio_connection_t *dashio_to_connection, bool on_off)
 {
+	ARG_UNUSED(dashio_to_connection);
+	ARG_UNUSED(on_off);
 }
