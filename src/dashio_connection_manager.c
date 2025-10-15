@@ -469,8 +469,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_MQTT_EVT_CONNECTED:
 			printk("Sending announce\n");
-			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection,
-							    dashio_device.device_id);
+			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
 			break;
@@ -540,13 +539,13 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		// TODO: dsm request
 #endif
 		break;
-		default: {
-			uint16_t index =
-				find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
-			if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS) {
-				handler_table[index].handler(rx_message);
-			}
-		} break;
+	default: {
+		uint16_t index =
+			find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
+		if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS) {
+			handler_table[index].handler(rx_message);
+		}
+	} break;
 	}
 }
 
