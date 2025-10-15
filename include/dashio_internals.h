@@ -502,7 +502,7 @@ const char *dashio_color_to_str(dashio_color_t color);
 int sanitize_string(char *dest, const char *src, size_t max_len);
 int send_pool_message(uint8_t pool_index);
 
-#if IS_DEFINED(CONFIG_DASHIO_CHART)
+#if IS_ENABLED(CONFIG_DASHIO_CHART)
 int send_chart_data(chart_control_t *chart, char *buffer, size_t buffer_size, uint8_t pool_index);
 #endif
 
