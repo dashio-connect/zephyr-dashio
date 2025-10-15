@@ -260,7 +260,6 @@ int dashio_message_system_init(void)
 
 	/* Initialize message pool */
 	for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_CONTROLS; i++) {
-		k_mutex_init(&message_pool[i].lock);
 		message_pool[i].control_id_hash = 0;
 		message_pool[i].target_mask = 0;
 		message_pool[i].message_length = 0;
@@ -443,7 +442,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
 		return;
 	}
