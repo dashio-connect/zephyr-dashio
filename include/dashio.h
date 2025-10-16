@@ -292,8 +292,8 @@ bool dashio_init(const char *device_type, const char *device_name);
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
 			    dashio_handler_t handler);
 
+int dashio_init_button(const char *control_id, dashio_button_state btn_state);
 int dashio_send_button(const char *control_id, dashio_button_state btn_state);
-
 
 #ifdef __cplusplus
 }

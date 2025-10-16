@@ -219,7 +219,7 @@ uint16_t find_msg_slot(uint64_t id_hash)
 	return 0xFFFF; // Not found
 }
 
-uint16_t dashio_new_msg_slot(uint64_t id_hash, size_t pool_size)
+uint16_t dashio_new_msg_slot(size_t pool_size)
 {
 	if (total_allocated_message_count >= CONFIG_DASHIO_MAX_NUMBER_CONTROLS) {
 		return 0xFFFF; // No can do
@@ -229,7 +229,6 @@ uint16_t dashio_new_msg_slot(uint64_t id_hash, size_t pool_size)
 		pool_size, &message_pool[total_allocated_message_count].message_pool);
 	message_pool[total_allocated_message_count].message_length = 0;
 	message_pool[total_allocated_message_count].control_id_hash = 0;
-	message_pool[total_allocated_message_count].control_id_hash = id_hash;
 	total_allocated_message_count++;
 	return total_allocated_message_count - 1;
 }
@@ -588,16 +587,32 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 	dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
 }
 
+int dashio_init_button(const char *control_id, dashio_button_state btn_state)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+	if (pool_index == 0xFFFF) {
+		return -ENOMEM;
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_button_state(
+		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
 int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
+	int err = 0;
 	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(id_hash, DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
+		err = dashio_init_button(control_id, btn_state);
+		if (err) {
+			return err;
 		}
-		status_messages[status_count++] = &message_pool[pool_index];
 	}
 	printk("Found slot: %d\n", pool_index);
 
@@ -612,7 +627,6 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].message_length = make_button_state(
 		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 
 	printk("Sending button message: %s\n", control_id);
 	err = send_message_internal(&message_pool[pool_index]);
