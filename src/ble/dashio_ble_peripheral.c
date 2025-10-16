@@ -759,6 +759,7 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
 	/* Get the message from the channel */
 	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
 	if (ret != 0) {
+		dashio_send_complete(DASHIO_BLE_PERIPHERAL_CONN);
 		return;
 	}
 	/* Check if this message is for BLE connections using target_mask */
@@ -776,7 +777,6 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
 		/* Send the message via BLE (no locking needed for reading) */
 		ret = ble_send_chunky_message(ble_handle, tx_msg->message, tx_msg->message_length);
 	}
-
 	dashio_send_complete(DASHIO_BLE_PERIPHERAL_CONN);
 }
 

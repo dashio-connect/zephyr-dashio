@@ -300,6 +300,7 @@ int wait_for_all_connections_free(k_timeout_t timeout)
 
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
 	printk("all: %d\n", busy_connections);
+	connection_busy_mask = ATOMIC_INIT(0);
 	return -ETIMEDOUT;
 }
 
@@ -319,6 +320,7 @@ int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
 
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
 	printk("connection: %d\n", busy_connections);
+	connection_busy_mask = ATOMIC_INIT(0);
 	return -ETIMEDOUT;
 }
 
@@ -593,7 +595,7 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	err = make_button_state(control_id, btn_state, message_pool[pool_index].message,
 				DASHIO_MSG_SIZE_SMALL);
 	if (err < 0) {
-		return 0;
+		return err;
 	}
 	err = dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 	if (!err) {
