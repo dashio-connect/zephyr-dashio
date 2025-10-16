@@ -369,10 +369,9 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
 }
 
 /* Signal that a connection has completed sending */
-void dashio_send_complete(dashio_connection_type conn_type)
+void dashio_send_complete(uint32_t conn_mask)
 {
 	/* Mark this connection type as free */
-	uint32_t conn_mask = (1 << conn_type);
 	atomic_and(&connection_busy_mask, ~conn_mask);
 }
 
@@ -612,10 +611,8 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].message_length = make_button_state(
 		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	err = dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	if (!err) {
-		return -err;
-	}
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+
 	printk("Sending button message: %s\n", control_id);
 	return send_message_internal(&message_pool[pool_index]);
 }

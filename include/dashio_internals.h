@@ -462,7 +462,7 @@ const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
 
 int dashio_message_system_init(void);
 
-void dashio_send_complete(dashio_connection_type conn_type);
+void dashio_send_complete(uint32_t conn_mask);
 
 int send_message_internal(dashio_tx_message_t *tx_msg);
 

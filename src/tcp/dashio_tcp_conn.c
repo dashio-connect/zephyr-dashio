@@ -277,6 +277,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
 	/* Get the message from the channel */
 	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
 	if (ret != 0) {
+		dashio_send_complete(DASHIO_TCP_CONN_BIT);
 		printk("zbus read failed: %d\n", ret);
 		return;
 	}
@@ -298,7 +299,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
 			printk("Failed to send TCP message err: %d\n", ret);
 		}
 	}
-	dashio_send_complete(DASHIO_TCP_CONN);
+	dashio_send_complete(DASHIO_TCP_CONN_BIT);
 }
 
 /* TCP accept thread - handles new client connections */

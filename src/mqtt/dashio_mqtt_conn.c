@@ -542,7 +542,7 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
 	if (ret != 0) {
 		printk("zbus read failed: %d\n", ret);
-		dashio_send_complete(DASHIO_MQTT_CONN);
+		dashio_send_complete(DASHIO_MQTT_CONN_BIT);
 		return;
 	}
 	/* Check if this message is for MQTT connections using target_mask */
@@ -574,7 +574,7 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 			printk("Failed to send MQTT message err: %d\n", ret);
 		}
 	}
-	dashio_send_complete(DASHIO_MQTT_CONN);
+	dashio_send_complete(DASHIO_MQTT_CONN_BIT);
 }
 
 /* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
