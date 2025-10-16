@@ -616,7 +616,7 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	}
 	printk("Found slot: %d\n", pool_index);
 
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
 		printk("Wait connections timeout error\n");
 		return err;
