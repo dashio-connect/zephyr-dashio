@@ -390,6 +390,238 @@ int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn
 int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text);
 
+/**
+ * @brief Initialize a color picker control with RGB values
+ *
+ * Creates and configures a color picker control with the specified ID and
+ * initial RGB color values.
+ *
+ * @param control_id String identifying the color picker control
+ * @param red Red component of the color (0-255)
+ * @param green Green component of the color (0-255)
+ * @param blue Blue component of the color (0-255)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue);
+
+/**
+ * @brief Send color picker update with RGB values
+ *
+ * Transmits the current RGB color values of a color picker control to
+ * connected clients.
+ *
+ * @param control_id String identifying the color picker control
+ * @param red Red component of the color (0-255)
+ * @param green Green component of the color (0-255)
+ * @param blue Blue component of the color (0-255)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue);
+
+/**
+ * @brief Initialize a dial control in not available state
+ *
+ * Creates and configures a dial control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the dial control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_dial_na(const char *control_id);
+
+/**
+ * @brief Send dial control not available state
+ *
+ * Transmits a not available state for the dial control, which greys out
+ * the control in the app until data is sent.
+ *
+ * @param control_id String identifying the dial control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_dial_na(const char *control_id);
+
+/**
+ * @brief Initialize a dial control with value
+ *
+ * Creates and configures a dial control with the specified ID and
+ * initial dial value.
+ *
+ * @param control_id String identifying the dial control
+ * @param dial_value Initial value to display on the dial
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_dial(const char *control_id, float dial_value);
+
+/**
+ * @brief Send dial value update
+ *
+ * Transmits the current value of a dial control to connected clients.
+ *
+ * @param control_id String identifying the dial control
+ * @param dial_value Current value to display on the dial
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_dial(const char *control_id, float dial_value);
+
+/**
+ * @brief Initialize a direction control with value
+ *
+ * Creates and configures a direction control with the specified ID and
+ * initial direction value.
+ *
+ * @param control_id String identifying the direction control
+ * @param direction_value Initial direction value (typically in degrees)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_direction(const char *control_id, float direction_value);
+
+/**
+ * @brief Send direction value update
+ *
+ * Transmits the current direction value of a direction control to
+ * connected clients.
+ *
+ * @param control_id String identifying the direction control
+ * @param direction_value Current direction value (typically in degrees)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_direction(const char *control_id, float direction_value);
+
+/**
+ * @brief Send direction control not available state
+ *
+ * Transmits a not available state for the direction control, which greys
+ * out the control in the app until data is sent.
+ *
+ * @param control_id String identifying the direction control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_direction_na(const char *control_id);
+
+/**
+ * @brief Initialize a direction control in not available state
+ *
+ * Creates and configures a direction control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the direction control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_direction_na(const char *control_id);
+
+/**
+ * @brief Initialize a knob control with value
+ *
+ * Creates and configures a knob control with the specified ID and
+ * initial knob value.
+ *
+ * @param control_id String identifying the knob control
+ * @param knob_value Initial value for the knob
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_knob(const char *control_id, float knob_value);
+
+/**
+ * @brief Send knob value update
+ *
+ * Transmits the current value of a knob control to connected clients.
+ *
+ * @param control_id String identifying the knob control
+ * @param knob_value Current value of the knob
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_knob(const char *control_id, float knob_value);
+
+
+/**
+ * @brief Initialize a knob control in not available state
+ *
+ * Creates and configures a knob control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the knob control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_knob_na(const char *control_id);
+
+/**
+ * @brief Send knob control not available state
+ *
+ * Transmits a not available state for the knob control, which greys out
+ * the control in the app until data is sent.
+ *
+ * @param control_id String identifying the knob control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_knob_na(const char *control_id);
+
+/**
+ * @brief Initialize a knob dial control with value
+ *
+ * Creates and configures a knob dial control with the specified ID and
+ * initial knob dial value.
+ *
+ * @param control_id String identifying the knob dial control
+ * @param knob_dial_value Initial value for the knob dial
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_knob_dial(const char *control_id, float knob_dial_value);
+
+/**
+ * @brief Send knob dial value update
+ *
+ * Transmits the current value of a knob dial control to connected clients.
+ *
+ * @param control_id String identifying the knob dial control
+ * @param knob_dial_value Current value of the knob dial
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_knob_dial(const char *control_id, float knob_dial_value);
+
+/**
+ * @brief Initialize a knob dial control in not available state
+ *
+ * Creates and configures a knob dial control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the knob dial control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_knob_dial_na(const char *control_id);
+
+
+/**
+ * @brief Send knob dial control not available state
+ *
+ * Transmits a not available state for the knob dial control, which greys
+ * out the control in the app until data is sent.
+ *
+ * @param control_id String identifying the knob dial control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_knob_dial_na(const char *control_id);
 #ifdef __cplusplus
 }
 #endif
