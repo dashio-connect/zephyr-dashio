@@ -389,6 +389,7 @@ void dashio_send_complete(dashio_connection_type conn_type)
 {
 	/* Mark this connection type as free */
 	uint32_t conn_mask = (1 << conn_type);
+	printk("Mark conn free %d\n", conn_type);
 	dashio_mark_connections_free(conn_mask);
 }
 
