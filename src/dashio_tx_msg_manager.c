@@ -389,9 +389,9 @@ void dashio_send_complete(dashio_connection_type conn_type)
 {
 	/* Mark this connection type as free */
 	uint32_t conn_mask = (1 << conn_type);
-	printk("Mark conn free conn:%d, mask: %d\n", conn_mask, connection_busy_mask);
+	printk("Mark conn free conn:%d, mask: %ld\n", conn_mask, connection_busy_mask);
 	atomic_and(&connection_busy_mask, ~conn_mask);
-	printk("Mark conn free conn:%d, mask: %d\n", conn_mask, connection_busy_mask);
+	printk("Mark conn free conn:%d, mask: %ld\n", conn_mask, connection_busy_mask);
 }
 
 int send_pool_message(uint8_t pool_index)
