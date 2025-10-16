@@ -600,13 +600,15 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 		}
 		status_messages[status_count++] = &message_pool[pool_index];
 	}
+	printk("Found slot: %d\n", pool_index);
 
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
 		return err;
 	}
+
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	err = make_button_state(control_id, btn_state, message_pool[pool_index].message,
 				DASHIO_MSG_SIZE_SMALL);
 	if (err < 0) {
