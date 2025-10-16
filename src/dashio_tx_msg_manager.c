@@ -245,6 +245,9 @@ uint16_t dashio_new_msg_slot(size_t pool_size)
 int dashio_message_system_init(void)
 {
 	k_mutex_init(&pool_lock);
+	printk("dashio_init: starting\n");
+	printk("small_msg_pool addr: %p\n", &small_msg_pool);
+	printk("long_msg_pool addr: %p\n", &long_msg_pool);
 
 	/* load the configs*/
 	if (has_cfg_1) {

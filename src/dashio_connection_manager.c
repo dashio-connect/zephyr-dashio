@@ -329,7 +329,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 bool dashio_init(const char *device_type, const char *device_name)
 {
 	config_settings_init();
-
+	
 	// Add this for debugging - clears all settings
 	// settings_delete("dashio_cfg");
 	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
