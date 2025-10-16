@@ -603,6 +603,7 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
+		printk("Wait connections timeout error\n");
 		return err;
 	}
 	printk("Marking all conns busy: %d\n", DASHIO_ALL_CONN_BIT);
@@ -614,5 +615,10 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 
 	printk("Sending button message: %s\n", control_id);
-	return send_message_internal(&message_pool[pool_index]);
+	err = send_message_internal(&message_pool[pool_index]);
+	if (err) {
+		printk("Sending button message error: %d\n", err);
+		return err;
+	}
+	return 0;
 }
