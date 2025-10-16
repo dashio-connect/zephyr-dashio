@@ -450,9 +450,10 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (err) {
 		return;
 	}
-	mark_connections_busy(DASHIO_MQTT_CONN);
+	uint32_t target_mask = (1 << DASHIO_MQTT_CONN);
+	mark_connections_busy(target_mask);
 	dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_ANNOUNCE;
-	message_pool[DASH_SMALL_MSG].target_mask = (1 << DASHIO_MQTT_CONN);
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	message_pool[DASH_SMALL_MSG].message_length =
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
