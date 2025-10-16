@@ -408,6 +408,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
+	int err;
 	printk("DCM RX control type: %d\n", rx_message->control_type);
 	if (rx_message->control_type == DASHIO_CONTROL_WHO) {
 		dashio_send_who(&rx_message->dashio_from_connection);

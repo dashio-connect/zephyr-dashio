@@ -520,12 +520,12 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	for (int i = 0; i < status_count; i++) {
 		int err = wait_for_all_connections_free(K_MSEC(500));
 		if (err) {
-			return err;
+			return;
 		}
-		uint32_t target_mask = (1 << dashio_to_connection->connection);
 		mark_connections_busy(target_mask);
 		status_messages[i]->target_mask = target_mask;
 		dashio_conn_copy(dashio_to_connection, &status_messages[i]->dashio_to_connection);
