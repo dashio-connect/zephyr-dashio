@@ -289,11 +289,106 @@ typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
  */
 bool dashio_init(const char *device_type, const char *device_name);
 
+/**
+ * @brief Register a callback handler for a specific control
+ *
+ * Associates a handler function with a control type and ID to process
+ * incoming messages for that control.
+ *
+ * @param control_type The type of control to register the handler for
+ * @param control_id String identifying the specific control instance
+ * @param handler Callback function to handle messages for this control
+ *
+ * @return 0 on success, error code otherwise
+ */
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
 			    dashio_handler_t handler);
 
+/**
+ * @brief Initialize a button control with initial state
+ *
+ * Creates and configures a button control with the specified ID and
+ * initial button state.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Initial state of the button
+ *
+ * @return 0 on success, error code otherwise
+ */
 int dashio_init_button(const char *control_id, dashio_button_state btn_state);
+
+/**
+ * @brief Send button state update
+ *
+ * Transmits the current state of a button control to connected clients.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Current state of the button to send
+ *
+ * @return 0 on success, error code otherwise
+ */
 int dashio_send_button(const char *control_id, dashio_button_state btn_state);
+
+/**
+ * @brief Initialize a button control with icon and initial state
+ *
+ * Creates and configures a button control with the specified ID, initial
+ * state, and icon graphic.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Initial state of the button
+ * @param icon Icon to display on the button
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_button_icon(const char *control_id, dashio_button_state btn_state,
+			    dashio_icon icon);
+
+/**
+ * @brief Send button state update with icon
+ *
+ * Transmits the current state and icon of a button control to connected clients.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Current state of the button to send
+ * @param icon Icon to display on the button
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_button_icon(const char *control_id, dashio_button_state btn_state,
+			    dashio_icon icon);
+
+/**
+ * @brief Initialize a button control with icon, text, and initial state
+ *
+ * Creates and configures a button control with the specified ID, initial
+ * state, icon graphic, and text label.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Initial state of the button
+ * @param icon Icon to display on the button
+ * @param text Text label to display on the button (max 48 characters)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn_state,
+				 dashio_icon icon, const char *text);
+
+/**
+ * @brief Send button state update with icon and text
+ *
+ * Transmits the current state, icon, and text label of a button control
+ * to connected clients.
+ *
+ * @param control_id String identifying the button control
+ * @param btn_state Current state of the button to send
+ * @param icon Icon to display on the button
+ * @param text Text label to display on the button (max 48 characters)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
+				 dashio_icon icon, const char *text);
 
 #ifdef __cplusplus
 }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <math.h>
+#include <dashio_defines.h>
 #include <dashio_internals.h>
 #include <zephyr/sys/printk.h>
 
@@ -14,7 +15,7 @@ extern dashio_device_t dashio_device;
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.3s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -348,11 +349,12 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
 	if ((state_str == NULL) || (icon_str == NULL)) {
 		return -EINVAL; // Invalid button or icon
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t%.48s\n",
-			   dashio_device.device_id, control_id, state_str, icon_str, text);
-
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
+	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t",
+			   dashio_device.device_id, control_id, state_str, icon_str);
+	written += sanitize_string(result_msg + written, text, DASHIO_MAX_BUTTON_CAPTION_LEN);
+	written += snprintf(result_msg + written, result_msg_len - written, "\n");
+	if (written > 0 && (ssize_t)written < result_msg_len) {
+		return written;
 	}
 	return -ENOMEM;
 }
@@ -550,7 +552,7 @@ int make_text_box_caption_msg(const char *control_id, const char *caption,
 {
 	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTXTC\t%.8s\t",
 			       dashio_device.device_id, control_id);
-	written += sanitize_string(result_msg + written, caption, 48);
+	written += sanitize_string(result_msg + written, caption, DASHIO_MAX_TEXT_CAPTION_LEN);
 	snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
 		 dashio_color_to_str(text_color));
 	return 0;
