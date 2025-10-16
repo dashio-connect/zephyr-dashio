@@ -590,9 +590,12 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		return -ENOMEM;
+		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
@@ -614,24 +617,115 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 			return err;
 		}
 	}
-	printk("Found slot: %d\n", pool_index);
-
 	err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		printk("Wait connections timeout error\n");
 		return err;
 	}
-	printk("Marking all conns busy: %d\n", DASHIO_ALL_CONN_BIT);
-
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].message_length = make_button_state(
 		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 
-	printk("Sending button message: %s\n", control_id);
 	err = send_message_internal(&message_pool[pool_index]);
 	if (err) {
-		printk("Sending button message error: %d\n", err);
+		return err;
+	}
+	return 0;
+}
+
+int dashio_init_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].message_length =
+		make_button_state_icon(control_id, btn_state, icon,
+				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	int err = 0;
+	if (pool_index == 0xFFFF) {
+		err = dashio_init_button_icon(control_id, btn_state, icon);
+		if (err) {
+			return err;
+		}
+	}
+	err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].message_length =
+		make_button_state_icon(control_id, btn_state, icon,
+				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+
+	err = send_message_internal(&message_pool[pool_index]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn_state,
+				 dashio_icon icon, const char *text)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_button_state_icon_text(
+		control_id, btn_state, icon, text, message_pool[pool_index].message,
+		DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
+				 dashio_icon icon, const char *text)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	int err = 0;
+	if (pool_index == 0xFFFF) {
+		err = dashio_init_button_icon(control_id, btn_state, icon);
+		if (err) {
+			return err;
+		}
+	}
+	err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].message_length = make_button_state_icon_text(
+		control_id, btn_state, icon, text, message_pool[pool_index].message,
+		DASHIO_MSG_SIZE_SMALL);
+
+	err = send_message_internal(&message_pool[pool_index]);
+	if (err) {
 		return err;
 	}
 	return 0;

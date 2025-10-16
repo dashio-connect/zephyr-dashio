@@ -14,7 +14,7 @@ extern dashio_device_t dashio_device;
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -25,7 +25,7 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tSTE\t%.8s\t%.8s\n",
 			   dashio_device.device_id, control_type, control_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -35,7 +35,7 @@ int make_ste_msg(const char *control_type, const char *control_id, char *result_
 
 int make_clk_request_msg(char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCLK\n", dashio_device.device_id);
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCLK\n", dashio_device.device_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -44,7 +44,8 @@ int make_clk_request_msg(char *result_msg, ssize_t result_msg_len)
 
 int make_base_dash_reply(const char *cmd, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\n", dashio_device.device_id, cmd);
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\t%.12s\n", dashio_device.device_id,
+			   cmd);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -54,8 +55,8 @@ int make_base_dash_reply(const char *cmd, char *result_msg, ssize_t result_msg_l
 int _make_control_hdr(const char *control_type, const char *control_id, char *result_msg,
 		      ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\t%s\t", dashio_device.device_id,
-			   control_type, control_id);
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\t%.8s\t%.8s\t",
+			   dashio_device.device_id, control_type, control_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -69,8 +70,8 @@ int make_connect_msg(char *result_msg, ssize_t result_msg_len)
 
 int make_name_msg(const char *device_name, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tNAME\t%s\n", dashio_device.device_id,
-			   device_name);
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tNAME\t%.24s\n",
+			   dashio_device.device_id, device_name);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}
@@ -89,7 +90,7 @@ int make_dashio_msg(char *result_msg, ssize_t result_msg_len)
 
 int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCFG\t%s\tC64\t",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCFG\t%.25s\tC64\t",
 			   dashio_device.device_id, app_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -100,7 +101,7 @@ int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_le
 int make_log_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
 		     ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tLOG\t%s\t%s\t",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tLOG\t%.8s\t%.25s\t",
 			   dashio_device.device_id, control_id, app_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -113,7 +114,8 @@ int make_time_graph_msg_hdr(const char *control_id, const char *app_id, const ch
 			    const char *axis, char *result_msg, ssize_t result_msg_len)
 {
 
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tTGRPH\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t",
+	int ret = snprintk(result_msg, result_msg_len,
+			   "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.8s\t%.25s\t%.8s\t%.3s\t%3s\t",
 			   dashio_device.device_id, control_id, app_id, line_id, line_name,
 			   line_type, color, axis);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
@@ -126,7 +128,7 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 		     ssize_t result_msg_len)
 {
 
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tMAP\t%s\t%s\t",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tMAP\t%.8s\t%.25s\t",
 			   dashio_device.device_id, control_id, app_id);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -137,7 +139,7 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tALM\t%s\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tALM\t%.8s\t%.48s\t%.256s\n",
 			   dashio_device.device_id, alarm_id, header, body);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -148,7 +150,7 @@ int make_alarm_msg(const char *alarm_id, const char *header, const char *body, c
 int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
 				  ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tAVD\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tAVD\t%.8s\t%.256s\n",
 			   dashio_device.device_id, control_id, url);
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
@@ -177,7 +179,7 @@ int make_button_state(const char *control_id, dashio_button_state btn_state, cha
 	if (state_str == NULL) {
 		return -EINVAL; // Invalid button state
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\n",
 			   dashio_device.device_id, control_id, state_str);
 
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
@@ -328,7 +330,7 @@ int make_button_state_icon(const char *control_id, dashio_button_state btn_state
 	if (state_str == NULL) {
 		return -EINVAL; // Invalid button state
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\n",
 			   dashio_device.device_id, control_id, state_str, icon_str);
 
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
@@ -346,7 +348,7 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
 	if ((state_str == NULL) || (icon_str == NULL)) {
 		return -EINVAL; // Invalid button or icon
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\t%s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t%.48s\n",
 			   dashio_device.device_id, control_id, state_str, icon_str, text);
 
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
@@ -370,7 +372,7 @@ int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, ui
 		return -1;
 	}
 
-	snprintf(result_msg, result_msg_len, "\t%s\tCLR\t%s\t%s\n", dashio_device.device_id,
+	snprintf(result_msg, result_msg_len, "\t%.12s\tCLR\t%.8s\t%.8s\n", dashio_device.device_id,
 		 control_id, color_value);
 
 	return 0;
@@ -394,7 +396,7 @@ void formatFloat(char *buffer, size_t buffer_len, float value)
 int make_inactive_msg(const char *control_id, const char *control_type, char *result_msg,
 		      ssize_t result_msg_len)
 {
-	snprintf(result_msg, result_msg_len, "\t%s\t%s\t%s\tna\n", dashio_device.device_id,
+	snprintf(result_msg, result_msg_len, "\t%.12s\t%.8s\t%.8s\tna\n", dashio_device.device_id,
 		 control_type, control_id);
 	return 0;
 }
@@ -404,8 +406,8 @@ int make_dial_msg(const char *control_id, float dial_value, char *result_msg,
 {
 	char dial_value_str[16];
 	formatFloat(dial_value_str, sizeof(dial_value_str), dial_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tDIAL\t%s\t%s\n", dashio_device.device_id,
-		 control_id, dial_value_str);
+	snprintf(result_msg, result_msg_len, "\t%.12s\tDIAL\t%.8s\t%.16s\n",
+		 dashio_device.device_id, control_id, dial_value_str);
 	return 0;
 }
 
@@ -419,7 +421,7 @@ int make_direction_msg(const char *control_id, float direction_value, char *resu
 {
 	char direction_value_str[16];
 	formatFloat(direction_value_str, sizeof(direction_value), direction_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tDIR\t%s\t%s\n", dashio_device.device_id,
+	snprintf(result_msg, result_msg_len, "\t%.12s\tDIR\t%.8s\t%.16s\n", dashio_device.device_id,
 		 control_id, direction_value_str);
 	return 0;
 }
@@ -434,8 +436,8 @@ int make_knob_msg(const char *control_id, float knob_value, char *result_msg,
 {
 	char knob_value_str[16];
 	formatFloat(knob_value_str, sizeof(knob_value_str), knob_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tDIAL\t%s\t%s\n", dashio_device.device_id,
-		 control_id, knob_value_str);
+	snprintf(result_msg, result_msg_len, "\t%.12s\tDIAL\t%.8s\t%.16s\n",
+		 dashio_device.device_id, control_id, knob_value_str);
 	return 0;
 }
 
@@ -449,8 +451,8 @@ int make_knob_dial_msg(const char *control_id, float knob_dial_value, char *resu
 {
 	char knob_dial_value_str[16];
 	formatFloat(knob_dial_value_str, sizeof(knob_dial_value_str), knob_dial_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tKBDL\t%s\t%s\n", dashio_device.device_id,
-		 control_id, knob_dial_value_str);
+	snprintf(result_msg, result_msg_len, "\t%.12s\tKBDL\t%.8s\t%.16s\n",
+		 dashio_device.device_id, control_id, knob_dial_value_str);
 	return 0;
 }
 
@@ -462,7 +464,7 @@ int make_knob_dial_msg_na(const char *control_id, char *result_msg, ssize_t resu
 int make_selector_position_msg(const char *control_id, uint8_t position, char *result_msg,
 			       ssize_t result_msg_len)
 {
-	snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d\n", dashio_device.device_id,
+	snprintf(result_msg, result_msg_len, "\t%.12s\tSLCTR\t%.8s\t%d\n", dashio_device.device_id,
 		 control_id, position);
 	return 0;
 }
@@ -472,7 +474,7 @@ int make_selector_list_msg(const char *control_id, uint8_t position, const char 
 {
 	int offset;
 
-	offset = snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d",
+	offset = snprintf(result_msg, result_msg_len, "\t%.12s\tSLCTR\t%.8s\t%d",
 			  dashio_device.device_id, control_id, position);
 
 	if (offset < 0 || offset >= result_msg_len) {
@@ -480,7 +482,7 @@ int make_selector_list_msg(const char *control_id, uint8_t position, const char 
 	}
 
 	for (size_t i = 0; i < list_size; i++) {
-		offset += snprintf(result_msg + offset, result_msg_len - offset, "\t%s",
+		offset += snprintf(result_msg + offset, result_msg_len - offset, "\t%.48s",
 				   selection_list[i]);
 
 		if (offset >= result_msg_len) {
@@ -503,8 +505,8 @@ int make_single_slider_msg(const char *control_id, float slider_value, char *res
 {
 	char slider_value_str[16];
 	formatFloat(slider_value_str, sizeof(slider_value_str), slider_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\t%s\n", dashio_device.device_id,
-		 control_id, slider_value_str);
+	snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\t%.16s\n",
+		 dashio_device.device_id, control_id, slider_value_str);
 	return 0;
 }
 
@@ -520,21 +522,21 @@ int make_double_slider_msg(const char *control_id, float slider1_value, float sl
 	char slider_value2_str[16];
 	formatFloat(slider_value1_str, sizeof(slider_value1_str), slider1_value);
 	formatFloat(slider_value2_str, sizeof(slider_value2_str), slider2_value);
-	snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\t%s\t%s\n", dashio_device.device_id,
-		 control_id, slider_value1_str, slider_value2_str);
+	snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\t%.16s\t%.16s\n",
+		 dashio_device.device_id, control_id, slider_value1_str, slider_value2_str);
 	return 0;
 }
 
 int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
 {
-	return snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\tna\tna\n",
+	return snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\tna\tna\n",
 			dashio_device.device_id, control_id);
 }
 
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
 		      char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintf(result_msg, result_msg_len, "\t%s\tTEXT\t%s\t",
+	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
 			       dashio_device.device_id, control_id);
 	written += sanitize_string(result_msg + written, textbox_text,
 				   CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH - written);
@@ -543,8 +545,13 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 	return 0;
 }
 
-int make_text_box_caption_msg(const char *control_id, char *result_msg, ssize_t result_msg_len)
+int make_text_box_caption_msg(const char *control_id, const char *caption,
+			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len)
 {
-
-	return _make_control_hdr("TXTC", control_id, result_msg, result_msg_len);
+	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTXTC\t%.8s\t",
+			       dashio_device.device_id, control_id);
+	written += sanitize_string(result_msg + written, caption, 48);
+	snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
+		 dashio_color_to_str(text_color));
+	return 0;
 }
