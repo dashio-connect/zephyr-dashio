@@ -606,14 +606,12 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	if (err) {
 		return err;
 	}
+	printk("Marking all conns busy\n");
 
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	err = make_button_state(control_id, btn_state, message_pool[pool_index].message,
-				DASHIO_MSG_SIZE_SMALL);
-	if (err < 0) {
-		return err;
-	}
+	message_pool[pool_index].message_length = make_button_state(
+		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	err = dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 	if (!err) {
 		return -err;
