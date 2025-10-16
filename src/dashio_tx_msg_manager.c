@@ -606,7 +606,7 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	if (err) {
 		return err;
 	}
-	printk("Marking all conns busy\n");
+	printk("Marking all conns busy: %d\n", DASHIO_ALL_CONN_BIT);
 
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
@@ -616,5 +616,6 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 	if (!err) {
 		return -err;
 	}
+	printk("Sending button message: %s\n", control_id);
 	return send_message_internal(&message_pool[pool_index]);
 }

@@ -282,8 +282,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
 	}
 
 	/* Check if this message is for TCP connections using target_mask */
-	uint32_t tcp_mask = (1 << DASHIO_TCP_CONN);
-	if (!(tx_msg->target_mask & tcp_mask)) {
+	if (!(tx_msg->target_mask & DASHIO_TCP_CONN_BIT)) {
 		return; /* Not for TCP */
 	}
 

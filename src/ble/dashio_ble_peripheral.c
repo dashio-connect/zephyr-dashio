@@ -763,8 +763,7 @@ static void ble_outbound_subscriber(const struct zbus_channel *chan)
 		return;
 	}
 	/* Check if this message is for BLE connections using target_mask */
-	uint32_t ble_mask = (1 << DASHIO_BLE_PERIPHERAL_CONN);
-	if (!(tx_msg->target_mask & ble_mask)) {
+	if (!(tx_msg->target_mask & DASHIO_BLE_PERIPHERAL_BIT)) {
 		return; /* Not for BLE */
 	}
 
