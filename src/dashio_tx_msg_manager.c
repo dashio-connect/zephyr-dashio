@@ -518,6 +518,21 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 }
 #endif
 
+void dashio_send_status(const dashio_connection_t *dashio_to_connection)
+{
+	for (int i = 0; i < status_count; i++) {
+		int err = wait_for_all_connections_free(K_MSEC(500));
+		if (err) {
+			return err;
+		}
+		uint32_t target_mask = (1 << dashio_to_connection->connection);
+		mark_connections_busy(target_mask);
+		status_messages[i]->target_mask = target_mask;
+		dashio_conn_copy(dashio_to_connection, &status_messages[i]->dashio_to_connection);
+		send_message_internal(status_messages[i]);
+	}
+}
+
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
 			int config_number)
 {

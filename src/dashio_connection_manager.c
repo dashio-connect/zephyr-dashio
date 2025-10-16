@@ -430,8 +430,8 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 				   rx_message->control_data.cfg_request.screen_width);
 		break;
 	case DASHIO_CONTROL_STATUS:
-		// TODO: Status
 		LOG_DBG("Rx: STATUS");
+		dashio_send_status(&rx_message->dashio_from_connection);
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
 		LOG_DBG("Rx: NAME");
