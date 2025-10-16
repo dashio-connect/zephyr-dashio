@@ -546,7 +546,6 @@ int dashio_init_knob(const char *control_id, float knob_value);
  */
 int dashio_send_knob(const char *control_id, float knob_value);
 
-
 /**
  * @brief Initialize a knob control in not available state
  *
@@ -610,7 +609,6 @@ int dashio_send_knob_dial(const char *control_id, float knob_dial_value);
  */
 int dashio_init_knob_dial_na(const char *control_id);
 
-
 /**
  * @brief Send knob dial control not available state
  *
@@ -622,6 +620,66 @@ int dashio_init_knob_dial_na(const char *control_id);
  * @return 0 on success, error code otherwise
  */
 int dashio_send_knob_dial_na(const char *control_id);
+
+/**
+ * @brief Initialize a selector control with position and selection list
+ *
+ * Creates and configures a selector control with the specified ID, initial
+ * selected position, and list of selection options. Each element in the
+ * selection list has a maximum length of 48 characters.
+ *
+ * @param control_id String identifying the selector control
+ * @param position Initial selected position in the list (0-based index)
+ * @param selection_list Array of strings containing the selection options
+ * @param list_size Number of elements in the selection list
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_selector(const char *control_id, uint8_t position, const char **selection_list,
+			 size_t list_size);
+
+/**
+ * @brief Send selector update with position and selection list
+ *
+ * Transmits the current selected position and selection list of a selector
+ * control to connected clients. Each element in the selection list has a
+ * maximum length of 48 characters.
+ *
+ * @param control_id String identifying the selector control
+ * @param position Current selected position in the list (0-based index)
+ * @param selection_list Array of strings containing the selection options
+ * @param list_size Number of elements in the selection list
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_selector(const char *control_id, uint8_t position, const char **selection_list,
+			 size_t list_size);
+
+/**
+ * @brief Initialize a selector control with position only
+ *
+ * Creates and configures a selector control with the specified ID and
+ * initial selected position, without updating the selection list.
+ *
+ * @param control_id String identifying the selector control
+ * @param position Initial selected position in the list (0-based index)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_selector_position(const char *control_id, uint8_t position);
+
+/**
+ * @brief Send selector position update
+ *
+ * Transmits the current selected position of a selector control to
+ * connected clients, without updating the selection list.
+ *
+ * @param control_id String identifying the selector control
+ * @param position Current selected position in the list (0-based index)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_selector_position(const char *control_id, uint8_t position);
 #ifdef __cplusplus
 }
 #endif

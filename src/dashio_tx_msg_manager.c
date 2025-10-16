@@ -1150,3 +1150,99 @@ int dashio_send_knob_dial_na(const char *control_id)
 	}
 	return 0;
 }
+
+int dashio_init_selector(const char *control_id, uint8_t position, const char **selection_list,
+			 size_t list_size)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		uint16_t pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_selector_list_msg(
+		control_id, position, selection_list, list_size, message_pool[pool_index].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_selector(const char *control_id, uint8_t position, const char **selection_list,
+			 size_t list_size)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	int err = 0;
+	if (pool_index == 0xFFFF) {
+		err = dashio_init_selector(control_id, position, selection_list, list_size);
+		if (err) {
+			return err;
+		}
+	}
+	err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].message_length = make_selector_list_msg(
+		control_id, position, selection_list, list_size, message_pool[pool_index].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+
+	err = send_message_internal(&message_pool[pool_index]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_init_selector_position(const char *control_id, uint8_t position)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_selector_position_msg(
+		control_id, position, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_selector_position(const char *control_id, uint8_t position)
+{
+	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint16_t pool_index = find_msg_slot(id_hash);
+	int err = 0;
+	if (pool_index == 0xFFFF) {
+		err = dashio_init_selector_position(control_id, position);
+		if (err) {
+			return err;
+		}
+	}
+	err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].message_length = make_selector_position_msg(
+		control_id, position, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+
+	err = send_message_internal(&message_pool[pool_index]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
