@@ -356,26 +356,8 @@ void dashio_mark_connections_free(uint32_t target_mask)
 /* Core send function */
 int send_message_internal(dashio_tx_message_t *tx_msg)
 {
-	int err = 0;
-	// uint32_t target_mask = (1 << tx_msg->dashio_to_connection.connection);
-	// /* Wait for target connections to be free */
-	// if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
-	// 	err = wait_for_all_connections_free(K_MSEC(500));
-	// } else {
-	// 	err = wait_for_connections_free(target_mask, K_MSEC(500));
-	// }
-	// if (err) {
-	// 	printk("send message wait for connection timeout\n");
-	// 	// Mark them as free as they should have cleared after 1/2 sec
-	// 	connection_busy_mask = ATOMIC_INIT(0);
-	// 	return err;
-	// }
-
-	// /* Mark target connections as busy */
-	// mark_connections_busy(tx_msg->target_mask);
-
 	/* Publish to zbus */
-	err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
+	int err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
 	if (err) {
 		printk("send message zbus err: %d\n", err);
 		dashio_mark_connections_free(tx_msg->target_mask);

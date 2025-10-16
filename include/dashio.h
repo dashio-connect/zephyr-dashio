@@ -292,15 +292,8 @@ bool dashio_init(const char *device_type, const char *device_name);
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
 			    dashio_handler_t handler);
 
-// TODO: Move these back to internals
-int dashio_save_username(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_username(char *addr, size_t addr_len);
-int dashio_save_password(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_password(char *addr, size_t addr_len);
-int dashio_save_device_name(const char *new_name, const size_t new_name_len);
-ssize_t dashio_load_device_name(char *name, size_t name_len);
-int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
-ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
+int dashio_send_button(const char *control_id, dashio_button_state btn_state);
+
 
 #ifdef __cplusplus
 }
