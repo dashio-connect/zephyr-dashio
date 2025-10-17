@@ -821,7 +821,7 @@ int dashio_send_dial_na(const char *control_id)
 	return 0;
 }
 
-int dashio_init_dial(const char *control_id, double dial_value)
+int dashio_init_dial(const char *control_id, float dial_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -840,7 +840,7 @@ int dashio_init_dial(const char *control_id, double dial_value)
 	return 0;
 }
 
-int dashio_send_dial(const char *control_id, double dial_value)
+int dashio_send_dial(const char *control_id, float dial_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -867,7 +867,7 @@ int dashio_send_dial(const char *control_id, double dial_value)
 	return 0;
 }
 
-int dashio_init_direction(const char *control_id, double direction_value)
+int dashio_init_direction(const char *control_id, float direction_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -887,7 +887,7 @@ int dashio_init_direction(const char *control_id, double direction_value)
 	return 0;
 }
 
-int dashio_send_direction(const char *control_id, double direction_value)
+int dashio_send_direction(const char *control_id, float direction_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -961,7 +961,7 @@ int dashio_send_direction_na(const char *control_id)
 	return 0;
 }
 
-int dashio_init_knob(const char *control_id, double knob_value)
+int dashio_init_knob(const char *control_id, float knob_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -980,7 +980,7 @@ int dashio_init_knob(const char *control_id, double knob_value)
 	return 0;
 }
 
-int dashio_send_knob(const char *control_id, double knob_value)
+int dashio_send_knob(const char *control_id, float knob_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1053,7 +1053,7 @@ int dashio_send_knob_na(const char *control_id)
 	return 0;
 }
 
-int dashio_init_knob_dial(const char *control_id, double knob_dial_value)
+int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1073,7 +1073,7 @@ int dashio_init_knob_dial(const char *control_id, double knob_dial_value)
 	return 0;
 }
 
-int dashio_send_knob_dial(const char *control_id, double knob_dial_value)
+int dashio_send_knob_dial(const char *control_id, float knob_dial_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1243,7 +1243,7 @@ int dashio_send_selector_position(const char *control_id, uint8_t position)
 	return 0;
 }
 
-int dashio_init_single_slider(const char *control_id, double slider_value)
+int dashio_init_single_slider(const char *control_id, float slider_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1262,7 +1262,7 @@ int dashio_init_single_slider(const char *control_id, double slider_value)
 	return 0;
 }
 
-int dashio_send_single_slider(const char *control_id, double slider_value)
+int dashio_send_single_slider(const char *control_id, float slider_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1335,7 +1335,7 @@ int dashio_send_single_slider_na(const char *control_id)
 	return 0;
 }
 
-int dashio_init_double_slider(const char *control_id, double slider1_value, double slider2_value)
+int dashio_init_double_slider(const char *control_id, float slider1_value, float slider2_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
@@ -1355,7 +1355,7 @@ int dashio_init_double_slider(const char *control_id, double slider1_value, doub
 	return 0;
 }
 
-int dashio_send_double_slider(const char *control_id, double slider1_value, double slider2_value)
+int dashio_send_double_slider(const char *control_id, float slider1_value, float slider2_value)
 {
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
