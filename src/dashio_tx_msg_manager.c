@@ -226,11 +226,8 @@ uint16_t dashio_new_msg_slot(size_t pool_size)
 	if (total_allocated_message_count >= CONFIG_DASHIO_MAX_NUMBER_CONTROLS) {
 		return 0xFFFF; // No can do
 	}
-
 	message_pool[total_allocated_message_count].message = alloc_message_buffer(
 		pool_size, &message_pool[total_allocated_message_count].message_pool);
-	message_pool[total_allocated_message_count].message_length = 0;
-	message_pool[total_allocated_message_count].control_id_hash = 0;
 	total_allocated_message_count++;
 	return total_allocated_message_count - 1;
 }
@@ -270,15 +267,11 @@ int dashio_message_system_init(void)
 		case DASH_SMALL_MSG: // WHO, CONNECT etc
 			message_pool[i].message = alloc_message_buffer(
 				DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-			message_pool[i].message_length = 0;
-			message_pool[i].control_id_hash = 0;
 			total_allocated_message_count++;
 			break;
 		case DASH_LARGE_MSG: // configs and other dashio large internal messages.
 			message_pool[i].message = alloc_message_buffer(
 				CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-			message_pool[i].message_length = 0;
-			message_pool[i].control_id_hash = 0;
 			total_allocated_message_count++;
 			break;
 		}
@@ -601,11 +594,8 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 		}
 	}
 
-	printk("small_msg_pool addr: %p\n", &message_pool[pool_index].message);
-	if (!message_pool[pool_index].message) {
-		printk("msg not allocated\n");
-		return -ENOMEM;
-	}
+	printk("allocated message: %p\n", &message_pool[pool_index].message);
+
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].control_id_hash = id_hash;
