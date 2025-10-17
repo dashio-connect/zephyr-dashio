@@ -195,13 +195,13 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 	}
 
 	char *buffer;
-	if (!k_mem_slab_alloc(msg_pools[*tier].slab, (void **)&buffer, K_FOREVER) == 0) {
+	if (k_mem_slab_alloc(msg_pools[*tier].slab, (void **)&buffer, K_FOREVER) == 0) {
 		return buffer;
 	}
 
 	// Try next larger tier if current is full
 	for (int t = *tier + 1; t < MSG_POOL_COUNT; t++) {
-		if (!k_mem_slab_alloc(msg_pools[t].slab, (void **)&buffer, K_FOREVER) == 0) {
+		if (k_mem_slab_alloc(msg_pools[t].slab, (void **)&buffer, K_FOREVER) == 0) {
 			*tier = t;
 			return buffer;
 		}
