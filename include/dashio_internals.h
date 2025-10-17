@@ -105,7 +105,7 @@ typedef enum {
 /* message structure with locking */
 typedef struct {
 	dashio_connection_t dashio_to_connection; // Target connection
-	uint64_t control_id_hash;                 // Control type and control_id hash
+	uint64_t control_type_id_hash;            // Control type and control_id hash
 	uint32_t target_mask;                     // Bitmask for targeting connections
 	size_t message_length;                    // Actual message length
 	msg_pool_tier_t message_pool;             // which message pool

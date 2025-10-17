@@ -212,7 +212,7 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 uint16_t find_msg_slot(uint64_t id_hash)
 {
 	for (int i = 0; i < total_allocated_message_count; i++) {
-		if (message_pool[i].control_id_hash == id_hash) {
+		if (message_pool[i].control_type_id_hash == id_hash) {
 			return i;
 		}
 	}
@@ -257,7 +257,7 @@ int dashio_message_system_init(void)
 
 	/* Initialize message pool */
 	for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_CONTROLS; i++) {
-		message_pool[i].control_id_hash = 0;
+		message_pool[i].control_type_id_hash = 0;
 		message_pool[i].target_mask = 0;
 		message_pool[i].message_length = 0;
 		// Setup none status message space
@@ -584,7 +584,8 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 
 int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -594,7 +595,7 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_button_state(
 		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -603,7 +604,8 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 
 int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -630,7 +632,8 @@ int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 
 int dashio_init_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -640,7 +643,7 @@ int dashio_init_button_icon(const char *control_id, dashio_button_state btn_stat
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_button_state_icon(control_id, btn_state, icon,
 				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
@@ -650,7 +653,8 @@ int dashio_init_button_icon(const char *control_id, dashio_button_state btn_stat
 
 int dashio_send_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -679,7 +683,8 @@ int dashio_send_button_icon(const char *control_id, dashio_button_state btn_stat
 int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -689,7 +694,7 @@ int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_button_state_icon_text(
 		control_id, btn_state, icon, text, message_pool[pool_index].message,
 		DASHIO_MSG_SIZE_SMALL);
@@ -700,7 +705,8 @@ int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn
 int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -728,7 +734,8 @@ int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn
 
 int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_COLOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -738,7 +745,7 @@ int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green,
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_color_picker_rgb(control_id, red, green, blue,
 				      message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
@@ -748,7 +755,8 @@ int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green,
 
 int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_COLOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -776,7 +784,8 @@ int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green,
 
 int dashio_init_dial_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -786,7 +795,7 @@ int dashio_init_dial_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_dial_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -795,7 +804,8 @@ int dashio_init_dial_na(const char *control_id)
 
 int dashio_send_dial_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -822,7 +832,8 @@ int dashio_send_dial_na(const char *control_id)
 
 int dashio_init_dial(const char *control_id, float dial_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -832,7 +843,7 @@ int dashio_init_dial(const char *control_id, float dial_value)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_dial_msg(
 		control_id, dial_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -841,7 +852,8 @@ int dashio_init_dial(const char *control_id, float dial_value)
 
 int dashio_send_dial(const char *control_id, float dial_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -868,7 +880,8 @@ int dashio_send_dial(const char *control_id, float dial_value)
 
 int dashio_init_direction(const char *control_id, float direction_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -878,7 +891,7 @@ int dashio_init_direction(const char *control_id, float direction_value)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_direction_msg(control_id, direction_value, message_pool[pool_index].message,
 				   DASHIO_MSG_SIZE_SMALL);
@@ -888,7 +901,8 @@ int dashio_init_direction(const char *control_id, float direction_value)
 
 int dashio_send_direction(const char *control_id, float direction_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -916,7 +930,8 @@ int dashio_send_direction(const char *control_id, float direction_value)
 
 int dashio_init_direction_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -926,7 +941,7 @@ int dashio_init_direction_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_direction_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -935,7 +950,8 @@ int dashio_init_direction_na(const char *control_id)
 
 int dashio_send_direction_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -962,7 +978,8 @@ int dashio_send_direction_na(const char *control_id)
 
 int dashio_init_knob(const char *control_id, float knob_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -972,7 +989,7 @@ int dashio_init_knob(const char *control_id, float knob_value)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_knob_msg(
 		control_id, knob_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -981,7 +998,8 @@ int dashio_init_knob(const char *control_id, float knob_value)
 
 int dashio_send_knob(const char *control_id, float knob_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1008,7 +1026,8 @@ int dashio_send_knob(const char *control_id, float knob_value)
 
 int dashio_init_knob_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1018,7 +1037,7 @@ int dashio_init_knob_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_knob_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1027,7 +1046,8 @@ int dashio_init_knob_na(const char *control_id)
 
 int dashio_send_knob_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1054,7 +1074,8 @@ int dashio_send_knob_na(const char *control_id)
 
 int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1064,7 +1085,7 @@ int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_knob_dial_msg(control_id, knob_dial_value, message_pool[pool_index].message,
 				   DASHIO_MSG_SIZE_SMALL);
@@ -1074,7 +1095,8 @@ int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 
 int dashio_send_knob_dial(const char *control_id, float knob_dial_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1102,7 +1124,8 @@ int dashio_send_knob_dial(const char *control_id, float knob_dial_value)
 
 int dashio_init_knob_dial_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1112,7 +1135,7 @@ int dashio_init_knob_dial_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_knob_dial_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1121,7 +1144,8 @@ int dashio_init_knob_dial_na(const char *control_id)
 
 int dashio_send_knob_dial_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1149,7 +1173,8 @@ int dashio_send_knob_dial_na(const char *control_id)
 int dashio_init_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
@@ -1159,7 +1184,7 @@ int dashio_init_selector(const char *control_id, uint8_t position, const char **
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_selector_list_msg(
 		control_id, position, selection_list, list_size, message_pool[pool_index].message,
 		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
@@ -1170,7 +1195,8 @@ int dashio_init_selector(const char *control_id, uint8_t position, const char **
 int dashio_send_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1198,7 +1224,8 @@ int dashio_send_selector(const char *control_id, uint8_t position, const char **
 
 int dashio_init_selector_position(const char *control_id, uint8_t position)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1208,7 +1235,7 @@ int dashio_init_selector_position(const char *control_id, uint8_t position)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_selector_position_msg(
 		control_id, position, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1217,7 +1244,8 @@ int dashio_init_selector_position(const char *control_id, uint8_t position)
 
 int dashio_send_selector_position(const char *control_id, uint8_t position)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1244,7 +1272,8 @@ int dashio_send_selector_position(const char *control_id, uint8_t position)
 
 int dashio_init_single_slider(const char *control_id, float slider_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1254,7 +1283,7 @@ int dashio_init_single_slider(const char *control_id, float slider_value)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_single_slider_msg(
 		control_id, slider_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1263,7 +1292,8 @@ int dashio_init_single_slider(const char *control_id, float slider_value)
 
 int dashio_send_single_slider(const char *control_id, float slider_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1290,7 +1320,8 @@ int dashio_send_single_slider(const char *control_id, float slider_value)
 
 int dashio_init_single_slider_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1300,7 +1331,7 @@ int dashio_init_single_slider_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_single_slider_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1309,7 +1340,8 @@ int dashio_init_single_slider_na(const char *control_id)
 
 int dashio_send_single_slider_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1336,7 +1368,8 @@ int dashio_send_single_slider_na(const char *control_id)
 
 int dashio_init_double_slider(const char *control_id, float slider1_value, float slider2_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1346,7 +1379,7 @@ int dashio_init_double_slider(const char *control_id, float slider1_value, float
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_double_slider_msg(control_id, slider1_value, slider2_value,
 				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
@@ -1356,7 +1389,8 @@ int dashio_init_double_slider(const char *control_id, float slider1_value, float
 
 int dashio_send_double_slider(const char *control_id, float slider1_value, float slider2_value)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1384,7 +1418,8 @@ int dashio_send_double_slider(const char *control_id, float slider1_value, float
 
 int dashio_init_double_slider_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1394,7 +1429,7 @@ int dashio_init_double_slider_na(const char *control_id)
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length = make_double_slider_msg_na(
 		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
@@ -1403,7 +1438,8 @@ int dashio_init_double_slider_na(const char *control_id)
 
 int dashio_send_double_slider_na(const char *control_id)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1430,7 +1466,8 @@ int dashio_send_double_slider_na(const char *control_id)
 
 int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1440,7 +1477,7 @@ int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_colo
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_text_box_msg(control_id, textbox_text, text_color,
 				  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
@@ -1450,7 +1487,8 @@ int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_colo
 
 int dashio_send_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
@@ -1479,7 +1517,8 @@ int dashio_send_text_box(const char *control_id, char *textbox_text, dashio_colo
 int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT_CAPTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
 		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
@@ -1489,7 +1528,7 @@ int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 	}
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_id_hash = id_hash;
+	message_pool[pool_index].control_type_id_hash = id_hash;
 	message_pool[pool_index].message_length =
 		make_text_box_caption_msg(control_id, textbox_caption, text_color,
 					  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
@@ -1500,7 +1539,8 @@ int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT_CAPTION, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
