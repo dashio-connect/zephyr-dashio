@@ -277,10 +277,11 @@ int make_single_slider_msg(const char *control_id, float slider_value, char *res
 
 int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
 
-int make_single_bar_msg(const char *control_id, float slider_value, char *result_msg,
+int make_single_bar_msg(const char *control_id, float bar_value, char *result_msg,
 			ssize_t result_msg_len);
 int make_single_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
-int make_double_bar_msg(const char *control_id, float slider1_value, float slider2_value,
+
+int make_double_bar_msg(const char *control_id, float bar1_value, float bar2_value,
 			char *result_msg, ssize_t result_msg_len);
 int make_double_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
 

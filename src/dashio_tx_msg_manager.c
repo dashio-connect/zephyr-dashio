@@ -1393,7 +1393,7 @@ int dashio_send_single_bar(const char *control_id, float bar_value)
 	uint16_t pool_index = find_msg_slot(id_hash);
 	int err = 0;
 	if (pool_index == 0xFFFF) {
-		err = dashio_init_single_slider(control_id, bar_value);
+		err = dashio_init_single_bar(control_id, bar_value);
 		if (err) {
 			return err;
 		}
