@@ -180,7 +180,7 @@ int make_button_state(const char *control_id, dashio_button_state btn_state, cha
 	if (state_str == NULL) {
 		return -EINVAL; // Invalid button state
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\n",
 			   dashio_device.device_id, control_id, state_str);
 
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
