@@ -602,6 +602,7 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 			return -ENOMEM;
 		}
 	}
+	
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].control_id_hash = id_hash;
