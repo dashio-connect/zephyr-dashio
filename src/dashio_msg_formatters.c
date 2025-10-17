@@ -506,11 +506,8 @@ int make_single_slider_msg(const char *control_id, double slider_value, char *re
 {
 	char slider_value_str[16];
 	format_float(slider_value_str, sizeof(slider_value_str), slider_value);
-	printk("format: %s\n", slider_value_str);
 	snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\t%.16s\n",
 		 dashio_device.device_id, control_id, slider_value_str);
-
-	printk("%s\n", result_msg);
 	return 0;
 }
 

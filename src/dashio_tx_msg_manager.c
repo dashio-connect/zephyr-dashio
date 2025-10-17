@@ -514,6 +514,7 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	for (int i = 0; i < status_count; i++) {
+		printk("Status, sending %d of %d\n", i+1, status_count+1);
 		int err = wait_for_all_connections_free(K_MSEC(500));
 		if (err) {
 			return;
