@@ -456,7 +456,7 @@ int dashio_send_dial_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_dial(const char *control_id, float dial_value);
+int dashio_init_dial(const char *control_id, double dial_value);
 
 /**
  * @brief Send dial value update
@@ -468,7 +468,7 @@ int dashio_init_dial(const char *control_id, float dial_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_dial(const char *control_id, float dial_value);
+int dashio_send_dial(const char *control_id, double dial_value);
 
 /**
  * @brief Initialize a direction control with value
@@ -481,7 +481,7 @@ int dashio_send_dial(const char *control_id, float dial_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_direction(const char *control_id, float direction_value);
+int dashio_init_direction(const char *control_id, double direction_value);
 
 /**
  * @brief Send direction value update
@@ -494,7 +494,7 @@ int dashio_init_direction(const char *control_id, float direction_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_direction(const char *control_id, float direction_value);
+int dashio_send_direction(const char *control_id, double direction_value);
 
 /**
  * @brief Send direction control not available state
@@ -532,7 +532,7 @@ int dashio_init_direction_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_knob(const char *control_id, float knob_value);
+int dashio_init_knob(const char *control_id, double knob_value);
 
 /**
  * @brief Send knob value update
@@ -544,7 +544,7 @@ int dashio_init_knob(const char *control_id, float knob_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_knob(const char *control_id, float knob_value);
+int dashio_send_knob(const char *control_id, double knob_value);
 
 /**
  * @brief Initialize a knob control in not available state
@@ -582,7 +582,7 @@ int dashio_send_knob_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_knob_dial(const char *control_id, float knob_dial_value);
+int dashio_init_knob_dial(const char *control_id, double knob_dial_value);
 
 /**
  * @brief Send knob dial value update
@@ -594,7 +594,7 @@ int dashio_init_knob_dial(const char *control_id, float knob_dial_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_knob_dial(const char *control_id, float knob_dial_value);
+int dashio_send_knob_dial(const char *control_id, double knob_dial_value);
 
 /**
  * @brief Initialize a knob dial control in not available state
@@ -692,7 +692,7 @@ int dashio_send_selector_position(const char *control_id, uint8_t position);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_single_slider(const char *control_id, float slider_value);
+int dashio_init_single_slider(const char *control_id, double slider_value);
 
 /**
  * @brief Send single slider value update
@@ -704,7 +704,7 @@ int dashio_init_single_slider(const char *control_id, float slider_value);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_single_slider(const char *control_id, float slider_value);
+int dashio_send_single_slider(const char *control_id, double slider_value);
 
 /**
  * @brief Initialize a single slider control in not available state
@@ -743,7 +743,7 @@ int dashio_send_single_slider_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_double_slider(const char *control_id, float slider1_value, float slider2_value);
+int dashio_init_double_slider(const char *control_id, double slider1_value, double slider2_value);
 
 /**
  * @brief Send double slider values update
@@ -757,7 +757,7 @@ int dashio_init_double_slider(const char *control_id, float slider1_value, float
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_double_slider(const char *control_id, float slider1_value, float slider2_value);
+int dashio_send_double_slider(const char *control_id, double slider1_value, double slider2_value);
 
 /**
  * @brief Initialize a double slider control in not available state
