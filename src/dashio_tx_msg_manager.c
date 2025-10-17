@@ -606,9 +606,9 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].control_id_hash = id_hash;
-	// message_pool[pool_index].message_length = make_button_state(
-	// 	control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	// dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	message_pool[pool_index].message_length = make_button_state(
+		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 	return 0;
 }
 
