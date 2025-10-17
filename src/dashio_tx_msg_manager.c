@@ -588,7 +588,7 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -637,7 +637,7 @@ int dashio_init_button_icon(const char *control_id, dashio_button_state btn_stat
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -686,7 +686,7 @@ int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -735,7 +735,7 @@ int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green,
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -783,7 +783,7 @@ int dashio_init_dial_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -829,7 +829,7 @@ int dashio_init_dial(const char *control_id, float dial_value)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -875,7 +875,7 @@ int dashio_init_direction(const char *control_id, float direction_value)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -923,7 +923,7 @@ int dashio_init_direction_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -969,7 +969,7 @@ int dashio_init_knob(const char *control_id, float knob_value)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1015,7 +1015,7 @@ int dashio_init_knob_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1061,7 +1061,7 @@ int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1109,7 +1109,7 @@ int dashio_init_knob_dial_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1156,7 +1156,7 @@ int dashio_init_selector(const char *control_id, uint8_t position, const char **
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1205,7 +1205,7 @@ int dashio_init_selector_position(const char *control_id, uint8_t position)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1251,7 +1251,7 @@ int dashio_init_single_slider(const char *control_id, float slider_value)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1297,7 +1297,7 @@ int dashio_init_single_slider_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1343,7 +1343,7 @@ int dashio_init_double_slider(const char *control_id, float slider1_value, float
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1391,7 +1391,7 @@ int dashio_init_double_slider_na(const char *control_id)
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1437,7 +1437,7 @@ int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_colo
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1486,7 +1486,7 @@ int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		uint16_t pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
