@@ -195,13 +195,13 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 	}
 
 	char *buffer;
-	if (k_mem_slab_alloc(msg_pools[*tier].slab, (void **)&buffer, K_NO_WAIT) == 0) {
+	if (!k_mem_slab_alloc(msg_pools[*tier].slab, (void **)&buffer, K_FOREVER) == 0) {
 		return buffer;
 	}
 
 	// Try next larger tier if current is full
 	for (int t = *tier + 1; t < MSG_POOL_COUNT; t++) {
-		if (k_mem_slab_alloc(msg_pools[t].slab, (void **)&buffer, K_NO_WAIT) == 0) {
+		if (!k_mem_slab_alloc(msg_pools[t].slab, (void **)&buffer, K_FOREVER) == 0) {
 			*tier = t;
 			return buffer;
 		}
@@ -606,8 +606,9 @@ int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].control_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_button_state(
-		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+
+	// message_pool[pool_index].message_length = make_button_state(
+	//	control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 	return 0;
 }
