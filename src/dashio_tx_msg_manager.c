@@ -773,9 +773,9 @@ int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green,
 	}
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_button_state_icon_text(
-		control_id, red, green, blue, message_pool[pool_index].message,
-		DASHIO_MSG_SIZE_SMALL);
+	message_pool[pool_index].message_length =
+		make_color_picker_rgb(control_id, red, green, blue,
+				      message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
 
 	err = send_message_internal(&message_pool[pool_index]);
 	if (err) {

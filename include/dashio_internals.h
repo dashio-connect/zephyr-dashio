@@ -285,6 +285,9 @@ int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t 
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
 		      char *result_msg, ssize_t result_msg_len);
 
+int make_text_box_caption_msg(const char *control_id, const char *caption,
+			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len);
+
 int save_config1_if_changed(const char *config1_data);
 int save_config2_if_changed(const char *config2_data);
 int save_config3_if_changed(const char *config3_data);
