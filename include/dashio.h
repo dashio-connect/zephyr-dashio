@@ -757,6 +757,31 @@ int dashio_init_single_bar_na(const char *control_id);
 int dashio_send_single_bar_na(const char *control_id);
 
 /**
+ * @brief Initialize a single bar control in not available state
+ *
+ * Creates and configures a single bar control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the single bar control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_single_bar_na(const char *control_id);
+
+/**
+ * @brief Send single bar control not available state
+ *
+ * Transmits a not available state for the single bar control, which greys
+ * out the control in the app until data is sent.
+ *
+ * @param control_id String identifying the single bar control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_single_bar_na(const char *control_id);
+
+/**
  * @brief Initialize a double bar control with values
  *
  * Creates and configures a double bar control with the specified ID and
