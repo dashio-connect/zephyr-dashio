@@ -387,9 +387,9 @@ void format_float(char *buffer, size_t buffer_len, float value)
 		snprintf(buffer, buffer_len, "0");
 	} else {
 		if ((fabsf(value) < 1.0f) || (fabsf(value) >= 100000.0f)) {
-			snprintf(buffer, buffer_len, "%5.2e", value);
+			snprintf(buffer, buffer_len, "%5.2e", (double)value);
 		} else {
-			snprintf(buffer, buffer_len, "%5.2f", value);
+			snprintf(buffer, buffer_len, "%5.2f", (double)value);
 		}
 	}
 }
