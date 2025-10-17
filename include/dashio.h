@@ -739,10 +739,11 @@ int dashio_send_single_slider_na(const char *control_id);
  * data is sent.
  *
  * @param control_id String identifying the single bar control
+ * @param bar_value Current value of the slider
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_single_bar(const char *control_id);
+int dashio_init_single_bar(const char *control_id, float bar_value);
 
 /**
  * @brief Send single bar control not available state
@@ -751,10 +752,11 @@ int dashio_init_single_bar(const char *control_id);
  * out the control in the app until data is sent.
  *
  * @param control_id String identifying the single bar control
+ * @param bar_value Current value of the bar
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_single_bar(const char *control_id);
+int dashio_send_single_bar(const char *control_id, float bar_value);
 
 /**
  * @brief Initialize a single bar control in not available state
@@ -788,12 +790,12 @@ int dashio_send_single_bar_na(const char *control_id);
  * initial values for both sliders.
  *
  * @param control_id String identifying the double bar control
- * @param slider1_value Initial value for the first bar
- * @param slider2_value Initial value for the second bar
+ * @param bar1_value Initial value for the first bar
+ * @param bar2_value Initial value for the second bar
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_double_bar(const char *control_id, float slider1_value, float slider2_value);
+int dashio_init_double_bar(const char *control_id, float bar1_value, float bar2_value);
 
 /**
  * @brief Send double bar values update
@@ -802,12 +804,12 @@ int dashio_init_double_bar(const char *control_id, float slider1_value, float sl
  * to connected clients.
  *
  * @param control_id String identifying the double bar control
- * @param slider1_value Current value of the first bar
- * @param slider2_value Current value of the second bar
+ * @param bar1_value Current value of the first bar
+ * @param bar2_value Current value of the second bar
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_double_bar(const char *control_id, float slider1_value, float slider2_value);
+int dashio_send_double_bar(const char *control_id, float bar1_value, float bar2_value);
 
 /**
  * @brief Initialize a double bar control in not available state
