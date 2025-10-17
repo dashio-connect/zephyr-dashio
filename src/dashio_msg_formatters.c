@@ -516,7 +516,22 @@ int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t 
 	return make_inactive_msg(control_id, "SLDR", result_msg, result_msg_len);
 }
 
-int make_double_slider_msg(const char *control_id, float slider1_value, float slider2_value,
+int make_single_bar_msg(const char *control_id, float slider_value, char *result_msg,
+			   ssize_t result_msg_len)
+{
+	char slider_value_str[16];
+	format_float(slider_value_str, sizeof(slider_value_str), slider_value);
+	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\t%.16s\n",
+			   dashio_device.device_id, control_id, slider_value_str);
+	return ret;
+}
+
+int make_single_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
+{
+	return make_inactive_msg(control_id, "BAR", result_msg, result_msg_len);
+}
+
+int make_double_bar_msg(const char *control_id, float slider1_value, float slider2_value,
 			   char *result_msg, ssize_t result_msg_len)
 {
 	char slider_value1_str[16];
@@ -524,14 +539,14 @@ int make_double_slider_msg(const char *control_id, float slider1_value, float sl
 	format_float(slider_value1_str, sizeof(slider_value1_str), slider1_value);
 	format_float(slider_value2_str, sizeof(slider_value2_str), slider2_value);
 	int ret =
-		snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\t%.16s\t%.16s\n",
+		snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\t%.16s\t%.16s\n",
 			 dashio_device.device_id, control_id, slider_value1_str, slider_value2_str);
 	return ret;
 }
 
-int make_double_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
+int make_double_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
 {
-	return snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\tna\tna\n",
+	return snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\tna\tna\n",
 			dashio_device.device_id, control_id);
 }
 

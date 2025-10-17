@@ -732,57 +732,82 @@ int dashio_init_single_slider_na(const char *control_id);
 int dashio_send_single_slider_na(const char *control_id);
 
 /**
- * @brief Initialize a double slider control with values
+ * @brief Initialize a single bar control in not available state
  *
- * Creates and configures a double slider control with the specified ID and
- * initial values for both sliders.
- *
- * @param control_id String identifying the double slider control
- * @param slider1_value Initial value for the first slider
- * @param slider2_value Initial value for the second slider
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_init_double_slider(const char *control_id, float slider1_value, float slider2_value);
-
-/**
- * @brief Send double slider values update
- *
- * Transmits the current values of both sliders in a double slider control
- * to connected clients.
- *
- * @param control_id String identifying the double slider control
- * @param slider1_value Current value of the first slider
- * @param slider2_value Current value of the second slider
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_send_double_slider(const char *control_id, float slider1_value, float slider2_value);
-
-/**
- * @brief Initialize a double slider control in not available state
- *
- * Creates and configures a double slider control with the specified ID in a
+ * Creates and configures a single bar control with the specified ID in a
  * not available state, which greys out the control in the app until
  * data is sent.
  *
- * @param control_id String identifying the double slider control
+ * @param control_id String identifying the single bar control
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_double_slider_na(const char *control_id);
+int dashio_init_bar_slider_na(const char *control_id);
 
 /**
- * @brief Send double slider control not available state
+ * @brief Send single bar control not available state
  *
- * Transmits a not available state for the double slider control, which greys
+ * Transmits a not available state for the single bar control, which greys
  * out the control in the app until data is sent.
  *
- * @param control_id String identifying the double slider control
+ * @param control_id String identifying the single bar control
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_double_slider_na(const char *control_id);
+int dashio_send_bar_slider_na(const char *control_id);
+
+/**
+ * @brief Initialize a double bar control with values
+ *
+ * Creates and configures a double bar control with the specified ID and
+ * initial values for both sliders.
+ *
+ * @param control_id String identifying the double bar control
+ * @param slider1_value Initial value for the first bar
+ * @param slider2_value Initial value for the second bar
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_double_bar(const char *control_id, float slider1_value, float slider2_value);
+
+/**
+ * @brief Send double bar values update
+ *
+ * Transmits the current values of both sliders in a double bar control
+ * to connected clients.
+ *
+ * @param control_id String identifying the double bar control
+ * @param slider1_value Current value of the first bar
+ * @param slider2_value Current value of the second bar
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_double_bar(const char *control_id, float slider1_value, float slider2_value);
+
+/**
+ * @brief Initialize a double bar control in not available state
+ *
+ * Creates and configures a double bar control with the specified ID in a
+ * not available state, which greys out the control in the app until
+ * data is sent.
+ *
+ * @param control_id String identifying the double bar control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_double_bar_na(const char *control_id);
+
+/**
+ * @brief Send double bar control not available state
+ *
+ * Transmits a not available state for the double bar control, which greys
+ * out the control in the app until data is sent.
+ *
+ * @param control_id String identifying the double bar control
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_double_bar_na(const char *control_id);
 
 /**
  * @brief Initialize a text box control with text and color
