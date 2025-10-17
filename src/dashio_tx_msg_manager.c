@@ -206,6 +206,8 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 			return buffer;
 		}
 	}
+	printk("!!!alloc memory error!!!\n");
+
 	return NULL;
 }
 
