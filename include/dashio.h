@@ -742,7 +742,7 @@ int dashio_send_single_slider_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_single_bar_na(const char *control_id);
+int dashio_init_single_bar(const char *control_id);
 
 /**
  * @brief Send single bar control not available state
@@ -754,7 +754,7 @@ int dashio_init_single_bar_na(const char *control_id);
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_single_bar_na(const char *control_id);
+int dashio_send_single_bar(const char *control_id);
 
 /**
  * @brief Initialize a single bar control in not available state
