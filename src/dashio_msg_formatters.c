@@ -437,7 +437,7 @@ int make_knob_msg(const char *control_id, float knob_value, char *result_msg,
 {
 	char knob_value_str[16];
 	format_float(knob_value_str, sizeof(knob_value_str), knob_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tDIAL\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tKNOB\t%.8s\t%.16s\n",
 			   dashio_device.device_id, control_id, knob_value_str);
 	return ret;
 }
