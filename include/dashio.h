@@ -893,6 +893,129 @@ int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
  */
 int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color);
+
+/**
+ * @brief Initialize a time graph bar line
+ *
+ * Creates and configures a bar line for a time graph control with the
+ * specified ID, line identifier, display name, color, and axis side.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific bar line
+ * @param line_name Display name for the bar line
+ * @param text_color Color for the bar line
+ * @param axis_side Axis side for the bar line ('L' for left, 'R' for right)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
+			       dashio_color_t text_color, char axis_side);
+
+/**
+ * @brief Send time graph bar value update
+ *
+ * Transmits a bar value for a time graph line to connected clients, adding
+ * a new data point to the graph.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific bar line
+ * @param line_name Display name for the bar line
+ * @param text_color Color for the bar line
+ * @param axis_side Axis side for the bar line ('L' for left, 'R' for right)
+ * @param value Bar value to add to the graph
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
+			       dashio_color_t text_color, char axis_side, float value);
+
+/**
+ * @brief Initialize a time graph boolean line
+ *
+ * Creates and configures a boolean line for a time graph control with the
+ * specified ID, line identifier, display name, color, and axis side.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific boolean line
+ * @param line_name Display name for the boolean line
+ * @param text_color Color for the boolean line
+ * @param axis_side Axis side for the boolean line ('L' for left, 'R' for right)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side);
+
+/**
+ * @brief Send time graph boolean value update
+ *
+ * Transmits a boolean value for a time graph line to connected clients, adding
+ * a new data point to the graph.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific boolean line
+ * @param line_name Display name for the boolean line
+ * @param text_color Color for the boolean line
+ * @param axis_side Axis side for the boolean line ('L' for left, 'R' for right)
+ * @param value Boolean value to add to the graph
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side, bool value);
+
+/**
+ * @brief Initialize a time graph line
+ *
+ * Creates and configures a line for a time graph control with the specified
+ * ID, line identifier, display name, color, and axis side.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific line
+ * @param line_name Display name for the line
+ * @param text_color Color for the line
+ * @param axis_side Axis side for the line ('L' for left, 'R' for right)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side);
+
+/**
+ * @brief Send time graph line value update
+ *
+ * Transmits a value for a time graph line to connected clients, adding
+ * a new data point to the graph.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific line
+ * @param line_name Display name for the line
+ * @param text_color Color for the line
+ * @param axis_side Axis side for the line ('L' for left, 'R' for right)
+ * @param value Value to add to the graph
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side, float value);
+
+/**
+ * @brief Delete a time graph line
+ *
+ * Removes a line from a time graph control, clearing its data and removing
+ * it from the display.
+ *
+ * @param control_id String identifying the time graph control
+ * @param line_id String identifying the specific line to delete
+ * @param line_name Display name of the line to delete
+ * @param text_color Color of the line to delete
+ * @param axis_side Axis side of the line to delete ('L' for left, 'R' for right)
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side);
+
 #ifdef __cplusplus
 }
 #endif

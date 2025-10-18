@@ -722,9 +722,9 @@ int make_time_graph_bar_send_msg(const char *control_id, const char *line_id, co
 
 int make_time_graph_bool_send_msg(const char *control_id, const char *line_id,
 				  const char *line_name, dashio_color_t text_color, char axis_side,
-				  float value, char *result_msg, ssize_t result_msg_len)
+				  bool value, char *result_msg, ssize_t result_msg_len)
 {
-	char value_str[16];
+	char value_str[2] = value ? "T" : "F";
 	format_float(value_str, sizeof(value_str), value);
 	return make_time_graph_base_ssv_msg(control_id, line_id, line_name, "BOOL", text_color,
 					    axis_side, value_str, result_msg, result_msg_len);
@@ -738,4 +738,12 @@ int make_time_graph_line_send_msg(const char *control_id, const char *line_id,
 	format_float(value_str, sizeof(value_str), value);
 	return make_time_graph_base_ssv_msg(control_id, line_id, line_name, "LINE", text_color,
 					    axis_side, value_str, result_msg, result_msg_len);
+}
+
+int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
+				    const char *line_name, dashio_color_t text_color,
+				    char axis_side, char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_init_msg(control_id, line_id, line_name, "DEL", text_color,
+					     axis_side, result_msg, result_msg_len);
 }

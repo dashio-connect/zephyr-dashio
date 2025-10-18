@@ -1661,3 +1661,153 @@ int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 	}
 	return 0;
 }
+
+int dashio_init_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
+			       dashio_color_t text_color, char axis_side)
+{
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TIME_GRAPH, control_id_hash);
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_type_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_time_graph_bar_init_msg(
+		control_id, line_id, line_name, text_color, axis_side,
+		message_pool[pool_index].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
+			       dashio_color_t text_color, char axis_side, float value)
+{
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+
+	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_bar_send_msg(
+		control_id, line_id, line_name, text_color, axis_side, value,
+		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_init_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side)
+{
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TIME_GRAPH, control_id_hash);
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_type_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_time_graph_bool_init_msg(
+		control_id, line_id, line_name, text_color, axis_side,
+		message_pool[pool_index].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side, bool value)
+{
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+
+	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_bool_send_msg(
+		control_id, line_id, line_name, text_color, axis_side, value,
+		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_init_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side)
+{
+	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TIME_GRAPH, control_id_hash);
+	uint16_t pool_index = find_msg_slot(id_hash);
+	if (pool_index == 0xFFFF) {
+		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		if (pool_index == 0xFFFF) {
+			return -ENOMEM;
+		}
+	}
+	status_messages[status_count++] = &message_pool[pool_index];
+	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[pool_index].control_type_id_hash = id_hash;
+	message_pool[pool_index].message_length = make_time_graph_line_init_msg(
+		control_id, line_id, line_name, text_color, axis_side,
+		message_pool[pool_index].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
+	return 0;
+}
+
+int dashio_send_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
+				dashio_color_t text_color, char axis_side, float value)
+{
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+
+	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_line_send_msg(
+		control_id, line_id, line_name, text_color, axis_side, value,
+		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side)
+{
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+
+	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_delete_send_msg(
+		control_id, line_id, line_name, text_color, axis_side,
+		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}

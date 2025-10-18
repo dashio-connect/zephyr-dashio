@@ -328,6 +328,10 @@ int make_time_graph_line_send_msg(const char *control_id, const char *line_id,
 				  const char *line_name, dashio_color_t text_color, char axis_side,
 				  float value, char *result_msg, ssize_t result_msg_len);
 
+int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
+				    const char *line_name, dashio_color_t text_color,
+				    char axis_side, char *result_msg, ssize_t result_msg_len);
+
 int save_config1_if_changed(const char *config1_data);
 int save_config2_if_changed(const char *config2_data);
 int save_config3_if_changed(const char *config3_data);
