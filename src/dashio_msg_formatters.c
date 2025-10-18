@@ -378,20 +378,62 @@ int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, ui
 
 	return ret;
 }
-
 void format_float(char *buffer, size_t buffer_len, float value)
 {
+#if IS_ENABLED(CONFIG_CBPRINTF_FP_SUPPORT)
 	if (isnan(value)) {
 		snprintf(buffer, buffer_len, "nan");
-	} else if (fabsf(value) < SMALLEST_FLOAT_VALUE) {
-		snprintf(buffer, buffer_len, "0");
 	} else {
-		if ((fabsf(value) < 1.0f) || (fabsf(value) >= 100000.0f)) {
+		float abs_val = fabsf(value);
+		if (abs_val < SMALLEST_FLOAT_VALUE) {
+			snprintf(buffer, buffer_len, "0");
+		} else if ((abs_val < 1.0f) || (abs_val >= 100000.0f)) {
 			snprintf(buffer, buffer_len, "%5.2e", (double)value);
 		} else {
 			snprintf(buffer, buffer_len, "%5.2f", (double)value);
 		}
 	}
+#else
+	// Integer-based formatting fallback
+	if (isnan(value)) {
+		snprintf(buffer, buffer_len, "nan");
+		return;
+	}
+
+	float abs_val = fabsf(value);
+	if (abs_val < SMALLEST_FLOAT_VALUE) {
+		snprintf(buffer, buffer_len, "0");
+		return;
+	}
+
+	// Handle very large or very small values with simple exponential notation
+	if (abs_val >= 100000.0f || abs_val < 1.0f) {
+		// Simple exponential: find the exponent
+		int exp = 0;
+		float mantissa = value;
+
+		if (abs_val >= 10.0f) {
+			while (fabsf(mantissa) >= 10.0f) {
+				mantissa /= 10.0f;
+				exp++;
+			}
+		} else if (abs_val < 1.0f) {
+			while (fabsf(mantissa) < 1.0f) {
+				mantissa *= 10.0f;
+				exp--;
+			}
+		}
+
+		int32_t whole = (int32_t)mantissa;
+		int32_t frac = (int32_t)((fabsf(mantissa) - fabsf((float)whole)) * 100.0f);
+		snprintf(buffer, buffer_len, "%d.%02de%+d", whole, frac, exp);
+	} else {
+		// Normal range: use integer math
+		int32_t whole = (int32_t)value;
+		int32_t frac = (int32_t)((fabsf(value) - fabsf((float)whole)) * 100.0f);
+		snprintf(buffer, buffer_len, "%d.%02d", whole, frac);
+	}
+#endif
 }
 
 int make_inactive_msg(const char *control_id, const char *control_type, char *result_msg,
@@ -517,7 +559,7 @@ int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t 
 }
 
 int make_single_bar_msg(const char *control_id, float bar_value, char *result_msg,
-			   ssize_t result_msg_len)
+			ssize_t result_msg_len)
 {
 	char slider_value_str[16];
 	format_float(slider_value_str, sizeof(slider_value_str), bar_value);
@@ -532,7 +574,7 @@ int make_single_bar_msg_na(const char *control_id, char *result_msg, ssize_t res
 }
 
 int make_double_bar_msg(const char *control_id, float bar1_value, float bar2_value,
-			   char *result_msg, ssize_t result_msg_len)
+			char *result_msg, ssize_t result_msg_len)
 {
 	char slider_value1_str[16];
 	char slider_value2_str[16];
@@ -571,4 +613,90 @@ int make_text_box_caption_msg(const char *control_id, const char *caption,
 	written += snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
 			    dashio_color_to_str(text_color));
 	return written;
+}
+
+int make_time_graph_base_init_msg(const char *control_id, const char *line_id,
+				  const char *line_name, const char *line_type,
+				  dashio_color_t text_color, char axis_side, char *result_msg,
+				  ssize_t result_msg_len)
+{
+	if (axis_side != 'l' || axis_side != 'L' || axis_side != 'r' || axis_side != 'R') {
+		return -EINVAL;
+	}
+	int written = snprintf(result_msg, result_msg_len,
+			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\t%s\t%s\t%d\n",
+			       dashio_device.device_id, control_id, line_id, line_name, line_type,
+			       dashio_color_to_str(text_color), axis_side);
+	return written;
+}
+
+int make_time_graph_base_send_msg(const char *control_id, const char *app_id, const char *line_id,
+				  const char *line_name, const char *line_type,
+				  dashio_color_t text_color, char axis_side, char *result_msg,
+				  ssize_t result_msg_len)
+{
+	if (axis_side != 'l' || axis_side != 'L' || axis_side != 'r' || axis_side != 'R') {
+		return -EINVAL;
+	}
+	int written = snprintf(result_msg, result_msg_len,
+			       "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.48s\t%.48s\t%s\t%s\t%d",
+			       dashio_device.device_id, control_id, app_id, line_id, line_name,
+			       line_type, dashio_color_to_str(text_color), axis_side);
+	return written;
+}
+
+int make_time_graph_bar_init_msg(const char *control_id, const char *line_id, const char *line_name,
+				 dashio_color_t text_color, char axis_side, char *result_msg,
+				 ssize_t result_msg_len)
+{
+	return make_time_graph_base_init_msg(control_id, line_id, line_name, "BAR", text_color,
+					     axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_bool_init_msg(const char *control_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side,
+				  char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_init_msg(control_id, line_id, line_name, "BOOL", text_color,
+					     axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_line_init_msg(const char *control_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side,
+				  char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_init_msg(control_id, line_id, line_name, "LINE", text_color,
+					     axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_bar_send_msg(const char *control_id, const char *app_id, const char *line_id,
+				 const char *line_name, dashio_color_t text_color, char axis_side,
+				 char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_send_msg(control_id, app_id.line_id, line_name, "BAR",
+					     text_color, axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_bool_send_msg(const char *control_id, const char *app_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side,
+				  char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_send_msg(control_id, app_id, line_id, line_name, "BOOL",
+					     text_color, axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_line_send_msg(const char *control_id, const char *app_id, const char *line_id,
+				  const char *line_name, dashio_color_t text_color, char axis_side,
+				  char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_send_msg(control_id, app_id, line_id, line_name, "LINE",
+					     text_color, axis_side, result_msg, result_msg_len);
+}
+
+int make_time_graph_del_send_msg(const char *control_id, const char *app_id, const char *line_id,
+				 const char *line_name, dashio_color_t text_color, char axis_side,
+				 char *result_msg, ssize_t result_msg_len)
+{
+	return make_time_graph_base_send_msg(control_id, app_id, line_id, line_name, "DEL",
+					     text_color, axis_side, result_msg, result_msg_len);
 }
