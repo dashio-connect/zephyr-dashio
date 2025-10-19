@@ -1811,3 +1811,23 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 	}
 	return 0;
 }
+
+int dashio_send_alarm(const char *control_id, const char *header, const char *body)
+{
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(DASHIO_ALL_CONN_BIT);
+
+	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+	message_pool[DASH_LARGE_MSG].message_length =
+		make_alarm_msg(control_id, header, body, message_pool[DASH_LARGE_MSG].message,
+			       CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}

@@ -1016,6 +1016,18 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 				  const char *line_name, dashio_color_t text_color, char axis_side);
 
+/**
+ * @brief Send an Alarm notification
+ *
+ * Sends an alarm notification to the Dash App via the dash.dashio.io server.
+ *
+ * @param control_id String identifying the time graph control
+ * @param header String message header
+ * @param body String body of the message
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_alarm(const char *control_id, const char *header, const char *body);
 #ifdef __cplusplus
 }
 #endif
