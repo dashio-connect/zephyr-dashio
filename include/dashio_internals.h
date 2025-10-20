@@ -291,17 +291,6 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 int make_text_box_caption_msg(const char *control_id, const char *caption,
 			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len);
 
-int make_time_graph_bar_init_msg(const char *control_id, const char *line_id, const char *line_name,
-				 dashio_color_t text_color, char axis_side, char *result_msg,
-				 ssize_t result_msg_len);
-int make_time_graph_bool_init_msg(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side,
-				  char *result_msg, ssize_t result_msg_len);
-
-int make_time_graph_line_init_msg(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side,
-				  char *result_msg, ssize_t result_msg_len);
-
 int make_time_graph_bar_request_msg(const char *control_id, const char *app_id, const char *line_id,
 				    const char *line_name, dashio_color_t text_color,
 				    char axis_side, char *result_msg, ssize_t result_msg_len);
