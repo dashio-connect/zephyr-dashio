@@ -599,13 +599,34 @@ int make_double_bar_msg_na(const char *control_id, char *result_msg, ssize_t res
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
 		      char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
-			       dashio_device.device_id, control_id);
-	written += sanitize_string(result_msg + written, textbox_text,
-				   CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH - written);
-	written += snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
-			    dashio_color_to_str(text_color));
-	return written;
+	 int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
+        dashio_device.device_id, control_id);
+
+    if (written >= result_msg_len) {
+        return -1;  // Buffer too small
+    }
+
+    int sanitized = sanitize_string(result_msg + written, textbox_text,
+        result_msg_len - written);  // Use result_msg_len consistently
+
+    if (sanitized < 0) {
+        return -1;  // Error in sanitize_string
+    }
+    written += sanitized;
+
+    if (written >= result_msg_len) {
+        return -1;  // Buffer too small
+    }
+
+    int color_written = snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
+        dashio_color_to_str(text_color));
+
+    if (color_written >= result_msg_len - written) {
+        return -1;  // Buffer too small
+    }
+    written += color_written;
+
+    return written;
 }
 
 int make_text_box_caption_msg(const char *control_id, const char *caption,
