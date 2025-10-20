@@ -1270,7 +1270,7 @@ int dashio_send_selector_position(const char *control_id, uint8_t position)
 	return 0;
 }
 
-int dashio_init_single_slider(const char *control_id, float slider_value)
+int dashio_init_slider(const char *control_id, float slider_value)
 {
 	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
@@ -1290,7 +1290,7 @@ int dashio_init_single_slider(const char *control_id, float slider_value)
 	return 0;
 }
 
-int dashio_send_single_slider(const char *control_id, float slider_value)
+int dashio_send_slider(const char *control_id, float slider_value)
 {
 	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
@@ -1318,7 +1318,7 @@ int dashio_send_single_slider(const char *control_id, float slider_value)
 	return 0;
 }
 
-int dashio_init_single_slider_na(const char *control_id)
+int dashio_init_slider_na(const char *control_id)
 {
 	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
