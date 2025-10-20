@@ -272,10 +272,10 @@ int make_selector_position_msg(const char *control_id, uint8_t position, char *r
 int make_selector_list_msg(const char *control_id, uint8_t position, const char **selection_list,
 			   size_t list_size, char *result_msg, ssize_t result_msg_len);
 
-int make_single_slider_msg(const char *control_id, float slider_value, char *result_msg,
-			   ssize_t result_msg_len);
+int make_slider_msg(const char *control_id, float slider_value, char *result_msg,
+		    ssize_t result_msg_len);
 
-int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
+int make_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
 
 int make_single_bar_msg(const char *control_id, float bar_value, char *result_msg,
 			ssize_t result_msg_len);
