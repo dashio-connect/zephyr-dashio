@@ -34,8 +34,8 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 
 	uint8_t idx = table->row_count;
 
-	sanitize_string(table->row_ids[idx].label, label, DASHIO_TABLE_MAX_RAW_NAME_LEN);
-	sanitize_string(table->row_ids[idx].name, units, DASHIO_TABLE_MAX_RAW_NAME_LEN);
+	sanitize_string(table->rows[idx].label, label, DASHIO_TABLE_MAX_RAW_NAME_LEN);
+	sanitize_string(table->rows[idx].name, units, DASHIO_TABLE_MAX_RAW_NAME_LEN);
 
 	table->row_count++;
 
