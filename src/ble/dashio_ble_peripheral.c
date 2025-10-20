@@ -294,9 +294,7 @@ static void adv_start(void)
 
 int ble_update_adv_data(const char *id)
 {
-	strncpy(adv_id, id, sizeof(adv_id) - 1);
-	adv_id[sizeof(adv_id) - 1] = '\0';
-
+	snprintf(adv_id, sizeof(adv_id), "%s", id);
 	char name[DEVICE_NAME_PREFIX_LEN + strlen(id)];
 	strcpy(name, DEVICE_NAME_PREFIX);
 	strcpy(name + DEVICE_NAME_PREFIX_LEN, id);
