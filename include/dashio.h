@@ -682,54 +682,54 @@ int dashio_init_selector_position(const char *control_id, uint8_t position);
 int dashio_send_selector_position(const char *control_id, uint8_t position);
 
 /**
- * @brief Initialize a single slider control with value
+ * @brief Initialize a slider control with value
  *
- * Creates and configures a single slider control with the specified ID and
+ * Creates and configures a slider control with the specified ID and
  * initial slider value.
  *
- * @param control_id String identifying the single slider control
+ * @param control_id String identifying the slider control
  * @param slider_value Initial value for the slider
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_single_slider(const char *control_id, float slider_value);
+int dashio_init_slider(const char *control_id, float slider_value);
 
 /**
- * @brief Send single slider value update
+ * @brief Send slider value update
  *
- * Transmits the current value of a single slider control to connected clients.
+ * Transmits the current value of a slider control to connected clients.
  *
- * @param control_id String identifying the single slider control
+ * @param control_id String identifying the slider control
  * @param slider_value Current value of the slider
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_single_slider(const char *control_id, float slider_value);
+int dashio_send_slider(const char *control_id, float slider_value);
 
 /**
- * @brief Initialize a single slider control in not available state
+ * @brief Initialize a slider control in not available state
  *
- * Creates and configures a single slider control with the specified ID in a
+ * Creates and configures a slider control with the specified ID in a
  * not available state, which greys out the control in the app until
  * data is sent.
  *
- * @param control_id String identifying the single slider control
+ * @param control_id String identifying the slider control
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_init_single_slider_na(const char *control_id);
+int dashio_init_slider_na(const char *control_id);
 
 /**
- * @brief Send single slider control not available state
+ * @brief Send slider control not available state
  *
- * Transmits a not available state for the single slider control, which greys
+ * Transmits a not available state for the slider control, which greys
  * out the control in the app until data is sent.
  *
- * @param control_id String identifying the single slider control
+ * @param control_id String identifying the slider control
  *
  * @return 0 on success, error code otherwise
  */
-int dashio_send_single_slider_na(const char *control_id);
+int dashio_send_slider_na(const char *control_id);
 
 /**
  * @brief Initialize a single bar control in not available state
@@ -895,23 +895,6 @@ int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color);
 
 /**
- * @brief Initialize a time graph bar line
- *
- * Creates and configures a bar line for a time graph control with the
- * specified ID, line identifier, display name, color, and axis side.
- *
- * @param control_id String identifying the time graph control
- * @param line_id String identifying the specific bar line
- * @param line_name Display name for the bar line
- * @param text_color Color for the bar line
- * @param axis_side Axis side for the bar line ('L' for left, 'R' for right)
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_init_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
-			       dashio_color_t text_color, char axis_side);
-
-/**
  * @brief Send time graph bar value update
  *
  * Transmits a bar value for a time graph line to connected clients, adding
@@ -930,23 +913,6 @@ int dashio_send_time_graph_bar(const char *control_id, const char *line_id, cons
 			       dashio_color_t text_color, char axis_side, float value);
 
 /**
- * @brief Initialize a time graph boolean line
- *
- * Creates and configures a boolean line for a time graph control with the
- * specified ID, line identifier, display name, color, and axis side.
- *
- * @param control_id String identifying the time graph control
- * @param line_id String identifying the specific boolean line
- * @param line_name Display name for the boolean line
- * @param text_color Color for the boolean line
- * @param axis_side Axis side for the boolean line ('L' for left, 'R' for right)
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_init_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
-				dashio_color_t text_color, char axis_side);
-
-/**
  * @brief Send time graph boolean value update
  *
  * Transmits a boolean value for a time graph line to connected clients, adding
@@ -963,23 +929,6 @@ int dashio_init_time_graph_bool(const char *control_id, const char *line_id, con
  */
 int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, bool value);
-
-/**
- * @brief Initialize a time graph line
- *
- * Creates and configures a line for a time graph control with the specified
- * ID, line identifier, display name, color, and axis side.
- *
- * @param control_id String identifying the time graph control
- * @param line_id String identifying the specific line
- * @param line_name Display name for the line
- * @param text_color Color for the line
- * @param axis_side Axis side for the line ('L' for left, 'R' for right)
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_init_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
-				dashio_color_t text_color, char axis_side);
 
 /**
  * @brief Send time graph line value update

@@ -140,10 +140,14 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tALM\t%.8s\t%.48s\t%.256s\n",
-			   dashio_device.device_id, alarm_id, header, body);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
+	int written = snprintk(result_msg, result_msg_len,  "\t%.12s\tALM\t%.8s\t",
+			       dashio_device.device_id, alarm_id);
+	written += sanitize_string(result_msg + written, header, DASHIO_MAX_DEVICE_NAME_LEN);
+	written += snprintf(result_msg + written, result_msg_len - written, "\t");
+	written += sanitize_string(result_msg + written, body, DASHIO_MAX_ALARM_BDY_LEN);
+	written += snprintf(result_msg + written, result_msg_len - written, "\n");
+	if (written > 0 && (ssize_t)written < result_msg_len) {
+		return written;
 	}
 	return -ENOMEM;
 }
@@ -615,21 +619,6 @@ int make_text_box_caption_msg(const char *control_id, const char *caption,
 	return written;
 }
 
-int make_time_graph_base_init_msg(const char *control_id, const char *line_id,
-				  const char *line_name, const char *line_type,
-				  dashio_color_t text_color, char axis_side, char *result_msg,
-				  ssize_t result_msg_len)
-{
-	if (axis_side != 'l' || axis_side != 'L' || axis_side != 'r' || axis_side != 'R') {
-		return -EINVAL;
-	}
-	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\t%s\t%s\t%d\n",
-			       dashio_device.device_id, control_id, line_id, line_name, line_type,
-			       dashio_color_to_str(text_color), axis_side);
-	return written;
-}
-
 int make_time_graph_base_request_msg(const char *control_id, const char *app_id,
 				     const char *line_id, const char *line_name,
 				     const char *line_type, dashio_color_t text_color,
@@ -660,35 +649,11 @@ int make_time_graph_base_ssv_msg(const char *control_id, const char *line_id, co
 	return written;
 }
 
-int make_time_graph_bar_init_msg(const char *control_id, const char *line_id, const char *line_name,
-				 dashio_color_t text_color, char axis_side, char *result_msg,
-				 ssize_t result_msg_len)
-{
-	return make_time_graph_base_init_msg(control_id, line_id, line_name, "BAR", text_color,
-					     axis_side, result_msg, result_msg_len);
-}
-
-int make_time_graph_bool_init_msg(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side,
-				  char *result_msg, ssize_t result_msg_len)
-{
-	return make_time_graph_base_init_msg(control_id, line_id, line_name, "BOOL", text_color,
-					     axis_side, result_msg, result_msg_len);
-}
-
-int make_time_graph_line_init_msg(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side,
-				  char *result_msg, ssize_t result_msg_len)
-{
-	return make_time_graph_base_init_msg(control_id, line_id, line_name, "LINE", text_color,
-					     axis_side, result_msg, result_msg_len);
-}
-
 int make_time_graph_bar_request_msg(const char *control_id, const char *app_id, const char *line_id,
 				    const char *line_name, dashio_color_t text_color,
 				    char axis_side, char *result_msg, ssize_t result_msg_len)
 {
-	return make_time_graph_base_request_msg(control_id, app_id.line_id, line_name, "BAR",
+	return make_time_graph_base_request_msg(control_id, app_id, line_id, line_name, "BAR",
 						text_color, axis_side, result_msg, result_msg_len);
 }
 
