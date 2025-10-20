@@ -140,16 +140,45 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len)
 {
-	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tALM\t%.8s\t",
-			       dashio_device.device_id, alarm_id);
-	written += sanitize_string(result_msg + written, header, DASHIO_MAX_DEVICE_NAME_LEN);
-	written += snprintf(result_msg + written, result_msg_len - written, "\t");
-	written += sanitize_string(result_msg + written, body, DASHIO_MAX_ALARM_BDY_LEN);
-	written += snprintf(result_msg + written, result_msg_len - written, "\n");
-	if (written > 0 && (ssize_t)written < result_msg_len) {
-		return written;
+	ssize_t remaining = result_msg_len;
+	char *ptr = result_msg;
+	int ret;
+
+	ret = snprintk(ptr, remaining, "\t%.12s\tALM\t%.8s\t", dashio_device.device_id, alarm_id);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
 	}
-	return -ENOMEM;
+	ptr += ret;
+	remaining -= ret;
+
+	ret = sanitize_string(ptr, header, remaining);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = snprintk(ptr, remaining, "\t");
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = sanitize_string(ptr, body, remaining);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = snprintk(ptr, remaining, "\n");
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+
+	return ptr - result_msg;
 }
 
 int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
@@ -352,14 +381,33 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
 	if ((state_str == NULL) || (icon_str == NULL)) {
 		return -EINVAL; // Invalid button or icon
 	}
-	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t",
-			       dashio_device.device_id, control_id, state_str, icon_str);
-	written += sanitize_string(result_msg + written, text, DASHIO_MAX_BUTTON_CAPTION_LEN);
-	written += snprintf(result_msg + written, result_msg_len - written, "\n");
-	if (written > 0 && (ssize_t)written < result_msg_len) {
-		return written;
+
+	ssize_t remaining = result_msg_len;
+	char *ptr = result_msg;
+	int ret;
+
+	ret = snprintk(ptr, remaining, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t",
+		       dashio_device.device_id, control_id, state_str, icon_str);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
 	}
-	return -ENOMEM;
+	ptr += ret;
+	remaining -= ret;
+
+	ret = sanitize_string(ptr, text, remaining);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = snprintk(ptr, remaining, "\n");
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+
+	return ptr - result_msg;
 }
 
 int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, uint8_t blue,
@@ -599,45 +647,64 @@ int make_double_bar_msg_na(const char *control_id, char *result_msg, ssize_t res
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
 		      char *result_msg, ssize_t result_msg_len)
 {
-	 int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
-        dashio_device.device_id, control_id);
+	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
+			       dashio_device.device_id, control_id);
 
-    if (written >= result_msg_len) {
-        return -1;  // Buffer too small
-    }
+	if (written >= result_msg_len) {
+		return -ENOMEM;
+	}
 
-    int sanitized = sanitize_string(result_msg + written, textbox_text,
-        result_msg_len - written);  // Use result_msg_len consistently
+	int sanitized =
+		sanitize_string(result_msg + written, textbox_text, result_msg_len - written);
 
-    if (sanitized < 0) {
-        return -1;  // Error in sanitize_string
-    }
-    written += sanitized;
+	if (sanitized < 0) {
+		return -ENOMEM;
+	}
+	written += sanitized;
 
-    if (written >= result_msg_len) {
-        return -1;  // Buffer too small
-    }
+	if (written >= result_msg_len) {
+		return -ENOMEM;
+	}
 
-    int color_written = snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
-        dashio_color_to_str(text_color));
+	int color_written = snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
+				     dashio_color_to_str(text_color));
 
-    if (color_written >= result_msg_len - written) {
-        return -1;  // Buffer too small
-    }
-    written += color_written;
+	if (color_written >= result_msg_len - written) {
+		return -ENOMEM;
+	}
+	written += color_written;
 
-    return written;
+	return written;
 }
-
 int make_text_box_caption_msg(const char *control_id, const char *caption,
 			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTXTC\t%.8s\t",
-			       dashio_device.device_id, control_id);
-	written += sanitize_string(result_msg + written, caption, DASHIO_MAX_TEXT_CAPTION_LEN);
-	written += snprintf(result_msg + written, result_msg_len - written, "\t%s\n",
-			    dashio_color_to_str(text_color));
-	return written;
+	ssize_t remaining = result_msg_len;
+	char *ptr = result_msg;
+	int ret;
+
+	ret = snprintf(ptr, remaining, "\t%.12s\tTXTC\t%.8s\t", dashio_device.device_id,
+		       control_id);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = sanitize_string(ptr, caption, remaining);
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+
+	ret = snprintf(ptr, remaining, "\t%s\n", dashio_color_to_str(text_color));
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+
+	return ptr - result_msg;
 }
 
 int make_time_graph_base_request_msg(const char *control_id, const char *app_id,
