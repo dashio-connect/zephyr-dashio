@@ -32,7 +32,7 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 		return -1;
 	}
 
-	uint8_t idx = table->line_count;
+	uint8_t idx = table->row_count;
 
 	sanitize_string(table->row_ids[idx].label, label, DASHIO_TABLE_MAX_RAW_NAME_LEN);
 	sanitize_string(table->row_ids[idx].name, units, DASHIO_TABLE_MAX_RAW_NAME_LEN);
@@ -44,8 +44,8 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 
 static int find_row_index(dashio_table_control_t *table, const char *label)
 {
-	for (uint8_t i = 0; i < chart->line_count; i++) {
-		if (strcmp(chart->line_ids[i], line_id) == 0) {
+	for (uint8_t i = 0; i < table->row_count; i++) {
+		if (strcmp(table->rows[i], label) == 0) {
 			return i;
 		}
 	}
@@ -115,7 +115,7 @@ int send_table_data(dashio_table_control_t *table, char *buffer, size_t buffer_s
 	// Reserve some space for safety margin before buffer overflow
 	const size_t safety_margin = 64;
 	const size_t max_fill = buffer_size - safety_margin;
-
+	dashio_table_row_t *table_row;
 	if (table->row_count == 0) {
 		// Empty table
 		return send_clear_table_msg(table, buffer, buffer_size, pool_index);
@@ -129,9 +129,10 @@ int send_table_data(dashio_table_control_t *table, char *buffer, size_t buffer_s
 			}
 			continue;
 		}
-		written = snprintf(buffer buffer_size, "\t%s\tTBL\t%s\t%d",
+		written = snprintf(buffer, buffer_size, "\t%s\tTBL\t%s\t%d",
 				   dashio_device->device_id, table->control_id, i);
-		dashio_table_row_t *table_row = &table->rows[i];
+
+		table_row = &table->rows[i];
 		// Write data points
 		for (uint16_t j = 0; j < table_row->column_data_count; j++) {
 			written = snprintf(buffer + offset, buffer_size - offset, "\t%s",
