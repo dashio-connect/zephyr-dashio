@@ -105,9 +105,9 @@ int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line
 
 typedef struct {
 	char[DASHIO_TABLE_MAX_ITEM_LEN] str_data;
-} dashio_row_data_t
+} dashio_row_data_t;
 
-	typedef struct {
+typedef struct {
 	char label[DASHIO_TABLE_MAX_RAW_NAME_LEN];
 	char units[DASHIO_TABLE_MAX_RAW_NAME_LEN];
 	dashio_row_data_t row_data[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS];
@@ -117,7 +117,6 @@ typedef struct {
 typedef struct {
 	char control_id[DASHIO_CONTROL_ID_LEN];
 	dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
-
 	uint8_t row_count;
 } dashio_table_control_t;
 

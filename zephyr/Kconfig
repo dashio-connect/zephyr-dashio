@@ -60,6 +60,7 @@ if DASHIO
 
 	config DASHIO_DSM_LOG_LEVEL
 		int "DashIO Storage Manager log level"
+		depends on DASHIO_STORAGE_MANAGER
 		default 0
 		help
 			Set log level for DashIO Storage Manager.
