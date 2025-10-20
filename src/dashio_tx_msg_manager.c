@@ -1736,8 +1736,8 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 
 	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_delete_send_msg(
-		control_id, line_id, line_name, text_color, axis_side,
-		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		control_id, line_id, line_name, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
 	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
