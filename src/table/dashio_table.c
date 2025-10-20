@@ -45,7 +45,7 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 static int find_row_index(dashio_table_control_t *table, const char *label)
 {
 	for (uint8_t i = 0; i < table->row_count; i++) {
-		if (strcmp(table->rows[i], label) == 0) {
+		if (strcmp(table->rows[i].lobel, label) == 0) {
 			return i;
 		}
 	}
