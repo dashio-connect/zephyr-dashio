@@ -91,7 +91,7 @@ int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx)
 int send_clear_table_msg(dashio_table_control_t *table, char *buffer, size_t buffer_size,
 			 uint8_t pool_index)
 {
-	snprintk(buffer, buffer_size, "\t%s\tTBL\t%s\n", dashio_device->device_id,
+	snprintk(buffer, buffer_size, "\t%s\tTBL\t%s\n", dashio_device.device_id,
 		 table->control_id);
 	return send_pool_message(pool_index);
 }
@@ -99,8 +99,10 @@ int send_clear_table_msg(dashio_table_control_t *table, char *buffer, size_t buf
 int send_clear_table_row(dashio_table_control_t *table, uint8_t row_inx, char *buffer,
 			 size_t buffer_size, uint8_t pool_index)
 {
-	snprintk(buffer, buffer_size, "\t%s\tTBL\t%s\t%d\n", dashio_device->device_id,
-		 table->control_id, row_inx) return send_pool_message(pool_index);
+	snprintk(buffer, buffer_size, "\t%s\tTBL\t%s\t%d\n", dashio_device.device_id,
+		 table->control_id, row_inx);
+
+	return send_pool_message(pool_index);
 }
 
 int send_table_data(dashio_table_control_t *table, char *buffer, size_t buffer_size,
