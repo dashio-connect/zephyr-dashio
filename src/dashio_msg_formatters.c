@@ -547,8 +547,8 @@ int make_selector_list_msg(const char *control_id, uint8_t position, const char 
 	return offset;
 }
 
-int make_single_slider_msg(const char *control_id, float slider_value, char *result_msg,
-			   ssize_t result_msg_len)
+int make_slider_msg(const char *control_id, float slider_value, char *result_msg,
+		    ssize_t result_msg_len)
 {
 	char slider_value_str[16];
 	format_float(slider_value_str, sizeof(slider_value_str), slider_value);
@@ -557,7 +557,7 @@ int make_single_slider_msg(const char *control_id, float slider_value, char *res
 	return ret;
 }
 
-int make_single_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
+int make_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
 {
 	return make_inactive_msg(control_id, "SLDR", result_msg, result_msg_len);
 }
