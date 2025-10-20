@@ -140,7 +140,7 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len)
 {
-	int written = snprintk(result_msg, result_msg_len,  "\t%.12s\tALM\t%.8s\t",
+	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tALM\t%.8s\t",
 			       dashio_device.device_id, alarm_id);
 	written += sanitize_string(result_msg + written, header, DASHIO_MAX_DEVICE_NAME_LEN);
 	written += snprintf(result_msg + written, result_msg_len - written, "\t");
@@ -689,7 +689,7 @@ int make_time_graph_bool_send_msg(const char *control_id, const char *line_id,
 				  const char *line_name, dashio_color_t text_color, char axis_side,
 				  bool value, char *result_msg, ssize_t result_msg_len)
 {
-	char value_str[2] = value ? "T" : "F";
+	const char *value_str = value ? "T" : "F";
 	format_float(value_str, sizeof(value_str), value);
 	return make_time_graph_base_ssv_msg(control_id, line_id, line_name, "BOOL", text_color,
 					    axis_side, value_str, result_msg, result_msg_len);
