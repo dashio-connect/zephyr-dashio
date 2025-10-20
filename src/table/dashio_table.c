@@ -55,8 +55,7 @@ static int find_row_index(dashio_table_control_t *table, const char *label)
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
 			  const char *data, size_t data_len)
 {
-	if ((column_index > table->CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS) ||
-	    (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
+	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
 	int copy_len = data_len;
@@ -67,8 +66,8 @@ int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8
 	if (table->row_count < row_indx) {
 		table->row_count = row_indx;
 	}
-	if (table->rows.column_data_count < column_index) {
-		table->rows.column_data_count = column_index;
+	if (table->rows[row_indx].column_data_count < column_index) {
+		table->rows[row_indx].column_data_count = column_index;
 	}
 	return 0;
 }
