@@ -1566,7 +1566,7 @@ int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_colo
 	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT, control_id_hash);
 	uint16_t pool_index = find_msg_slot(id_hash);
 	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
+		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 		if (pool_index == 0xFFFF) {
 			return -ENOMEM;
 		}
@@ -1574,9 +1574,9 @@ int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_colo
 	status_messages[status_count++] = &message_pool[pool_index];
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
 	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_text_box_msg(control_id, textbox_text, text_color,
-				  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	message_pool[pool_index].message_length = make_text_box_msg(
+		control_id, textbox_text, text_color, message_pool[pool_index].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
 	return 0;
 }
@@ -1599,9 +1599,9 @@ int dashio_send_text_box(const char *control_id, char *textbox_text, dashio_colo
 	}
 	mark_connections_busy(DASHIO_ALL_CONN_BIT);
 	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_text_box_msg(control_id, textbox_text, text_color,
-				  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
+	message_pool[pool_index].message_length = make_text_box_msg(
+		control_id, textbox_text, text_color, message_pool[pool_index].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	err = send_message_internal(&message_pool[pool_index]);
 	if (err) {
