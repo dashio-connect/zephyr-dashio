@@ -126,7 +126,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 	// Add column data
 	for (uint16_t j = 0; j < table->rows[row_indx].column_data_count; j++) {
 		int n = snprintf(buffer + written, buffer_size - written, "\t%s",
-				 table->rows[row_indx].row_data[j]);
+				 table->rows[row_indx].row_data[j].str_data);
 		if (n < 0 || written + n >= buffer_size) {
 			return -ENOMEM; // Buffer overflow
 		}
