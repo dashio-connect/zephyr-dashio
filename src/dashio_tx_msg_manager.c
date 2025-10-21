@@ -1784,7 +1784,7 @@ int send_table_data(dashio_table_control_t *table)
 		message_pool[DASH_LARGE_MSG].message_length =
 			make_table_send_row_msg(table, i, message_pool[DASH_LARGE_MSG].message,
 						CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-		err = send_pool_message(pool_index);
+		err = send_pool_message(DASH_LARGE_MSG);
 		if (err != 0) {
 			return err;
 		}
