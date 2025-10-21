@@ -102,7 +102,7 @@ int make_table_clear_row_msg(dashio_table_control_t *table, uint8_t row_indx, ch
 			     size_t buffer_size)
 {
 	return snprintf(buffer, buffer_size, "\t%s\tTBL\t%s\t%d\n", dashio_device.device_id,
-			table->rows[row_indx].control_id, row_indx);
+			table->control_id, row_indx);
 }
 
 int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, char *buffer,
