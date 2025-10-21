@@ -508,10 +508,17 @@ const char *dashio_color_to_str(dashio_color_t color)
 // returns number of characters written
 int sanitize_string(char *dest, const char *src, size_t max_len)
 {
-	size_t i, j = 0;
+	if (dest == NULL || max_len == 0) {
+		return 0;
+	}
 
+	if (src == NULL) {
+		dest[0] = '\0';
+		return 0;
+	}
+
+	size_t i, j = 0;
 	for (i = 0; src[i] != '\0' && j < max_len - 1; i++) {
-		// Skip bad characters (tabs, newlines, etc.)
 		if (src[i] != '\t' && src[i] != '\n' && src[i] != '\r') {
 			dest[j++] = src[i];
 		}
@@ -519,4 +526,3 @@ int sanitize_string(char *dest, const char *src, size_t max_len)
 	dest[j] = '\0';
 	return j;
 }
-

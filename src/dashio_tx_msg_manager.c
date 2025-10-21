@@ -1760,11 +1760,35 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 		make_alarm_msg(control_id, header, body, message_pool[DASH_LARGE_MSG].message,
 			       CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	dashio_conn_mqtt_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection,
 			      DASHIO_MQTT_ALARM);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
 		return err;
+	}
+	return 0;
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+int send_table_data(dashio_table_control_t *table)
+{
+	for (uint8_t i = 0; i < table->row_count; i++) {
+		int err = wait_for_all_connections_free(K_MSEC(500));
+		if (err) {
+			return err;
+		}
+		dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+		message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+		mark_connections_busy(DASHIO_ALL_CONN_BIT);
+		message_pool[DASH_LARGE_MSG].message_length =
+			make_table_send_row_msg(table, i message_pool[DASH_LARGE_MSG].message,
+						CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		err = send_pool_message(pool_index);
+		if (err != 0) {
+			return err;
+		}
+		k_sleep(K_MSEC(10)); /* Small delay - may not be necessary */
 	}
 	return 0;
 }

@@ -422,7 +422,7 @@ int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, ui
 		strlen(dashio_device.device_id) + strlen(control_id) + strlen(color_value) + 9;
 
 	if (result_msg_len < required_len) {
-		return -1;
+		return -ENOMEM;
 	}
 
 	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tCLR\t%.8s\t%.8s\n",
