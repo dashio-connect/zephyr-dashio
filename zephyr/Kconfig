@@ -139,7 +139,8 @@ if DASHIO
 
 	# Base networking support
 	config DASHIO_NETWORKING
-		bool
+		bool "Use Networking"
+		default n
 		select NETWORKING
 		select NET_CONFIG_SETTINGS
 		select NET_TCP
@@ -392,20 +393,6 @@ if DASHIO
 		help
 			Enable MQTT protocol support to connect to the DashIO server.
 
-	config DASHIO_MQTT_RX_STACK_SIZE
-		int "MQTT RX thread stack size"
-		depends on DASHIO_MQTT
-		default 4096
-		help
-			Stack size for the MQTT receive thread.
-
-	config DASHIO_MQTT_TX_STACK_SIZE
-		int "MQTT TX thread stack size"
-		depends on DASHIO_MQTT
-		default 4096
-		help
-			Stack size for the MQTT transmit thread.
-
 	if DASHIO_MQTT
 
 		config DASHIO_MQTT_LOG_LEVEL
@@ -414,6 +401,18 @@ if DASHIO
 			help
 				Set log level for DashIO MQTT conn.
 				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_MQTT_RX_STACK_SIZE
+			int "MQTT RX thread stack size"
+			default 4096
+			help
+				Stack size for the MQTT receive thread.
+
+		config DASHIO_MQTT_TX_STACK_SIZE
+			int "MQTT TX thread stack size"
+			default 4096
+			help
+				Stack size for the MQTT transmit thread.
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 			int "mbedTLS heap size"
