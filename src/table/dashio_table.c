@@ -18,12 +18,24 @@
 #include <stdio.h>
 #include <ctype.h>
 
+dashio_table_registry_t dashio_tables = {0};
+
 extern dashio_device_t dashio_device;
+
+void dashio_register_table(dashio_table_control_t *table)
+{
+	if (dashio_tables.count >= CONFIG_DASHIO_TABLE_COUNT) {
+		return -ENOMEM;
+	}
+	dashio_tables.tables[dashio_tables.count++] = table;
+	return 0;
+}
 
 void dashio_table_init(dashio_table_control_t *table, const char *control_id)
 {
-	memset(table, 0, sizeof(dashio_table_control_t));
+	table->row_count = 0;
 	sanitize_string(table->control_id, control_id, DASHIO_CONTROL_ID_LEN);
+	dashio_register_table(table);
 }
 
 // label and units can be null

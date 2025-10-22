@@ -120,6 +120,11 @@ typedef struct {
 	uint8_t row_count;
 } dashio_table_control_t;
 
+typedef struct {
+	dashio_table_control_t *tables[CONFIG_DASHIO_TABLE_COUNT];
+	uint8_t count;
+} dashio_table_registry_t;
+
 #endif
 
 typedef enum {

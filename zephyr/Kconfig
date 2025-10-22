@@ -471,6 +471,12 @@ if DASHIO
 			Provide support for DashIO Tables
 
 	if DASHIO_TABLE
+		config DASHIO_TABLE_COUNT
+			int "The number of table controls used"
+			default 1
+			help
+				Number of table controls that are used.
+
 		config DASHIO_MAX_NUMBER_TABLE_ROWS
 			int "Maximum number of chart lines"
 			default 10
