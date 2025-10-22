@@ -94,6 +94,10 @@ const unsigned char config_3[] = "";
 bool has_cfg_3 = false;
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+extern dashio_table_registry_t dashio_tables;
+#endif
+
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
 // Message structure pool (fixed size)
@@ -525,6 +529,9 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 		dashio_conn_copy(dashio_to_connection, &status_messages[i]->dashio_to_connection);
 		send_message_internal(status_messages[i]);
 	}
+#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+	send_table_status();
+#endif
 }
 
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
@@ -1793,4 +1800,14 @@ int send_table_data(dashio_table_control_t *table)
 	}
 	return 0;
 }
+
+void send_table_status(void)
+{
+	for (uint8_t i = 0; i < dashio_tables.count; i++) {
+		if (dashio_tables.count && dashio_tables.tables[i].row_count) {
+			send_table_data(dashio_tables.tables[i]);
+		}
+	}
+}
+
 #endif
