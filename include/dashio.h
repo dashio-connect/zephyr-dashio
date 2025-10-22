@@ -121,9 +121,95 @@ typedef struct {
 } dashio_table_control_t;
 
 typedef struct {
-    dashio_table_control_t *tables[CONFIG_DASHIO_TABLE_COUNT];
-    uint8_t count;
+	dashio_table_control_t *tables[CONFIG_DASHIO_TABLE_COUNT];
+	uint8_t count;
 } dashio_table_registry_t;
+
+/**
+ * @brief Add a row definition to the table
+ *
+ * Adds a new row with optional label and units. This defines the row structure
+ * but does not add data. Use dashio_table_add_data() to populate row data.
+ *
+ * @param table Pointer to the table control
+ * @param label Row label (optional, can be NULL)
+ * @param units Units for this row (optional, can be NULL)
+ *
+ * @return 0 on success
+ * @return -1 if table is NULL or maximum row count exceeded
+ *
+ * @note Maximum rows limited by CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS
+ * @note label and units are truncated to DASHIO_TABLE_MAX_RAW_NAME_LEN
+ */
+int dashio_table_add_row(dashio_table_control_t *table, const char *label, const char *units);
+
+/**
+ * @brief Initialize a table control
+ *
+ * Initializes a table control with the specified control ID and registers it
+ * with the DashIO library. The table must be statically allocated and will be
+ * zero-initialized by the compiler.
+ *
+ * @param table Pointer to the table control structure
+ * @param control_id Unique identifier for this table control (max DASHIO_CONTROL_ID_LEN chars)
+ *
+ * @note control_id will be sanitized to remove invalid characters
+ * @note Table must be statically or globally allocated
+ */
+void dashio_table_init(dashio_table_control_t *table, const char *control_id);
+
+/**
+ * @brief Add data to a specific table cell
+ *
+ * Sets the data for a specific cell in the table at the given row and column index.
+ *
+ * @param table Pointer to the table control
+ * @param row_indx Row index (0-based)
+ * @param column_index Column index (0-based)
+ * @param data Data string to copy into the cell
+ * @param data_len Length of data to copy
+ *
+ * @return 0 on success
+ * @return -1 if indices are out of bounds
+ *
+ * @note data is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
+ * @note Automatically updates row_count and column_data_count if needed
+ */
+int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
+			  const char *data, size_t data_len);
+
+/**
+ * @brief Clear all data from a specific row
+ *
+ * Removes all column data from the specified row while preserving the row
+ * definition (label and units).
+ *
+ * @param table Pointer to the table control
+ * @param row_indx Row index to clear (0-based)
+ *
+ * @return 0 on success
+ *
+ * @note Row label and units are preserved
+ * @note Sets column_data_count to 0 for the specified row
+ */
+int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx);
+
+/**
+ * @brief Clear all data from the entire table
+ *
+ * Removes all row definitions and data from the table, resetting it to
+ * an empty state.
+ *
+ * @param table Pointer to the table control
+ * @param row_indx Unused parameter (appears to be a bug in implementation)
+ *
+ * @return 0 on success
+ *
+ * @note Clears all rows and resets row_count to 0
+ * @note Row labels, units, and all data are cleared
+ * @warning The row_indx parameter is not used and should likely be removed
+ */
+int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx);
 
 #endif
 
