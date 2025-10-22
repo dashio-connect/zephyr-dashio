@@ -202,7 +202,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 		}
 	}
 
-	if (n < 0 || written + n >= buffer_size) {
+	if (n < 0 || written + n >= (int)buffer_size) {
 		return -ENOMEM;
 	}
 	written += n;
