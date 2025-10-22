@@ -9,6 +9,8 @@
 #include <string.h>
 #include <dashio_internals.h>
 
+LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
+
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 #include <dashio_mqtt_conn.h>
 #endif

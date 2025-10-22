@@ -152,6 +152,15 @@ if DASHIO
 		select NET_HOSTNAME_ENABLE
 		select DNS_RESOLVER
 
+	if DASHIO_NETWORKING
+		config DASHIO_NETWORK_LOG_LEVEL
+			int "DashIO Network log level"
+			default 0
+			help
+				Set log level for DashIO network.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+	endif
+
 	config DASHIO_WIFI
 		bool "Enable Wifi support"
 		default n
