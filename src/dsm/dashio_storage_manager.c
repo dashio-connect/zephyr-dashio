@@ -125,13 +125,13 @@ int erase_nvs_partition(void)
 	// Get the NVS partition
 	rc = flash_area_open(NVS_DSM_PARTITION_ID, &fa);
 	if (rc) {
-		LOG_ERR("Failed to open flash area: %d\n", rc);
+		LOG_ERR("Failed to open flash area: %d", rc);
 		return rc;
 	}
 	// Erase the entire partition
 	rc = flash_area_erase(fa, 0, fa->fa_size);
 	if (rc) {
-		LOG_ERR("Failed to erase flash area: %d\n", rc);
+		LOG_ERR("Failed to erase flash area: %d", rc);
 	}
 
 	flash_area_close(fa);
@@ -144,13 +144,13 @@ void reset_nvs()
 	// and NVS_SECTOR_SIZE and NVS_SECTOR_COUNT are also defined
 	erase_nvs_partition();
 
-	LOG_WRN("Preparing for safe reboot...\n");
+	LOG_WRN("Preparing for safe reboot...");
 
 	// 1. Stop any tasks that write to NVS
 	// 2. Wait for pending operations
 	k_msleep(200);
 
-	LOG_WRN("Rebooting...\n");
+	LOG_WRN("Rebooting...");
 	sys_reboot(SYS_REBOOT_COLD);
 }
 

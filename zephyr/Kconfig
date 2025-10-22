@@ -195,6 +195,13 @@ if DASHIO
 		help
 			Enable the DashIO TCP connection.
 
+	config DASHIO_TCP_LOG_LEVEL
+		int "DashIO TCP log level"
+		default 0
+		help
+			Set log level for DashIO library.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
 	config DASHIO_TCP_RX_STACK_SIZE
 		int "TCP Connection Thread stack size"
 		depends on DASHIO_TCP
@@ -284,6 +291,16 @@ if DASHIO
 		default y
 		help
 			Enable the DashIO BLE connection.
+
+	if DASHIO_BLE
+
+		config DASHIO_BLE_LOG_LEVEL
+			int "DashIO BLE log level"
+			default 0
+			help
+				Set log level for DashIO BLE conn.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+	endif
 
 	# Set buffer size defaults when DashIO BLE is enabled
 	config BT_BUF_ACL_RX_SIZE
@@ -381,6 +398,13 @@ if DASHIO
 			Stack size for the MQTT transmit thread.
 
 	if DASHIO_MQTT
+
+		config DASHIO_MQTT_LOG_LEVEL
+			int "DashIO MQTT log level"
+			default 0
+			help
+				Set log level for DashIO MQTT conn.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 			int "mbedTLS heap size"

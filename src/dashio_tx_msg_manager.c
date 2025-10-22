@@ -10,6 +10,7 @@
 #include <dashio_internals.h>
 #include <zephyr/zbus/zbus.h>
 
+LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
 	!IS_ENABLED(CONFIG_DASHIO_MQTT)
@@ -51,7 +52,7 @@ bool has_cfg_1 = true;
 #if __has_include("config_1.c64")
 const unsigned char config_1[] =
 #include "config_1.c64"
-	"\n"; // Append newline
+	""; // Append newline
 #else
 #pragma message("Warning: config_1.c64 not found")
 const unsigned char config_1[] = "";
@@ -67,7 +68,7 @@ bool has_cfg_2 = true;
 #if __has_include("config_2.c64")
 const unsigned char config_2[] =
 #include "config_2.c64"
-	"\n"; // Append newline
+	""; // Append newline
 #else
 #pragma message("Warning: Config file 2 not found")
 const unsigned char config_2[] = "";
@@ -83,7 +84,7 @@ bool has_cfg_3 = true;
 #if __has_include("config_3.c64")
 const unsigned char config_3[] =
 #include "config_3.c64"
-	"\n"; // Append newline
+	""; // Append newline
 #else
 #pragma message("Warning: Config file 3 not found")
 const unsigned char config_3[] = "";
@@ -242,7 +243,7 @@ uint16_t dashio_new_msg_slot(size_t pool_size)
 int dashio_message_system_init(void)
 {
 	k_mutex_init(&pool_lock);
-	printk("dashio_init: starting\n");
+	LOG_INF("dashio_init: starting");
 
 	/* load the configs*/
 	if (has_cfg_1) {
@@ -292,7 +293,7 @@ int wait_for_all_connections_free(k_timeout_t timeout)
 		k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-	printk("all: %d\n", busy_connections);
+	LOG_INF("all: %d", busy_connections);
 	connection_busy_mask = ATOMIC_INIT(0);
 	return -ETIMEDOUT;
 }
@@ -312,7 +313,7 @@ int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
 		k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-	printk("connection: %d\n", busy_connections);
+	LOG_INF("connection: %d", busy_connections);
 	connection_busy_mask = ATOMIC_INIT(0);
 	return -ETIMEDOUT;
 }
@@ -332,7 +333,7 @@ int sequence_wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout
 		k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-	printk("Sequence: %d\n", busy_connections);
+	LOG_ERR("Sequence Err: %d", busy_connections);
 	return -ETIMEDOUT;
 }
 
@@ -354,7 +355,7 @@ int send_message_internal(dashio_tx_message_t *tx_msg)
 	/* Publish to zbus */
 	int err = zbus_chan_pub(&dashio_outbound_chan, &tx_msg, K_MSEC(10));
 	if (err) {
-		printk("send message zbus err: %d\n", err);
+		LOG_ERR("send message zbus err: %d", err);
 		dashio_mark_connections_free(tx_msg->target_mask);
 		return err;
 	}
@@ -438,7 +439,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
 void dashio_set_device_name(const char *device_name)
 {
-	printk("Changing name to %s\n", device_name);
+	LOG_INF("Changing name to %s", device_name);
 	int err = dashio_save_device_name(device_name, strlen(device_name));
 	if (err) {
 		return;
@@ -461,10 +462,10 @@ void dashio_set_device_name(const char *device_name)
 int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,
 		    const char *wifi_password)
 {
-	printk("Setting Wifi\n");
+	LOG_INF("Setting Wifi");
 	int err = dashio_store_wifi_credentials(wifi_ssid, wifi_password);
 	if (err) {
-		printk("Wifi store failed: %d\n", err);
+		LOG_ERR("Wifi store failed: %d", err);
 		return err;
 	}
 	/* Wait for target connections to be free */
@@ -488,10 +489,10 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
 			   const char *password)
 {
-	printk("Setting Dash Login\n");
+	LOG_INF("Setting Dash Login");
 	int err = dashio_store_dash_credentials(username, password);
 	if (err) {
-		printk("Dass login store failed: %d\n", err);
+		LOG_ERR("Dass login store failed: %d", err);
 		return;
 	}
 	/* Wait for target connections to be free */
@@ -536,7 +537,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int ret = wait_for_connections_free(target_mask, K_MSEC(500));
 	if (ret != 0) {
-		printk("send message wait for connection timeout");
+		LOG_ERR("send message wait for connection timeout");
 		return;
 	}
 	// Start a send sequence

@@ -6,7 +6,6 @@
 
 #include <dashio_connection_manager.h>
 #include <dashio_rx_msg_parser.h>
-#include <zephyr/logging/log.h>
 #include <zephyr/kernel.h>   // For k_malloc, k_free, k_strdup, etc.
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
@@ -180,15 +179,15 @@ int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
 static void bt_ready(int err)
 {
 	if (err) {
-		LOG_ERR("Bluetooth init failed: %d\n", err);
+		LOG_ERR("Bluetooth init failed: %d", err);
 		return;
 	}
 
-	LOG_DBG("Loading BT settings...\n");
+	LOG_DBG("Loading BT settings...");
 
 	int ret = settings_load_subtree("bt");
 	if (ret) {
-		LOG_ERR("Bluetooth settings failed (err %d)\n", ret);
+		LOG_ERR("Bluetooth settings failed (err %d)", ret);
 	}
 
 	uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
@@ -196,7 +195,7 @@ static void bt_ready(int err)
 
 	ble_client_begin(dashio_device.device_type);
 
-	LOG_INF("Bluetooth LE enabled\n");
+	LOG_INF("Bluetooth LE enabled");
 }
 #endif
 
@@ -329,7 +328,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 bool dashio_init(const char *device_type, const char *device_name)
 {
 	config_settings_init();
-	
+
 	// Add this for debugging - clears all settings
 	// settings_delete("dashio_cfg");
 	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
@@ -361,7 +360,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 	if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)) {
-		LOG_ERR("Error BLE not started\n");
+		LOG_ERR("Error BLE not started");
 	}
 
 	err = bt_enable(&bt_ready);
@@ -374,7 +373,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 	err = dashio_net_init(NULL);
 	if (err) {
-		printk("Dashio net init err: %d\n", err);
+		LOG_ERR("Dashio net init err: %d", err);
 	}
 #ifdef CONFIG_DASHIO_WIFI
 	char ssid[256];
@@ -383,9 +382,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 	if (!err) {
 		err = dashio_wifi_connect(ssid, pwd_buff);
 		if (err) {
-			printk("wifi connect err: %d\n", err);
+			LOG_ERR("wifi connect err: %d", err);
 		} else {
-			printk("wifi load creds err: %d\n", err);
+			LOG_ERR("wifi load creds err: %d", err);
 		}
 	}
 
@@ -393,7 +392,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
 	bool res = tcp_conn_init();
 	if (!res) {
-		printk("TCP failed to start\n");
+		LOG_ERR("TCP failed to start");
 	}
 #endif
 #endif
@@ -408,14 +407,14 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
-	printk("DCM RX control type: %d\n", rx_message->control_type);
+	LOG_DBG("DCM RX control type: %d", rx_message->control_type);
 	if (rx_message->control_type == DASHIO_CONTROL_WHO) {
 		dashio_send_who(&rx_message->dashio_from_connection);
 		return;
 	}
 	if (rx_message->device_id_hash != dashio_device.device_id_hash) {
 		// Filter out messages not for this device.
-		printk("Wrong device_id: %llu\n", rx_message->device_id_hash);
+		LOG_WRN("Wrong device_id: %llu", rx_message->device_id_hash);
 		return;
 	}
 	switch (rx_message->control_type) {
@@ -449,7 +448,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 			err = dashio_wifi_connect(rx_message->control_data.credentials.credential,
 						  rx_message->control_data.credentials.password);
 			if (err) {
-				printk("wifi connect err: %d\n", err);
+				LOG_ERR("wifi connect err: %d", err);
 			}
 		}
 #endif
@@ -464,10 +463,10 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		break;
 	case DASHIO_EVENT_MQTT:
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-		printk("DASHIO MQTT EVENT: %d\n", rx_message->control_data.dashio_event);
+		LOG_DBG("DASHIO MQTT EVENT: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_MQTT_EVT_CONNECTED:
-			printk("Sending announce\n");
+			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
@@ -484,20 +483,20 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		break;
 	case DASHIO_EVENT_NET:
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
-		printk("DASHIO_EVENT_NET: %d\n", rx_message->control_data.dashio_event);
+		LOG_DBG("DASHIO_EVENT_NET: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 			if (mqtt_is_initialized) {
-				printk("MQTT already connected, skipping initialization\n");
+				LOG_DBG("MQTT already connected, skipping initialization");
 				break;
 			}
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-			printk("Loading Dash credentials from PSA...\n");
+			LOG_DBG("Loading Dash credentials from PSA...");
 			int err =
 				dashio_load_dash_credentials(dash_username, 32, dash_password, 32);
 			if (err) {
-				printk("Failed to load dash credentials: %d\n", err);
+				LOG_ERR("Failed to load dash credentials: %d", err);
 				break;
 			}
 			bool result = mqtt_conn_init(dash_username, dash_password);
@@ -508,7 +507,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 			err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME,
 					     CONFIG_DASHIO_DASH_USERNAME);
 			if (err) {
-				printk("mqtt connect err: %d\n", err);
+				LOG_ERR("mqtt connect err: %d", err);
 			} else {
 				mqtt_is_initialized = true;
 			}
@@ -528,7 +527,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 #endif
 		break;
 	case DASHIO_CONTROL_RESET:
-		LOG_DBG("Rx: Reset Request\n");
+		LOG_DBG("Rx: Reset Request");
 #if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
 		safe_reset();
 #endif
@@ -536,7 +535,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 	case DASHIO_CONTROL_LOG:
 	case DASHIO_CONTROL_TIME_GRAPH:
 	case DASHIO_CONTROL_MAP:
-		LOG_DBG("Rx: DSM Request\n");
+		LOG_DBG("Rx: DSM Request");
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 		// TODO: dsm request
 #endif

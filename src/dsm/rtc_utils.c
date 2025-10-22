@@ -159,7 +159,7 @@ bool init_rtc(void)
 	/* Get RTC device */
 	rtc = DEVICE_DT_GET(DT_NODELABEL(rtc0));
 	if (!device_is_ready(rtc)) {
-		printk("Error: RTC device %s not ready\n", rtc->name);
+		LOG_ERR("Error: RTC device %s not ready\n", rtc->name);
 		return false;
 	}
 

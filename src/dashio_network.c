@@ -42,26 +42,26 @@ static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *i
 	ARG_UNUSED(len);
 	ARG_UNUSED(user_data);
 
-	printk("DASHIO NET HANDLER CALLED\n");
-	printk("Event: 0x%016llx\n", mgmt_event);
+	LOG_DBG("DASHIO NET HANDLER CALLED");
+	LOG_DBG("Event: 0x%016llx", mgmt_event);
 
 	switch (mgmt_event) {
 	case NET_EVENT_IPV4_ADDR_ADD:
-		printk("IPv4 address added\n");
+		LOG_DBG("IPv4 address added");
 		send_net_event(DASHIO_NET_EVT_IPV4_ADDR_ADD);
 		break;
 	case NET_EVENT_IPV4_DHCP_BOUND:
-		printk("DHCP bound\n");
+		LOG_DBG("DHCP bound");
 		if (!net_if_is_up(iface)) {
-			printk("Interface not up, bringing it up now\n");
+			LOG_DBG("Interface not up, bringing it up now");
 			net_if_up(iface);
 		} else {
-			printk("Interface is already up\n");
+			LOG_DBG("Interface is already up");
 		}
 		send_net_event(DASHIO_NET_EVT_IPV4_DHCP_BOUND);
 		break;
 	default:
-		printk("Unknown event: 0x%016llx\n", mgmt_event);
+		LOG_DBG("Unknown event: 0x%016llx", mgmt_event);
 		break;
 	}
 }
@@ -73,20 +73,20 @@ static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface, v
 	ARG_UNUSED(info);
 	ARG_UNUSED(len);
 	ARG_UNUSED(user_data);
-	printk("DASHIO WIFI EVENT HANDLER\n");
-	printk("Event: 0x%016llx\n", mgmt_event);
+	LOG_DBG("DASHIO WIFI EVENT HANDLER");
+	LOG_DBG("Event: 0x%016llx", mgmt_event);
 
 	switch (mgmt_event) {
 	case NET_EVENT_WIFI_CONNECT_RESULT:
-		printk("Wi-Fi connect result\n");
+		LOG_DBG("Wi-Fi connect result");
 		send_wifi_event(DASHIO_WIFI_EVT_CONNECTED);
 		break;
 	case NET_EVENT_WIFI_DISCONNECT_RESULT:
-		printk("Wi-Fi disconnect result\n");
+		LOG_DBG("Wi-Fi disconnect result");
 		send_wifi_event(DASHIO_WIFI_EVT_DISCONNECTED);
 		break;
 	default:
-		printk("Unknown Wi-Fi event: 0x%016llx\n", mgmt_event);
+		LOG_DBG("Unknown Wi-Fi event: 0x%016llx", mgmt_event);
 		break;
 	}
 }
@@ -97,7 +97,7 @@ NET_MGMT_REGISTER_EVENT_HANDLER(wifi_handler, DASH_WIFI_EVENT_MASK, dash_wifi_ev
 // Set the callback pointer
 int dashio_net_init(dashio_net_event_cb_t callback)
 {
-	printk("=== DASHIO NET INIT (setting callback) ===\n");
+	LOG_DBG("=== DASHIO NET INIT (setting callback) ===");
 	net_event_callback = callback;
 #ifdef CONFIG_DASHIO_ETHERNET
 	dashio_ethernet_init();
@@ -115,13 +115,13 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
 
 	struct net_if *iface = net_if_get_default();
 	if (!iface) {
-		printk("No network interface available\n");
+		LOG_ERR("No network interface available");
 		return -ENODEV;
 	}
 
 	// Check if interface is up, if not try to bring it up
 	if (!net_if_is_up(iface)) {
-		printk("Interface is down, bringing it up...\n");
+		LOG_DBG("Interface is down, bringing it up...");
 		net_if_up(iface);
 	}
 
@@ -137,9 +137,9 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
 	params.security = WIFI_SECURITY_TYPE_PSK;
 	params.timeout = 5000; // 5 second timeout
 
-	printk("Attempting WiFi connection to SSID: %s\n", ssid);
+	LOG_DBG("Attempting WiFi connection to SSID: %s", ssid);
 	int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
-	printk("WiFi connect returned: %d\n", ret);
+	LOG_DBG("WiFi connect returned: %d", ret);
 
 	return ret;
 }

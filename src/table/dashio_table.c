@@ -66,7 +66,7 @@ int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8
 	if (data_len > DASHIO_TABLE_MAX_ITEM_LEN) {
 		copy_len = DASHIO_TABLE_MAX_ITEM_LEN;
 	}
-	memcpy(&table->rows[row_indx], data, copy_len);
+	memcpy(&table->rows[row_indx].str_data, data, copy_len);
 	if (table->row_count < row_indx) {
 		table->row_count = row_indx;
 	}

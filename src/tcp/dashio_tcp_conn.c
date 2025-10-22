@@ -15,6 +15,8 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 
+LOG_MODULE_REGISTER(dashio_tcp_conn, CONFIG_DASHIO_TCP_LOG_LEVEL);
+
 // Client connection structure
 struct tcp_client {
 	sys_snode_t node;           // For linked list
@@ -74,7 +76,7 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 			// Initialize parser for this client
 			int ret = dashio_rx_message_init(&tcp_clients[i].parser);
 			if (ret < 0) {
-				printk("Failed to initialize parser for client %d: %d\n", i, ret);
+				LOG_ERR("Failed to initialize parser for client %d: %d", i, ret);
 				tcp_clients[i].active = false;
 				k_mutex_unlock(&clients_mutex);
 				return NULL;
@@ -84,13 +86,13 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 			sys_slist_append(&active_clients, &tcp_clients[i].node);
 
 			k_mutex_unlock(&clients_mutex);
-			printk("Added TCP client %d (socket %d)\n", i, socket_fd);
+			LOG_INF("Added TCP client %d (socket %d)", i, socket_fd);
 			return &tcp_clients[i];
 		}
 	}
 
 	k_mutex_unlock(&clients_mutex);
-	printk("No available client slots\n");
+	LOG_WRN("No available client slots");
 	return NULL;
 }
 
@@ -105,7 +107,7 @@ static void remove_client(int socket_fd)
 		dashio_rx_message_free(&client->parser);
 		close(client->socket_fd);
 		client->active = false;
-		printk("Removed TCP client (socket %d)\n", socket_fd);
+		LOG_INF("Removed TCP client (socket %d)", socket_fd);
 	}
 
 	k_mutex_unlock(&clients_mutex);
@@ -116,7 +118,7 @@ int tcp_rx_msg(int tcp_socket_fd, const char *tcp_message, uint16_t tcp_message_
 {
 	struct tcp_client *client = find_client_by_socket(tcp_socket_fd);
 	if (!client) {
-		printk("Unknown client socket %d\n", tcp_socket_fd);
+		LOG_WRN("Unknown client socket %d", tcp_socket_fd);
 		return -ENOENT;
 	}
 
@@ -148,7 +150,7 @@ int tcp_rx_msg(int tcp_socket_fd, const char *tcp_message, uint16_t tcp_message_
 				// Send the structured message to DCM
 				err = send_rx_msg_to_dcm(completed_msg);
 				if (err) {
-					printk("Failed to send message to DCM: %d\n", err);
+					LOG_ERR("Failed to send message to DCM: %d", err);
 				}
 			}
 
@@ -185,20 +187,20 @@ int tcp_send_message_chunk(int tcp_socket_fd, const char *chunk, uint16_t chunk_
 			if (err == -EAGAIN || err == -EWOULDBLOCK) {
 				retry_count++;
 				if (retry_count < max_retries) {
-					printk("TCP buffers full, retry %d/%d\n", retry_count,
-					       max_retries);
+					LOG_WRN("TCP buffers full, retry %d/%d", retry_count,
+						max_retries);
 					k_msleep(100 * retry_count);
 				} else {
-					printk("Failed to send chunk after %d retries\n",
-					       max_retries);
+					LOG_ERR("Failed to send chunk after %d retries",
+						max_retries);
 					return err;
 				}
 			} else {
-				printk("Failed to send TCP, err: %d\n", err);
+				LOG_ERR("Failed to send TCP, err: %d", err);
 				return err;
 			}
 		} else if (err != chunk_len) {
-			printk("Partial send: %d/%d bytes\n", err, chunk_len);
+			LOG_ERR("Partial send: %d/%d bytes", err, chunk_len);
 			return -EIO;
 		}
 	} while (err < 0 && (err == -EAGAIN || err == -EWOULDBLOCK) && retry_count < max_retries);
@@ -217,11 +219,11 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char *message, uint16_t mes
 		// Single message
 		ret = tcp_send_message_chunk(tcp_socket_fd, message, message_length);
 		if (ret != 0) {
-			printk("Failed to send TCP err: %d\n", ret);
+			LOG_ERR("Failed to send TCP err: %d", ret);
 			return ret;
 		}
-		printk("--> TCP Sent Length: %d bytes to socket %d\n", message_length,
-		       tcp_socket_fd);
+		LOG_INF("--> TCP Sent Length: %d bytes to socket %d", message_length,
+			tcp_socket_fd);
 		return 0;
 	} else {
 		// Multiple chunks - send directly from original buffer
@@ -236,8 +238,8 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char *message, uint16_t mes
 
 			ret = tcp_send_message_chunk(tcp_socket_fd, message + start, chunk_size);
 			if (ret != 0) {
-				printk("Failed to send TCP chunk num: %d, err: %d\n", chunk_num,
-				       ret);
+				LOG_ERR("Failed to send TCP chunk num: %d, err: %d", chunk_num,
+					ret);
 				return ret;
 			}
 
@@ -245,7 +247,7 @@ int tcp_send_chunky_message(int tcp_socket_fd, const char *message, uint16_t mes
 			chunk_num++;
 		}
 	}
-	printk("--> TCP Sent Length: %d bytes to socket %d\n", message_length, tcp_socket_fd);
+	LOG_INF("--> TCP Sent Length: %d bytes to socket %d", message_length, tcp_socket_fd);
 	return 0;
 }
 
@@ -259,8 +261,8 @@ static void tcp_send_to_all(const char *message, uint16_t message_length)
 			int ret =
 				tcp_send_chunky_message(client->socket_fd, message, message_length);
 			if (ret != 0) {
-				printk("Failed to send to client socket %d: %d\n",
-				       client->socket_fd, ret);
+				LOG_ERR("Failed to send to client socket %d: %d", client->socket_fd,
+					ret);
 				// Could mark client for removal here if send fails
 			}
 		}
@@ -278,7 +280,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
 	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
 	if (ret != 0) {
 		dashio_send_complete(DASHIO_TCP_CONN_BIT);
-		printk("zbus read failed: %d\n", ret);
+		LOG_ERR("zbus read failed: %d", ret);
 		return;
 	}
 
@@ -296,7 +298,7 @@ static void tcp_outbound_subscriber(const struct zbus_channel *chan)
 		ret = tcp_send_chunky_message(tcp_socket_fd, tx_msg->message,
 					      tx_msg->message_length);
 		if (ret != 0) {
-			printk("Failed to send TCP message err: %d\n", ret);
+			LOG_ERR("Failed to send TCP message err: %d", ret);
 		}
 	}
 	dashio_send_complete(DASHIO_TCP_CONN_BIT);
@@ -317,14 +319,14 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 	socklen_t client_addr_len = sizeof(client_addr);
 #endif
 
-	printk("TCP accept thread started\n");
+	LOG_INF("TCP accept thread started");
 
 	while (1) {
 		int client_fd =
 			accept(server_socket_fd, (struct sockaddr *)&client_addr, &client_addr_len);
 
 		if (client_fd < 0) {
-			printk("Accept failed: %d\n", errno);
+			LOG_ERR("Accept failed: %d", errno);
 			k_msleep(1000);
 			continue;
 		}
@@ -334,24 +336,24 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 		int keepalive = 1;
 		if (zsock_setsockopt(client_fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive,
 				     sizeof(keepalive)) < 0) {
-			printk("Failed to set keepalive on client socket: %d\n", errno);
+			LOG_ERR("Failed to set keepalive on client socket: %d", errno);
 		}
 
 #if defined(CONFIG_DASHIO_IPV6)
 		char addr_str[INET6_ADDRSTRLEN];
 		if (client_addr.sin6_family == AF_INET6) {
 			inet_ntop(AF_INET6, &client_addr.sin6_addr, addr_str, sizeof(addr_str));
-			printk("New TCP client connected from [%s]:%d\n", addr_str,
-			       ntohs(client_addr.sin6_port));
+			LOG_INF("New TCP client connected from [%s]:%d", addr_str,
+				ntohs(client_addr.sin6_port));
 		} else {
 			// IPv4-mapped IPv6 address
 			struct sockaddr_in *ipv4_addr = (struct sockaddr_in *)&client_addr;
-			printk("New TCP client connected from %s:%d\n",
-			       inet_ntoa(ipv4_addr->sin_addr), ntohs(ipv4_addr->sin_port));
+			LOG_INF("New TCP client connected from %s:%d",
+				inet_ntoa(ipv4_addr->sin_addr), ntohs(ipv4_addr->sin_port));
 		}
 #else
-		printk("New TCP client connected from %s:%d\n", inet_ntoa(client_addr.sin_addr),
-		       ntohs(client_addr.sin_port));
+		LOG_INF("New TCP client connected from %s:%d", inet_ntoa(client_addr.sin_addr),
+			ntohs(client_addr.sin_port));
 #endif
 
 		// Convert to sockaddr_in for compatibility with existing add_client function
@@ -372,7 +374,7 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 
 		struct tcp_client *client = add_client(client_fd, &client_addr_compat);
 		if (!client) {
-			printk("Failed to add client, closing connection\n");
+			LOG_ERR("Failed to add client, closing connection");
 			close(client_fd);
 		}
 	}
@@ -388,7 +390,7 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 	static char rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 	struct zsock_pollfd poll_fds[CONFIG_DASHIO_TCP_MAX_CLIENTS];
 
-	printk("TCP socket thread started\n");
+	LOG_INF("TCP socket thread started");
 
 	/* Main loop - handle incoming client data */
 	while (1) {
@@ -423,20 +425,20 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 						int processed = tcp_rx_msg(
 							poll_fds[i].fd, rx_buffer, bytes_received);
 						if (processed < 0) {
-							printk("Error processing message from "
-							       "socket %d: %d\n",
-							       poll_fds[i].fd, processed);
+							LOG_ERR("Error processing message from "
+								"socket %d: %d",
+								poll_fds[i].fd, processed);
 						}
 					} else if (bytes_received == 0) {
 						// Client disconnected gracefully
-						printk("Client disconnected (socket %d)\n",
-						       poll_fds[i].fd);
+						LOG_WRN("Client disconnected (socket %d)",
+							poll_fds[i].fd);
 						remove_client(poll_fds[i].fd);
 					} else {
 						// Receive error
 						if (errno != EAGAIN && errno != EWOULDBLOCK) {
-							printk("Recv error on socket %d: %d\n",
-							       poll_fds[i].fd, errno);
+							LOG_ERR("Recv error on socket %d: %d",
+								poll_fds[i].fd, errno);
 							remove_client(poll_fds[i].fd);
 						}
 					}
@@ -444,13 +446,12 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 
 				// Check for socket errors
 				if (poll_fds[i].revents & (ZSOCK_POLLHUP | ZSOCK_POLLERR)) {
-					printk("Socket error/hangup on socket %d\n",
-					       poll_fds[i].fd);
+					LOG_ERR("Socket error/hangup on socket %d", poll_fds[i].fd);
 					remove_client(poll_fds[i].fd);
 				}
 			}
 		} else if (ret < 0) {
-			printk("Poll error: %d\n", errno);
+			LOG_ERR("Poll error: %d", errno);
 			k_msleep(1000); // Delay on error
 		}
 		// ret == 0 is timeout, which is normal - just continue
@@ -467,7 +468,7 @@ void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
 	const struct zbus_channel *chan;
 	int ret;
 
-	printk("TCP ZBus thread started\n");
+	LOG_INF("TCP ZBus thread started");
 	/* Handle ONLY outbound zbus messages */
 	while (1) {
 		// Wait for outbound zbus messages (blocking, no timeout)
@@ -537,14 +538,14 @@ bool tcp_conn_init(void)
 #if defined(CONFIG_DASHIO_IPV6)
 	server_socket_fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
 	if (server_socket_fd < 0) {
-		printk("Failed to create IPv6 server socket: %d\n", errno);
+		LOG_ERR("Failed to create IPv6 server socket: %d", errno);
 		return false;
 	}
 
 	// Allow IPv4 connections on IPv6 socket (dual-stack)
 	int opt = 0;
 	if (setsockopt(server_socket_fd, IPPROTO_IPV6, IPV6_V6ONLY, &opt, sizeof(opt)) < 0) {
-		printk("Failed to set IPV6_V6ONLY: %d\n", errno);
+		LOG_ERR("Failed to set IPV6_V6ONLY: %d", errno);
 		// Continue anyway, this is not critical
 	}
 
@@ -552,7 +553,7 @@ bool tcp_conn_init(void)
 	int reuse_opt = 1;
 	if (setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
 	    0) {
-		printk("Failed to set SO_REUSEADDR: %d\n", errno);
+		LOG_ERR("Failed to set SO_REUSEADDR: %d", errno);
 		close(server_socket_fd);
 		return false;
 	}
@@ -564,19 +565,19 @@ bool tcp_conn_init(void)
 	server_addr.sin6_port = htons(CONFIG_DASHIO_TCP_PORT);
 
 	if (bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-		printk("Failed to bind IPv6 server socket to port %d: %d\n", CONFIG_DASHIO_TCP_PORT,
-		       errno);
+		LOG_ERR("Failed to bind IPv6 server socket to port %d: %d", CONFIG_DASHIO_TCP_PORT,
+			errno);
 		close(server_socket_fd);
 		return false;
 	}
 
 	DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
 				    DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
-	printk("IPv6 TCP server listening on port %d (dual-stack)\n", CONFIG_DASHIO_TCP_PORT);
+	LOG_INF("IPv6 TCP server listening on port %d (dual-stack)", CONFIG_DASHIO_TCP_PORT);
 #else
 	server_socket_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (server_socket_fd < 0) {
-		printk("Failed to create IPv4 server socket: %d\n", errno);
+		LOG_ERR("Failed to create IPv4 server socket: %d", errno);
 		return false;
 	}
 
@@ -584,7 +585,7 @@ bool tcp_conn_init(void)
 	int reuse_opt = 1;
 	if (setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
 	    0) {
-		printk("Failed to set SO_REUSEADDR: %d\n", errno);
+		prLOG_ERRntk("Failed to set SO_REUSEADDR: %d", errno);
 		close(server_socket_fd);
 		return false;
 	}
@@ -596,20 +597,20 @@ bool tcp_conn_init(void)
 	server_addr.sin_port = htons(CONFIG_DASHIO_TCP_PORT);
 
 	if (bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-		printk("Failed to bind IPv4 server socket to port %d: %d\n", CONFIG_DASHIO_TCP_PORT,
-		       errno);
+		LOG_ERR("Failed to bind IPv4 server socket to port %d: %d", CONFIG_DASHIO_TCP_PORT,
+			errno);
 		close(server_socket_fd);
 		return false;
 	}
 	DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
 				    DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
 
-	printk("IPv4 TCP server listening on port %d\n", CONFIG_DASHIO_TCP_PORT);
+	LOG_INF("IPv4 TCP server listening on port %d", CONFIG_DASHIO_TCP_PORT);
 #endif
 
 	// Start listening
 	if (listen(server_socket_fd, CONFIG_DASHIO_TCP_MAX_CLIENTS) < 0) {
-		printk("Failed to listen on server socket: %d\n", errno);
+		LOG_ERR("Failed to listen on server socket: %d", errno);
 		close(server_socket_fd);
 		return false;
 	}
@@ -641,6 +642,6 @@ bool tcp_conn_init(void)
 #if IS_DEFINED(CONFIG_THREAD_NAME)
 	k_thread_name_set(tcp_zbus_tid, "DashIO TCP ZBus");
 #endif
-	printk("TCP connection init successful\n");
+	LOG_INF("TCP connection init successful");
 	return true;
 }

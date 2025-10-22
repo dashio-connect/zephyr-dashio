@@ -6,7 +6,6 @@
 #include <math.h>
 #include <dashio_defines.h>
 #include <dashio_internals.h>
-#include <zephyr/sys/printk.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f
 

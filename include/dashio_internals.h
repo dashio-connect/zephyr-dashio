@@ -9,6 +9,7 @@
 
 #include <dashio.h>
 #include <zephyr/drivers/hwinfo.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/zbus/zbus.h>
 #include <time.h>
 #include <dashio_controls.h>

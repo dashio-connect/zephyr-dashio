@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include "ble_power.h"
+#include <ble_power.h>
 #include <zephyr/logging/log.h>
 
-// LOG_MODULE_REGISTER(blePower, CONFIG_DASHIO_LOG_LEVEL);
+LOG_MODULE_REGISTER(ble_power, CONFIG_DASHIO_BLE_LOG_LEVEL);
 
 int check_ipc_radio_alive(void)
 {
@@ -15,15 +15,15 @@ int check_ipc_radio_alive(void)
 	struct net_buf *rsp;
 	int err;
 
-	printk("Checking ipc-radio\n");
+	LOG_DBG("Checking ipc-radio");
 	err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_LOCAL_VERSION_INFO, NULL, &rsp);
 	if (err) {
-		printk("IPC-Radio check failed: %d\n", err);
+		LOG_ERR("IPC-Radio check failed: %d", err);
 		return -1;
 	}
 
 	rp = (void *)rsp->data;
-	printk("HCI version: %u\n", rp->hci_version);
+	LOG_DBG("HCI version: %u", rp->hci_version);
 	net_buf_unref(rsp);
 	return 0;
 }
@@ -38,7 +38,7 @@ void read_conn_rssi(uint16_t handle, int8_t *rssi)
 
 	buf = bt_hci_cmd_create(BT_HCI_OP_READ_RSSI, sizeof(*cp));
 	if (!buf) {
-		printk("Unable to allocate command buffer\n");
+		LOG_ERR("Unable to allocate command buffer");
 		return;
 	}
 
@@ -47,7 +47,7 @@ void read_conn_rssi(uint16_t handle, int8_t *rssi)
 
 	err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_RSSI, buf, &rsp);
 	if (err) {
-		printk("Read RSSI err: %d\n", err);
+		LOG_ERR("Read RSSI err: %d", err);
 		return;
 	}
 
@@ -66,7 +66,7 @@ void set_tx_power(uint8_t handle_type, uint16_t handle, int8_t tx_pwr_lvl)
 
 	buf = bt_hci_cmd_create(BT_HCI_OP_VS_WRITE_TX_POWER_LEVEL, sizeof(*cp));
 	if (!buf) {
-		printk("Unable to allocate command buffer\n");
+		LOG_ERR("Unable to allocate command buffer");
 		return;
 	}
 
@@ -77,12 +77,12 @@ void set_tx_power(uint8_t handle_type, uint16_t handle, int8_t tx_pwr_lvl)
 
 	err = bt_hci_cmd_send_sync(BT_HCI_OP_VS_WRITE_TX_POWER_LEVEL, buf, &rsp);
 	if (err) {
-		printk("Set BLE Tx power err: %d\n", err);
+		LOG_ERR("Set BLE Tx power err: %d", err);
 		return;
 	}
 
 	rp = (void *)rsp->data;
-	printk("BLE Tx Power: %d db\n", rp->selected_tx_power);
+	LOG_DBG("BLE Tx Power: %d db", rp->selected_tx_power);
 
 	net_buf_unref(rsp);
 }
@@ -97,7 +97,7 @@ void get_tx_power(uint8_t handle_type, uint16_t handle, int8_t *tx_pwr_lvl)
 	*tx_pwr_lvl = 0xFF;
 	buf = bt_hci_cmd_create(BT_HCI_OP_VS_READ_TX_POWER_LEVEL, sizeof(*cp));
 	if (!buf) {
-		printk("Unable to allocate command buffer\n");
+		LOG_ERR("Unable to allocate command buffer");
 		return;
 	}
 
@@ -107,7 +107,7 @@ void get_tx_power(uint8_t handle_type, uint16_t handle, int8_t *tx_pwr_lvl)
 
 	err = bt_hci_cmd_send_sync(BT_HCI_OP_VS_READ_TX_POWER_LEVEL, buf, &rsp);
 	if (err) {
-		printk("Read Tx power err: %d\n", err);
+		LOG_ERR("Read Tx power err: %d", err);
 		return;
 	}
 

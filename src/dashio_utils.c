@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <zephyr/sys/reboot.h>
 
+LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
+
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 extern k_tid_t dsm_task_tid;
 #endif
@@ -155,7 +157,7 @@ char *safe_strdup(const char *str)
 	size_t len = strlen(str);
 	char *dup = k_malloc(len + 1);
 	if (!dup) {
-		printk("Failed to allocate %zu bytes for string duplication", len + 1);
+		LOG_ERR("Failed to allocate %zu bytes for string duplication", len + 1);
 		return NULL;
 	}
 	memcpy(dup, str, len + 1);
@@ -408,7 +410,7 @@ int dashio_rx_message_init(dashio_rx_message_t *dm)
 	// Allocate completed message structure
 	dm->completed_msg = k_malloc(sizeof(dashio_rx_msg_t));
 	if (!dm->completed_msg) {
-		printk("Failed to allocate dashio_rx_msg_t structure");
+		LOG_ERR("Failed to allocate dashio_rx_msg_t structure");
 		return -ENOMEM;
 	}
 
@@ -468,7 +470,7 @@ void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
 void safe_reset()
 {
 
-	LOG_WRN("Preparing for safe reboot...\n");
+	LOG_WRN("Preparing for safe reboot...");
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	// 1. Stop any tasks that write to NVS
 	// Abort dsm thread
@@ -479,7 +481,7 @@ void safe_reset()
 	// 2. Wait for pending operations
 	k_msleep(200);
 #endif
-	LOG_WRN("Rebooting...\n");
+	LOG_WRN("Rebooting...");
 	sys_reboot(SYS_REBOOT_COLD);
 }
 

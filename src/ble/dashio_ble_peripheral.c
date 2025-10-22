@@ -8,10 +8,9 @@
 #include <zephyr/zbus/zbus.h>
 #include <dashio_rx_msg_parser.h>
 #include <stdio.h>
-#include <zephyr/logging/log.h>
 #include <dashio_internals.h>
 
-// LOG_MODULE_REGISTER(blePeripheral, CONFIG_DASHIO_LOG_LEVEL);
+LOG_MODULE_REGISTER(ble_peripheral, CONFIG_DASHIO_BLE_LOG_LEVEL);
 
 struct ble_client_holder {
 	struct bt_conn *conn;
@@ -81,7 +80,7 @@ int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char *ble_messag
 
 		if (ble_parser.error_state != 0) {
 			// Error occurred
-			printk("Error processing fragment: %d", ble_parser.error_state);
+			LOG_ERR("Error processing fragment: %d", ble_parser.error_state);
 			return -ble_parser.error_state;
 		}
 
@@ -98,7 +97,7 @@ int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char *ble_messag
 				// Send the structured message to DCM
 				err = send_rx_msg_to_dcm(completed_msg);
 				if (err) {
-					printk("Failed to send message to DCM: %d\n", err);
+					LOG_ERR("Failed to send message to DCM: %d", err);
 				}
 			}
 
@@ -233,8 +232,8 @@ void set_ble_connection_inactive(struct bt_conn *conn)
 	if (ble_clients != NULL) {
 		for (int i = 0; i < max_ble_clients; i++) {
 			if (ble_clients[i].conn == conn) {
-				printk("BLE Conn Disconnected and inactive for handle: %d\n",
-				       ble_clients[i].connection_handle);
+				LOG_ERR("BLE Conn Disconnected and inactive for handle: %d",
+					ble_clients[i].connection_handle);
 				ble_clients[i].conn = NULL;
 				ble_clients[i].connection_handle = -1;
 				ble_clients[i].send_error_ctr = 0;
@@ -258,7 +257,7 @@ static ssize_t write_data(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	}
 	int messages_processed = ble_rx_msg(handle, len, buf);
 	if (messages_processed < 0) { // Only negative values are errors
-		printk("BLE RX error: %d\n", messages_processed);
+		LOG_ERR("BLE RX error: %d", messages_processed);
 		return 0;
 	}
 	return len;
@@ -278,9 +277,9 @@ static void adv_start_handler(struct k_work *work)
 
 	int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
 	if (err) {
-		printk("Advertising failed to start (err %d)\n", err);
+		LOG_ERR("Advertising failed to start (err %d)", err);
 	} else {
-		printk("Advertising started, Request power: %d db\n", adv_power);
+		LOG_DBG("Advertising started, Request power: %d db", adv_power);
 		set_tx_power(BT_HCI_VS_LL_HANDLE_TYPE_ADV, 0, adv_power);
 	}
 }
@@ -306,7 +305,7 @@ int ble_update_adv_data(const char *id)
 
 	int err = bt_le_adv_update_data(ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
 	if (err) {
-		printk("Failed to update adv data (err %d)\n", err);
+		LOG_ERR("Failed to update adv data (err %d)", err);
 	}
 	return err;
 }
@@ -315,7 +314,7 @@ int ble_update_adv_data(const char *id)
 static void ccc_cfg_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
 	ARG_UNUSED(attr);
-	printk("CCC config changed, value %d\n", value);
+	LOG_DBG("CCC config changed, value %d", value);
 }
 
 BT_GATT_SERVICE_DEFINE(dashio_svc, BT_GATT_PRIMARY_SERVICE(BT_DASH_SERVICE_UUID),
@@ -330,7 +329,7 @@ static bool update_mtu(struct bt_conn *conn)
 
 	int err = bt_gatt_exchange_mtu(conn, &exchange_params);
 	if (err) {
-		printk("bt_gatt_exchange_mtu failed (err %d\n)", err);
+		LOG_ERR("bt_gatt_exchange_mtu failed (err %d\n)", err);
 		return false;
 	}
 	return true;
@@ -338,7 +337,7 @@ static bool update_mtu(struct bt_conn *conn)
 
 static void update_data_length(struct bt_conn *conn)
 {
-	printk("Requesting Data Length Update\n");
+	LOG_DBG("Requesting Data Length Update");
 	int err;
 	struct bt_conn_le_data_len_param new_data_len = {
 		.tx_max_len = BT_GAP_DATA_LEN_MAX,
@@ -346,7 +345,7 @@ static void update_data_length(struct bt_conn *conn)
 	};
 	err = bt_conn_le_data_len_update(conn, &new_data_len);
 	if (err) {
-		printk("data_len_update failed (err %d)\n", err);
+		LOG_ERR("data_len_update failed (err %d)", err);
 	}
 }
 
@@ -361,7 +360,7 @@ static void update_phy(struct bt_conn *conn)
 	};
 	err = bt_conn_le_phy_update(conn, &preferred_phy);
 	if (err) {
-		printk("bt_conn_le_phy_update() returned %d\n", err);
+		LOG_ERR("bt_conn_le_phy_update() returned %d", err);
 	}
 }
 
@@ -370,8 +369,8 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	struct bt_conn_info info;
 	bt_conn_get_info(conn, &info);
 	if (info.role == BT_CONN_ROLE_PERIPHERAL) {
-		printk("->->->->->-> Peripheral Disconnected, reason 0x%02x %s\n", reason,
-		       bt_hci_err_to_str(reason));
+		LOG_DBG("->->->->->-> Peripheral Disconnected, reason 0x%02x %s", reason,
+			bt_hci_err_to_str(reason));
 		set_ble_connection_inactive(conn);
 		adv_start();
 	}
@@ -379,9 +378,9 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 
 static void on_recycled()
 {
-	printk("BLE connection RECYCLED\n");
+	LOG_DBG("BLE connection RECYCLED");
 	if (per_disconnect_req_starrt_adv) {
-		printk("BLE recycled start advertising\n");
+		LOG_DBG("BLE recycled start advertising");
 		per_disconnect_req_starrt_adv = false;
 		adv_start();
 	}
@@ -393,20 +392,20 @@ void on_le_param_updated(struct bt_conn *conn, uint16_t interval, uint16_t laten
 	ARG_UNUSED(conn);
 	int connection_interval = interval * 5 / 4;  // in ms
 	uint16_t supervision_timeout = timeout * 10; // in ms
-	printk("Connection parameters updated: interval %d ms, latency %d intervals, timeout %d "
-	       "ms\n",
-	       connection_interval, latency, supervision_timeout);
+	LOG_DBG("Connection parameters updated: interval %d ms, latency %d intervals, timeout %d "
+		"ms",
+		connection_interval, latency, supervision_timeout);
 }
 
 void on_le_phy_updated(struct bt_conn *conn, struct bt_conn_le_phy_info *param)
 {
 	ARG_UNUSED(conn);
 	if (param->tx_phy == BT_CONN_LE_TX_POWER_PHY_1M) {
-		printk("PHY updated. New PHY: 1M\n");
+		LOG_DBG("PHY updated. New PHY: 1M");
 	} else if (param->tx_phy == BT_CONN_LE_TX_POWER_PHY_2M) {
-		printk("PHY updated. New PHY: 2M\n");
+		LOG_DBG("PHY updated. New PHY: 2M");
 	} else if (param->tx_phy == BT_CONN_LE_TX_POWER_PHY_CODED_S8) {
-		printk("PHY updated. New PHY: Long Range\n");
+		LOG_DBG("PHY updated. New PHY: Long Range");
 	}
 }
 
@@ -417,8 +416,8 @@ void on_le_data_len_updated(struct bt_conn *conn, struct bt_conn_le_data_len_inf
 	uint16_t tx_time = info->tx_max_time;
 	uint16_t rx_len = info->rx_max_len;
 	uint16_t rx_time = info->rx_max_time;
-	printk("Data length updated. Length: %d,%d bytes, time: %d,%d us\n", tx_len, rx_len,
-	       tx_time, rx_time);
+	LOG_DBG("Data length updated. Length: %d,%d bytes, time: %d,%d us", tx_len, rx_len, tx_time,
+		rx_time);
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -449,7 +448,7 @@ static void auth_cancel(struct bt_conn *conn)
 {
 	char addr[BT_ADDR_LE_STR_LEN];
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	printk("Pairing cancelled by peer: %s\n", addr);
+	LOG_DBG("Pairing cancelled by peer: %s", addr);
 
 	// Optional: Clear any bond for this device since pairing was cancelled
 	bt_unpair(BT_ID_DEFAULT, bt_conn_get_dst(conn));
@@ -466,14 +465,14 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 	char addr[BT_ADDR_LE_STR_LEN];
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	printk("Pairing completed: %s, bonded: %d\n", addr, bonded);
+	LOG_DBG("Pairing completed: %s, bonded: %d", addr, bonded);
 
 	if (bonded) {
-		printk("Device should be stored in bond database\n");
+		LOG_DBG("Device should be stored in bond database");
 		// Force settings save
 		settings_save();
 	} else {
-		printk("WARNING: Device paired but NOT bonded!\n");
+		LOG_DBG("WARNING: Device paired but NOT bonded!");
 	}
 }
 
@@ -482,8 +481,8 @@ static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
 	char addr[BT_ADDR_LE_STR_LEN];
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	printk("Pairing failed conn: %s, reason %d %s\n", addr, reason,
-	       bt_security_err_to_str(reason));
+	LOG_ERR("Pairing failed conn: %s, reason %d %s", addr, reason,
+		bt_security_err_to_str(reason));
 }
 
 static struct bt_conn_auth_info_cb conn_auth_info_cb = {.pairing_complete = pairing_complete,
@@ -503,8 +502,8 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len)
 	int err = bt_conn_get_info(bleClient->conn, &info);
 	if (!err) {
 		if (info.state != BT_CONN_STATE_CONNECTED) {
-			printk("BLE not connected\n"); //???
-			return -ENOTCONN;              // Not connected
+			LOG_ERR("BLE not connected"); //???
+			return -ENOTCONN;             // Not connected
 		}
 	}
 
@@ -523,7 +522,7 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len)
 	}
 
 	if (bleClient->send_error_ctr >= 6) { // 30 seconds
-		printk("Too many dropped messages on this connection");
+		LOG_ERR("Too many dropped messages on this connection");
 	}
 	err = k_sem_take(&bleClient->notify_sem, K_MSEC(5000));
 	if (err != 0) {
@@ -570,15 +569,15 @@ static void mtu_exchange_func(struct bt_conn *conn, uint8_t att_err,
 			      struct bt_gatt_exchange_params *params)
 {
 	ARG_UNUSED(params);
-	printk("MTU exchange %s\n", att_err == 0 ? "successful" : "failed");
+	LOG_DBG("MTU exchange %s", att_err == 0 ? "successful" : "failed");
 	if (!att_err) {
 		uint16_t payload_mtu = bt_gatt_get_mtu(conn);
-		printk(". New MTU: %d bytes\n", payload_mtu);
+		LOG_DBG(". New MTU: %d bytes", payload_mtu);
 
 		uint16_t handle;
 		int err = bt_hci_get_conn_handle(conn, &handle);
 		if (!err && !setConnectionActive(handle, conn)) {
-			printk("Peripheral No connections left %d\n", handle);
+			LOG_DBG("Peripheral No connections left %d", handle);
 			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 		}
 	}
@@ -590,21 +589,21 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 	bt_conn_get_info(conn, &info);
 	if (info.role == BT_CONN_ROLE_PERIPHERAL) {
 		if (err) {
-			printk("Connection failed, err 0x%02x %s\n", err, bt_hci_err_to_str(err));
+			LOG_ERR("Connection failed, err 0x%02x %s", err, bt_hci_err_to_str(err));
 		} else {
 			uint16_t handle;
 			bt_hci_get_conn_handle(conn, &handle);
 
 			bt_security_t level = bt_conn_get_security(conn);
-			printk("Peripheral Connected, handle: %d, security level: %d\n", handle,
-			       level);
+			LOG_DBG("Peripheral Connected, handle: %d, security level: %d", handle,
+				level);
 
 			if (!update_mtu(conn)) {
 				err = bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
 			} else {
 				update_data_length(conn);
 				update_phy(conn);
-				printk("Requesting connection power: %d db\n", handle);
+				LOG_DBG("Requesting connection power: %d db", handle);
 				set_tx_power(BT_HCI_VS_LL_HANDLE_TYPE_CONN, handle, conn_power);
 			}
 		}
@@ -622,19 +621,19 @@ bool ble_client_init(uint8_t max_num_clients)
 
 	int ret = dashio_rx_message_init(&ble_parser);
 	if (ret < 0) {
-		printk("Failed to initialize BLE parser: %d", ret);
+		LOG_ERR("Failed to initialize BLE parser: %d", ret);
 		return false;
 	}
 
 	// int err = bt_conn_auth_cb_register(&conn_auth_cb);
 	// if (err) {
-	//     printk("Failed to register authorization callbacks: %d\n", err);
+	//     LOG_ERR("Failed to register authorization callbacks: %d", err);
 	//     return false;
 	// }
 
 	// err = bt_conn_auth_info_cb_register(&conn_auth_info_cb);
 	// if (err) {
-	//     printk("Failed to register authorization info callbacks: %d\n", err);
+	//     LOG_ERR("Failed to register authorization info callbacks: %d", err);
 	//     return false;
 	// }
 
@@ -645,7 +644,7 @@ bool ble_client_init(uint8_t max_num_clients)
 #if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(ble_task_tid, "DashIO BLE Conn");
 #endif
-	printk("Bluetooth Peripheral init successful\n");
+	LOG_DBG("Bluetooth Peripheral init successful");
 	return true;
 }
 
@@ -661,15 +660,15 @@ int ble_send_message_chunk(uint16_t handle, const char *chunk, uint16_t chunk_le
 		if (err == -EAGAIN) {
 			retry_count++;
 			if (retry_count < max_retries) {
-				printk("BLE buffers full, retry %d/%d\n", retry_count, max_retries);
+				LOG_ERR("BLE buffers full, retry %d/%d", retry_count, max_retries);
 				// Exponential backoff
 				k_msleep(100 * retry_count);
 			} else {
-				printk("Failed to send chunk after %d retries\n", max_retries);
+				LOG_ERR("Failed to send chunk after %d retries", max_retries);
 				return err;
 			}
 		} else if (err) {
-			printk("Failed to send BLE, err: %d\n", err);
+			LOG_ERR("Failed to send BLE, err: %d", err);
 			return err;
 		}
 	} while (err == -EAGAIN && retry_count < max_retries);
@@ -689,7 +688,7 @@ int ble_send_chunky_message(uint16_t handle, const char *message, uint16_t messa
 
 	uint16_t maxMessageLength = bt_gatt_get_mtu(connectionHolder->conn);
 	if (maxMessageLength <= 3) {
-		printk("MTU too small: %d", maxMessageLength);
+		LOG_ERR("MTU too small: %d", maxMessageLength);
 		return -EINVAL;
 	}
 
@@ -699,11 +698,11 @@ int ble_send_chunky_message(uint16_t handle, const char *message, uint16_t messa
 		// Single message
 		ret = ble_send_message_chunk(handle, message, message_length);
 		if (ret != 0) {
-			printk("Failed to send BLE err: %d\n", ret);
+			LOG_ERR("Failed to send BLE err: %d", ret);
 			return ret;
 		}
-		printk("--> BLE Sent Length: %d bytes\n", message_length);
-		// printk("--> BLE Sent: %s\n", message);
+		LOG_DBG("--> BLE Sent Length: %d bytes", message_length);
+		// LOG_DBG("--> BLE Sent: %s", message);
 		return 0;
 	} else {
 		// Multiple chunks - send directly from original buffer
@@ -717,7 +716,8 @@ int ble_send_chunky_message(uint16_t handle, const char *message, uint16_t messa
 
 			ret = ble_send_message_chunk(handle, message + start, chunk_size);
 			if (ret != 0) {
-				printk("Failed to send BLE chunk num: %d, err: %d", chunk_num, ret);
+				LOG_ERR("Failed to send BLE chunk num: %d, err: %d", chunk_num,
+					ret);
 				return ret;
 			}
 
@@ -725,7 +725,7 @@ int ble_send_chunky_message(uint16_t handle, const char *message, uint16_t messa
 			chunk_num++;
 		}
 	}
-	printk("--> BLE Sent Length: %d bytes\n", message_length);
+	LOG_DBG("--> BLE Sent Length: %d bytes", message_length);
 	return 0;
 }
 
