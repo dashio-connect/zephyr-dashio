@@ -205,69 +205,65 @@ if DASHIO
 		help
 			Enable the DashIO TCP connection.
 
-	config DASHIO_TCP_LOG_LEVEL
-		int "DashIO TCP log level"
-		default 0
-		help
-			Set log level for DashIO library.
-			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+	if DASHIO_TCP
+		config DASHIO_TCP_LOG_LEVEL
+			int "DashIO TCP log level"
+			default 0
+			help
+				Set log level for DashIO library.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-	config DASHIO_TCP_RX_STACK_SIZE
-		int "TCP Connection Thread stack size"
-		depends on DASHIO_TCP
-		default 2048
-		help
-			TCP Connection Thread stack size.
+		config DASHIO_TCP_RX_STACK_SIZE
+			int "TCP Connection Thread stack size"
+			default 2048
+			help
+				TCP Connection Thread stack size.
 
-	config DASHIO_TCP_TX_STACK_SIZE
-		int "TCP Connection Thread stack size"
-		depends on DASHIO_TCP
-		default 2048
-		help
-			TCP Connection Thread stack size.
+		config DASHIO_TCP_TX_STACK_SIZE
+			int "TCP Connection Thread stack size"
+			default 2048
+			help
+				TCP Connection Thread stack size.
 
-	config DASHIO_TCP_CONNECT_STACK_SIZE
-		int "TCP Connection Thread stack size"
-		depends on DASHIO_TCP
-		default 2048
-		help
-			TCP Connection Thread stack size.
+		config DASHIO_TCP_CONNECT_STACK_SIZE
+			int "TCP Connection Thread stack size"
+			default 2048
+			help
+				TCP Connection Thread stack size.
 
-	config DASHIO_TCP_MAX_CLIENTS
-		int "Max number of TCP clients"
-		depends on DASHIO_TCP
-		default 2
-		help
-			Max number of TCP clients.
+		config DASHIO_TCP_MAX_CLIENTS
+			int "Max number of TCP clients"
+			default 2
+			help
+				Max number of TCP clients.
 
-	config DASHIO_TCP_PORT
-		int "DashIO TCP port number"
-		depends on DASHIO_TCP
-		default 5650
-		help
-			Port to use for the TCP connection.
+		config DASHIO_TCP_PORT
+			int "DashIO TCP port number"
+			default 5650
+			help
+				Port to use for the TCP connection.
 
-	config NET_PKT_RX_COUNT
-		default 32 if DASHIO_TCP
+		config NET_PKT_RX_COUNT
+			default 32 if DASHIO_TCP
 
-	config NET_PKT_TX_COUNT
-		default 32 if DASHIO_TCP
+		config NET_PKT_TX_COUNT
+			default 32 if DASHIO_TCP
 
-	config NET_BUF_RX_COUNT
-		default 32 if DASHIO_TCP
+		config NET_BUF_RX_COUNT
+			default 32 if DASHIO_TCP
 
-	config NET_BUF_TX_COUNT
-		default 32 if DASHIO_TCP
+		config NET_BUF_TX_COUNT
+			default 32 if DASHIO_TCP
 
-	config DASHIO_IPV6
-		bool "Enable IPv6 support"
-		default n
-		select DASHIO_NETWORKING
-		select NET_IPV6
-		select NET_IPV6_DAD
-		select NET_IPV6_ND
-		help
-			Enable IPv6 support in addition to IPv4.
+		config DASHIO_IPV6
+			bool "Enable IPv6 support"
+			default n
+			select NET_IPV6
+			select NET_IPV6_DAD
+			select NET_IPV6_ND
+			help
+				Enable IPv6 support in addition to IPv4.
+	endif
 
 	config DASHIO_APP_SET_DASH_LOGIN
 		bool "Allow app to set the Dash Server Login credentials"
