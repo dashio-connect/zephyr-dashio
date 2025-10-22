@@ -31,9 +31,11 @@ int dashio_register_table(dashio_table_control_t *table)
 	return 0;
 }
 
-void dashio_table_init(dashio_table_control_t *table, const char *control_id)
+void dashio_table_init(dashio_table_control_t *table, const char *control_id,
+		       uint8_t number_data_columns)
 {
 	table->row_count = 0;
+	table->number_data_columns = number_data_columns;
 	sanitize_string(table->control_id, control_id, DASHIO_CONTROL_ID_LEN);
 	dashio_register_table(table);
 }
@@ -86,16 +88,14 @@ int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}
-	if (table->rows[row_indx].column_data_count <= column_index) {
-		table->rows[row_indx].column_data_count = column_index + 1;
-	}
 	return 0;
 }
 
 int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
 			      int data)
 {
-	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
+	if ((column_index > table->number_data_columns) ||
+	    (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
 
@@ -104,16 +104,14 @@ int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, u
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}
-	if (table->rows[row_indx].column_data_count <= column_index) {
-		table->rows[row_indx].column_data_count = column_index + 1;
-	}
 	return 0;
 }
 
 int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 				uint8_t column_index, float data)
 {
-	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
+	if ((column_index >= table->number_data_columns) ||
+	    (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
 	format_float(table->rows[row_indx].row_data[column_index].str_data,
@@ -121,24 +119,22 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}
-	if (table->rows[row_indx].column_data_count <= column_index) {
-		table->rows[row_indx].column_data_count = column_index + 1;
-	}
 	return 0;
 }
 
 int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx)
 {
-	table->rows[row_indx].column_data_count = 0;
+	for (int i = 0; i < table->number_data_columns; i++) {
+		table->rows[row_indx].row_data[i].str_data = "";
+	}
 	return 0;
 }
 
 int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx)
 {
 	for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS; i++) {
-		table->rows[i].column_data_count = 0;
+		dashio_table_clear_row_data(table, i);
 	}
-	table->row_count = 0;
 	return 0;
 }
 
@@ -175,7 +171,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 	}
 
 	// Add column data
-	for (uint16_t j = 0; j < table->rows[row_indx].column_data_count; j++) {
+	for (uint16_t j = 0; j < table->number_data_columns; j++) {
 		int n = snprintf(buffer + written, buffer_size - written, "\t%s",
 				 table->rows[row_indx].row_data[j].str_data);
 		if (n < 0 || written + n >= (int)buffer_size) {

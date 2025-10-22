@@ -111,13 +111,13 @@ typedef struct {
 	char label[DASHIO_TABLE_MAX_RAW_NAME_LEN];
 	char units[DASHIO_TABLE_MAX_RAW_NAME_LEN];
 	dashio_row_data_t row_data[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS];
-	uint16_t column_data_count;
 } dashio_table_row_t;
 
 typedef struct {
 	char control_id[DASHIO_CONTROL_ID_LEN];
 	dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
 	uint8_t row_count;
+	uint8_t number_data_columns;
 } dashio_table_control_t;
 
 typedef struct {
@@ -152,11 +152,13 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
  *
  * @param table Pointer to the table control structure
  * @param control_id Unique identifier for this table control (max DASHIO_CONTROL_ID_LEN chars)
+ * @param number_data_columns The number of data columns
  *
  * @note control_id will be sanitized to remove invalid characters
  * @note Table must be statically or globally allocated
  */
-void dashio_table_init(dashio_table_control_t *table, const char *control_id);
+void dashio_table_init(dashio_table_control_t *table, const char *control_id,
+		       uint8_t number_data_columns);
 
 /**
  * @brief Add data to a specific table cell
