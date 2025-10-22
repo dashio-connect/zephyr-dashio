@@ -79,11 +79,11 @@ int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8
 		copy_len = DASHIO_TABLE_MAX_ITEM_LEN;
 	}
 	memcpy(&table->rows[row_indx].row_data[column_index].str_data, data, copy_len);
-	if (table->row_count < row_indx) {
-		table->row_count = row_indx;
+	if (table->row_count <= row_indx) {
+		table->row_count = row_indx + 1;
 	}
-	if (table->rows[row_indx].column_data_count < column_index) {
-		table->rows[row_indx].column_data_count = column_index;
+	if (table->rows[row_indx].column_data_count <= column_index) {
+		table->rows[row_indx].column_data_count = column_index + 1;
 	}
 	return 0;
 }
