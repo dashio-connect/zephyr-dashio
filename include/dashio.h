@@ -135,8 +135,8 @@ typedef struct {
  * @param label Row label (optional, can be NULL)
  * @param units Units for this row (optional, can be NULL)
  *
- * @return 0 on success
- * @return -1 if table is NULL or maximum row count exceeded
+ * @return The row index of the inserted row on success
+ * @return -error if table is NULL or maximum row count exceeded
  *
  * @note Maximum rows limited by CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS
  * @note label and units are truncated to DASHIO_TABLE_MAX_RAW_NAME_LEN

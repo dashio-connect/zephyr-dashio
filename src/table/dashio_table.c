@@ -55,7 +55,7 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 	sanitize_string(table->rows[idx].units, units, DASHIO_TABLE_MAX_RAW_NAME_LEN);
 
 	table->row_count++;
-	return 0;
+	return table->row_count - 1;
 }
 
 static int find_row_index(dashio_table_control_t *table, const char *label)
