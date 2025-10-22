@@ -429,6 +429,7 @@ int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, ui
 
 	return ret;
 }
+
 void format_float(char *buffer, size_t buffer_len, float value)
 {
 #if IS_ENABLED(CONFIG_CBPRINTF_FP_SUPPORT)
@@ -777,7 +778,6 @@ int make_time_graph_bool_send_msg(const char *control_id, const char *line_id,
 				  bool value, char *result_msg, ssize_t result_msg_len)
 {
 	const char *value_str = value ? "T" : "F";
-	format_float(value_str, sizeof(value_str), value);
 	return make_time_graph_base_ssv_msg(control_id, line_id, line_name, "BOOL", text_color,
 					    axis_side, value_str, result_msg, result_msg_len);
 }

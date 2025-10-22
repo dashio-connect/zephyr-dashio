@@ -42,11 +42,11 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id)
 int dashio_table_add_row(dashio_table_control_t *table, const char *label, const char *units)
 {
 	if (table == NULL) {
-		return -1;
+		return -EINVAL;
 	}
 
 	if (table->row_count >= CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS) {
-		return -1;
+		return -EINVAL;
 	}
 
 	uint8_t idx = table->row_count;
@@ -65,20 +65,60 @@ static int find_row_index(dashio_table_control_t *table, const char *label)
 			return i;
 		}
 	}
-	return -1;
+	return -ENODATA;
 }
 
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
 			  const char *data, size_t data_len)
 {
+	if (table == NULL || data == NULL) {
+		return -1;
+	}
+
+	if ((column_index >= CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS) ||
+	    (row_indx >= CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
+		return -EINVAL;
+	}
+
+	sanitize_string(table->rows[row_indx].row_data[column_index].str_data, data,
+			DASHIO_TABLE_MAX_ITEM_LEN);
+
+	if (table->row_count <= row_indx) {
+		table->row_count = row_indx + 1;
+	}
+	if (table->rows[row_indx].column_data_count <= column_index) {
+		table->rows[row_indx].column_data_count = column_index + 1;
+	}
+	return 0;
+}
+
+int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
+			      int data)
+{
 	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
-	int copy_len = data_len;
-	if (data_len > DASHIO_TABLE_MAX_ITEM_LEN) {
-		copy_len = DASHIO_TABLE_MAX_ITEM_LEN;
+
+	int len = snprintf(&table->rows[row_indx].row_data[column_index].str_data,
+			   DASHIO_TABLE_MAX_ITEM_LEN, "%d", data);
+	if (table->row_count <= row_indx) {
+		table->row_count = row_indx + 1;
 	}
-	memcpy(&table->rows[row_indx].row_data[column_index].str_data, data, copy_len);
+	if (table->rows[row_indx].column_data_count <= column_index) {
+		table->rows[row_indx].column_data_count = column_index + 1;
+	}
+	return 0;
+}
+
+int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
+				uint8_t column_index, float data)
+{
+	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
+		return -1;
+	}
+	char value_str[16];
+	format_float(&table->rows[row_indx].row_data[column_index].str_data,
+		     DASHIO_TABLE_MAX_ITEM_LEN, value);
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}

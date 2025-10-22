@@ -200,6 +200,8 @@ void dcm_task_function(void *p1, void *p2, void *p3);
 
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
 
+void format_float(char *buffer, size_t buffer_len, float value);
+
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len);
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
