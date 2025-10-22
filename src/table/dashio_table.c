@@ -116,7 +116,6 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 	if ((column_index > table->row_count) || (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
-	char value_str[16];
 	format_float(table->rows[row_indx].row_data[column_index].str_data,
 		     DASHIO_TABLE_MAX_ITEM_LEN, data);
 	if (table->row_count <= row_indx) {
@@ -171,7 +170,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 	int written = snprintf(buffer, buffer_size, "\t%s\tTBL\t%s\t%d", dashio_device.device_id,
 			       table->control_id, row_indx);
 
-	if (written < 0 || written >= buffer_size) {
+	if (written < 0 || written >= (int)buffer_size) {
 		return -ENOMEM; // Buffer too small or encoding error
 	}
 
@@ -179,7 +178,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 	for (uint16_t j = 0; j < table->rows[row_indx].column_data_count; j++) {
 		int n = snprintf(buffer + written, buffer_size - written, "\t%s",
 				 table->rows[row_indx].row_data[j].str_data);
-		if (n < 0 || written + n >= buffer_size) {
+		if (n < 0 || written + n >= (int)buffer_size) {
 			return -ENOMEM; // Buffer overflow
 		}
 		written += n;
