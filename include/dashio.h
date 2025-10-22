@@ -208,7 +208,6 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id);
  * @param row_indx Row index (0-based)
  * @param column_index Column index (0-based)
  * @param data Data string to copy into the cell
- * @param data_len Length of data to copy
  *
  * @return 0 on success
  * @return -1 if indices are out of bounds
@@ -217,7 +216,7 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id);
  * @note Automatically updates row_count and column_data_count if needed
  */
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
-			  const char *data, size_t data_len);
+			  const char *data);
 
 /**
  * @brief Clear all data from a specific row

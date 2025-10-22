@@ -22,7 +22,7 @@ dashio_table_registry_t dashio_tables = {0};
 
 extern dashio_device_t dashio_device;
 
-void dashio_register_table(dashio_table_control_t *table)
+int dashio_register_table(dashio_table_control_t *table)
 {
 	if (dashio_tables.count >= CONFIG_DASHIO_TABLE_COUNT) {
 		return -ENOMEM;
@@ -69,7 +69,7 @@ static int find_row_index(dashio_table_control_t *table, const char *label)
 }
 
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
-			  const char *data, size_t data_len)
+			  const char *data)
 {
 	if (table == NULL || data == NULL) {
 		return -1;
@@ -99,7 +99,7 @@ int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, u
 		return -1;
 	}
 
-	int len = snprintf(&table->rows[row_indx].row_data[column_index].str_data,
+	int len = snprintf(table->rows[row_indx].row_data[column_index].str_data,
 			   DASHIO_TABLE_MAX_ITEM_LEN, "%d", data);
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
@@ -117,8 +117,8 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 		return -1;
 	}
 	char value_str[16];
-	format_float(&table->rows[row_indx].row_data[column_index].str_data,
-		     DASHIO_TABLE_MAX_ITEM_LEN, value);
+	format_float(table->rows[row_indx].row_data[column_index].str_data,
+		     DASHIO_TABLE_MAX_ITEM_LEN, data);
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}
