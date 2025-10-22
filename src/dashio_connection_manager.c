@@ -387,22 +387,22 @@ bool dashio_init(const char *device_type, const char *device_name)
 	} else {
 		LOG_ERR("wifi load creds err: %d", err);
 	}
-}
 
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
-bool res = tcp_conn_init();
-if (!res) {
-	LOG_ERR("TCP failed to start");
-}
+	bool res = tcp_conn_init();
+	if (!res) {
+		LOG_ERR("TCP failed to start");
+	}
 #endif
 #endif
-dcm_tid = k_thread_create(&dcm_thread_data, dcm_stack_area, K_THREAD_STACK_SIZEOF(dcm_stack_area),
-			  dcm_task_function, NULL, NULL, NULL, DCM_PRIORITY, 0, K_NO_WAIT);
+	dcm_tid = k_thread_create(&dcm_thread_data, dcm_stack_area,
+				  K_THREAD_STACK_SIZEOF(dcm_stack_area), dcm_task_function, NULL,
+				  NULL, NULL, DCM_PRIORITY, 0, K_NO_WAIT);
 #if IS_ENABLED(CONFIG_THREAD_NAME)
-k_thread_name_set(dcm_tid, "DashIO Connection Manager");
+	k_thread_name_set(dcm_tid, "DashIO Connection Manager");
 #endif
-return true;
+	return true;
 }
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
