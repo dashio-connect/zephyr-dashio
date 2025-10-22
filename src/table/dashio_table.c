@@ -99,8 +99,8 @@ int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, u
 		return -1;
 	}
 
-	int len = snprintf(table->rows[row_indx].row_data[column_index].str_data,
-			   DASHIO_TABLE_MAX_ITEM_LEN, "%d", data);
+	snprintf(table->rows[row_indx].row_data[column_index].str_data, DASHIO_TABLE_MAX_ITEM_LEN,
+		 "%d", data);
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}
