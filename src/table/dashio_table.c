@@ -125,7 +125,7 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx)
 {
 	for (int i = 0; i < table->number_data_columns; i++) {
-		table->rows[row_indx].row_data[i].str_data = "";
+		table->rows[row_indx].row_data[i].str_data[0] = '\0';
 	}
 	return 0;
 }
