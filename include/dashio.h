@@ -88,47 +88,6 @@ int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, co
 			  uint16_t count);
 
 /**
- * @brief Add integer data to a specific table cell
- *
- * Convenience function that converts an integer to a string and adds it to
- * the specified table cell.
- *
- * @param table Pointer to the table control
- * @param row_indx Row index (0-based)
- * @param column_index Column index (0-based)
- * @param data Integer value to add to the cell
- *
- * @return 0 on success
- * @return -1 if table is NULL or indices are out of bounds
- *
- * @note Integer is converted to string format before storage
- * @note Result is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
- */
-int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
-			      int data);
-
-/**
- * @brief Add floating-point data to a specific table cell
- *
- * Convenience function that converts a float to a string and adds it to
- * the specified table cell.
- *
- * @param table Pointer to the table control
- * @param row_indx Row index (0-based)
- * @param column_index Column index (0-based)
- * @param data Float value to add to the cell
- *
- * @return 0 on success
- * @return -1 if table is NULL or indices are out of bounds
- *
- * @note Float is converted to string format before storage
- * @note Default formatting is used for float-to-string conversion
- * @note Result is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
- */
-int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
-				uint8_t column_index, float data);
-
-/**
  * @brief Clear all data from a specific line
  *
  * @param chart Pointer to chart control structure
@@ -217,6 +176,47 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id);
  */
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
 			  const char *data);
+
+/**
+ * @brief Add integer data to a specific table cell
+ *
+ * Convenience function that converts an integer to a string and adds it to
+ * the specified table cell.
+ *
+ * @param table Pointer to the table control
+ * @param row_indx Row index (0-based)
+ * @param column_index Column index (0-based)
+ * @param data Integer value to add to the cell
+ *
+ * @return 0 on success
+ * @return -1 if table is NULL or indices are out of bounds
+ *
+ * @note Integer is converted to string format before storage
+ * @note Result is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
+ */
+int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
+			      int data);
+
+/**
+ * @brief Add floating-point data to a specific table cell
+ *
+ * Convenience function that converts a float to a string and adds it to
+ * the specified table cell.
+ *
+ * @param table Pointer to the table control
+ * @param row_indx Row index (0-based)
+ * @param column_index Column index (0-based)
+ * @param data Float value to add to the cell
+ *
+ * @return 0 on success
+ * @return -1 if table is NULL or indices are out of bounds
+ *
+ * @note Float is converted to string format before storage
+ * @note Default formatting is used for float-to-string conversion
+ * @note Result is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
+ */
+int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
+				uint8_t column_index, float data);
 
 /**
  * @brief Clear all data from a specific row
