@@ -1804,10 +1804,9 @@ int send_table_data(dashio_table_control_t *table)
 void send_table_status(void)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
-		if (dashio_tables.count && dashio_tables.tables[i].row_count) {
+		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
 			send_table_data(dashio_tables.tables[i]);
 		}
 	}
 }
-
 #endif
