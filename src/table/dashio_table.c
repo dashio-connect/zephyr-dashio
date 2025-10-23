@@ -5,7 +5,7 @@
  */
 
 #ifndef TABLE_CONTROL_H
-#define CHART_CONTROL_H
+#define TABLE_CONTROL_H
 
 #include <dashio.h>
 #include <dashio_internals.h>
@@ -58,16 +58,6 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
 
 	table->row_count++;
 	return table->row_count - 1;
-}
-
-static int find_row_index(dashio_table_control_t *table, const char *label)
-{
-	for (uint8_t i = 0; i < table->row_count; i++) {
-		if (strcmp(table->rows[i].label, label) == 0) {
-			return i;
-		}
-	}
-	return -ENODATA;
 }
 
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
@@ -210,4 +200,4 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 	return written;
 }
 
-#endif // CHART_CONTROL_H
+#endif // TABLE_CONTROL_H

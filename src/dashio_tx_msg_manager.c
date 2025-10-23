@@ -99,6 +99,11 @@ extern dashio_table_registry_t dashio_tables;
 void send_table_status(void);
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_CHART)
+extern dashio_chart_registry_t dashio_charts;
+void send_chart_status(void);
+#endif
+
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
 // Message structure pool (fixed size)
@@ -531,6 +536,10 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 		send_message_internal(status_messages[i]);
 	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
+	send_table_status();
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_CHART)
 	send_table_status();
 #endif
 }
@@ -1807,6 +1816,39 @@ void send_table_status(void)
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
 		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
 			send_table_data(dashio_tables.tables[i]);
+		}
+	}
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_CHART)
+int send_chart_data(dashio_chart_control_t *chart)
+{
+	for (uint8_t i = 0; i < chart->line_count; i++) {
+		int err = wait_for_all_connections_free(K_MSEC(500));
+		if (err) {
+			return err;
+		}
+		dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
+		message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
+		mark_connections_busy(DASHIO_ALL_CONN_BIT);
+		message_pool[DASH_LARGE_MSG].message_length =
+			make_chart_send_line_msg(chart, i, message_pool[DASH_LARGE_MSG].message,
+						 CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		err = send_pool_message(DASH_LARGE_MSG);
+		if (err != 0) {
+			return err;
+		}
+		k_sleep(K_MSEC(10)); /* Small delay - may not be necessary */
+	}
+	return 0;
+}
+
+void send_chart_status(void)
+{
+	for (uint8_t i = 0; i < dashio_charts.count; i++) {
+		if (dashio_charts.count && dashio_charts.charts[i]->line_count) {
+			send_chart_data(dashio_charts.charts[i]);
 		}
 	}
 }

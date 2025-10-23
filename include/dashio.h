@@ -43,7 +43,7 @@ typedef struct {
 	dashio_color_t color;
 	float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
 	uint16_t data_count;
-	bool right_axis;
+	char axis_side; // 'L' or 'R'
 } dashio_chart_line_t;
 
 typedef struct {

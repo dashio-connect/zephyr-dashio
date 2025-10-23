@@ -324,6 +324,15 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    const char *line_name, char *result_msg,
 				    ssize_t result_msg_len);
 
+#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, char *buffer,
+			    size_t buffer_size);
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_CHART)
+int make_chart_send_line_message(dashio_chart_line_t *chart, int line_indx, char *buffer,
+				 size_t buffer_size);
+#endif
+
 int save_config1_if_changed(const char *config1_data);
 int save_config2_if_changed(const char *config2_data);
 int save_config3_if_changed(const char *config3_data);
