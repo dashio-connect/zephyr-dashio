@@ -329,7 +329,7 @@ int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, cha
 			    size_t buffer_size);
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-int make_chart_send_line_message(dashio_chart_line_t *chart, int line_indx, char *buffer,
+int make_chart_send_line_message(dashio_chart_control_t *chart, int line_indx, char *buffer,
 				 size_t buffer_size);
 #endif
 
