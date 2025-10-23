@@ -45,9 +45,9 @@ int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, co
 		return -EINVAL;
 	}
 	if (chart->line_count >= CONFIG_DASHIO_MAX_NUMBER_CHART_LINES) {
-		return -1;
+		return -ENOMEM;
 	}
-	if (axis_side != 'L' || axis_side != 'R') {
+	if (axis_side != 'L' && axis_side != 'R') {
 		return -EINVAL;
 	}
 	uint8_t idx = chart->line_count;
