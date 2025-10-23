@@ -39,7 +39,7 @@ void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 }
 
 int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, const char *name,
-			  chart_line_type_t line_type, dashio_color_t color, char axis_side)
+			  dashio_chart_line_type_t line_type, dashio_color_t color, char axis_side)
 {
 	if (chart == NULL) {
 		return -EINVAL;
