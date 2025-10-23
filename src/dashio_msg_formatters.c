@@ -482,7 +482,8 @@ void format_float(char *buffer, size_t buffer_len, float value)
 	} else {
 		// Normal range: use integer math
 		int32_t whole = (int32_t)value;
-		int32_t frac = (int32_t)((fabsf(value) - fabsf((float)whole)) * 100.0f);
+		float frac_part = fabsf(value - (float)whole);
+		int32_t frac = (int32_t)(frac_part * 100.0f + 0.5f); // +0.5f for rounding
 		snprintf(buffer, buffer_len, "%d.%02d", whole, frac);
 	}
 #endif
