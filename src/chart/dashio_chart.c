@@ -22,7 +22,7 @@ dashio_chart_registry_t dashio_charts = {0};
 
 extern dashio_device_t dashio_device;
 
-int dashio_register_table(dashio_chart_control_t *chart)
+int dashio_register_chart(dashio_chart_control_t *chart)
 {
 	if (dashio_charts.count >= CONFIG_DASHIO_CHART_COUNT) {
 		return -ENOMEM;
@@ -35,7 +35,7 @@ void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 {
 	chart->line_count = 0;
 	sanitize_string(chart->control_id, control_id, DASHIO_CONTROL_ID_LEN);
-	dashio_register_table(chart);
+	dashio_register_chart(chart);
 }
 
 int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, const char *name,
