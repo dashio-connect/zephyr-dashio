@@ -72,26 +72,26 @@ static int find_line_index(dashio_chart_control_t *chart, const char *line_id)
 			return i;
 		}
 	}
-	return -1;
+	return -ENODATA;
 }
 
 int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, const float *data,
 			  uint16_t count)
 {
 	if (!chart || !line_id || !data || count == 0) {
-		return -1;
+		return -EINVAL;
 	}
 
 	int idx = find_line_index(chart, line_id);
 	if (idx < 0) {
-		return -1;
+		return -EINVAL;
 	}
 
 	dashio_chart_line_t *line = &chart->lines[idx];
 	uint16_t space_available = CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS - line->data_count;
 
 	if (space_available == 0) {
-		return 0; // Buffer full, no points added
+		return -ENOMEM; // Buffer full, no points added
 	}
 
 	uint16_t points_to_add = (count < space_available) ? count : space_available;
@@ -105,7 +105,7 @@ int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line
 {
 	int idx = find_line_index(chart, line_id);
 	if (idx < 0) {
-		return -1;
+		return -idx;
 	}
 
 	chart->lines[idx].data_count = 0;

@@ -1099,7 +1099,7 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
  * @return 0 on success, error code otherwise
  */
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side);
+				  const char *line_name);
 
 /**
  * @brief Send an Alarm notification
@@ -1113,6 +1113,7 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
  * @return 0 on success, error code otherwise
  */
 int dashio_send_alarm(const char *control_id, const char *header, const char *body);
+
 #ifdef __cplusplus
 }
 #endif

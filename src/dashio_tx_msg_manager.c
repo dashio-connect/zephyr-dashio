@@ -1744,7 +1744,7 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
 }
 
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
-				  const char *line_name, dashio_color_t text_color, char axis_side)
+				  const char *line_name)
 {
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
