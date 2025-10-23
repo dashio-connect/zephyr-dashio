@@ -53,7 +53,7 @@ int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, co
 	uint8_t idx = chart->line_count;
 
 	sanitize_string(chart->lines[idx].line_id, line_id, DASHIO_CONTROL_ID_LEN);
-	sanitize_string(chart->lines[idx].name, name, DASHIO_MAX_CHART_NAME_LEN);
+	sanitize_string(chart->lines[idx].name, name, DASHIO_CHART_MAX_LINE_NAME_LEN);
 
 	chart->lines[idx].line_type = line_type;
 	chart->lines[idx].color = color;
@@ -113,7 +113,7 @@ const char *dashio_line_type_to_str(dashio_chart_line_type_t line_type)
 }
 
 int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char *buffer,
-				 size_t buffer_size)
+			     size_t buffer_size)
 {
 	if (chart == NULL || buffer == NULL || buffer_size == 0) {
 		return -EINVAL;
@@ -124,7 +124,7 @@ int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char 
 	}
 	int written = snprintf(buffer, buffer_size, "\t%s\tCHRT\t%s\t%s\t%s\t%s\t%s\t%c",
 			       dashio_device.device_id, chart->control_id,
-			       chart->lines[line_indx].line_id, chart->lines[line_indx].line_name,
+			       chart->lines[line_indx].line_id, chart->lines[line_indx].name,
 			       dashio_line_type_to_str(chart->lines[line_indx].line_type),
 			       dashio_color_to_str(chart->lines[line_indx].color),
 			       chart->lines[line_indx].axis_side);
