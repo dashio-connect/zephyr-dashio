@@ -451,6 +451,12 @@ if DASHIO
 			Provide support for DashIO Charts
 
 	if DASHIO_CHART
+		config DASHIO_CHART_COUNT
+			int "The number of chart controls used"
+			default 1
+			help
+				Number of chart controls that are used.
+
 		config DASHIO_MAX_NUMBER_CHART_LINES
 			int "Maximum number of chart lines"
 			default 4

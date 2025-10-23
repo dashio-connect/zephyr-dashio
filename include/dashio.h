@@ -48,9 +48,14 @@ typedef struct {
 
 typedef struct {
 	char control_id[DASHIO_CONTROL_ID_LEN];
-	chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
+	dashio_chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
 	uint8_t line_count;
 } dashio_chart_control_t;
+
+typedef struct {
+	dashio_chart_control_t *charts[CONFIG_DASHIO_CHART_COUNT];
+	uint8_t count;
+} dashio_chart_registry_t;
 
 /**
  * @brief Initialize a chart control
