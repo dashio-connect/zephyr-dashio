@@ -68,7 +68,7 @@ int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, co
 static int find_line_index(dashio_chart_control_t *chart, const char *line_id)
 {
 	for (uint8_t i = 0; i < chart->line_count; i++) {
-		if (strcmp(chart->line_ids[i], line_id) == 0) {
+		if (strcmp(chart->lines[i].line_id, line_id) == 0) {
 			return i;
 		}
 	}
