@@ -540,7 +540,7 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-	send_table_status();
+	send_chart_status();
 #endif
 }
 
