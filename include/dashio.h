@@ -73,12 +73,11 @@ void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id);
  * @param name Line name for display
  * @param line_type Type of line (LINE, BAR, SCATTER)
  * @param color Line color
- * @param right_axis Use right Y-axis if true
+ * @param axis_side 'L' for left side, 'R' for right side
  * @return int 0 on success, -1 on failure
  */
 int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, const char *name,
-			  dashio_chart_line_type_t line_type, dashio_color_t color,
-			  bool right_axis);
+			  dashio_chart_line_type_t line_type, dashio_color_t color, char axis_side);
 
 /**
  * @brief Add data points to a specific line

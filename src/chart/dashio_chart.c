@@ -52,12 +52,12 @@ int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, co
 	}
 	uint8_t idx = chart->line_count;
 
-	sanitize_string(chart->line_ids[idx], line_id, DASHIO_MAX_LINE_ID_LEN);
-	sanitize_string(chart->lines[idx].name, name, DASHIO_MAX_LINE_NAME_LEN);
+	sanitize_string(chart->lines[idx].line_id, line_id, DASHIO_CONTROL_ID_LEN);
+	sanitize_string(chart->lines[idx].name, name, DASHIO_MAX_CHART_NAME_LEN);
 
 	chart->lines[idx].line_type = line_type;
 	chart->lines[idx].color = color;
-	chart->lines[idx].right_axis = axis_side;
+	chart->lines[idx].axis_side = axis_side;
 	chart->lines[idx].data_count = 0;
 
 	chart->line_count++;
