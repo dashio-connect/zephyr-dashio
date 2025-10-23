@@ -112,7 +112,7 @@ const char *dashio_line_type_to_str(dashio_chart_line_type_t line_type)
 	return "LINE"; // Default to LINE for invalid values
 }
 
-int make_chart_send_line_message(dashio_chart_control_t *chart, int line_indx, char *buffer,
+int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char *buffer,
 				 size_t buffer_size)
 {
 	if (chart == NULL || buffer == NULL || buffer_size == 0) {
