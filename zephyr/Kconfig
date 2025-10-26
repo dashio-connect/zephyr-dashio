@@ -465,7 +465,7 @@ if DASHIO
 
 		config DASHIO_MAX_NUMBER_CHART_DATA_POINTS
 			int "Maximum number of data points in a chart line"
-			default 128
+			default 10
 			help
 				The maximum number of points in a chart line.
 	endif
