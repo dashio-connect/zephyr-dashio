@@ -130,17 +130,12 @@ typedef struct {
 	dashio_connection_t dashio_connection; // Received connection info
 } dashio_rx_message_t;
 
-#define DASHIO_DEVICE_ID_LEN   13
-#define DASHIO_DEVICE_TYPE_LEN 25
-#define DASHIO_DEVICE_NAME_LEN 25
-#define DASHIO_CFG_REV_LEN     12
-
 typedef struct {
-	char device_id[DASHIO_DEVICE_ID_LEN];
+	char device_id[DASHIO_MAX_DEVICE_ID_LEN];
 	uint64_t device_id_hash;
-	char device_type[DASHIO_DEVICE_TYPE_LEN];
-	char config_revision_str[DASHIO_CFG_REV_LEN]; // nnn,nnn,nnn + null
-	char device_name[DASHIO_DEVICE_NAME_LEN];
+	char device_type[DASHIO_MAX_DEVICE_TYPE_LEN];
+	char config_revision_str[DASHIO_MAX_CFG_REV_LEN]; // nnn,nnn,nnn + null
+	char device_name[DASHIO_MAX_DEVICE_NAME_LEN];
 } dashio_device_t;
 
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);

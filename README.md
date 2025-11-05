@@ -36,11 +36,11 @@ To enable DashIO in your `prj.conf`:
 CONFIG_DASHIO=y
 ```
 
-That's it. You now have DashIO with BLE support, basic controls, and all the dependencies automatically configured (NVS, Flash, Settings, ZBUS, HWINFO). Magic!
+That's it. You now have DashIO, basic controls, and all the dependencies automatically configured (NVS, Flash, Settings, ZBUS, HWINFO). Magic!
 
 ### Choosing Your Connectivity
 
-DashIO supports three connection types: BLE, TCP, and MQTT. Choose based on your use case:
+DashIO supports three connection types: BLE, TCP, and MQTT. You can enable multiple connection types simultaneously. Your device will be accessible via BLE *and* TCP *and* MQTT. Pretty cool. Choose based on your use case:
 
 **BLE (Bluetooth Low Energy)** - Enabled by default
 
@@ -50,7 +50,7 @@ DashIO supports three connection types: BLE, TCP, and MQTT. Choose based on your
 
 ```KConfig
 CONFIG_DASHIO_BLE=y
-CONFIG_DASHIO_BLE_MAX_CLIENTS=2  # How many phones can connect?
+CONFIG_DASHIO_BLE_MAX_CLIENTS=2  # How many phones can connect at once?
 ```
 
 **TCP (Local Network)** - For WiFi/Ethernet devices
@@ -79,8 +79,6 @@ CONFIG_DASHIO_DASH_USERNAME="your_username"
 CONFIG_DASHIO_DASH_PASSWORD="your_password"
 ```
 
-You can enable multiple connection types simultaneously. Your device will be accessible via BLE *and* TCP *and* MQTT. Pretty cool.
-
 ### Memory and Performance Tuning
 
 DashIO allocates memory for controls, messages, and connections. Tune these if you're memory-constrained:
@@ -99,7 +97,7 @@ CONFIG_DASHIO_TCP_RX_STACK_SIZE=2048  # TCP receive
 CONFIG_DASHIO_TCP_TX_STACK_SIZE=2048  # TCP transmit
 ```
 
-If you only have 10 controls, set `MAX_NUMBER_CONTROLS=10` and save memory. If your messages are short, reduce `MAX_TX_MESSAGE_LENGTH` to 512 or 256.
+If you only have 10 controls, set `MAX_NUMBER_CONTROLS=10` and save memory. If you don't use controls with long messages formats (sliders, time graphs, tables), reduce `MAX_TX_MESSAGE_LENGTH` to 512 or 256.
 
 ### Charts and Tables
 
@@ -575,7 +573,117 @@ int main(void)
 
 The key insight: **DashIO is event-driven**. You don't poll controls - you react to them. Register handlers, let DashIO call them when something happens.
 
-## Chapter 11: Patterns and Best Practices
+## Chapter 11: Storage Manager - Persistent Time Series Data
+
+Here's where DashIO gets really powerful. You've got charts, but what about historical data? What if you want to log events or track GPS coordinates over time? That's where the DashIO Storage Manager (DSM) comes in.
+
+### What is the DSM?
+
+The DSM uses a dedicated NVS (Non-Volatile Storage) partition to persistently store time-series data in a ring buffer. Think of it as a circular data recorder that never runs out of space - when it fills up, it overwrites the oldest data.
+The DSM supports three advanced controls:
+
+TimeGraph - Time-series charts with historical data
+EventLog - Timestamped event logging
+Map - GPS track recording
+
+### Enabling the DSM
+First, configure it:
+
+```KConfig
+CONFIG_DASHIO_STORAGE_MANAGER=y
+CONFIG_DASHIO_DSM_PARTITION_LABEL="DSM_DATA"
+CONFIG_DASHIO_DSM_STACK_SIZE=3072
+CONFIG_DASHIO_DSM_LOG_LEVEL=3  # For debugging
+```
+
+The DSM needs its own NVS partition. In your device tree or partition configuration, create a partition labeled DSM_DATA. The size determines how much historical data you can store.
+
+### The Ring Buffer Concept
+
+A ring buffer is brilliant for embedded devices:
+
+* Fixed size - You allocate once, no dynamic growth
+* No cleanup needed - Old data automatically overwrites
+* Perfect for time-series - Natural fit for continuous data logging
+* Power-safe - NVS handles flash wear leveling
+
+Imagine a circular tape recorder. Write data, write data, write data... eventually you loop back to the beginning and overwrite the oldest recordings. You always have the most recent N hours/days/weeks of data.
+
+### TimeGraph Control
+
+TimeGraphs are like charts, but with persistent storage and automatic time handling:
+
+```c
+// Initialize a TimeGraph
+dashio_timegraph_init("TG1", "Temperature History");
+
+// Add a line to track temperature
+dashio_timegraph_add_line("TG1", "TEMP", "Room Temp",
+                          DASHIO_COLOR_BLUE, 'L');
+
+// Log data points with timestamps
+float temperature = read_temperature();
+dashio_timegraph_add_data("TG1", "TEMP", temperature);
+```
+
+The DSM automatically timestamps each data point and stores it to flash. The app can request historical data, zoom in/out, and scroll through time. Your device doesn't need to keep everything in RAM - the DSM streams it from flash as needed.
+Use TimeGraphs for:
+
+* Temperature/humidity over time
+* Power consumption monitoring
+* Sensor trends (pressure, light, motion)
+* Any measurement that changes over time
+
+### EventLog Control
+
+EventLogs record timestamped text entries - perfect for debugging or audit trails:
+
+```c
+// Initialize an event log
+dashio_eventlog_init("LOG1", "System Events");
+
+// Log events
+dashio_eventlog_add("LOG1", "System started", DASHIO_COLOR_GREEN);
+dashio_eventlog_add("LOG1", "WiFi connected", DASHIO_COLOR_BLUE);
+dashio_eventlog_add("LOG1", "Sensor error", DASHIO_COLOR_RED);
+dashio_eventlog_add("LOG1", "Data uploaded", DASHIO_COLOR_GREEN);
+```
+
+Each entry gets an automatic timestamp. The app displays them chronologically, with color coding for visual scanning. Users can scroll through the entire history stored in the DSM.
+
+#### Use EventLogs for
+
+* System diagnostics
+* Error tracking
+* State change recording
+* User action history
+* Maintenance logs
+
+### Map Control
+
+Maps record GPS tracks - latitude/longitude pairs with timestamps:
+
+```c
+// Initialize a map
+dashio_map_init("MAP1", "Delivery Route");
+
+// Record GPS positions
+float lat = get_gps_latitude();
+float lon = get_gps_longitude();
+dashio_map_add_location("MAP1", lat, lon);
+```
+
+The DSM stores the entire track. The app renders it on a map, showing the path over time. Zoom in to see details, zoom out for the big picture.
+
+#### Use Maps for
+
+* Vehicle tracking
+* Drone flight paths
+* Delivery routes
+* Asset movement
+* Wildlife tracking
+
+## Chapter 12: Patterns and Best Practices
 
 ### The Echo Pattern
 
@@ -622,7 +730,7 @@ void up_button_handler(const dashio_rx_msg_t *rx_message)
 
 Use descriptive IDs. "SLDR1", "SLDR2", "SLDR3" is lazy. Try "TEMP_SLDR", "SPEED_SLDR", "BRIGHT_SLDR" instead.
 
-## Chapter 12: Common Gotchas
+## Chapter 13: Common Gotchas
 
 **Gotcha #1: Forgetting to register handlers**
 Initialized a control but nothing happens? You probably forgot to register the handler:
@@ -651,7 +759,7 @@ while (1) {
 }
 ```
 
-## Chapter 13: Where to Go From Here
+## Chapter 14: Where to Go From Here
 
 You now know the fundamentals of DashIO:
 

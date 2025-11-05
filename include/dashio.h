@@ -9,6 +9,7 @@
 
 #pragma once
 #define LIBDASHIO_VERSION "1.0"
+#include <dashio_defines.h>
 #include <stdbool.h>
 #include <dashio_controls.h>
 #include <dashio_color.h>
