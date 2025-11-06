@@ -243,6 +243,23 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			}
 		}
 		break;
+	case DASHIO_CONTROL_DATA:
+		//       0              1             2             3            4        5
+		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
+		rx_msg->control_id_hash = 0;
+		switch (dm->token_len) {
+		case 6:
+			rx_msg->control_data.dashio_data.data = safe_strdup(dm->msg_tokens[5]);
+		case 5:
+			rx_msg->control_data.dashio_data.json = safe_strdup(dm->msg_tokens[4]);
+			rx_msg->control_data.dashio_data.msg_type =
+				parse_dashio_control(dm->msg_tokens[3]);
+			rx_msg->control_data.dashio_data.data_type =
+				parse_dashio_control(dm->msg_tokens[2]);
+		default:
+			return -EBADMSG;
+		}
+		break;
 	default:
 		// Unknown control type - basic parsing only
 		break;

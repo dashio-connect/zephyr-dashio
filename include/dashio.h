@@ -394,6 +394,13 @@ typedef struct {
 } dashio_credentials_t;
 
 typedef struct {
+	dashio_controls_t data_type; // CGF, MDB, OTA
+	dashio_controls_t msg_type;  // REQUEST, GET, UPDATE, SVR_INFO, SVR_UPD, ERR
+	char *json;
+	char *data;
+} dashio_data_updater_t;
+
+typedef struct {
 	uint64_t device_id_hash;  // Device_id hash
 	uint64_t control_id_hash; // control_id hash
 	dashio_controls_t control_type;
@@ -403,6 +410,7 @@ typedef struct {
 		dashio_cfg_request_msg_t cfg_request; // CFG
 		dashio_credentials_t credentials;     // DASHIO, WIFI
 		dashio_event_type dashio_event;       // MQTT, WIFI, NET, BLE EVENTs
+		dashio_data_updater_t dashio_data;    // DATA
 		float rx_float_value;                 // KNOB, SLDR
 		char *text;                           // TEXT, CLR, NAME
 		int rx_int_value;                     // SLCTR

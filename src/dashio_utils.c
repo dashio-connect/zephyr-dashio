@@ -282,7 +282,11 @@ void dashio_rx_msg_free(dashio_rx_msg_t *msg)
 	case DASHIO_CONTROL_DEVICE_NAME:
 		k_free(msg->control_data.text);
 		break;
-
+	case DASHIO_CONTROL_DATA:
+		k_free(msg->control_data.dashio_data.req_id);
+		k_free(msg->control_data.dashio_data.json);
+		k_free(msg->control_data.dashio_data.data);
+		break;
 	// KNOB, SLDR use rx_float_value (no memory to free)
 	// SLCTR uses rx_int_value (no memory to free)
 	default:
@@ -385,6 +389,16 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst)
 	case DASHIO_EVENT_NET:
 	case DASHIO_EVENT_WIFI:
 		dst->control_data.dashio_event = src->control_data.dashio_event;
+		break;
+	case DASHIO_CONTROL_DATA:
+		dst->control_data.dashio_data.data =
+			safe_strdup(src->control_data.dashio_data.data);
+		dst->control_data.dashio_data.json =
+			safe_strdup(src->control_data.dashio_data.json);
+		dst->control_data.dashio_data.req_id =
+			safe_strdup(src->control_data.dashio_data.req_id);
+		dst->control_data.dashio_data.data_type = src->control_data.dashio_data.data_type;
+		dst->control_data.dashio_data.msg_type = src->control_data.dashio_data.msg_type;
 		break;
 	default:
 		break;
