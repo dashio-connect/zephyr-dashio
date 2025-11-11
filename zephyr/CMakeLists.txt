@@ -101,6 +101,16 @@ if(CONFIG_DASHIO)
             ../src/table/dashio_table.c
         )
     endif()
+    if(CONFIG_DASHIO_DATA_CONTROL)
+        zephyr_library_sources(
+            ../src/ddm/dashio_data_manager.c
+        )
+        if(CONFIG_DASHIO_DATA_OTA)
+            zephyr_library_sources(
+                ../src/ota/dashio_ota_flash_manager.c
+            )
+        endif()
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c

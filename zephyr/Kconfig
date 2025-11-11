@@ -137,6 +137,37 @@ if DASHIO
 		help
 			Layout revision number for 3 column screen configs.
 
+	config DASHIO_DATA_CONTROL
+		bool "Enable the DATA control for managed data transfers."
+		default n
+		help
+			Enable the DATA control for managed data transfers.
+
+	if DASHIO_DATA_CONTROL
+			config DASHIO_DATA_OTA
+				select IMG_MANAGER
+				select MCUBOOT_IMG_MANAGER
+				select IMG_ERASE_PROGRESSIVELY
+				select STREAM_FLASH
+				select MPU_ALLOW_FLASH_WRITE
+				select BOOTLOADER_MCUBOOT
+				select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
+				bool "Enable Over The Air updates"
+				default n
+				help
+					Enable Over The Air updates.
+
+			config DASHIO_OTA_CHUNK_SIZE
+				int "Chunk size for OTA data transfers"
+				default 5120
+				depends on DASHIO_DATA_OTA
+				help
+					Set the OTA transmission chunk size.
+					default 5120, set larger for faster OTA transfers,
+					set lower if memory constrained
+
+	endif
+
 	config DASHIO_BLE
 		bool "Enable BLE connection"
 		select BT
