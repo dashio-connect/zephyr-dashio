@@ -32,7 +32,7 @@ LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
 K_THREAD_STACK_DEFINE(dcm_stack_area, CONFIG_DASHIO_DCM_STACK_SIZE);
 
-static dashio_rx_msg_t msg_pool[DCM_RX_QUEUE_SIZE];
+static dashio_rx_msg_t msg_pool[dcm_rx_queue_SIZE];
 static bool msg_pool_used[DCM_RX_QUEUE_SIZE] = {false};
 
 // Mutex to protect the message pool allocation

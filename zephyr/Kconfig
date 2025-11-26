@@ -144,27 +144,53 @@ if DASHIO
 			Enable the DATA control for managed data transfers.
 
 	if DASHIO_DATA_CONTROL
-			config DASHIO_DATA_OTA
-				select IMG_MANAGER
-				select MCUBOOT_IMG_MANAGER
-				select IMG_ERASE_PROGRESSIVELY
-				select STREAM_FLASH
-				select MPU_ALLOW_FLASH_WRITE
-				select BOOTLOADER_MCUBOOT
-				select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
-				bool "Enable Over The Air updates"
-				default n
-				help
-					Enable Over The Air updates.
+		config DASHIO_DDM_LOG_LEVEL
+			int "DashIO Data Manager log level"
+			default 0
+			help
+				Set log level for DashIO BLE connection library.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-			config DASHIO_OTA_CHUNK_SIZE
-				int "Chunk size for OTA data transfers"
-				default 5120
-				depends on DASHIO_DATA_OTA
-				help
-					Set the OTA transmission chunk size.
-					default 5120, set larger for faster OTA transfers,
-					set lower if memory constrained
+		config DASHIO_DDM_STACK_SIZE
+			int "DashIO Data Manager Thread stack size"
+			default 2048
+			help
+				DDM thread stack size.
+
+		config DASHIO_DATA_OTA
+			select IMG_MANAGER
+			select MCUBOOT_IMG_MANAGER
+			select IMG_ERASE_PROGRESSIVELY
+			select STREAM_FLASH
+			select MPU_ALLOW_FLASH_WRITE
+			select BOOTLOADER_MCUBOOT
+			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
+			bool "Enable Over The Air updates"
+			default n
+			help
+				Enable Over The Air updates.
+
+		config DASHIO_OTA_MANUFACTURER_ID
+			string "Device Manufacturer ID"
+			default "DashIO Connect Ltd"
+			help
+				The manufacturer of the device.
+
+		config DASHIO_OTA_MODEL_ID
+			string "Device Model ID"
+			default ""
+			help
+				A model id uniquely identifies this hardware for firmware updates.
+
+
+		config DASHIO_OTA_CHUNK_SIZE
+			int "Chunk size for OTA data transfers"
+			default 5120
+			depends on DASHIO_DATA_OTA
+			help
+				Set the OTA transmission chunk size.
+				default 5120, set larger for faster OTA transfers,
+				set lower if memory constrained
 
 	endif
 

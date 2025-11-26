@@ -134,6 +134,12 @@ if(CONFIG_DASHIO)
             )
         endif()
     endif()
+    if(DASHIO_DATA_CONTROL)
+        zephyr_library_sources(
+                ../src/ddm/dashio_data_manager.c
+            )
+    endif()
+
 
     # Include the build directory for generated headers
     zephyr_library_include_directories(${CMAKE_CURRENT_BINARY_DIR})
