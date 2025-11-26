@@ -7,10 +7,6 @@
 
 LOG_MODULE_REGISTER(dashio_data_manager, CONFIG_DASHIO_DDM_LOG_LEVEL);
 
-// void (*dash_ddm_send_cb)(const char *message, const dashio_connection_t *dash_connection) = NULL;
-
-send_callback_t dash_ddm_send_cb = NULL;
-
 #define DDM_MESSAGE_BUFFER  256
 #define MAX_OTA_RETRIES     3
 // FNV-1a 64-bit parameters
@@ -31,12 +27,9 @@ K_MSGQ_DEFINE(ddm_rx_queue, sizeof(int), DDM_RX_QUEUE_SIZE, 4);
 static k_tid_t ddm_tid = 0;
 struct k_thread ddm_thread_data;
 
-static char device_id_str[DASHIO_MAX_DEVICE_ID_LEN];
-static char device_type_str[DASHIO_MAX_DEVICE_TYPE_LEN];
 static char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 static char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
-static char send_message_buffer[DDM_MESSAGE_BUFFER];
 
 static struct k_work_delayable ota_finalize_work;
 
@@ -163,28 +156,6 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 		}
 	}
 	return (ssize_t)total_bytes_added;
-}
-
-uint64_t fnv1a_hash(const char *str, size_t len)
-{
-	uint64_t hash = FNV_OFFSET_BASIS_64;
-	for (size_t i = 0; i < len; ++i) {
-		hash ^= (uint64_t)str[i];
-		hash *= FNV_PRIME_64;
-	}
-	return hash;
-}
-
-// Helper function to safely copy string data with null termination
-void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len)
-{
-	if (!dest || !src || dest_size == 0) {
-		return;
-	}
-
-	size_t copy_len = MIN(src_len, dest_size - 1);
-	memcpy(dest, src, copy_len);
-	dest[copy_len] = '\0';
 }
 
 dashio_ddm_error_code_t parse_ddm_request_rx(char *json_str, dashio_ddm_json_ota_request_rx_t *request)
@@ -433,14 +404,8 @@ void ddm_init_data_control_process_state(ddm_data_transfer_state_t state)
 	data_control_process_state.transfer_state = state;
 }
 
-void ddm_init(const char *device_id, const char *device_type, send_callback_t send_callback)
+void ddm_init(void)
 {
-	if (send_callback != NULL) {
-		dash_ddm_send_cb = send_callback;
-	}
-	safe_string_copy(device_id_str, DASHIO_MAX_DEVICE_ID_LEN, device_id, strlen(device_id));
-	safe_string_copy(device_type_str, DASHIO_MAX_DEVICE_TYPE_LEN, device_type, strlen(device_type));
-
 	ddm_init_data_control_process_state(DDM_TRANSFER_IDLE);
 
 	// Initialize OTA flash manager
@@ -455,39 +420,6 @@ void ddm_init(const char *device_id, const char *device_type, send_callback_t se
 #if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(ddm_tid, "DashIO Connection Manager");
 #endif
-}
-
-void ddm_send_ota_error(dashio_ddm_error_code_t err, dashio_connection_t *dash_connection)
-{
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tERR\t%d\n", device_id_str, err);
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, dash_connection);
-		}
-	}
-}
-
-void ddm_send_ota_status_percent(float percent, const dashio_connection_t *dash_connection)
-{
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tSTATUS\t%.1f\n", device_id_str, (double)percent);
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, dash_connection);
-		}
-	}
-}
-
-void ddm_send_ota_status_msg(const char *msg, const dashio_connection_t *dash_connection)
-{
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tSTATUS\t%s\n", device_id_str, msg);
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, dash_connection);
-		}
-	}
 }
 
 /**
@@ -606,18 +538,16 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tSVR_UPD\t%s\n", device_id_str, json_encoded);
 
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, &svr_conn);
-		}
-		float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
-		ddm_send_ota_status_percent(percent, &other_conns);
-		return DASHIO_DATA_CONTINUE;
+	int send_err = dashio_send_ota_svr_upd(json_encoded, &svr_conn);
+
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR
 	}
-	return DASHIO_DATA_REQUEST_ERROR;
+
+	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
+	ddm_send_ota_status_percent(percent, &other_conns);
+	return DASHIO_DATA_CONTINUE;
 }
 
 dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *dash_connection)
@@ -656,9 +586,6 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 
 	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DDM_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
 
-		svr_upd_response.chunkNum = svr_upd.chunkNum + 1;
-		data_control_process_state.current_chunk_num = svr_upd_response.chunkNum;
-
 		// Write chunk to flash(slot 1 is the secondary / update slot)
 		ota_result_t result = ota_flash_write_chunk(OTA_SLOT_1,
 							    data_control_process_state.fw_bytes_received, // Current offset
@@ -672,6 +599,8 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 
 		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", svr_upd.chunkNum, data_control_buffer_offset, data_control_process_state.fw_bytes_received);
 
+		svr_upd_response.chunkNum = svr_upd.chunkNum + 1;
+		data_control_process_state.current_chunk_num = svr_upd_response.chunkNum;
 		data_control_process_state.fw_bytes_received += data_control_buffer_offset;
 
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
@@ -690,23 +619,28 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 	}
+	int send_err;
 	if (!last_chunk) {
 		err = encode_ddm_svr_upd_tx(&svr_upd_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
-		int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tSVR_UPD\t%s\n", device_id_str, json_encoded);
-		if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-			if (dash_ddm_send_cb != NULL) {
-				LOG_INF("DDM TX:\n%s", send_message_buffer);
-				dash_ddm_send_cb(send_message_buffer, &svr_conn);
-			}
-			float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
-			ddm_send_ota_status_percent(percent, &other_conns);
-			return DASHIO_DATA_CONTINUE;
+		send_err = dashio_send_ota_svr_upd(&svr_con, json_encoded);
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
 		}
+
+		float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
+		send_err = dashio_send_ota_status_percent(&other_conns, percent);
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
+		return DASHIO_DATA_CONTINUE;
 	} else {
-		ddm_send_ota_status_msg("Success", &other_conns);
+		send_err = dashio_send_ota_status_msg(&other_conns, "Success");
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
 		return DASHIO_DATA_FINISHED;
 	}
 	return DASHIO_DATA_REQUEST_ERROR;
@@ -723,17 +657,11 @@ dashio_ddm_error_code_t ddm_data_ota_send_svr_info(void)
 		return err;
 	}
 	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
-
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tSVR_INFO\t%s\n", device_id_str, json_encoded);
-	LOG_INF("SVR_INFO msg: %s", send_message_buffer);
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, &dash_conn);
-		}
-		return DASHIO_DATA_CONTINUE;
+	int send_err = dashio_send_ota_svr_info(&dash_conn, json_encoded);
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR;
 	}
-	return DASHIO_DATA_REQUEST_ERROR;
+	return DASHIO_DATA_CONTINUE;
 }
 
 dashio_ddm_error_code_t ddm_data_ota_request_handler(const dashio_connection_t *dash_connection)
@@ -756,6 +684,7 @@ dashio_ddm_error_code_t ddm_data_ota_request_handler(const dashio_connection_t *
 	request_response.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
 
 	dashio_controls_t data_request_action = parse_dashio_control(request.action);
+
 	switch (data_request_action) {
 	case DASHIO_DATA_ACTION_INFO:
 		LOG_INF("Request ACTION: INFO");
@@ -792,16 +721,12 @@ dashio_ddm_error_code_t ddm_data_ota_request_handler(const dashio_connection_t *
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tREQUEST\t%s\n", device_id_str, json_encoded);
 
-	if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-		if (dash_ddm_send_cb != NULL) {
-			LOG_INF("DDM TX:\n%s", send_message_buffer);
-			dash_ddm_send_cb(send_message_buffer, dash_connection);
-		}
-		return DASHIO_DATA_CONTINUE;
+	int send_err = dashio_send_ota_request(dash_connection, json_encoded);
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR;
 	}
-	return DASHIO_DATA_REQUEST_ERROR;
+	return DASHIO_DATA_CONTINUE;
 }
 
 dashio_ddm_error_code_t ddm_data_ota_update_handler(const dashio_connection_t *dash_connection)
@@ -819,8 +744,8 @@ dashio_ddm_error_code_t ddm_data_ota_update_handler(const dashio_connection_t *d
 	// Check hash
 	uint64_t calc_hash = fnv1a_hash(data_control_buffer, data_control_buffer_offset);
 
-	LOG_INF("Rx Hash str: %s, chunkNum: %d, transfer state: %d", update.hash, update.chunkNum, data_control_process_state.transfer_state);
-	LOG_INF("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
+	LOG_DBG("Rx Hash str: %s, chunkNum: %d, transfer state: %d", update.hash, update.chunkNum, data_control_process_state.transfer_state);
+	LOG_DBG("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
 
 	update_response.appID = update.appID ? update.appID : "";
 	if (data_control_process_state.current_chunk_num != update.chunkNum) {
@@ -864,28 +789,30 @@ dashio_ddm_error_code_t ddm_data_ota_update_handler(const dashio_connection_t *d
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 	}
-
+	int send_err;
 	if (!last_chunk) {
 		err = encode_ddm_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
-		int ret = snprintk(send_message_buffer, DDM_MESSAGE_BUFFER, "\t%.12s\tDATA\tOTA\tUPDATE\t%s\n", device_id_str, json_encoded);
-
-		if (ret > 0 && (ssize_t)ret < DDM_MESSAGE_BUFFER) {
-			if (dash_ddm_send_cb != NULL) {
-				LOG_INF("DDM TX:\n%s", send_message_buffer);
-				dash_ddm_send_cb(send_message_buffer, dash_connection);
-			}
-			float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
-			ddm_send_ota_status_percent(percent, dash_connection);
-			return DASHIO_DATA_CONTINUE;
+		send_err = dashio_send_ota_update(dash_connection, json_encoded);
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
 		}
+
+		float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
+		send_err = dashio_send_ota_status_percent(dash_connection, percent);
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
+		return DASHIO_DATA_CONTINUE;
 	} else {
-		ddm_send_ota_status_msg("Success", dash_connection);
-		return DASHIO_DATA_FINISHED;
+		send_err = dashio_send_ota_status_msg(dash_connection, "Success");
+		if (send_err) {
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
 	}
-	return DASHIO_DATA_REQUEST_ERROR;
+	return DASHIO_DATA_FINISHED;
 }
 
 dashio_ddm_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)

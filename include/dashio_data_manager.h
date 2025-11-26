@@ -16,6 +16,7 @@
 #include <dashio_controls.h>
 #include <dashio.h>
 #include <dashio_ota_flash_manager.h>
+#include <dashio_internals.h>
 
 #ifdef __cplusplus
 extern "C" {

@@ -14,6 +14,10 @@
 
 LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 
+// FNV-1a 64-bit parameters
+#define FNV_PRIME_64        0x100000001b3ULL
+#define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
+
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 extern k_tid_t dsm_task_tid;
 #endif
@@ -21,65 +25,64 @@ extern k_tid_t dsm_task_tid;
 // Switch-based version that can handle up to 16 chars with length parameter
 uint64_t fnv1a_hash(const char *str, size_t len)
 {
-	uint64_t hash = 0xcbf29ce484222325ULL;
-	const uint64_t prime = 0x100000001b3ULL;
+	uint64_t hash = FNV_OFFSET_BASIS_64;
 
 	switch (len) {
 	case 16:
 		hash ^= (uint8_t)str[15];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 15:
 		hash ^= (uint8_t)str[14];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 14:
 		hash ^= (uint8_t)str[13];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 13:
 		hash ^= (uint8_t)str[12];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 12:
 		hash ^= (uint8_t)str[11];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 11:
 		hash ^= (uint8_t)str[10];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 10:
 		hash ^= (uint8_t)str[9];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 9:
 		hash ^= (uint8_t)str[8];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 8:
 		hash ^= (uint8_t)str[7];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 7:
 		hash ^= (uint8_t)str[6];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 6:
 		hash ^= (uint8_t)str[5];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 5:
 		hash ^= (uint8_t)str[4];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 4:
 		hash ^= (uint8_t)str[3];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 3:
 		hash ^= (uint8_t)str[2];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 2:
 		hash ^= (uint8_t)str[1];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 1:
 		hash ^= (uint8_t)str[0];
-		hash *= prime; // fallthrough
+		hash *= FNV_PRIME_64; // fallthrough
 	case 0:
 		break;
 	default:
 		// For strings longer than 16, fall back to loop
 		for (size_t i = 0; i < len; ++i) {
 			hash ^= (uint8_t)str[i];
-			hash *= prime;
+			hash *= FNV_PRIME_64;
 		}
 		break;
 	}

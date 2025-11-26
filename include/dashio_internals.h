@@ -319,6 +319,18 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    const char *line_name, char *result_msg,
 				    ssize_t result_msg_len);
 
+int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len);
+
+int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len);
+
+int make_ota_svr_upd_msg(const char *json, char *result_msg, ssize_t result_msg_len);
+
+int make_ota_svr_info_msg(const char *json, char *result_msg, ssize_t result_msg_len);
+
+int make_ota_request_msg(const char *json, char *result_msg, ssize_t result_msg_len);
+
+int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_len);
+
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, char *buffer,
 			    size_t buffer_size);
@@ -569,6 +581,18 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 			   const char *password);
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_DATA_CONTROL)
+
+int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent);
+int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *msg);
+int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection,
+			  dashio_ddm_error_code_t ddm_err);
+int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json);
+int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json);
+int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json);
+int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, const char *json);
+
+#endif
 #ifdef __cplusplus
 }
 #endif

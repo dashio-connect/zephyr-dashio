@@ -536,11 +536,11 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 		send_message_internal(status_messages[i]);
 	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-	send_table_status();
+	dashio_send_table_status();
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-	send_chart_status();
+	dashio_send_chart_status();
 #endif
 }
 
@@ -1789,7 +1789,7 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-int send_table_data(dashio_table_control_t *table)
+int dashio_send_table_data(dashio_table_control_t *table)
 {
 	for (uint8_t i = 0; i < table->row_count; i++) {
 		int err = wait_for_all_connections_free(K_MSEC(500));
@@ -1811,7 +1811,7 @@ int send_table_data(dashio_table_control_t *table)
 	return 0;
 }
 
-void send_table_status(void)
+void dashio_send_table_status(void)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
 		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
@@ -1822,7 +1822,7 @@ void send_table_status(void)
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-int send_chart_data(dashio_chart_control_t *chart)
+int dashio_send_chart_data(dashio_chart_control_t *chart)
 {
 	for (uint8_t i = 0; i < chart->line_count; i++) {
 		int err = wait_for_all_connections_free(K_MSEC(500));
@@ -1844,7 +1844,7 @@ int send_chart_data(dashio_chart_control_t *chart)
 	return 0;
 }
 
-void send_chart_status(void)
+void dashio_send_chart_status(void)
 {
 	for (uint8_t i = 0; i < dashio_charts.count; i++) {
 		if (dashio_charts.count && dashio_charts.charts[i]->line_count) {
@@ -1852,4 +1852,149 @@ void send_chart_status(void)
 		}
 	}
 }
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_DATA_CONTROL)
+
+int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent)
+{
+
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
+	message_pool[DASH_SMALL_MSG].message_length = make_ota_status_percent_msg(percent, message_pool[DASH_SMALL_MSG].message,
+		DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *msg)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
+	message_pool[DASH_SMALL_MSG].message_length = make_ota_status_msg(msg, message_pool[DASH_SMALL_MSG].message,
+		DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashio_ddm_error_code_t ddm_err)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
+	message_pool[DASH_SMALL_MSG].message_length = make_ota_err_msg(ddm_err, message_pool[DASH_SMALL_MSG].message,
+		DASHIO_MSG_SIZE_SMALL);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_svr_upd_msg(json, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_svr_info_msg(json, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_request_msg(json, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
+int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, const char *json)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_update_msg(json, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
 #endif

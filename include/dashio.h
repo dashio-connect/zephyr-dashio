@@ -395,7 +395,7 @@ typedef struct {
 
 typedef struct {
 	dashio_controls_t data_type; // CGF, MDB, OTA
-	dashio_controls_t msg_type;  // REQUEST, GET, UPDATE, SVR_INFO, SVR_UPD, ERR
+	dashio_controls_t msg_type;  // REQUEST, GET, UPDATE, SVR_INFO, SVR_UPD
 	char *json;
 	char *data;
 } dashio_data_updater_t;
@@ -1102,8 +1102,6 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
  * @param control_id String identifying the time graph control
  * @param line_id String identifying the specific line to delete
  * @param line_name Display name of the line to delete
- * @param text_color Color of the line to delete
- * @param axis_side Axis side of the line to delete ('L' for left, 'R' for right)
  *
  * @return 0 on success, error code otherwise
  */

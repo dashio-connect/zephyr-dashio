@@ -6,6 +6,7 @@
 #include <math.h>
 #include <dashio_defines.h>
 #include <dashio_internals.h>
+#include <dashio_data_manager.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f
 
@@ -803,3 +804,52 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 			       dashio_device.device_id, control_id, line_id, line_name);
 	return written;
 }
+
+int make_data_msg(const char *data_type, const char *message_type, const char *json,
+		  char *result_msg, ssize_t result_msg_len)
+{
+	int written = snprintk(result_msg, result_msg_len,
+			       "\t%.12s\tDATA\t%s\t%s\t%s\n", dashio_device.device_id, data_type, message_type, json);
+	return written;
+}
+
+int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("OTA", "STATUS", msg);
+}
+
+int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len)
+{
+	int written = snprintk(result_msg, result_msg_len,
+			       "\t%.12s\tDATA\tOTA\tSTATUS\t%.1f\n", dashio_device.device_id, (double)percent);
+	return written;
+}
+
+int make_ota_err_msg(dashio_ddm_error_code_t err, char *result_msg, ssize_t result_msg_len)
+{
+	int written = snprintk(result_msg, result_msg_len,
+			       "\t%.12s\tDATA\tOTA\tERR\t%d\n", dashio_device.device_id, err);
+	return written;
+}
+
+int make_ota_svr_upd_msg(const char *json, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("OTA", "SVR_UPD", json);
+}
+
+int make_ota_svr_info_msg(const char *json, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("OTA", "SVR_INFO", json);
+}
+
+int make_ota_request_msg(const char *json, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("OTA", "REQUEST", json);
+}
+
+int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("OTA", "UPDATE", json);
+}
+
+
