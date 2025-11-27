@@ -1922,7 +1922,7 @@ int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, con
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
@@ -1942,7 +1942,7 @@ int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, co
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
@@ -1962,7 +1962,7 @@ int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, con
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
@@ -1982,7 +1982,7 @@ int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, cons
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 

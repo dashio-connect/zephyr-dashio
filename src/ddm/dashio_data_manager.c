@@ -43,6 +43,8 @@ char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
 
 static size_t data_control_buffer_offset = 0;
 
+extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
+
 void set_data_transfer_state(ddm_data_transfer_state_t state)
 {
 	data_control_process_state.transfer_state = state;
@@ -542,7 +544,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 	int send_err = dashio_send_ota_svr_upd(json_encoded, &svr_conn);
 
 	if (send_err) {
-		return DASHIO_DATA_REQUEST_ERROR
+		return DASHIO_DATA_REQUEST_ERROR;
 	}
 
 	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
@@ -566,7 +568,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 	}
 	dashio_ddm_json_ota_svr_upd_tx_t svr_upd_response;
 
-	svr_upd_response.devType = device_type_str;
+	svr_upd_response.devType = dashio_device.device_type;
 	svr_upd_response.fwVersion = svr_upd_fw_version;
 	svr_upd_response.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	svr_upd_response.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
@@ -625,7 +627,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
-		send_err = dashio_send_ota_svr_upd(&svr_con, json_encoded);
+		send_err = dashio_send_ota_svr_upd(&svr_conn, json_encoded);
 		if (send_err) {
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
@@ -649,7 +651,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *
 dashio_ddm_error_code_t ddm_data_ota_send_svr_info(void)
 {
 	dashio_ddm_json_ota_svr_info_tx_t svr_info_tx;
-	svr_info_tx.devType = device_type_str;
+	svr_info_tx.devType = dashio_device.device_type;
 	svr_info_tx.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	svr_info_tx.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
 	dashio_ddm_error_code_t err = encode_ddm_svr_info_tx(&svr_info_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
@@ -849,7 +851,7 @@ dashio_ddm_error_code_t process_ddm_message(dashio_ddm_msg_t *ddm_msg)
 	case DASHIO_DATA_TYPE_OTA:
 		err = parse_ota(ddm_msg->data_message_type, ddm_msg->json_str, &ddm_msg->dash_connection);
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
-			ddm_send_ota_error(err, &ddm_msg->dash_connection);
+			dashio_send_ota_error(&ddm_msg->dash_connection, err);
 		}
 		break;
 	case DASHIO_DATA_TYPE_CGF:
@@ -907,7 +909,7 @@ int send_ddm_msg(const char *data_type_str, const char *data_message_type_str, c
 	msg->data_type = parse_dashio_control(data_type_str);
 	msg->data_message_type = parse_dashio_control(data_message_type_str);
 	safe_string_copy(msg->json_str, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
-	dashio_connection_copy(dash_connection, &msg->dash_connection);
+	dashio_conn_copy(dash_connection, &msg->dash_connection);
 
 	// Put only the index into the queue
 	int ret = k_msgq_put(&ddm_rx_queue, &slot_index, K_MSEC(500));
