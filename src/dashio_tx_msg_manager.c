@@ -96,12 +96,12 @@ bool has_cfg_3 = false;
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 extern dashio_table_registry_t dashio_tables;
-void send_table_status(void);
+void dashio_send_table_status(void);
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
 extern dashio_chart_registry_t dashio_charts;
-void send_chart_status(void);
+void dashio_send_chart_status(void);
 #endif
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
