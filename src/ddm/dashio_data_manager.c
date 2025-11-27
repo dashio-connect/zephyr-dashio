@@ -1,4 +1,3 @@
-
 #include <zephyr/logging/log.h>
 #include <app_version.h>
 #include <string.h>
@@ -515,7 +514,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	if (strcmp(svr_info.devType, device_type_str) != 0) {
+	if (strcmp(svr_info.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
 	if (strcmp(svr_info.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
@@ -532,7 +531,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, svr_info.fwVersion, strlen(svr_info.fwVersion));
 
 	dashio_ddm_json_ota_svr_upd_tx_t request_svr_upd;
-	request_svr_upd.devType = device_type_str;
+	request_svr_upd.devType = dashio_device.device_type;
 	request_svr_upd.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	request_svr_upd.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
 	request_svr_upd.fwVersion = svr_upd_fw_version;
