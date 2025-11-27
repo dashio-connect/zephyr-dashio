@@ -397,8 +397,6 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst)
 			safe_strdup(src->control_data.dashio_data.data);
 		dst->control_data.dashio_data.json =
 			safe_strdup(src->control_data.dashio_data.json);
-		dst->control_data.dashio_data.req_id =
-			safe_strdup(src->control_data.dashio_data.req_id);
 		dst->control_data.dashio_data.data_type = src->control_data.dashio_data.data_type;
 		dst->control_data.dashio_data.msg_type = src->control_data.dashio_data.msg_type;
 		break;
