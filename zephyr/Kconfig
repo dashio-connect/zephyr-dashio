@@ -161,8 +161,8 @@ if DASHIO
 		config DASHIO_DATA_OTA
 			bool "Enable Over The Air updates"
 			default n
-			select IMG_MANAGER
-			select MCUBOOT_IMG_MANAGER
+			imply IMG_MANAGER
+			imply MCUBOOT_IMG_MANAGER
 			select IMG_ERASE_PROGRESSIVELY
 			select STREAM_FLASH
 			select MPU_ALLOW_FLASH_WRITE
