@@ -286,7 +286,6 @@ void dashio_rx_msg_free(dashio_rx_msg_t *msg)
 		k_free(msg->control_data.text);
 		break;
 	case DASHIO_CONTROL_DATA:
-		k_free(msg->control_data.dashio_data.req_id);
 		k_free(msg->control_data.dashio_data.json);
 		k_free(msg->control_data.dashio_data.data);
 		break;
