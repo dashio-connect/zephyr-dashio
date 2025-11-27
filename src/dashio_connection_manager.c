@@ -331,29 +331,29 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 	// Add this for debugging - clears all settings
 	// settings_delete("dashio_cfg");
-	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_DEVICE_ID_LEN);
+	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);
 	if (err) {
 		LOG_ERR("Unable to get hardware device ID");
 		return err;
 	}
 
-	snprintk(dashio_device.device_type, DASHIO_DEVICE_TYPE_LEN, "%s", device_type);
+	snprintk(dashio_device.device_type, DASHIO_MAX_DEVICE_TYPE_LEN, "%s", device_type);
 
 	int ret = dashio_format_layout_revisions(dashio_device.config_revision_str,
-						 DASHIO_CFG_REV_LEN);
+						 DASHIO_MAX_CFG_REV_LEN);
 	if (!ret) {
-		snprintk(dashio_device.config_revision_str, DASHIO_CFG_REV_LEN, "%d", 0);
+		snprintk(dashio_device.config_revision_str, DASHIO_MAX_CFG_REV_LEN, "%d", 0);
 	}
 	dashio_device.device_id_hash = fnv1a_hash(
-		dashio_device.device_id, DASHIO_DEVICE_ID_LEN - 1); // Don't include the null
+		dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN - 1); // Don't include the null
 
-	ret = dashio_load_device_name(dashio_device.device_name, DASHIO_DEVICE_NAME_LEN);
+	ret = dashio_load_device_name(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN);
 	if (ret <= 0) {
 		ret = dashio_save_device_name(device_name, strlen(device_name));
 		if (!ret) {
 			return ret;
 		}
-		snprintk(dashio_device.device_name, DASHIO_DEVICE_NAME_LEN, "%s", device_name);
+		snprintk(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN, "%s", device_name);
 	}
 
 	dashio_message_system_init();
