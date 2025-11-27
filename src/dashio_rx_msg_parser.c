@@ -256,6 +256,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 				parse_dashio_control(dm->msg_tokens[3]);
 			rx_msg->control_data.dashio_data.data_type =
 				parse_dashio_control(dm->msg_tokens[2]);
+			break;
 		default:
 			return -EBADMSG;
 		}

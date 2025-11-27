@@ -321,6 +321,8 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    const char *line_name, char *result_msg,
 				    ssize_t result_msg_len);
 
+int make_ota_err_msg(dashio_ddm_error_code_t err, char *result_msg, ssize_t result_msg_len);
+
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len);
 
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len);
