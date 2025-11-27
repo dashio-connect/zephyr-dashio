@@ -542,7 +542,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 		return err;
 	}
 
-	int send_err = dashio_send_ota_svr_upd(json_encoded, &svr_conn);
+	int send_err = dashio_send_ota_svr_upd(&svr_conn, json_encoded);
 
 	if (send_err) {
 		return DASHIO_DATA_REQUEST_ERROR;
