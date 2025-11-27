@@ -13,7 +13,9 @@
 #include <zephyr/zbus/zbus.h>
 #include <time.h>
 #include <dashio_controls.h>
-
+#if defined(CONFIG_DASHIO_DATA_CONTROL)
+	#include <dashio_data_manager.h>
+#endif
 #if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 #include <psa/protected_storage.h>
 

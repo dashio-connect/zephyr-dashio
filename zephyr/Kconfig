@@ -169,7 +169,9 @@ if DASHIO
 			select BOOTLOADER_MCUBOOT
 #			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
 			help
-				Enable Over The Air updates.
+				Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
+				MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.
+				And have two equal sized partitions setup to alternate between subsequent flash updates.
 
 		config DASHIO_OTA_MANUFACTURER_ID
 			string "Device Manufacturer ID"
