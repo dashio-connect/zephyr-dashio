@@ -435,7 +435,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	}
 	uint32_t target_mask = (1 << DASHIO_MQTT_CONN);
 	mark_connections_busy(target_mask);
-	dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_ANNOUNCE;
+	dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
 	message_pool[DASH_SMALL_MSG].message_length =
@@ -1779,7 +1779,7 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 			       CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
 	dashio_conn_mqtt_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection,
-			      DASHIO_MQTT_ALARM);
+			      DASHIO_MQTT_MSG_ALARM);
 	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
 		return err;

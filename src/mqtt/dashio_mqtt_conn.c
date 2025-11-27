@@ -73,7 +73,7 @@ dashio_rx_msg_t mqtt_msg;
 
 static void send_mqtt_event(dashio_event_type mqtt_event)
 {
-	dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_NONE);
+	dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_MSG_NONE);
 	send_event(&mqtt_msg, dashio_device.device_id_hash, DASHIO_EVENT_MQTT, mqtt_event);
 }
 
@@ -113,7 +113,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
 		if (pub->message.payload.len > 0) {
 			// Initialize connection info once at the start
-			dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_DATA);
+			dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
 
 			uint8_t fragment_buf[256];
 			uint32_t total_bytes_read = 0;
@@ -176,7 +176,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 						dashio_rx_message_reset(&mqtt_parser);
 						dashio_conn_mqtt_init(
 							&mqtt_parser.dashio_connection,
-							DASHIO_MQTT_DATA);
+							DASHIO_MQTT_MSG_DATA);
 
 						remaining = next;
 						remaining_len -= consumed;
@@ -553,13 +553,13 @@ static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
 	/* Create subscription topic: username/device_id/control */
 	if (tx_msg->dashio_to_connection.connection == DASHIO_MQTT_CONN) {
 		switch (tx_msg->dashio_to_connection.connection_id.dash_msg_type) {
-		case DASHIO_MQTT_DATA:
+		case DASHIO_MQTT_MSG_DATA:
 			ret = set_send_data_topic();
 			break;
-		case DASHIO_MQTT_ALARM:
+		case DASHIO_MQTT_MSG_ALARM:
 			ret = set_send_alarm_topic();
 			break;
-		case DASHIO_MQTT_ANNOUNCE:
+		case DASHIO_MQTT_MSG_ANNOUNCE:
 			ret = set_send_announce_topic();
 			break;
 		default:
