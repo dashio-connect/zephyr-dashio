@@ -1815,7 +1815,7 @@ void dashio_send_table_status(void)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
 		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
-			send_table_data(dashio_tables.tables[i]);
+			dashio_send_table_data(dashio_tables.tables[i]);
 		}
 	}
 }
@@ -1848,7 +1848,7 @@ void dashio_send_chart_status(void)
 {
 	for (uint8_t i = 0; i < dashio_charts.count; i++) {
 		if (dashio_charts.count && dashio_charts.charts[i]->line_count) {
-			send_chart_data(dashio_charts.charts[i]);
+			dashio_send_chart_data(dashio_charts.charts[i]);
 		}
 	}
 }
