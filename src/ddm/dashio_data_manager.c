@@ -1,9 +1,11 @@
-#include <dashio_data_manager.h>
+
 #include <zephyr/logging/log.h>
 #include <app_version.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <dashio_data_manager.h>
+#include <dashio_internals.h>
 
 LOG_MODULE_REGISTER(dashio_data_manager, CONFIG_DASHIO_DDM_LOG_LEVEL);
 
