@@ -144,6 +144,7 @@ if DASHIO
 			Enable the DATA control for managed data transfers.
 
 	if DASHIO_DATA_CONTROL
+
 		config DASHIO_DDM_LOG_LEVEL
 			int "DashIO Data Manager log level"
 			default 0
@@ -158,6 +159,8 @@ if DASHIO
 				DDM thread stack size.
 
 		config DASHIO_DATA_OTA
+			bool "Enable Over The Air updates"
+			default n
 			select IMG_MANAGER
 			select MCUBOOT_IMG_MANAGER
 			select IMG_ERASE_PROGRESSIVELY
@@ -165,8 +168,6 @@ if DASHIO
 			select MPU_ALLOW_FLASH_WRITE
 			select BOOTLOADER_MCUBOOT
 			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
-			bool "Enable Over The Air updates"
-			default n
 			help
 				Enable Over The Air updates.
 
