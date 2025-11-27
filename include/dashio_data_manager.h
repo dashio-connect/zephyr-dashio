@@ -12,8 +12,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <dashio_defines.h>
-#include <dashio_controls.h>
+
+#include <dashio.h>
 #include <dashio_ota_flash_manager.h>
 
 #ifdef __cplusplus

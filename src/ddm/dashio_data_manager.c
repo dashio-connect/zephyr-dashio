@@ -1,7 +1,6 @@
 #include <dashio_data_manager.h>
 #include <zephyr/logging/log.h>
 #include <app_version.h>
-#include <dashio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
