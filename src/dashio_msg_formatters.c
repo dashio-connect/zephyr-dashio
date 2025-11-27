@@ -834,22 +834,22 @@ int make_ota_err_msg(dashio_ddm_error_code_t err, char *result_msg, ssize_t resu
 
 int make_ota_svr_upd_msg(const char *json, char *result_msg, ssize_t result_msg_len)
 {
-	return make_data_msg("OTA", "SVR_UPD", json);
+	return make_data_msg("OTA", "SVR_UPD", json, result_msg, result_msg_len);
 }
 
 int make_ota_svr_info_msg(const char *json, char *result_msg, ssize_t result_msg_len)
 {
-	return make_data_msg("OTA", "SVR_INFO", json);
+	return make_data_msg("OTA", "SVR_INFO", json, result_msg, result_msg_len);
 }
 
 int make_ota_request_msg(const char *json, char *result_msg, ssize_t result_msg_len)
 {
-	return make_data_msg("OTA", "REQUEST", json);
+	return make_data_msg("OTA", "REQUEST", json, result_msg, result_msg_len);
 }
 
 int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_len)
 {
-	return make_data_msg("OTA", "UPDATE", json);
+	return make_data_msg("OTA", "UPDATE", json, result_msg, result_msg_len);
 }
 
 
