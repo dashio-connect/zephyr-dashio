@@ -387,7 +387,7 @@ dashio_ddm_error_code_t parse_ddm_svr_upd_rx(char *json_str, dashio_ddm_json_ota
  */
 dashio_ddm_error_code_t encode_ddm_svr_upd_tx(const dashio_ddm_json_ota_svr_upd_tx_t *request, char *json_buf, size_t buf_size);
 
-void ddm_init(const char *device_id, const char *device_type, send_callback_t send_callback);
+void ddm_init(void);
 int send_ddm_msg(const char *data_type_str, const char *data_message_type_str, const char *json_str, const dashio_connection_t *dash_connection);
 int add_to_data_control_buffer(const char *data, size_t length);
 void set_data_transfer_state(ddm_data_transfer_state_t state);
