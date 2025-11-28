@@ -549,7 +549,7 @@ dashio_ddm_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t 
 	}
 
 	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
-	dashio_send_ota_status_percent(percent, &other_conns);
+	dashio_send_ota_status_percent(&other_conns, percent);
 	return DASHIO_DATA_CONTINUE;
 }
 
