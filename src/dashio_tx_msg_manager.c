@@ -1862,7 +1862,7 @@ int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connecti
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
@@ -1882,7 +1882,7 @@ int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, 
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
@@ -1902,7 +1902,7 @@ int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashi
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));
 	if (err) {
-		return;
+		return err;
 	}
 	mark_connections_busy(target_mask);
 
