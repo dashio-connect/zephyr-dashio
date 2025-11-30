@@ -155,7 +155,7 @@ int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len)
     uint8_t dev_id[8];
     ssize_t length;
 
-    if (dashio_device_id_len < 13) {
+    if (dashio_device_id_len < DASHIO_MAX_DEVICE_ID_LEN) {
         printk("Device ID buffer too small: %d\n", dashio_device_id_len);
         return -ENOMEM;
     }
