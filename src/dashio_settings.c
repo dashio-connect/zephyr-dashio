@@ -517,7 +517,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
 		uint32_t target_mask = (1 << tx_message->dashio_to_connection.connection);
 		int rc = sequence_wait_for_connections_free(target_mask, K_MSEC(1000));
 		if (rc != 0) {
-			printk("send message wait for connection timeout");
+			LOG_ERR("send message wait for connection timeout");
 			return -EIO;
 		}
 

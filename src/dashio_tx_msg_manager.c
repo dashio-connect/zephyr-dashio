@@ -565,7 +565,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
 	LOG_INF("CFG MSG: %s", message_pool[DASH_LARGE_MSG].message);
 	send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	return;
+
 	switch (config_number) {
 	case 1:
 		if (has_cfg_1) {
