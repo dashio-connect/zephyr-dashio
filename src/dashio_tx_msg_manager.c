@@ -563,6 +563,7 @@ void dashio_send_config(const dashio_connection_t *dashio_to_connection, const c
 	message_pool[DASH_LARGE_MSG].message_length = make_cfg_msg_hdr(
 		app_id, message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	LOG_INF("CFG MSG: %s", message_pool[DASH_LARGE_MSG].message);
 	send_message_internal(&message_pool[DASH_LARGE_MSG]);
 
 	switch (config_number) {
