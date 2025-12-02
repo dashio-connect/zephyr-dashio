@@ -540,7 +540,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
 		LOG_INF("Sending chunk %d: %d bytes", chunk_num, rc);
 
 		// Add small delay between chunks to prevent overwhelming the connection
-		LIG_INF("CFG CUHNK: %s", tx_message->message);
+		LOG_INF("CFG CUHNK: %s", tx_message->message);
 		send_message_internal(tx_message);
 
 		loaded += rc;
