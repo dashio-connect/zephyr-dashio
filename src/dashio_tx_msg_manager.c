@@ -52,7 +52,7 @@ bool has_cfg_1 = true;
 #if __has_include("config_1.c64")
 const unsigned char config_1[] =
 #include "config_1.c64"
-	""; // Append newline
+	"\n"; // Append newline
 #else
 #pragma message("Warning: config_1.c64 not found")
 const unsigned char config_1[] = "";
@@ -68,7 +68,7 @@ bool has_cfg_2 = true;
 #if __has_include("config_2.c64")
 const unsigned char config_2[] =
 #include "config_2.c64"
-	""; // Append newline
+	"\n"; // Append newline
 #else
 #pragma message("Warning: Config file 2 not found")
 const unsigned char config_2[] = "";
@@ -84,7 +84,7 @@ bool has_cfg_3 = true;
 #if __has_include("config_3.c64")
 const unsigned char config_3[] =
 #include "config_3.c64"
-	""; // Append newline
+	"\n"; // Append newline
 #else
 #pragma message("Warning: Config file 3 not found")
 const unsigned char config_3[] = "";
