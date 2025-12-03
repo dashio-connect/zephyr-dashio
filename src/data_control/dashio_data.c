@@ -46,25 +46,6 @@ void dashio_init_data_control_process_state(dashio_data_transfer_state_t state)
 }
 
 
-
-uint64_t hex_string_to_uint64(char *hex_str)
-{
-	uint64_t result = 0;
-
-	for (int i = 0; i < 16 && hex_str[i]; i++) {
-		result = (result << 4);
-		char c = hex_str[i];
-		if (c >= '0' && c <= '9') {
-			result |= (c - '0');
-		} else if (c >= 'a' && c <= 'f') {
-			result |= (c - 'a' + 10);
-		} else if (c >= 'A' && c <= 'F') {
-			result |= (c - 'A' + 10);
-		}
-	}
-	return result;
-}
-
 // Base64 lookup table: maps ASCII character to 6-bit value + 1
 // Invalid characters remain 0
 // We add 1 to all valid values so 'A' maps to 1 instead of 0

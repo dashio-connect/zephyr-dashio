@@ -40,7 +40,7 @@ extern dashio_data_process_state_t data_control_process_state;
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 extern char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 extern char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
-extern size_t data_control_buffer_offset = 0;
+extern size_t data_control_buffer_offset;
 
 static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 

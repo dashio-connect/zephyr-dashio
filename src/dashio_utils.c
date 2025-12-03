@@ -575,3 +575,22 @@ int sanitize_string(char *dest, const char *src, size_t max_len)
 	dest[j] = '\0';
 	return j;
 }
+
+
+uint64_t hex_string_to_uint64(char *hex_str)
+{
+	uint64_t result = 0;
+
+	for (int i = 0; i < 16 && hex_str[i]; i++) {
+		result = (result << 4);
+		char c = hex_str[i];
+		if (c >= '0' && c <= '9') {
+			result |= (c - '0');
+		} else if (c >= 'a' && c <= 'f') {
+			result |= (c - 'a' + 10);
+		} else if (c >= 'A' && c <= 'F') {
+			result |= (c - 'A' + 10);
+		}
+	}
+	return result;
+}
