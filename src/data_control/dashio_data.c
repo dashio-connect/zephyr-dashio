@@ -2,7 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <dashio_data_manager.h>
+#include <dashio_data.h>
 #include <dashio_internals.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
