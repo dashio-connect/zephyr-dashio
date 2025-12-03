@@ -1,165 +1,418 @@
+/**
+ * @file ota_flash_manager.c
+ * @brief Low-level OTA flash and MCUboot interface implementation
+ */
+
+#include <dashio_ota_flash_manager.h>
+#include <zephyr/kernel.h>
+#include <zephyr/device.h>
+#include <zephyr/storage/flash_map.h>
+#include <zephyr/dfu/mcuboot.h>
+#include <zephyr/sys/reboot.h>
 #include <zephyr/logging/log.h>
-#include <app_version.h>
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <dashio_data_manager.h>
-#include <dashio_internals.h>
 
-LOG_MODULE_REGISTER(dashio_data_manager, CONFIG_DASHIO_DDM_LOG_LEVEL);
+LOG_MODULE_REGISTER(ota_flash_manager, LOG_LEVEL_INF);
 
-#define DDM_MESSAGE_BUFFER  256
-#define MAX_OTA_RETRIES     3
-// FNV-1a 64-bit parameters
-#define FNV_PRIME_64        0x100000001b3ULL
-#define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
-
-K_THREAD_STACK_DEFINE(ddm_stack_area, CONFIG_DASHIO_DDM_STACK_SIZE);
-
-static dashio_ddm_msg_t ddm_msg_pool[DDM_RX_QUEUE_SIZE];
-static bool ddm_msg_pool_used[DDM_RX_QUEUE_SIZE] = {false};
-
-// Mutex to protect the message pool allocation
-K_MUTEX_DEFINE(ddm_msg_pool_mutex);
-
-// Queue holds indices into the message pool, not the messages themselves
-K_MSGQ_DEFINE(ddm_rx_queue, sizeof(int), DDM_RX_QUEUE_SIZE, 4);
-
-static k_tid_t ddm_tid = 0;
-struct k_thread ddm_thread_data;
-
-static char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
-static char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
-static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
 static struct k_work_delayable ota_finalize_work;
 
-void ddm_task_function(void *p1, void *p2, void *p3);
-void ddm_init_data_control_process_state(ddm_data_transfer_state_t state);
+/* Flash area IDs from MCUboot partition layout */
+/* Nordic nRF SDK uses Partition Manager with different naming */
+#ifdef PM_MCUBOOT_PRIMARY_ID
+/* Nordic nRF with partition manager */
+#define FLASH_AREA_IMAGE_0 PM_MCUBOOT_PRIMARY_ID
+#define FLASH_AREA_IMAGE_1 PM_MCUBOOT_SECONDARY_ID
+#else
+/* Standard Zephyr devicetree partitions */
+#define FLASH_AREA_IMAGE_0 FIXED_PARTITION_ID(slot0_partition)
+#define FLASH_AREA_IMAGE_1 FIXED_PARTITION_ID(slot1_partition)
+#endif
 
-/* ==================================== The Data Transfer Buffer ==================================== */
+static bool initialized = false;
 
-ddm_process_state_t data_control_process_state;
-char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
-
-static size_t data_control_buffer_offset = 0;
-
-extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
-
-void set_data_transfer_state(ddm_data_transfer_state_t state)
+ota_result_t ota_flash_init(void)
 {
-	data_control_process_state.transfer_state = state;
+	if (initialized) {
+		return OTA_SUCCESS;
+	}
+
+	/* Verify flash areas are accessible */
+	const struct flash_area *fa;
+
+	if (flash_area_open(FLASH_AREA_IMAGE_0, &fa) != 0) {
+		LOG_ERR("Cannot open slot 0 flash area");
+		return OTA_ERROR_FLASH_INIT;
+	}
+	flash_area_close(fa);
+
+	if (flash_area_open(FLASH_AREA_IMAGE_1, &fa) != 0) {
+		LOG_ERR("Cannot open slot 1 flash area");
+		return OTA_ERROR_FLASH_INIT;
+	}
+	flash_area_close(fa);
+
+	initialized = true;
+	LOG_INF("OTA flash manager initialized");
+
+	return OTA_SUCCESS;
 }
 
-uint64_t hex_string_to_uint64(char *hex_str)
+/**
+ * @brief Check and confirm MCUboot image status on boot
+ * Should be called early in main() or during system init
+ */
+void ota_check_and_confirm_boot(void)
 {
-	uint64_t result = 0;
+    // Initialize OTA flash manager first
+    ota_result_t result = ota_flash_init();
+    if (result != OTA_SUCCESS) {
+        LOG_ERR("Failed to initialize OTA flash: %d", result);
+        return;
+    }
 
-	for (int i = 0; i < 16 && hex_str[i]; i++) {
-		result = (result << 4);
-		char c = hex_str[i];
-		if (c >= '0' && c <= '9') {
-			result |= (c - '0');
-		} else if (c >= 'a' && c <= 'f') {
-			result |= (c - 'a' + 10);
-		} else if (c >= 'A' && c <= 'F') {
-			result |= (c - 'A' + 10);
-		}
-	}
-	return result;
+    // Check if this is a pending/test boot (not yet confirmed)
+    if (ota_mcuboot_is_pending()) {
+        LOG_WRN("Booted into TEST mode - firmware not yet confirmed");
+
+        // Add your validation checks here if needed
+        // For example: check critical subsystems, connectivity, etc.
+        bool firmware_is_good = true;  // Replace with actual checks
+
+        if (firmware_is_good) {
+            LOG_INF("Firmware validation passed, confirming image...");
+            result = ota_mcuboot_confirm_image();
+
+            if (result == OTA_SUCCESS) {
+                LOG_INF("Firmware confirmed successfully");
+            } else {
+                LOG_ERR("Failed to confirm firmware: %d", result);
+            }
+        } else {
+            LOG_ERR("Firmware validation failed - will revert on next boot");
+            // Optionally trigger immediate reboot to revert faster
+            // sys_reboot(SYS_REBOOT_WARM);
+        }
+    } else if (ota_mcuboot_is_confirmed()) {
+        LOG_DBG("Running confirmed firmware");
+    } else {
+        LOG_WRN("Unknown MCUboot state");
+    }
+
+    // Log current swap state for debugging
+    char swap_state[32];
+    if (ota_mcuboot_get_swap_state(swap_state, sizeof(swap_state)) == OTA_SUCCESS) {
+        LOG_INF("MCUboot swap state: %s", swap_state);
+    }
 }
 
-// Base64 lookup table: maps ASCII character to 6-bit value + 1
-// Invalid characters remain 0
-// We add 1 to all valid values so 'A' maps to 1 instead of 0
-static const uint8_t base64_lookup[256] = {
-	['A'] = 1,  ['B'] = 2,  ['C'] = 3,  ['D'] = 4,  ['E'] = 5,  ['F'] = 6,  ['G'] = 7,  ['H'] = 8,  ['I'] = 9,  ['J'] = 10, ['K'] = 11, ['L'] = 12, ['M'] = 13, ['N'] = 14, ['O'] = 15, ['P'] = 16,
-	['Q'] = 17, ['R'] = 18, ['S'] = 19, ['T'] = 20, ['U'] = 21, ['V'] = 22, ['W'] = 23, ['X'] = 24, ['Y'] = 25, ['Z'] = 26, ['a'] = 27, ['b'] = 28, ['c'] = 29, ['d'] = 30, ['e'] = 31, ['f'] = 32,
-	['g'] = 33, ['h'] = 34, ['i'] = 35, ['j'] = 36, ['k'] = 37, ['l'] = 38, ['m'] = 39, ['n'] = 40, ['o'] = 41, ['p'] = 42, ['q'] = 43, ['r'] = 44, ['s'] = 45, ['t'] = 46, ['u'] = 47, ['v'] = 48,
-	['w'] = 49, ['x'] = 50, ['y'] = 51, ['z'] = 52, ['0'] = 53, ['1'] = 54, ['2'] = 55, ['3'] = 56, ['4'] = 57, ['5'] = 58, ['6'] = 59, ['7'] = 60, ['8'] = 61, ['9'] = 62, ['+'] = 63, ['/'] = 64,
-	['='] = 65 // Special marker for padding
-};
-
-int add_to_data_control_buffer(const char *data, size_t length)
+static uint8_t slot_to_flash_area(ota_slot_t slot)
 {
-	// Check for null pointer
-	if (data == NULL) {
-		return -EINVAL;
+	switch (slot) {
+	case OTA_SLOT_0:
+		return FLASH_AREA_IMAGE_0;
+	case OTA_SLOT_1:
+		return FLASH_AREA_IMAGE_1;
+	default:
+		return 0xFF;
 	}
-
-	// Check if data will fit in buffer
-	if (data_control_buffer_offset + length > CONFIG_DASHIO_OTA_CHUNK_SIZE) {
-		return -ENOMEM;
-	}
-
-	// Copy data into buffer
-	memcpy(&data_control_buffer[data_control_buffer_offset], data, length);
-	data_control_buffer_offset += length;
-
-	return 0;
 }
 
-ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
+ota_result_t ota_flash_erase_slot(ota_slot_t slot)
 {
-	size_t total_bytes_added = 0;
-
-	// Check for null pointer
-	if (str == NULL) {
-		return -EINVAL;
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
 	}
 
-	// Length must be a multiple of 4
-	if (len % 4 != 0) {
-		return -EINVAL;
+	uint8_t area_id = slot_to_flash_area(slot);
+	if (area_id == 0xFF) {
+		LOG_ERR("Invalid slot: %d", slot);
+		return OTA_ERROR_INVALID_SLOT;
 	}
 
-	// Process in 4-character chunks
-	for (size_t pos = 0; pos < len; pos += 4) {
-		uint8_t six_bit[4] = {0};
-		size_t padding_count = 0;
-		size_t bytes_decoded;
+	const struct flash_area *fa;
+	int ret;
 
-		// Decode each Base64 character to its 6-bit value
-		for (size_t i = 0; i < 4; i++) {
-			uint8_t c = (uint8_t)str[pos + i];
-			uint8_t value = base64_lookup[c];
-
-			if (c == '=') {
-				padding_count++;
-				six_bit[i] = 0; // Padding bits are zero
-			} else if (value == 0) {
-				// Invalid character (not in base64 alphabet)
-				return -EINVAL;
-			} else {
-				six_bit[i] = value - 1; // Subtract 1 to get actual 6-bit value
-			}
-		}
-
-		// Calculate how many bytes will be decoded
-		bytes_decoded = 3 - padding_count;
-
-		// Check if we have enough space in buffer
-		if (data_control_buffer_offset + bytes_decoded > CONFIG_DASHIO_OTA_CHUNK_SIZE) {
-			// Return bytes added so far if any, otherwise error
-			return total_bytes_added > 0 ? (ssize_t)total_bytes_added : -ENOMEM;
-		}
-
-		// Combine the 6-bit values into bytes and add to buffer
-		data_control_buffer[data_control_buffer_offset++] = (six_bit[0] << 2) | (six_bit[1] >> 4);
-		total_bytes_added++;
-
-		if (padding_count <= 1) {
-			data_control_buffer[data_control_buffer_offset++] = (six_bit[1] << 4) | (six_bit[2] >> 2);
-			total_bytes_added++;
-		}
-
-		if (padding_count == 0) {
-			data_control_buffer[data_control_buffer_offset++] = (six_bit[2] << 6) | six_bit[3];
-			total_bytes_added++;
-		}
+	ret = flash_area_open(area_id, &fa);
+	if (ret != 0) {
+		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+		return OTA_ERROR_FLASH_INIT;
 	}
-	return (ssize_t)total_bytes_added;
+
+	LOG_INF("Erasing slot %d (size: %zu bytes)...", slot, fa->fa_size);
+
+	ret = flash_area_erase(fa, 0, fa->fa_size);
+	flash_area_close(fa);
+
+	if (ret != 0) {
+		LOG_ERR("Failed to erase slot %d: %d", slot, ret);
+		return OTA_ERROR_FLASH_ERASE;
+	}
+
+	LOG_INF("Slot %d erased successfully", slot);
+	return OTA_SUCCESS;
 }
+
+ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
+{
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	if (data == NULL || len == 0) {
+		LOG_ERR("Invalid data pointer or length");
+		return OTA_ERROR_INVALID_SIZE;
+	}
+
+	uint8_t area_id = slot_to_flash_area(slot);
+	if (area_id == 0xFF) {
+		LOG_ERR("Invalid slot: %d", slot);
+		return OTA_ERROR_INVALID_SLOT;
+	}
+
+	const struct flash_area *fa;
+	int ret;
+
+	ret = flash_area_open(area_id, &fa);
+	if (ret != 0) {
+		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+		return OTA_ERROR_FLASH_INIT;
+	}
+
+	/* Validate offset and size */
+	if (offset + len > fa->fa_size) {
+		LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)", offset, len, fa->fa_size);
+		flash_area_close(fa);
+		return OTA_ERROR_INVALID_OFFSET;
+	}
+
+	LOG_DBG("Writing %zu bytes to slot %d at offset 0x%x", len, slot, offset);
+
+	ret = flash_area_write(fa, offset, data, len);
+	flash_area_close(fa);
+
+	if (ret != 0) {
+		LOG_ERR("Failed to write to slot %d: %d", slot, ret);
+		return OTA_ERROR_FLASH_WRITE;
+	}
+
+	return OTA_SUCCESS;
+}
+
+ota_result_t ota_flash_read_chunk(ota_slot_t slot, uint32_t offset, uint8_t *data, size_t len)
+{
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	if (data == NULL || len == 0) {
+		LOG_ERR("Invalid data pointer or length");
+		return OTA_ERROR_INVALID_SIZE;
+	}
+
+	uint8_t area_id = slot_to_flash_area(slot);
+	if (area_id == 0xFF) {
+		LOG_ERR("Invalid slot: %d", slot);
+		return OTA_ERROR_INVALID_SLOT;
+	}
+
+	const struct flash_area *fa;
+	int ret;
+
+	ret = flash_area_open(area_id, &fa);
+	if (ret != 0) {
+		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+		return OTA_ERROR_FLASH_INIT;
+	}
+
+	/* Validate offset and size */
+	if (offset + len > fa->fa_size) {
+		LOG_ERR("Read exceeds slot boundary");
+		flash_area_close(fa);
+		return OTA_ERROR_INVALID_OFFSET;
+	}
+
+	ret = flash_area_read(fa, offset, data, len);
+	flash_area_close(fa);
+
+	if (ret != 0) {
+		LOG_ERR("Failed to read from slot %d: %d", slot, ret);
+		return OTA_ERROR_FLASH_READ;
+	}
+
+	return OTA_SUCCESS;
+}
+
+size_t ota_flash_get_slot_size(ota_slot_t slot)
+{
+	uint8_t area_id = slot_to_flash_area(slot);
+	if (area_id == 0xFF) {
+		return 0;
+	}
+
+	const struct flash_area *fa;
+	size_t size = 0;
+
+	if (flash_area_open(area_id, &fa) == 0) {
+		size = fa->fa_size;
+		flash_area_close(fa);
+	}
+
+	return size;
+}
+
+ota_result_t ota_mcuboot_mark_pending(void)
+{
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	int ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
+	if (ret != 0) {
+		LOG_ERR("Failed to mark image as pending: %d", ret);
+		return OTA_ERROR_MCUBOOT;
+	}
+
+	LOG_INF("Image marked as pending for next boot");
+	return OTA_SUCCESS;
+}
+
+ota_result_t ota_mcuboot_confirm_image(void)
+{
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	int ret = boot_write_img_confirmed();
+	if (ret != 0) {
+		LOG_ERR("Failed to confirm image: %d", ret);
+		return OTA_ERROR_MCUBOOT;
+	}
+
+	LOG_INF("Current image confirmed");
+	return OTA_SUCCESS;
+}
+
+ota_result_t ota_mcuboot_swap_and_reboot(void)
+{
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	ota_result_t result = ota_mcuboot_mark_pending();
+	if (result != OTA_SUCCESS) {
+		return result;
+	}
+
+	LOG_WRN("Rebooting to apply firmware update...");
+	k_sleep(K_MSEC(100)); /* Allow log to flush */
+
+	sys_reboot(SYS_REBOOT_WARM);
+
+	/* Should not reach here */
+	return OTA_ERROR_MCUBOOT;
+}
+
+/**
+ * @brief Check if image in slot 1 is marked as pending
+ *
+ * @return true if pending, false otherwise
+ */
+bool ota_mcuboot_is_pending(void)
+{
+	return boot_is_img_confirmed() == 0;
+}
+
+/**
+ * @brief Check if current image is confirmed
+ *
+ * @return true if confirmed, false otherwise
+ */
+bool ota_mcuboot_is_confirmed(void)
+{
+	return boot_is_img_confirmed() == 1;
+}
+
+/**
+ * @brief Get MCUboot swap state information
+ *
+ * @param buf Buffer to receive swap state string
+ * @param buflen Length of buffer
+ * @return OTA_SUCCESS on success, error code otherwise
+ */
+ota_result_t ota_mcuboot_get_swap_state(char *buf, size_t buflen)
+{
+	if (!initialized) {
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+
+	if (buf == NULL || buflen == 0) {
+		return OTA_ERROR_INVALID_SIZE;
+	}
+
+	int swap_type = mcuboot_swap_type();
+	const char *state_str;
+
+	switch (swap_type) {
+	case BOOT_SWAP_TYPE_NONE:
+		state_str = "none";
+		break;
+	case BOOT_SWAP_TYPE_TEST:
+		state_str = "test";
+		break;
+	case BOOT_SWAP_TYPE_PERM:
+		state_str = "permanent";
+		break;
+	case BOOT_SWAP_TYPE_REVERT:
+		state_str = "revert";
+		break;
+	case BOOT_SWAP_TYPE_FAIL:
+		state_str = "fail";
+		break;
+	default:
+		state_str = "unknown";
+		break;
+	}
+
+	snprintf(buf, buflen, "%s", state_str);
+	return OTA_SUCCESS;
+}
+
+// Work handler for finalizing OTA update
+static void ota_finalize_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	LOG_INF("Finalizing OTA update...");
+
+	// Mark the image as pending and reboot
+	ota_result_t result = ota_mcuboot_swap_and_reboot();
+
+	if (result != OTA_SUCCESS) {
+		LOG_ERR("Failed to finalize OTA update: %d", result);
+		data_control_process_state.transfer_state = DDM_TRANSFER_ERROR;
+	}
+
+	// If we reach here, the reboot failed
+	LOG_ERR("Reboot failed - this should not happen");
+}
+
+void dashio_ota_init(void)
+{
+	// Initialize OTA flash manager
+	ota_result_t result = ota_flash_init();
+	if (result != OTA_SUCCESS) {
+		LOG_ERR("Failed to initialize OTA flash: %d", result);
+	}
+
+	// Initialize delayed work for OTA finalization
+	k_work_init_delayable(&ota_finalize_work, ota_finalize_work_handler);
+}
+
 
 dashio_ddm_error_code_t parse_ddm_request_rx(char *json_str, dashio_ddm_json_ota_request_rx_t *request)
 {
@@ -381,24 +634,6 @@ dashio_ddm_error_code_t encode_ddm_svr_upd_tx(const dashio_ddm_json_ota_svr_upd_
 	return DASHIO_DATA_CONTINUE;
 }
 
-// Work handler for finalizing OTA update
-static void ota_finalize_work_handler(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	LOG_INF("Finalizing OTA update...");
-
-	// Mark the image as pending and reboot
-	ota_result_t result = ota_mcuboot_swap_and_reboot();
-
-	if (result != OTA_SUCCESS) {
-		LOG_ERR("Failed to finalize OTA update: %d", result);
-		data_control_process_state.transfer_state = DDM_TRANSFER_ERROR;
-	}
-
-	// If we reach here, the reboot failed
-	LOG_ERR("Reboot failed - this should not happen");
-}
-
 void ddm_init_data_control_process_state(ddm_data_transfer_state_t state)
 {
 	data_control_process_state.current_chunk_num = 1;
@@ -407,23 +642,6 @@ void ddm_init_data_control_process_state(ddm_data_transfer_state_t state)
 	data_control_process_state.transfer_state = state;
 }
 
-void ddm_init(void)
-{
-	ddm_init_data_control_process_state(DDM_TRANSFER_IDLE);
-
-	// Initialize OTA flash manager
-	ota_result_t result = ota_flash_init();
-	if (result != OTA_SUCCESS) {
-		LOG_ERR("Failed to initialize OTA flash: %d", result);
-	}
-
-	// Initialize delayed work for OTA finalization
-	k_work_init_delayable(&ota_finalize_work, ota_finalize_work_handler);
-	ddm_tid = k_thread_create(&ddm_thread_data, ddm_stack_area, K_THREAD_STACK_SIZEOF(ddm_stack_area), ddm_task_function, NULL, NULL, NULL, DDM_PRIORITY, 0, K_NO_WAIT);
-#if IS_ENABLED(CONFIG_THREAD_NAME)
-	k_thread_name_set(ddm_tid, "DashIO Connection Manager");
-#endif
-}
 
 /**
  * @brief Compare a version string against defined version macros
@@ -843,122 +1061,4 @@ dashio_ddm_error_code_t parse_ota(dashio_controls_t data_message_type, const cha
 		break;
 	}
 	return err;
-}
-
-dashio_ddm_error_code_t process_ddm_message(dashio_ddm_msg_t *ddm_msg)
-{
-	dashio_ddm_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
-	switch (ddm_msg->data_type) {
-	case DASHIO_DATA_TYPE_OTA:
-		err = parse_ota(ddm_msg->data_message_type, ddm_msg->json_str, &ddm_msg->dash_connection);
-		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
-			dashio_send_ota_error(&ddm_msg->dash_connection, err);
-		}
-		break;
-	case DASHIO_DATA_TYPE_CGF:
-	case DASHIO_DATA_TYPE_MDB:
-	default:
-		LOG_INF("data_type: %d, Not yet supported.", ddm_msg->data_type);
-		break;
-	}
-
-	return err;
-}
-
-// Allocate a message slot from the pool
-static int allocate_msg_slot(void)
-{
-	k_mutex_lock(&ddm_msg_pool_mutex, K_FOREVER);
-
-	for (int i = 0; i < DDM_RX_QUEUE_SIZE; i++) {
-		if (!ddm_msg_pool_used[i]) {
-			ddm_msg_pool_used[i] = true;
-			k_mutex_unlock(&ddm_msg_pool_mutex);
-			return i;
-		}
-	}
-
-	k_mutex_unlock(&ddm_msg_pool_mutex);
-	return -1; // No free slots
-}
-
-// Free a message slot back to the pool
-static void free_ddm_msg_slot(int slot_index)
-{
-	if (slot_index < 0 || slot_index >= DDM_RX_QUEUE_SIZE) {
-		return;
-	}
-
-	k_mutex_lock(&ddm_msg_pool_mutex, K_FOREVER);
-
-	// Mark slot as available
-	ddm_msg_pool_used[slot_index] = false;
-
-	k_mutex_unlock(&ddm_msg_pool_mutex);
-}
-
-int send_ddm_msg(const char *data_type_str, const char *data_message_type_str, const char *json_str, const dashio_connection_t *dash_connection)
-{
-	// Allocate a slot from the message pool
-	int slot_index = allocate_msg_slot();
-	if (slot_index < 0) {
-		return -ENOMEM; // No free slots available
-	}
-
-	// Initialize the message in the allocated slot
-	dashio_ddm_msg_t *msg = &ddm_msg_pool[slot_index];
-	msg->data_type = parse_dashio_control(data_type_str);
-	msg->data_message_type = parse_dashio_control(data_message_type_str);
-	safe_string_copy(msg->json_str, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
-	dashio_conn_copy(dash_connection, &msg->dash_connection);
-
-	// Put only the index into the queue
-	int ret = k_msgq_put(&ddm_rx_queue, &slot_index, K_MSEC(500));
-	if (ret != 0) {
-		// Send failed - free the slot
-		free_ddm_msg_slot(slot_index);
-	}
-	return ret;
-}
-
-// Function to receive messages from the queue
-int receive_rx_msg_from_ddm(dashio_ddm_msg_t **msg, k_timeout_t timeout)
-{
-	int slot_index;
-
-	// Get the index from the queue
-	int ret = k_msgq_get(&ddm_rx_queue, &slot_index, timeout);
-	if (ret != 0) {
-		return ret;
-	}
-
-	// Return pointer to the message in the pool
-	*msg = &ddm_msg_pool[slot_index];
-	return 0;
-}
-
-// Function to free the message after processing
-void free_received_ddm_msg(dashio_ddm_msg_t *msg)
-{
-	// Calculate the slot index from the message pointer
-	int slot_index = msg - ddm_msg_pool;
-	free_ddm_msg_slot(slot_index);
-}
-
-void ddm_task_function(void *p1, void *p2, void *p3)
-{
-	ARG_UNUSED(p1);
-	ARG_UNUSED(p2);
-	ARG_UNUSED(p3);
-
-	LOG_DBG("Dashio Data Manager Thread started");
-
-	dashio_ddm_msg_t *rx_ddm_message;
-
-	while (receive_rx_msg_from_ddm(&rx_ddm_message, K_FOREVER) == 0) {
-		process_ddm_message(rx_ddm_message); /* Process the message */
-		data_control_buffer_offset = 0;
-		free_received_ddm_msg(rx_ddm_message); /* Clean up */
-	}
-	return;
 }

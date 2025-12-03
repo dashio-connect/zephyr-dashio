@@ -393,12 +393,12 @@ typedef struct {
 	char *country_code; // only used for wifi
 } dashio_credentials_t;
 
-typedef struct {
-	dashio_controls_t data_type; // CGF, MDB, OTA
-	dashio_controls_t msg_type;  // REQUEST, GET, UPDATE, SVR_INFO, SVR_UPD
-	char *json;
-	char *data;
-} dashio_data_updater_t;
+typedef struct dashio_data_msg {
+	dashio_controls_t data_type;
+	dashio_controls_t data_message_type;
+	char json_str[DASHIO_MAX_JSON_DECODE_LEN];
+	dashio_connection_t dash_connection;
+} dashio_data_msg_t;
 
 typedef struct {
 	uint64_t device_id_hash;  // Device_id hash
@@ -410,7 +410,7 @@ typedef struct {
 		dashio_cfg_request_msg_t cfg_request; // CFG
 		dashio_credentials_t credentials;     // DASHIO, WIFI
 		dashio_event_type dashio_event;       // MQTT, WIFI, NET, BLE EVENTs
-		dashio_data_updater_t dashio_data;    // DATA
+		dashio_data_msg_t dashio_data;        // DATA
 		float rx_float_value;                 // KNOB, SLDR
 		char *text;                           // TEXT, CLR, NAME
 		int rx_int_value;                     // SLCTR

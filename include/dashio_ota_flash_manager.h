@@ -9,10 +9,150 @@
 #ifndef OTA_FLASH_MANAGER_H
 #define OTA_FLASH_MANAGER_H
 
+#include <zephyr/data/json.h>
 #include <zephyr/kernel.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <dashio.h>
+
+/* ==================================== JSON Structs ==================================== */
+typedef struct dashio_ddm_json_ota_request_rx {
+	char *appID;     // required
+	char *action;    // required - "INFO", "UPD", "DASH"
+	char *devType;   // required - must match this device type
+	char *fwVersion; // optional
+	char *manuID;    // optional
+	char *modelID;   // optional
+	int size;        // optional - size in bytes
+	int numChunks;   // optional
+} dashio_ddm_json_ota_request_rx_t;
+
+static const struct json_obj_descr dashio_ddm_json_request_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, appID, JSON_TOK_STRING),   JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, action, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, devType, JSON_TOK_STRING), JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, fwVersion, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, manuID, JSON_TOK_STRING),  JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, modelID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, size, JSON_TOK_NUMBER),    JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_rx, numChunks, JSON_TOK_NUMBER),
+};
+
+typedef struct dashio_ddm_json_ota_request_tx {
+	char *appID;     // required
+	char *action;    // required - "INFO", "UPD", "DASH"
+	char *fwVersion; // optional
+	char *manuID;    // optional
+	char *modelID;   // optional
+	int chunkSize;   // required
+} dashio_ddm_json_ota_request_tx_t;
+
+static const struct json_obj_descr dashio_ddm_json_request_tx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, appID, JSON_TOK_STRING),     JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, action, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, fwVersion, JSON_TOK_STRING), JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, manuID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, modelID, JSON_TOK_STRING),   JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_request_tx, chunkSize, JSON_TOK_NUMBER),
+};
+
+typedef struct dashio_ddm_json_get_rx {
+	char *appID;   // required
+	char *devType; // (optional) device type and will only be
+		       // checked if it is included in the JSON
+	int chunkNum; // required
+} dashio_ddm_json_get_rx_t;
+
+static const struct json_obj_descr dashio_ddm_json_get_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_rx, appID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_rx, devType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_rx, chunkNum, JSON_TOK_NUMBER),
+};
+
+typedef struct dashio_ddm_json_get_tx {
+	char *appID;                          //
+	char *dataType;                       // (optional) defines different types of data
+					      // subtypes to be transferred. e.g. Modbus = MDB
+	int chunkNum;                         // required
+	int numChunks;                        // required
+	const char hash[DASHIO_MAX_HASH_LEN]; // optional
+} dashio_ddm_json_get_tx_t;
+
+static const struct json_obj_descr dashio_ddm_json_get_tx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_tx, appID, JSON_TOK_STRING),    JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_tx, dataType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_tx, chunkNum, JSON_TOK_NUMBER), JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_tx, numChunks, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_get_tx, hash, JSON_TOK_STRING),
+};
+
+typedef struct dashio_ddm_json_update_rx {
+	char *appID;    //
+	int chunkNum;   // required
+	char *dataType; // (optional) defines different subtypes
+			// types of data to be transferred. e.g.
+			// Modbus uses "MS", "DM", "DC.
+	char *hash;     // optional
+} dashio_ddm_json_update_rx_t;
+
+static const struct json_obj_descr dashio_ddm_json_upd_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_rx, appID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_rx, chunkNum, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_rx, dataType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_rx, hash, JSON_TOK_STRING),
+};
+
+typedef struct dashio_ddm_json_update_tx {
+	char *appID;  // required
+	int chunkNum; // required (typically the last received chunkNumber plus 1)
+} dashio_ddm_json_update_tx_t;
+
+static const struct json_obj_descr dashio_ddm_json_upd_tx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_tx, appID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_update_tx, chunkNum, JSON_TOK_NUMBER),
+};
+
+typedef struct dashio_ddm_json_ota_svr_info_rx {
+	char *devType;   // required
+	char *fwVersion; // required
+	char *manuID;    // required
+	char *modelID;   // required
+	int size;        // required
+} dashio_ddm_json_ota_svr_info_rx_t;
+
+static const struct json_obj_descr dashio_ddm_json_ota_svr_info_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_rx, devType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_rx, fwVersion, JSON_TOK_STRING), JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_rx, manuID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_rx, modelID, JSON_TOK_STRING),   JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_rx, size, JSON_TOK_NUMBER),
+};
+
+typedef struct dashio_ddm_json_ota_svr_info_tx {
+	char *devType; // required
+	char *manuID;  // required
+	char *modelID; // required
+} dashio_ddm_json_ota_svr_info_tx_t;
+
+static const struct json_obj_descr dashio_ddm_json_ota_svr_info_tx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_tx, devType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_tx, manuID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_info_tx, modelID, JSON_TOK_STRING),
+};
+
+typedef struct dashio_ddm_json_ota_svr_upd_rx {
+	int chunkNum; // required (typically the last received chunkNumber plus 1)
+	char *hash;   // optional
+} dashio_ddm_json_ota_svr_upd_rx_t;
+
+static const struct json_obj_descr dashio_ddm_json_svr_upd_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_rx, chunkNum, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_rx, hash, JSON_TOK_STRING),
+};
+
+typedef struct dashio_ddm_json_ota_svr_upd_tx {
+	char *devType;   // required
+	char *fwVersion; // required
+	char *manuID;    // required
+	char *modelID;   // required
+	int chunkNum;    // required
+} dashio_ddm_json_ota_svr_upd_tx_t;
+
+static const struct json_obj_descr dashio_ddm_json_svr_upd_tx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_tx, devType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_tx, fwVersion, JSON_TOK_STRING), JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_tx, manuID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_tx, modelID, JSON_TOK_STRING),   JSON_OBJ_DESCR_PRIM(struct dashio_ddm_json_ota_svr_upd_tx, chunkNum, JSON_TOK_NUMBER),
+};
 
 /**
  * @brief Flash slot identifiers
@@ -151,4 +291,9 @@ bool ota_mcuboot_is_confirmed(void);
  */
 ota_result_t ota_mcuboot_get_swap_state(char *buf, size_t buflen);
 
+void dashio_ota_init(void);
+void ota_check_and_confirm_boot(void);
+dashio_ddm_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection);
+
 #endif /* OTA_FLASH_MANAGER_H */
+

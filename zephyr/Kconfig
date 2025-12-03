@@ -86,6 +86,13 @@ if DASHIO
 		help
 			Allow the App to reset the device.
 
+	config DASHIO_APP_FACTORY_RESET
+		bool "Allow dashio app to factory reset device"
+		default false
+		help
+			Allow the App to factory reset the device.
+			This will erase flash and reset settings to factory defaults.
+
 	config DASHIO_MAX_TX_MESSAGE_LENGTH
 		int "Max message transmit length"
 		default 1024
@@ -137,42 +144,22 @@ if DASHIO
 		help
 			Layout revision number for 3 column screen configs.
 
-	config DASHIO_DATA_CONTROL
-		bool "Enable the DATA control for managed data transfers."
+	config DASHIO_DATA_OTA
+		bool "Enable Over The Air updates"
 		default n
-		help
-			Enable the DATA control for managed data transfers.
-
-	if DASHIO_DATA_CONTROL
-
-		config DASHIO_DDM_LOG_LEVEL
-			int "DashIO Data Manager log level"
-			default 0
-			help
-				Set log level for DashIO BLE connection library.
-				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
-
-		config DASHIO_DDM_STACK_SIZE
-			int "DashIO Data Manager Thread stack size"
-			default 2048
-			help
-				DDM thread stack size.
-
-		config DASHIO_DATA_OTA
-			bool "Enable Over The Air updates"
-			default n
 #			imply IMG_MANAGER
 #			imply MCUBOOT_IMG_MANAGER
-			select IMG_ERASE_PROGRESSIVELY
-			select STREAM_FLASH
-			select MPU_ALLOW_FLASH_WRITE
-			select BOOTLOADER_MCUBOOT
+		select IMG_ERASE_PROGRESSIVELY
+		select STREAM_FLASH
+		select MPU_ALLOW_FLASH_WRITE
+		select BOOTLOADER_MCUBOOT
 #			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
-			help
-				Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
-				MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.
-				And have two equal sized partitions setup to alternate between subsequent flash updates.
+		help
+			Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
+			MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.
+			And have two equal sized partitions setup to alternate between subsequent flash updates.
 
+	if DASHIO_DATA_OTA
 		config DASHIO_OTA_MANUFACTURER_ID
 			string "Device Manufacturer ID"
 			default "DashIO Connect Ltd"
@@ -194,7 +181,6 @@ if DASHIO
 				Set the OTA transmission chunk size.
 				default 5120, set larger for faster OTA transfers,
 				set lower if memory constrained
-
 	endif
 
 	config DASHIO_BLE

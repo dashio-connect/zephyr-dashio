@@ -10,6 +10,9 @@
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
 #include <dashio.h>
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+#include <dashio_ota_flash_manager.h>
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 #include <dashio_ble_peripheral.h>
 #endif
@@ -327,6 +330,9 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 // init dashio and start all the connections and options.
 bool dashio_init(const char *device_type, const char *device_name)
 {
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+	ota_check_and_confirm_boot();
+#endif
 	config_settings_init();
 
 	// Add this for debugging - clears all settings
@@ -431,6 +437,22 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 	case DASHIO_CONTROL_STATUS:
 		LOG_DBG("Rx: STATUS");
 		dashio_send_status(&rx_message->dashio_from_connection);
+		break;
+	case DASHIO_CONTROL_DATA:
+		LOG_DBG("Rx: DATA");
+		process_ddm_message(rx_message);
+		break;
+	case DASHIO_CONTROL_RESET:
+		LOG_DBG("Rx: RESET");
+#if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
+		//TODO: Reset device
+#endif
+		break;
+	case DASHIO_CONTROL_FACTORY_RESET:
+		LOG_DBG("Rx: FACTORY RESET");
+#if IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
+		//TODO: Factory Reset device
+#endif
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
 		LOG_DBG("Rx: NAME");

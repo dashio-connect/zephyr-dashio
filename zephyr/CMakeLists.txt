@@ -75,7 +75,6 @@ if(CONFIG_DASHIO)
         # ../src/dash_lte_7672/lte_io.c
         # ../src/dash_lte_7672/gnss_parser.c
     )
-    # Conditionally add DSM sources
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
             ../src/dsm/rtc_utils.c
@@ -84,7 +83,6 @@ if(CONFIG_DASHIO)
             ../src/dsm/zcbor/dashio_cbors_encode.c
         )
     endif()
-    # Conditionally add BLE sources
     if(CONFIG_DASHIO_BLE)
         zephyr_library_sources(
             ../src/ble/dashio_ble_peripheral.c
@@ -93,23 +91,18 @@ if(CONFIG_DASHIO)
     endif()
     if(CONFIG_DASHIO_CHART)
         zephyr_library_sources(
-            ../src/chart/dashio_chart.c
+            ../src/chart_control/dashio_chart.c
         )
     endif()
     if(CONFIG_DASHIO_TABLE)
         zephyr_library_sources(
-            ../src/table/dashio_table.c
+            ../src/table_control/dashio_table.c
         )
     endif()
-    if(CONFIG_DASHIO_DATA_CONTROL)
+    if(CONFIG_DASHIO_DATA_OTA)
         zephyr_library_sources(
-            ../src/ddm/dashio_data_manager.c
+            ../src/data_control/ota/dashio_ota_flash_manager.c
         )
-        if(CONFIG_DASHIO_DATA_OTA)
-            zephyr_library_sources(
-                ../src/ota/dashio_ota_flash_manager.c
-            )
-        endif()
     endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
@@ -134,12 +127,6 @@ if(CONFIG_DASHIO)
             )
         endif()
     endif()
-    if(DASHIO_DATA_CONTROL)
-        zephyr_library_sources(
-                ../src/ddm/dashio_data_manager.c
-            )
-    endif()
-
 
     # Include the build directory for generated headers
     zephyr_library_include_directories(${CMAKE_CURRENT_BINARY_DIR})
