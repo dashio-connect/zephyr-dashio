@@ -10,6 +10,8 @@
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
 #include <dashio.h>
+#include <dashio_data.h>
+
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 #include <dashio_ota_flash_manager.h>
 #endif
@@ -440,7 +442,7 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		break;
 	case DASHIO_CONTROL_DATA:
 		LOG_DBG("Rx: DATA");
-		process_ddm_message(rx_message);
+		process_data_message(rx_message);
 		break;
 	case DASHIO_CONTROL_RESET:
 		LOG_DBG("Rx: Reset Request");
