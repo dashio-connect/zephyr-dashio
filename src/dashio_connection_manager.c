@@ -443,9 +443,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		process_ddm_message(rx_message);
 		break;
 	case DASHIO_CONTROL_RESET:
-		LOG_DBG("Rx: RESET");
+		LOG_DBG("Rx: Reset Request");
 #if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
-		//TODO: Reset device
+		safe_reset();
 #endif
 		break;
 	case DASHIO_CONTROL_FACTORY_RESET:
@@ -546,12 +546,6 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		break;
 	case DASHIO_EVENT_WIFI:
 #if IS_ENABLED(CONFIG_DASHIO_WIFI)
-#endif
-		break;
-	case DASHIO_CONTROL_RESET:
-		LOG_DBG("Rx: Reset Request");
-#if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
-		safe_reset();
 #endif
 		break;
 	case DASHIO_CONTROL_LOG:

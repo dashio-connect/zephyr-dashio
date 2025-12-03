@@ -11,6 +11,9 @@
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/logging/log.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
 
 LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
 
