@@ -141,10 +141,10 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 void process_data_message(dashio_rx_msg_t *data_msg)
 {
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
-	switch (ddm_msg->control_data.data_type) {
+	switch (ddm_msg->control_data.dashio_data.data_type) {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
-		err = parse_ota(data_msg->control_data.data_message_type, data_msg->control_data.son_str, &data_msg->dashio_from_connection);
+		err = parse_ota(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
 		}
@@ -156,7 +156,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 	case DASHIO_DATA_TYPE_MDB:
 		break;
 	default:
-		LOG_INF("data_type: %d, Not yet supported.", data_msg->control_data.data_type);
+		LOG_INF("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);
 		break;
 	}
 }
