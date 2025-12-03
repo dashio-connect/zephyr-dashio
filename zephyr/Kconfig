@@ -13,6 +13,7 @@ config DASHIO
 	select ZBUS_MSG_SUBSCRIBER
 	select SETTINGS
 	select HWINFO
+	select JSON_LIBRARY
 	help
 		Enable DashIO library, This library uses NVS, Settings,
 		Flash, ZBUS and HWINFO.
