@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#include <dashio.h>
+#include <dashio_internals.h>
 #include <dashio_ota_flash_manager.h>
 
 #ifdef __cplusplus
@@ -28,40 +28,6 @@ extern "C" {
 #define DDM_PRIORITY             6
 #define DDM_RX_QUEUE_SIZE        2
 
-/* ==================================== DDM Errors ==================================== */
-typedef enum {
-	DASHIO_DATA_CONTINUE = 0,
-	DASHIO_DATA_FINISHED = 1,
-
-	/* Data errors (10-19) */
-	DASHIO_DATA_MESSAGE_ERROR = 10,
-	DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR = 11,
-	DASHIO_DATA_REVISION_ERROR = 12,
-	DASHIO_DATA_NO_CHUNKS_ERROR = 13,
-	DASHIO_DATA_CHUNK_ORDER_ERROR = 14,
-	DASHIO_DATA_MEM_OVERFLOW_ERROR = 15,
-	DASHIO_DATA_NOT_RECEIVING_ERROR = 16,
-	DASHIO_DATA_REQUEST_ERROR = 17,
-
-	/* JSON errors (100-199) */
-	DASHIO_JSON_PARSE_ERROR = 100,
-	DASHIO_JSON_DECODE_ERROR = 101,
-	DASHIO_JSON_INVALID_TEXT_LENGTH = 102,
-	DASHIO_JSON_MEMORY_ERROR = 103,
-	DASHIO_JSON_ENCODE_ERROR = 104,
-
-	/* OTA errors (200-299) */
-	DASHIO_OTA_INVALID_OLD_VERSION = 200,
-	DASHIO_OTA_BEGIN_ERROR = 201,
-	DASHIO_OTA_WRITE_ERROR = 202,
-	DASHIO_OTA_END_ERROR = 203,
-	DASHIO_OTA_PARTITION_ERROR = 204,
-
-	/* NVS errors (300-399) */
-	DASHIO_NVS_OPEN_ERROR = 300,
-	DASHIO_NVS_STORE_ERROR = 301,
-	DASHIO_NVS_COMMIT_ERROR = 302
-} dashio_ddm_error_code_t;
 
 /* ================================== Transfer Process Structs ==================================== */
 
