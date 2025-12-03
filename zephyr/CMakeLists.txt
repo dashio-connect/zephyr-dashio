@@ -70,6 +70,7 @@ if(CONFIG_DASHIO)
         ../src/dashio_controls.c
         ../src/dashio_connection.c
         ../src/dashio_connection_manager.c
+        ../src/data_control/dashio_data.c
         # ../src/dash_lte_7672/dashio_simcom_7672.c
         # ../src/dash_lte_7672/lte_uart.c
         # ../src/dash_lte_7672/lte_io.c
