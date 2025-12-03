@@ -396,7 +396,7 @@ typedef struct {
 typedef struct dashio_data_msg {
 	dashio_controls_t data_type;
 	dashio_controls_t data_message_type;
-	char json_str[DASHIO_MAX_JSON_DECODE_LEN];
+	char *json_str;
 	dashio_connection_t dash_connection;
 } dashio_data_msg_t;
 
