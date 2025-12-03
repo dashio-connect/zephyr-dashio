@@ -915,7 +915,7 @@ dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t 
 
 	case DASHIO_DATA_ACTION_DASH:
 		// start the LTE connection do clever stuff, mumble mumble...
-		ddm_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
+		dashio_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
@@ -927,7 +927,7 @@ dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t 
 		}
 		break;
 	case DASHIO_DATA_ACTION_UPD: {
-		ddm_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
+		dashio_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
