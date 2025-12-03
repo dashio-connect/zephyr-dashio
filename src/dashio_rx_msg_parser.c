@@ -251,7 +251,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 //		case 6:
 //			rx_msg->control_data.dashio_data.data = safe_strdup(dm->msg_tokens[5]);
 		case 5:
-			rx_msg->control_data.dashio_data.json = safe_strdup(dm->msg_tokens[4]);
+			rx_msg->control_data.dashio_data.json_str = safe_strdup(dm->msg_tokens[4]);
 			rx_msg->control_data.dashio_data.msg_type =
 				parse_dashio_control(dm->msg_tokens[3]);
 			rx_msg->control_data.dashio_data.data_type =
