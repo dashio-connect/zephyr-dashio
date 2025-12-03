@@ -138,10 +138,10 @@ typedef enum {
 /* ================================== Transfer Process Structs ==================================== */
 
 typedef enum {
-	DDM_TRANSFER_IDLE,
-	DDM_TRANSFER_RECEIVING,
-	DDM_TRANSFER_SENDING,
-	DDM_TRANSFER_ERROR
+	DASHIO_DATA_TRANSFER_IDLE,
+	DASHIO_DATA_TRANSFER_RECEIVING,
+	DASHIO_DATA_TRANSFER_SENDING,
+	DASHIO_DATA_TRANSFER_ERROR
 } dashio_data_transfer_state_t;
 
 typedef struct dashio_data_process_state {

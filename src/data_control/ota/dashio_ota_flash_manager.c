@@ -408,7 +408,7 @@ static void ota_finalize_work_handler(struct k_work *work)
 
 	if (result != OTA_SUCCESS) {
 		LOG_ERR("Failed to finalize OTA update: %d", result);
-		data_control_process_state.transfer_state = DDM_TRANSFER_ERROR;
+		data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
 	}
 
 	// If we reach here, the reboot failed
@@ -436,8 +436,8 @@ dashio_data_error_code_t parse_data_request_rx(char *json_str, dashio_data_json_
 
 	// Initialize optional fields with sentinel values
 	memset(request, 0, sizeof(dashio_data_json_ota_request_rx_t));
-	request->size = DDM_OPTIONAL_INT_SENTINEL;
-	request->numChunks = DDM_OPTIONAL_INT_SENTINEL;
+	request->size = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
+	request->numChunks = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_request_rx_descr, ARRAY_SIZE(dashio_data_json_request_rx_descr), request);
 
@@ -460,7 +460,7 @@ dashio_data_error_code_t encode_data_request_tx(const dashio_data_json_ota_reque
 	}
 
 	// Validate required fields
-	if (request->action == NULL || request->chunkSize == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->action == NULL || request->chunkSize == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -480,7 +480,7 @@ dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *req
 	}
 
 	// Validate required fields
-	if (request->chunkNum == DDM_OPTIONAL_INT_SENTINEL || request->numChunks == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL || request->numChunks == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -501,7 +501,7 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 
 	// Initialize struct
 	memset(request, 0, sizeof(dashio_data_json_get_rx_t));
-	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
+	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), request);
 
@@ -510,7 +510,7 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 	}
 
 	// Check required fields (devType is optional)
-	if (request->chunkNum == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -525,7 +525,7 @@ dashio_data_error_code_t parse_data_update_rx(char *json_str, dashio_data_json_u
 
 	// Initialize struct
 	memset(request, 0, sizeof(dashio_data_json_update_rx_t));
-	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
+	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_upd_rx_descr, ARRAY_SIZE(dashio_data_json_upd_rx_descr), request);
 
@@ -534,7 +534,7 @@ dashio_data_error_code_t parse_data_update_rx(char *json_str, dashio_data_json_u
 	}
 
 	// Check required fields (dataType is optional)
-	if (request->chunkNum == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -548,7 +548,7 @@ dashio_data_error_code_t encode_data_update_tx(const dashio_data_json_update_tx_
 	}
 
 	// Validate required fields
-	if (request->chunkNum == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -569,7 +569,7 @@ dashio_data_error_code_t parse_data_svr_info_rx(char *json_str, dashio_data_json
 
 	// Initialize struct
 	memset(request, 0, sizeof(dashio_data_json_ota_svr_info_rx_t));
-	request->size = DDM_OPTIONAL_INT_SENTINEL;
+	request->size = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_ota_svr_info_rx_descr, ARRAY_SIZE(dashio_data_json_ota_svr_info_rx_descr), request);
 
@@ -578,7 +578,7 @@ dashio_data_error_code_t parse_data_svr_info_rx(char *json_str, dashio_data_json
 	}
 
 	// Check required fields
-	if (request->devType == NULL || request->size == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->devType == NULL || request->size == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -612,7 +612,7 @@ dashio_data_error_code_t parse_data_svr_upd_rx(char *json_str, dashio_data_json_
 
 	// Initialize struct
 	memset(request, 0, sizeof(dashio_data_json_ota_svr_upd_rx_t));
-	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
+	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_svr_upd_rx_descr, ARRAY_SIZE(dashio_data_json_svr_upd_rx_descr), request);
 
@@ -621,7 +621,7 @@ dashio_data_error_code_t parse_data_svr_upd_rx(char *json_str, dashio_data_json_
 	}
 
 	// Check required fields
-	if (request->chunkNum == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -635,7 +635,7 @@ dashio_data_error_code_t encode_data_svr_upd_tx(const dashio_data_json_ota_svr_u
 	}
 
 	// Validate required fields
-	if (request->devType == NULL || request->chunkNum == DDM_OPTIONAL_INT_SENTINEL) {
+	if (request->devType == NULL || request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -810,7 +810,7 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 	}
 	svr_upd_response.chunkNum = svr_upd.chunkNum;
 
-	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DDM_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
+	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
 
 		// Write chunk to flash(slot 1 is the secondary / update slot)
 		ota_result_t result = ota_flash_write_chunk(OTA_SLOT_1,
@@ -819,7 +819,7 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to write chunk %d to flash: %d", svr_upd.chunkNum, result);
-			data_control_process_state.transfer_state = DDM_TRANSFER_ERROR;
+			data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 
@@ -915,10 +915,9 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	case DASHIO_DATA_ACTION_INFO:
 		LOG_INF("Request ACTION: INFO");
 		break;
-
 	case DASHIO_DATA_ACTION_DASH:
 		// start the LTE connection do clever stuff, mumble mumble...
-		dashio_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
+		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
@@ -930,7 +929,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		}
 		break;
 	case DASHIO_DATA_ACTION_UPD: {
-		dashio_init_data_control_process_state(DDM_TRANSFER_RECEIVING);
+		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
@@ -945,6 +944,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 
 	err = encode_data_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
+		LOG_ERR("Failed to encode JSON");
 		return err;
 	}
 
@@ -980,7 +980,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 
 	update_response.chunkNum = update.chunkNum;
 
-	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DDM_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
+	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
 		data_control_process_state.chunk_retry_counter = 0;
 		update_response.chunkNum = update.chunkNum + 1;
 		data_control_process_state.current_chunk_num = update_response.chunkNum;
@@ -991,7 +991,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to write chunk %d to flash: %d", update.chunkNum, result);
-			data_control_process_state.transfer_state = DDM_TRANSFER_ERROR;
+			data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 

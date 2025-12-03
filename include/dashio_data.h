@@ -19,13 +19,11 @@
 extern "C" {
 #endif
 
-#define DDM_OPTIONAL_INT_SENTINEL   -999999
-#define DDM_OPTIONAL_FLOAT_SENTINEL NAN
+#define DASHIO_JSON_OPTIONAL_INT_SENTINEL   -999999
+#define DASHIO_JSON_OPTIONAL_FLOAT_SENTINEL NAN
 
 #define DASHIO_MAX_ACTION_LEN    5
 #define DASHIO_MAX_DATA_TYPE_LEN 5
-#define DDM_PRIORITY             6
-#define DDM_RX_QUEUE_SIZE        2
 
 void set_data_transfer_state(dashio_data_transfer_state_t state);
 void dashio_init_data_control_process_state(dashio_data_transfer_state_t state);
