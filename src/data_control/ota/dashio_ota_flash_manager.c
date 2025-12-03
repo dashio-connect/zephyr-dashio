@@ -428,18 +428,18 @@ void dashio_ota_init(void)
 }
 
 
-dashio_data_error_code_t parse_ddm_request_rx(char *json_str, dashio_ddm_json_ota_request_rx_t *request)
+dashio_data_error_code_t parse_data_request_rx(char *json_str, dashio_data_json_ota_request_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Initialize optional fields with sentinel values
-	memset(request, 0, sizeof(dashio_ddm_json_ota_request_rx_t));
+	memset(request, 0, sizeof(dashio_data_json_ota_request_rx_t));
 	request->size = DDM_OPTIONAL_INT_SENTINEL;
 	request->numChunks = DDM_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_ddm_json_request_rx_descr, ARRAY_SIZE(dashio_ddm_json_request_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_request_rx_descr, ARRAY_SIZE(dashio_data_json_request_rx_descr), request);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
@@ -453,7 +453,7 @@ dashio_data_error_code_t parse_ddm_request_rx(char *json_str, dashio_ddm_json_ot
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t encode_ddm_request_tx(const dashio_ddm_json_ota_request_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_request_tx(const dashio_data_json_ota_request_tx_t *request, char *json_buf, size_t buf_size)
 {
 	if (request == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -464,7 +464,7 @@ dashio_data_error_code_t encode_ddm_request_tx(const dashio_ddm_json_ota_request
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = json_obj_encode_buf(dashio_ddm_json_request_tx_descr, ARRAY_SIZE(dashio_ddm_json_request_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_request_tx_descr, ARRAY_SIZE(dashio_data_json_request_tx_descr), request, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -473,7 +473,7 @@ dashio_data_error_code_t encode_ddm_request_tx(const dashio_ddm_json_ota_request
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t encode_ddm_get_tx(const dashio_ddm_json_get_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *request, char *json_buf, size_t buf_size)
 {
 	if (request == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -484,7 +484,7 @@ dashio_data_error_code_t encode_ddm_get_tx(const dashio_ddm_json_get_tx_t *reque
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = json_obj_encode_buf(dashio_ddm_json_get_tx_descr, ARRAY_SIZE(dashio_ddm_json_get_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_get_tx_descr, ARRAY_SIZE(dashio_data_json_get_tx_descr), request, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -493,17 +493,17 @@ dashio_data_error_code_t encode_ddm_get_tx(const dashio_ddm_json_get_tx_t *reque
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t parse_ddm_get_rx(char *json_str, dashio_ddm_json_get_rx_t *request)
+dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Initialize struct
-	memset(request, 0, sizeof(dashio_ddm_json_get_rx_t));
+	memset(request, 0, sizeof(dashio_data_json_get_rx_t));
 	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_ddm_json_get_rx_descr, ARRAY_SIZE(dashio_ddm_json_get_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), request);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
@@ -517,17 +517,17 @@ dashio_data_error_code_t parse_ddm_get_rx(char *json_str, dashio_ddm_json_get_rx
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t parse_ddm_update_rx(char *json_str, dashio_ddm_json_update_rx_t *request)
+dashio_data_error_code_t parse_data_update_rx(char *json_str, dashio_data_json_update_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Initialize struct
-	memset(request, 0, sizeof(dashio_ddm_json_update_rx_t));
+	memset(request, 0, sizeof(dashio_data_json_update_rx_t));
 	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_ddm_json_upd_rx_descr, ARRAY_SIZE(dashio_ddm_json_upd_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_upd_rx_descr, ARRAY_SIZE(dashio_data_json_upd_rx_descr), request);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
@@ -541,7 +541,7 @@ dashio_data_error_code_t parse_ddm_update_rx(char *json_str, dashio_ddm_json_upd
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t encode_ddm_update_tx(const dashio_ddm_json_update_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_update_tx(const dashio_data_json_update_tx_t *request, char *json_buf, size_t buf_size)
 {
 	if (request == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -552,7 +552,7 @@ dashio_data_error_code_t encode_ddm_update_tx(const dashio_ddm_json_update_tx_t 
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = json_obj_encode_buf(dashio_ddm_json_upd_tx_descr, ARRAY_SIZE(dashio_ddm_json_upd_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_upd_tx_descr, ARRAY_SIZE(dashio_data_json_upd_tx_descr), request, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -561,17 +561,17 @@ dashio_data_error_code_t encode_ddm_update_tx(const dashio_ddm_json_update_tx_t 
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t parse_ddm_svr_info_rx(char *json_str, dashio_ddm_json_ota_svr_info_rx_t *request)
+dashio_data_error_code_t parse_data_svr_info_rx(char *json_str, dashio_data_json_ota_svr_info_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Initialize struct
-	memset(request, 0, sizeof(dashio_ddm_json_ota_svr_info_rx_t));
+	memset(request, 0, sizeof(dashio_data_json_ota_svr_info_rx_t));
 	request->size = DDM_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_ddm_json_ota_svr_info_rx_descr, ARRAY_SIZE(dashio_ddm_json_ota_svr_info_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_ota_svr_info_rx_descr, ARRAY_SIZE(dashio_data_json_ota_svr_info_rx_descr), request);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
@@ -585,7 +585,7 @@ dashio_data_error_code_t parse_ddm_svr_info_rx(char *json_str, dashio_ddm_json_o
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t encode_ddm_svr_info_tx(const dashio_ddm_json_ota_svr_info_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_svr_info_tx(const dashio_data_json_ota_svr_info_tx_t *request, char *json_buf, size_t buf_size)
 {
 	if (request == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -595,7 +595,7 @@ dashio_data_error_code_t encode_ddm_svr_info_tx(const dashio_ddm_json_ota_svr_in
 	if (request->devType == NULL || request->manuID == NULL || request->modelID == NULL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
-	int ret = json_obj_encode_buf(dashio_ddm_json_ota_svr_info_tx_descr, ARRAY_SIZE(dashio_ddm_json_ota_svr_info_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_ota_svr_info_tx_descr, ARRAY_SIZE(dashio_data_json_ota_svr_info_tx_descr), request, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -604,17 +604,17 @@ dashio_data_error_code_t encode_ddm_svr_info_tx(const dashio_ddm_json_ota_svr_in
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t parse_ddm_svr_upd_rx(char *json_str, dashio_ddm_json_ota_svr_upd_rx_t *request)
+dashio_data_error_code_t parse_data_svr_upd_rx(char *json_str, dashio_data_json_ota_svr_upd_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Initialize struct
-	memset(request, 0, sizeof(dashio_ddm_json_ota_svr_upd_rx_t));
+	memset(request, 0, sizeof(dashio_data_json_ota_svr_upd_rx_t));
 	request->chunkNum = DDM_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_ddm_json_svr_upd_rx_descr, ARRAY_SIZE(dashio_ddm_json_svr_upd_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_svr_upd_rx_descr, ARRAY_SIZE(dashio_data_json_svr_upd_rx_descr), request);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
@@ -628,7 +628,7 @@ dashio_data_error_code_t parse_ddm_svr_upd_rx(char *json_str, dashio_ddm_json_ot
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t encode_ddm_svr_upd_tx(const dashio_ddm_json_ota_svr_upd_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_svr_upd_tx(const dashio_data_json_ota_svr_upd_tx_t *request, char *json_buf, size_t buf_size)
 {
 	if (request == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -639,7 +639,7 @@ dashio_data_error_code_t encode_ddm_svr_upd_tx(const dashio_ddm_json_ota_svr_upd
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = json_obj_encode_buf(dashio_ddm_json_svr_upd_tx_descr, ARRAY_SIZE(dashio_ddm_json_svr_upd_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_svr_upd_tx_descr, ARRAY_SIZE(dashio_data_json_svr_upd_tx_descr), request, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -723,16 +723,16 @@ cleanup:
 	return result;
 }
 
-dashio_data_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connection_t *dash_connection)
 {
 	dashio_connection_t svr_conn;
 	svr_conn.connection = dash_connection->connection;
 	svr_conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	dashio_connection_t other_conns = {.connection = DASHIO_ALL_CONN};
 
-	dashio_ddm_json_ota_svr_info_rx_t svr_info;
+	dashio_data_json_ota_svr_info_rx_t svr_info;
 
-	dashio_data_error_code_t err = parse_ddm_svr_info_rx(json_to_decode, &svr_info);
+	dashio_data_error_code_t err = parse_data_svr_info_rx(json_to_decode, &svr_info);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
@@ -753,14 +753,14 @@ dashio_data_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t
 	data_control_process_state.fw_bytes_to_download = svr_info.size;
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, svr_info.fwVersion, strlen(svr_info.fwVersion));
 
-	dashio_ddm_json_ota_svr_upd_tx_t request_svr_upd;
+	dashio_data_json_ota_svr_upd_tx_t request_svr_upd;
 	request_svr_upd.devType = dashio_device.device_type;
 	request_svr_upd.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	request_svr_upd.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
 	request_svr_upd.fwVersion = svr_upd_fw_version;
 	request_svr_upd.chunkNum = 1;
 
-	err = encode_ddm_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
@@ -776,7 +776,7 @@ dashio_data_error_code_t ddm_data_ota_svr_info_handler(const dashio_connection_t
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection_t *dash_connection)
 {
 	bool last_chunk = false;
 	dashio_connection_t svr_conn;
@@ -784,13 +784,13 @@ dashio_data_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t 
 	svr_conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	dashio_connection_t other_conns = {.connection = DASHIO_ALL_CONN};
 
-	dashio_ddm_json_ota_svr_upd_rx_t svr_upd;
-	dashio_data_error_code_t err = parse_ddm_svr_upd_rx(json_to_decode, &svr_upd);
+	dashio_data_json_ota_svr_upd_rx_t svr_upd;
+	dashio_data_error_code_t err = parse_data_svr_upd_rx(json_to_decode, &svr_upd);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	dashio_ddm_json_ota_svr_upd_tx_t svr_upd_response;
+	dashio_data_json_ota_svr_upd_tx_t svr_upd_response;
 
 	svr_upd_response.devType = dashio_device.device_type;
 	svr_upd_response.fwVersion = svr_upd_fw_version;
@@ -847,7 +847,7 @@ dashio_data_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t 
 	}
 	int send_err;
 	if (!last_chunk) {
-		err = encode_ddm_svr_upd_tx(&svr_upd_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+		err = encode_data_svr_upd_tx(&svr_upd_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
@@ -872,13 +872,13 @@ dashio_data_error_code_t ddm_data_ota_svr_upd_handler(const dashio_connection_t 
 	return DASHIO_DATA_REQUEST_ERROR;
 }
 
-dashio_data_error_code_t ddm_data_ota_send_svr_info(void)
+dashio_data_error_code_t dashio_data_ota_send_svr_info(void)
 {
-	dashio_ddm_json_ota_svr_info_tx_t svr_info_tx;
+	dashio_data_json_ota_svr_info_tx_t svr_info_tx;
 	svr_info_tx.devType = dashio_device.device_type;
 	svr_info_tx.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	svr_info_tx.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
-	dashio_data_error_code_t err = encode_ddm_svr_info_tx(&svr_info_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	dashio_data_error_code_t err = encode_data_svr_info_tx(&svr_info_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
@@ -890,17 +890,17 @@ dashio_data_error_code_t ddm_data_ota_send_svr_info(void)
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection_t *dash_connection)
 {
-	dashio_ddm_json_ota_request_rx_t request;
-	dashio_data_error_code_t err = parse_ddm_request_rx(json_to_decode, &request);
+	dashio_data_json_ota_request_rx_t request;
+	dashio_data_error_code_t err = parse_data_request_rx(json_to_decode, &request);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
 	data_control_process_state.fw_bytes_to_download = request.size;
 
-	dashio_ddm_json_ota_request_tx_t request_response;
+	dashio_data_json_ota_request_tx_t request_response;
 
 	request_response.action = request.action;
 	request_response.appID = request.appID ? request.appID : "BRDCST";
@@ -924,7 +924,7 @@ dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t 
 			LOG_ERR("Failed to erase slot 1: %d", result);
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
-		err = ddm_data_ota_send_svr_info();
+		err = dashio_data_ota_send_svr_info();
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
@@ -943,7 +943,7 @@ dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t 
 		return DASHIO_DATA_REQUEST_ERROR;
 	}
 
-	err = encode_ddm_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	err = encode_data_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
@@ -955,16 +955,16 @@ dashio_data_error_code_t ddm_data_ota_request_handler(const dashio_connection_t 
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t ddm_data_ota_update_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_t *dash_connection)
 {
 	bool last_chunk = false;
-	dashio_ddm_json_update_rx_t update;
-	dashio_data_error_code_t err = parse_ddm_update_rx(json_to_decode, &update);
+	dashio_data_json_update_rx_t update;
+	dashio_data_error_code_t err = parse_data_update_rx(json_to_decode, &update);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	dashio_ddm_json_update_tx_t update_response;
+	dashio_data_json_update_tx_t update_response;
 
 	uint64_t rx_hash = hex_string_to_uint64(update.hash);
 	// Check hash
@@ -1017,7 +1017,7 @@ dashio_data_error_code_t ddm_data_ota_update_handler(const dashio_connection_t *
 	}
 	int send_err;
 	if (!last_chunk) {
-		err = encode_ddm_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+		err = encode_data_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
 		}
@@ -1048,19 +1048,19 @@ dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const ch
 	switch (data_message_type) {
 	case DASHIO_DATA_MSG_SVR_INFO:
 		LOG_INF("Rx: SVR_INFO");
-		err = ddm_data_ota_svr_info_handler(dash_connection);
+		err = dashio_data_ota_svr_info_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_SVR_UPD:
 		LOG_INF("Rx: SVR_UPD");
-		err = ddm_data_ota_svr_upd_handler(dash_connection);
+		err = dashio_data_ota_svr_upd_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_REQUEST:
 		LOG_INF("Rx: REQUEST");
-		err = ddm_data_ota_request_handler(dash_connection);
+		err = dashio_data_ota_request_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_UPDATE:
 		LOG_INF("Rx: UPDATE");
-		err = ddm_data_ota_update_handler(dash_connection);
+		err = dashio_data_ota_update_handler(dash_connection);
 		break;
 	default:
 		break;

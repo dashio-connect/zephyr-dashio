@@ -19,8 +19,6 @@ LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DATA_LOG_LEVEL);
 char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
-void ddm_task_function(void *p1, void *p2, void *p3);
-
 /* ==================================== The Data Transfer Buffer ==================================== */
 
 dashio_data_process_state_t data_control_process_state;
