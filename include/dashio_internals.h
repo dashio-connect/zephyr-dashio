@@ -622,12 +622,6 @@ int sanitize_string(char *dest, const char *src, size_t max_len);
 int send_pool_message(uint8_t pool_index);
 uint64_t hex_string_to_uint64(char *hex_str);
 
-int add_to_data_control_buffer(const char *data, size_t length);
-void set_data_transfer_state(dashio_data_transfer_state_t state);
-ssize_t base64_add_to_data_control_buffer(const char *str, size_t len);
-
-void process_data_message(dashio_rx_msg_t *data_msg);
-
 // Conditional function definitions
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
 int dashio_store_wifi_credentials(const char *ssid, const char *password);

@@ -30,6 +30,11 @@ extern "C" {
 void set_data_transfer_state(dashio_data_transfer_state_t state);
 void dashio_init_data_control_process_state(dashio_data_transfer_state_t state);
 
+int add_to_data_control_buffer(const char *data, size_t length);
+void set_data_transfer_state(dashio_data_transfer_state_t state);
+ssize_t base64_add_to_data_control_buffer(const char *str, size_t len);
+
+void process_data_message(dashio_rx_msg_t *data_msg);
 #ifdef __cplusplus
 }
 #endif
