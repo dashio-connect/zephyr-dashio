@@ -11,7 +11,7 @@
 #include <zephyr/sys/reboot.h>
 #include <zephyr/logging/log.h>
 
-LOG_MODULE_REGISTER(ota_flash_manager, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
 
 
 static struct k_work_delayable ota_finalize_work;
@@ -29,6 +29,11 @@ static struct k_work_delayable ota_finalize_work;
 #endif
 
 static bool initialized = false;
+
+extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
+extern char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
+
+static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
 ota_result_t ota_flash_init(void)
 {

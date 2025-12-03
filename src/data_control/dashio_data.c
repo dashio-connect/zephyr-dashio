@@ -10,7 +10,7 @@
 	#include <dash_ota_flash_manager.h>
 #endif
 
-LOG_MODULE_REGISTER(dashio_data_manager, CONFIG_DASHIO_DDM_LOG_LEVEL);
+LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DDM_LOG_LEVEL);
 
 #define DDM_MESSAGE_BUFFER  256
 #define MAX_OTA_RETRIES     3
@@ -18,11 +18,8 @@ LOG_MODULE_REGISTER(dashio_data_manager, CONFIG_DASHIO_DDM_LOG_LEVEL);
 #define FNV_PRIME_64        0x100000001b3ULL
 #define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
 
-
-static char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
-static char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
-static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
-
+char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
+char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
 void ddm_task_function(void *p1, void *p2, void *p3);
 void ddm_init_data_control_process_state(ddm_data_transfer_state_t state);
