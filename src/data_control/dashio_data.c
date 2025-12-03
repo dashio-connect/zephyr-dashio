@@ -6,7 +6,7 @@
 #include <dashio_internals.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
-	#include <dash_ota_flash_manager.h>
+	#include <dashio_ota_flash_manager.h>
 #endif
 
 LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DDM_LOG_LEVEL);
