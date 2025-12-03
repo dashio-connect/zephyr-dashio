@@ -4,6 +4,7 @@
  */
 
 #include <dashio_ota_flash_manager.h>
+#include <app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/storage/flash_map.h>
@@ -31,6 +32,7 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
 static struct k_work_delayable ota_finalize_work;
 static bool initialized = false;
 
+extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 extern dashio_data_process_state_t data_control_process_state;
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 extern char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];

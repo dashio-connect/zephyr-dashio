@@ -1,5 +1,4 @@
 #include <zephyr/logging/log.h>
-#include <app_version.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
