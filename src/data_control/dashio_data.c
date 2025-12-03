@@ -151,7 +151,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		break;
 #endif
 	case DASHIO_DATA_TYPE_CGF:
-		LOG_INF("RX: DATA CFG")
+		LOG_INF("RX: DATA CFG");
 		break;
 	case DASHIO_DATA_TYPE_MDB:
 		break;
