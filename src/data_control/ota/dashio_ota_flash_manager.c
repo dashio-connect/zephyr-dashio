@@ -643,15 +643,6 @@ dashio_data_error_code_t encode_ddm_svr_upd_tx(const dashio_ddm_json_ota_svr_upd
 	return DASHIO_DATA_CONTINUE;
 }
 
-void ddm_init_data_control_process_state(ddm_data_transfer_state_t state)
-{
-	data_control_process_state.current_chunk_num = 1;
-	data_control_process_state.chunk_retry_counter = 0;
-	data_control_process_state.total_number_chunks = 0;
-	data_control_process_state.transfer_state = state;
-}
-
-
 /**
  * @brief Compare a version string against defined version macros
  *

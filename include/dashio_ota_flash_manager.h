@@ -11,7 +11,7 @@
 
 #include <zephyr/data/json.h>
 #include <zephyr/kernel.h>
-#include <dashio_internals.h>
+#include <dashio_data.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>

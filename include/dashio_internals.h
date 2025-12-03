@@ -641,6 +641,8 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 			   const char *password);
 #endif
 
+
+
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent);

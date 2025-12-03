@@ -20,7 +20,6 @@ char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
 void ddm_task_function(void *p1, void *p2, void *p3);
-void ddm_init_data_control_process_state(ddm_data_transfer_state_t state);
 
 /* ==================================== The Data Transfer Buffer ==================================== */
 
@@ -31,10 +30,22 @@ static size_t data_control_buffer_offset = 0;
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
-void set_data_transfer_state(ddm_data_transfer_state_t state)
+
+void set_data_transfer_state(dashio_data_transfer_state_t state)
 {
 	data_control_process_state.transfer_state = state;
 }
+
+
+void dashio_init_data_control_process_state(dashio_data_transfer_state_t state)
+{
+	data_control_process_state.current_chunk_num = 1;
+	data_control_process_state.chunk_retry_counter = 0;
+	data_control_process_state.total_number_chunks = 0;
+	data_control_process_state.transfer_state = state;
+}
+
+
 
 uint64_t hex_string_to_uint64(char *hex_str)
 {
