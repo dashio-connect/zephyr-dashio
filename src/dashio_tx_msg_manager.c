@@ -1854,7 +1854,7 @@ void dashio_send_chart_status(void)
 }
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_DATA_CONTROL)
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent)
 {

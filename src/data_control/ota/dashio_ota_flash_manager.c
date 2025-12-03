@@ -13,8 +13,8 @@
 
 LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
 
+#define MAX_OTA_RETRIES     3
 
-static struct k_work_delayable ota_finalize_work;
 
 /* Flash area IDs from MCUboot partition layout */
 /* Nordic nRF SDK uses Partition Manager with different naming */
@@ -28,6 +28,7 @@ static struct k_work_delayable ota_finalize_work;
 #define FLASH_AREA_IMAGE_1 FIXED_PARTITION_ID(slot1_partition)
 #endif
 
+static struct k_work_delayable ota_finalize_work;
 static bool initialized = false;
 
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
