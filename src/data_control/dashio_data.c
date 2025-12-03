@@ -144,7 +144,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 	switch (ddm_msg->data_type) {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
-		err = parse_ota(data_msg->ontrol_data.data_message_type, data_msg->ontrol_data.son_str, &data_msg->dashio_from_connection);
+		err = parse_ota(data_msg->control_data.data_message_type, data_msg->control_data.son_str, &data_msg->dashio_from_connection);
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
 		}
