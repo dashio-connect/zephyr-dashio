@@ -322,8 +322,7 @@ void dashio_rx_msg_free(dashio_rx_msg_t *msg)
 		k_free(msg->control_data.text);
 		break;
 	case DASHIO_CONTROL_DATA:
-		k_free(msg->control_data.dashio_data.json);
-		k_free(msg->control_data.dashio_data.data);
+		k_free(msg->control_data.dashio_data.json_str);
 		break;
 	// KNOB, SLDR use rx_float_value (no memory to free)
 	// SLCTR uses rx_int_value (no memory to free)
@@ -429,12 +428,10 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst)
 		dst->control_data.dashio_event = src->control_data.dashio_event;
 		break;
 	case DASHIO_CONTROL_DATA:
-		dst->control_data.dashio_data.data =
-			safe_strdup(src->control_data.dashio_data.data);
-		dst->control_data.dashio_data.json =
-			safe_strdup(src->control_data.dashio_data.json);
+		dst->control_data.dashio_data.json_str =
+			safe_strdup(src->control_data.dashio_data.json_str);
 		dst->control_data.dashio_data.data_type = src->control_data.dashio_data.data_type;
-		dst->control_data.dashio_data.msg_type = src->control_data.dashio_data.msg_type;
+		dst->control_data.dashio_data.data_message_type = src->control_data.dashio_data.data_message_type;
 		break;
 	default:
 		break;
