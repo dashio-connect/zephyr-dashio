@@ -135,6 +135,25 @@ typedef enum {
 	DASHIO_NVS_STORE_ERROR = 301,
 	DASHIO_NVS_COMMIT_ERROR = 302
 } dashio_data_error_code_t;
+/* ================================== Transfer Process Structs ==================================== */
+
+typedef enum {
+	DDM_TRANSFER_IDLE,
+	DDM_TRANSFER_RECEIVING,
+	DDM_TRANSFER_SENDING,
+	DDM_TRANSFER_ERROR
+} dashio_data_transfer_state_t;
+
+typedef struct dashio_data_process_state {
+	uint16_t current_chunk_num;
+	uint8_t chunk_retry_counter;
+	uint16_t total_number_chunks;
+	uint32_t fw_bytes_to_download;
+	uint32_t fw_bytes_received;
+	dashio_data_transfer_state_t transfer_state;
+} dashio_data_process_state_t;
+
+/* ==================================== Function Definitions ==================================== */
 
 typedef enum {
 	MSG_POOL_SMALL,

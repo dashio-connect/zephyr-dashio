@@ -25,7 +25,7 @@ void ddm_init_data_control_process_state(ddm_data_transfer_state_t state);
 
 /* ==================================== The Data Transfer Buffer ==================================== */
 
-ddm_process_state_t data_control_process_state;
+dashio_data_process_state_t data_control_process_state;
 char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
 
 static size_t data_control_buffer_offset = 0;
