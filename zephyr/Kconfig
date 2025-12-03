@@ -144,6 +144,13 @@ if DASHIO
 		help
 			Layout revision number for 3 column screen configs.
 
+	config DASHIO_DATA_LOG_LEVEL
+		int "DashIO DATA control log level"
+		default 0
+		help
+			Set log level for DashIO DATA control.
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
 	config DASHIO_DATA_OTA
 		bool "Enable Over The Air updates"
 		default n
@@ -171,7 +178,6 @@ if DASHIO
 			default ""
 			help
 				A model id uniquely identifies this hardware for firmware updates.
-
 
 		config DASHIO_OTA_CHUNK_SIZE
 			int "Chunk size for OTA data transfers"

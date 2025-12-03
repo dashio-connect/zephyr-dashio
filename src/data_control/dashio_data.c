@@ -9,7 +9,7 @@
 	#include <dashio_ota_flash_manager.h>
 #endif
 
-LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DDM_LOG_LEVEL);
+LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
 #define DDM_MESSAGE_BUFFER  256
 // FNV-1a 64-bit parameters
