@@ -248,8 +248,8 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
 		switch (dm->token_len) {
-		case 6:
-			rx_msg->control_data.dashio_data.data = safe_strdup(dm->msg_tokens[5]);
+//		case 6:
+//			rx_msg->control_data.dashio_data.data = safe_strdup(dm->msg_tokens[5]);
 		case 5:
 			rx_msg->control_data.dashio_data.json = safe_strdup(dm->msg_tokens[4]);
 			rx_msg->control_data.dashio_data.msg_type =
@@ -315,6 +315,11 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 			dm->started = 1;
 			continue;
 		}
+
+		// TODO: Deal with DATA from the data control.
+		// Need to check if control type is data
+		// and if we are at the data part of the
+		// message.
 
 		// Add character to buffer
 		dm->message[dm->message_length++] = ch;
