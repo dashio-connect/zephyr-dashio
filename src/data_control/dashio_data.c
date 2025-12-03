@@ -24,9 +24,9 @@ void ddm_task_function(void *p1, void *p2, void *p3);
 /* ==================================== The Data Transfer Buffer ==================================== */
 
 dashio_data_process_state_t data_control_process_state;
-char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
 
-static size_t data_control_buffer_offset = 0;
+char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
+size_t data_control_buffer_offset = 0;
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
