@@ -270,6 +270,8 @@ int make_dashio_msg(char *result_msg, ssize_t result_msg_len);
 
 int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_len);
 
+int make_cfg_du_msg(const char *app_id, char *result_msg, ssize_t result_msg_len);
+
 int make_log_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
 		     ssize_t result_msg_len);
 
@@ -417,6 +419,8 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
 void dashio_send_status(const dashio_connection_t *dashio_to_connection);
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
 			int config_number);
+void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id,
+			   int config_number);
 
 /* Helper function prototypes */
 /**
