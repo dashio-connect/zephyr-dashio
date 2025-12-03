@@ -825,7 +825,7 @@ int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_
 	return written;
 }
 
-int make_ota_err_msg(dashio_ddm_error_code_t err, char *result_msg, ssize_t result_msg_len)
+int make_ota_err_msg(dashio_data_error_code_t err, char *result_msg, ssize_t result_msg_len)
 {
 	int written = snprintk(result_msg, result_msg_len,
 			       "\t%.12s\tDATA\tOTA\tERR\t%d\n", dashio_device.device_id, err);

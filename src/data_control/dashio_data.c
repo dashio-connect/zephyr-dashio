@@ -153,7 +153,7 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 
 void process_ddm_message(dashio_rx_msg_t *data_msg)
 {
-	dashio_ddm_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
+	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (ddm_msg->data_type) {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:

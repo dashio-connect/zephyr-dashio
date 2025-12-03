@@ -11,6 +11,7 @@
 
 #include <zephyr/data/json.h>
 #include <zephyr/kernel.h>
+#include <dashio_internals.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -293,7 +294,7 @@ ota_result_t ota_mcuboot_get_swap_state(char *buf, size_t buflen);
 
 void dashio_ota_init(void);
 void ota_check_and_confirm_boot(void);
-dashio_ddm_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection);
+dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection);
 
 #endif /* OTA_FLASH_MANAGER_H */
 

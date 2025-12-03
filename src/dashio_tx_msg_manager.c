@@ -1897,7 +1897,7 @@ int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, 
 	return 0;
 }
 
-int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashio_ddm_error_code_t ddm_err)
+int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashio_data_error_code_t ddm_err)
 {
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	int err = wait_for_all_connections_free(K_MSEC(500));

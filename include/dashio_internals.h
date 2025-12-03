@@ -134,7 +134,7 @@ typedef enum {
 	DASHIO_NVS_OPEN_ERROR = 300,
 	DASHIO_NVS_STORE_ERROR = 301,
 	DASHIO_NVS_COMMIT_ERROR = 302
-} dashio_ddm_error_code_t;
+} dashio_data_error_code_t;
 
 typedef enum {
 	MSG_POOL_SMALL,
@@ -358,7 +358,7 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    const char *line_name, char *result_msg,
 				    ssize_t result_msg_len);
 
-int make_ota_err_msg(dashio_ddm_error_code_t err, char *result_msg, ssize_t result_msg_len);
+int make_ota_err_msg(dashio_data_error_code_t err, char *result_msg, ssize_t result_msg_len);
 
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len);
 
@@ -627,7 +627,7 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent);
 int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *msg);
 int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection,
-			  dashio_ddm_error_code_t ddm_err);
+			  dashio_data_error_code_t ddm_err);
 int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json);
 int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json);
 int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json);
