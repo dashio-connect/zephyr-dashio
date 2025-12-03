@@ -31,6 +31,7 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
 static struct k_work_delayable ota_finalize_work;
 static bool initialized = false;
 
+extern dashio_data_process_state_t data_control_process_state;
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 extern char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
