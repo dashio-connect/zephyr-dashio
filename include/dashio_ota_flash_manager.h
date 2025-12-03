@@ -15,7 +15,6 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <dashio.h>
 
 /* ==================================== JSON Structs ==================================== */
 typedef struct dashio_ddm_json_ota_request_rx {
