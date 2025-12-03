@@ -29,6 +29,51 @@ size_t data_control_buffer_offset = 0;
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
 
+dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *request, char *json_buf, size_t buf_size)
+{
+	if (request == NULL || json_buf == NULL || buf_size == 0) {
+		return DASHIO_JSON_ENCODE_ERROR;
+	}
+
+	// Validate required fields
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL || request->numChunks == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
+
+	int ret = json_obj_encode_buf(dashio_data_json_get_tx_descr, ARRAY_SIZE(dashio_data_json_get_tx_descr), request, json_buf, buf_size);
+
+	if (ret != 0) {
+		return DASHIO_JSON_ENCODE_ERROR;
+	}
+
+	return DASHIO_DATA_CONTINUE;
+}
+
+dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *request)
+{
+	if (json_str == NULL || request == NULL) {
+		return DASHIO_JSON_PARSE_ERROR;
+	}
+
+	// Initialize struct
+	memset(request, 0, sizeof(dashio_data_json_get_rx_t));
+	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
+
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), request);
+
+	if (ret < 0) {
+		return DASHIO_JSON_PARSE_ERROR;
+	}
+
+	// Check required fields (devType is optional)
+	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
+
+	return DASHIO_DATA_CONTINUE;
+}
+
+
 void set_data_transfer_state(dashio_data_transfer_state_t state)
 {
 	data_control_process_state.transfer_state = state;
@@ -136,6 +181,33 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 	return (ssize_t)total_bytes_added;
 }
 
+
+dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
+{
+}
+
+dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
+{
+	safe_string_copy(json_to_decode, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
+	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
+	switch (data_message_type) {
+	case DASHIO_DATA_MSG_GET:
+		LOG_INF("Rx: GET");
+		err = dashio_data_cfg_get_handler(dash_connection);
+		break;
+	case DASHIO_DATA_MSG_REQUEST:
+		LOG_INF("Rx: REQUEST");
+		break;
+	case DASHIO_DATA_MSG_UPDATE:
+		LOG_INF("Rx: UPDATE");
+		break;
+	default:
+		break;
+	}
+	return err;
+}
+
+
 void process_data_message(dashio_rx_msg_t *data_msg)
 {
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
@@ -148,9 +220,14 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		}
 		break;
 #endif
-	case DASHIO_DATA_TYPE_CGF:
+	case DASHIO_CONTROL_CONFIG:{
 		LOG_INF("RX: DATA CFG");
-		break;
+		safe_string_copy(json_to_decode, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
+		dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
+		if (data_msg->control_data.dashio_data.data_message_type == DASHIO_DATA_MSG_GET) {
+
+		}
+	} break;
 	case DASHIO_DATA_TYPE_MDB:
 		break;
 	default:

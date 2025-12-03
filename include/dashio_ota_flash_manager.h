@@ -50,34 +50,6 @@ static const struct json_obj_descr dashio_data_json_request_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_ota_request_tx, modelID, JSON_TOK_STRING),   JSON_OBJ_DESCR_PRIM(struct dashio_data_json_ota_request_tx, chunkSize, JSON_TOK_NUMBER),
 };
 
-typedef struct dashio_data_json_get_rx {
-	char *appID;   // required
-	char *devType; // (optional) device type and will only be
-		       // checked if it is included in the JSON
-	int chunkNum; // required
-} dashio_data_json_get_rx_t;
-
-static const struct json_obj_descr dashio_data_json_get_rx_descr[] = {
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, appID, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, devType, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, chunkNum, JSON_TOK_NUMBER),
-};
-
-typedef struct dashio_data_json_get_tx {
-	char *appID;                          //
-	char *dataType;                       // (optional) defines different types of data
-					      // subtypes to be transferred. e.g. Modbus = MDB
-	int chunkNum;                         // required
-	int numChunks;                        // required
-	const char hash[DASHIO_MAX_HASH_LEN]; // optional
-} dashio_data_json_get_tx_t;
-
-static const struct json_obj_descr dashio_data_json_get_tx_descr[] = {
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, appID, JSON_TOK_STRING),    JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, dataType, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, chunkNum, JSON_TOK_NUMBER), JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, numChunks, JSON_TOK_NUMBER),
-	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, hash, JSON_TOK_STRING),
-};
-
 typedef struct dashio_data_json_update_rx {
 	char *appID;    //
 	int chunkNum;   // required

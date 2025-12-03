@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-LOG_MODULE_REGISTER(dashio_ota_flash_manager, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
 #define MAX_OTA_RETRIES     3
 
@@ -468,50 +468,6 @@ dashio_data_error_code_t encode_data_request_tx(const dashio_data_json_ota_reque
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
-	}
-
-	return DASHIO_DATA_CONTINUE;
-}
-
-dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *request, char *json_buf, size_t buf_size)
-{
-	if (request == NULL || json_buf == NULL || buf_size == 0) {
-		return DASHIO_JSON_ENCODE_ERROR;
-	}
-
-	// Validate required fields
-	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL || request->numChunks == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
-		return DASHIO_DATA_MESSAGE_ERROR;
-	}
-
-	int ret = json_obj_encode_buf(dashio_data_json_get_tx_descr, ARRAY_SIZE(dashio_data_json_get_tx_descr), request, json_buf, buf_size);
-
-	if (ret != 0) {
-		return DASHIO_JSON_ENCODE_ERROR;
-	}
-
-	return DASHIO_DATA_CONTINUE;
-}
-
-dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *request)
-{
-	if (json_str == NULL || request == NULL) {
-		return DASHIO_JSON_PARSE_ERROR;
-	}
-
-	// Initialize struct
-	memset(request, 0, sizeof(dashio_data_json_get_rx_t));
-	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
-
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), request);
-
-	if (ret < 0) {
-		return DASHIO_JSON_PARSE_ERROR;
-	}
-
-	// Check required fields (devType is optional)
-	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
-		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
 	return DASHIO_DATA_CONTINUE;
