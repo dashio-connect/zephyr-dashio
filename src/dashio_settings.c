@@ -510,7 +510,7 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffe
 	}
 
 	size_t chunk_size = CONFIG_DASHIO_TX_CHUNK_SIZE;
-	if (chunk_number == last_chunk) {
+	if (chunk_num == last_chunk) {
 		chunk_size = remaining;
 	}
 
