@@ -224,7 +224,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	get_tx.numChunks = number_of_chunks;
 	char hash_str[17];
 
-	ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
+	int ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
 
 	uint64_t hash = fnv1a_hash(data_control_tx_buffer, ret);
 	hash_to_str(hash, hash_str, 17);
@@ -234,7 +234,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (ret != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
