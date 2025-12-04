@@ -232,14 +232,14 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	uint64_t hash = fnv1a_hash(data_control_tx_buffer, ret);
 	hash_to_str(hash, hash_str, 17);
 
-	get_tx.hash = hash_str;
-
+	//get_tx.hash = hash_str;
+	get_tx.hash = "";
 	ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (ret != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
 	LOG_INF("GET TX: %s", json_encoded);
-	
+
 	dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
 
 	return DASHIO_DATA_CONTINUE;
