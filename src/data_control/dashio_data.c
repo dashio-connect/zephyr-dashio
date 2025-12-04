@@ -237,6 +237,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
     get_tx.dataType = "CFG";
     get_tx.chunkNum = get_rx.chunkNum;
     get_tx.numChunks = number_of_chunks;
+    get_tx.hash = "";
 
     LOG_INF("About to encode_data_get_tx");
     int ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
