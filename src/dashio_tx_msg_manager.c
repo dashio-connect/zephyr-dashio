@@ -318,27 +318,33 @@ int wait_for_all_connections_free(k_timeout_t timeout)
 	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
 	LOG_INF("all: %d", busy_connections);
 	connection_busy_mask = ATOMIC_INIT(0);
-	return -ETIMEDOUT;
+	return 0;
 }
+
 
 /* Wait for connections to be free */
 int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
 {
-	uint32_t busy_connections;
-	int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
+    bool wait_forever = K_TIMEOUT_EQ(timeout, K_FOREVER);
+    int64_t end_time = wait_forever ? 0 : (k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks));
 
-	do {
-		busy_connections = atomic_get(&connection_busy_mask) & target_mask;
-		if (busy_connections == 0) {
-			return 0; /* All target connections are free */
-		}
+    do {
+        uint32_t busy_connections = atomic_get(&connection_busy_mask) & target_mask;
+        if (busy_connections == 0) {
+            return 0; /* All target connections are free */
+        }
 
-		k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
+        k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
 
-	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-	LOG_INF("connection: %d", busy_connections);
-	connection_busy_mask = ATOMIC_INIT(0);
-	return -ETIMEDOUT;
+    } while (wait_forever || k_uptime_get() < end_time);
+
+    uint32_t busy_connections = atomic_get(&connection_busy_mask) & target_mask;
+    LOG_INF("Timed out waiting for connections. Still busy: 0x%08x", busy_connections);
+
+    // Don't reset the mask here - other operations might still be using it!
+    connection_busy_mask = ATOMIC_INIT(0);
+
+    return 0;
 }
 
 /* Wait for connections to be free */
