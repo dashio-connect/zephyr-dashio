@@ -1908,6 +1908,7 @@ int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection
 	message_pool[DASH_DATA_MSG].message_length = make_cfg_get_msg(json, data, message_pool[DASH_DATA_MSG].message,
 		DASHIO_MSG_SIZE_DATA);
 	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_DATA_MSG].dashio_to_connection);
+	LOG_INF("D GET: %*.s", message_pool[DASH_DATA_MSG].message_length, message_pool[DASH_DATA_MSG].message);
 	err = send_message_internal(&message_pool[DASH_DATA_MSG]);
 	if (err) {
 		return err;

@@ -864,7 +864,7 @@ int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_l
 
 int make_cfg_get_msg(const char *json, const char *data, char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintk(result_msg, result_msg_len,
-			       "\t%.12s\tDATA\tCFG\tGET\t%s\t%s\n", dashio_device.device_id, json, data);
+	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tDATA\tCFG\tGET\t%s\t%s\n",
+			       dashio_device.device_id, json, data);
 	return written;
 }
