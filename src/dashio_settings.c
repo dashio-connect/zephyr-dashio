@@ -533,7 +533,7 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffe
 		LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes", config_id,
 			chunk_num, chunk_size, rc);
 	}
-	return rc;
+	return 0;
 }
 
 // Function to send config from settings (fixed version)
