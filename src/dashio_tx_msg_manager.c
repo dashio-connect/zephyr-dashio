@@ -565,7 +565,7 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
-uint8_t dashio_map_screen_number(uint8_t screen_number)
+uint8_t dashio_map_screen_number(uint8_t config_number)
 {
 	switch (config_number) {
 	case 1:
