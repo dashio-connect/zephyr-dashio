@@ -222,7 +222,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	get_tx.dataType = "CFG";
 	get_tx.chunkNum = get_rx.chunkNum;
 	get_tx.numChunks = number_of_chunks;
-	hash_str[17];
+	char hash_str[17];
 
 	ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
 
