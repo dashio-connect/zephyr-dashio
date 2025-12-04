@@ -5,29 +5,20 @@
  */
 
 #include <zephyr/logging/log.h>
-#include <cstdint>
 #include <dashio_internals.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
-#include <dashio_internals.h>
 #include <stdio.h>
 
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
 #define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) // Adjust as needed
 
-// Structure to hold config info
-struct config_info {
-	uint32_t config_id;
-	uint64_t stored_hash;
-	size_t stored_size;
-	bool has_stored_data;
-};
 
-static struct config_info config_infos[3] = {0};
+static config_info_t config_infos[3] = {0};
 
 // Settings keys for configs
 #define CONFIG1_HASH_KEY  "dashio_cfg/config1/hash"
@@ -167,7 +158,7 @@ static bool config_needs_update(uint32_t config_id, const char *data, size_t len
 		return false;
 	}
 
-	struct config_info *info = &config_infos[config_id - 1];
+	config_info_t *info = &config_infos[config_id - 1];
 
 	if (!info->has_stored_data) {
 		LOG_DBG("No stored config%d found, update needed", config_id);
@@ -272,7 +263,7 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
 	}
 
 	// Update our cached info
-	struct config_info *info = &config_infos[config_id - 1];
+	config_info_t *info = &config_infos[config_id - 1];
 	info->stored_hash = hash;
 	info->stored_size = len;
 	info->has_stored_data = true;
@@ -422,7 +413,7 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
 		return -EINVAL;
 	}
 
-	struct config_info *info = &config_infos[config_id - 1];
+	config_info_t *info = &config_infos[config_id - 1];
 	if (!info->has_stored_data) {
 		return -ENOENT;
 	}
@@ -471,6 +462,17 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
 	return loaded;
 }
 
+int get_config_info_from_settings(uint32_t config_id, uint16_t chunk_number, config_info_t *info)
+{
+	if (config_id < 1 || config_id > 3) {
+		LOG_ERR("Invalid config ID: %d", config_id);
+		return -EINVAL;
+	}
+	info = &config_infos[config_id - 1];
+	return 0;
+}
+
+
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer,
 			     size_t buffer_len)
 {
@@ -478,7 +480,7 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *bu
 		LOG_ERR("Invalid config ID: %d", config_id);
 		return -EINVAL;
 	}
-	struct config_info *info = &config_infos[config_id - 1];
+	config_info_t *info = &config_infos[config_id - 1];
 	if (!info->has_stored_data) {
 		LOG_ERR("Config%d has no stored data", config_id);
 		return -ENOENT;
@@ -542,7 +544,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
 		return -EINVAL;
 	}
 
-	struct config_info *info = &config_infos[config_id - 1];
+	config_info_t *info = &config_infos[config_id - 1];
 	if (!info->has_stored_data) {
 		LOG_ERR("Config%d has no stored data", config_id);
 		return -ENOENT;

@@ -823,11 +823,6 @@ int make_data_msg(const char *data_type, const char *message_type, const char *j
 	return written;
 }
 
-int make_data_cfg_get_msg(const char *json, char *result_msg, ssize_t result_msg_len)
-{
-	return make_data_msg("CFG", "GET", json, result_msg, result_msg_len);
-}
-
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len)
 {
 	return make_data_msg("OTA", "STATUS", msg, result_msg, result_msg_len);
@@ -867,4 +862,9 @@ int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_l
 	return make_data_msg("OTA", "UPDATE", json, result_msg, result_msg_len);
 }
 
-
+int make_cfg_get_msg(const char *json, const char *data, char *result_msg, ssize_t result_msg_len)
+{
+	int written = snprintk(result_msg, result_msg_len,
+			       "\t%.12s\tDATA\tCFG\tGET\t%s\t%s\n", dashio_device.device_id, json, data);
+	return written;
+}

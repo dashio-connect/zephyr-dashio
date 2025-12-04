@@ -1889,6 +1889,26 @@ void dashio_send_chart_status(void)
 }
 #endif
 
+int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data)
+{
+	uint32_t target_mask = (1 << dashio_to_connection->connection);
+	int err = wait_for_all_connections_free(K_MSEC(500));
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(target_mask);
+
+	message_pool[DASH_DATA_MSG].target_mask = target_mask;
+	message_pool[DASH_DATA_MSG].message_length = make_cfg_get_msg(json, data, message_pool[DASH_DATA_MSG].message,
+		DASHIO_MSG_SIZE_DATA);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_DATA_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_DATA_MSG]);
+	if (err) {
+		return err;
+	}
+	return 0;
+}
+
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent)

@@ -155,6 +155,14 @@ typedef struct dashio_data_process_state {
 
 /* ==================================== Function Definitions ==================================== */
 
+// Structure to hold config info
+typedef struct {
+	uint32_t config_id;
+	uint64_t stored_hash;
+	size_t stored_size;
+	bool has_stored_data;
+} config_info_t;
+
 typedef enum {
 	MSG_POOL_SMALL,
 	MSG_POOL_LONG,
@@ -380,7 +388,9 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    ssize_t result_msg_len);
 
 int make_ota_err_msg(dashio_data_error_code_t err, char *result_msg, ssize_t result_msg_len);
-int make_data_cfg_get_msg(const char *json, char *result_msg, ssize_t result_msg_len);
+
+int make_cfg_get_msg(const char *json, const char *data, char *result_msg, ssize_t result_msg_len);
+
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len);
 
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len);
@@ -585,6 +595,10 @@ void dashio_send_complete(uint32_t conn_mask);
 
 int send_message_internal(dashio_tx_message_t *tx_msg);
 
+int get_config_info_from_settings(uint32_t config_id, uint16_t chunk_number, config_info_t *info);
+int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer,
+			     size_t buffer_len);
+
 int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message);
 
 int config_settings_init(void);
@@ -645,6 +659,8 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
 			   const char *password);
 #endif
+
+int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data);
 
 #ifdef CONFIG_DASHIO_DATA_OTA
 

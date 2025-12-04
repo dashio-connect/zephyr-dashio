@@ -24,6 +24,8 @@ char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 dashio_data_process_state_t data_control_process_state;
 
 char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
+char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE];
+
 
 size_t data_control_buffer_offset = 0;
 
@@ -194,11 +196,33 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
+	int screen_number = 1;
+
+	config_info_t *info;
+	int rc = get_config_info_from_settings(screen_number, et_rx.chunkNum, info);
+	if (rc) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
+
+	size_t remaining = info->stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
+	uint16_t number_of_chunks = info->stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
+	if (remaining) {
+		number_of_chunks++;
+	}
+
 	dashio_data_json_get_tx_t get_tx;
 	get_tx.appID = get_rx.appID ? get_rx.appID : "";
 	get_tx.dataType = "CFG";
 	get_tx.chunkNum = get_rx.chunkNum;
-	// TODO: get_tx.numChunks
+	get_tx.numChunks = number_of_chunks;
+
+
+	int ret = get_config_from_settings(screen_number, get_rx.chunkNum, data_control_tx_buffer, CONFIG_DASHIO_TX_CHUNK_SIZE);
+	if (ret) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
+	int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection,
+					 const char *json, const char *data);
 
 	return DASHIO_DATA_CONTINUE;
 }
