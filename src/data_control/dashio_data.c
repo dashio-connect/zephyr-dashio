@@ -217,7 +217,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	get_tx.numChunks = number_of_chunks;
 
 
-	int ret = get_config_from_settings(screen_number, get_rx.chunkNum, data_control_tx_buffer, CONFIG_DASHIO_TX_CHUNK_SIZE);
+	int ret = get_config_from_settings(screen_number, get_rx.chunkNum, data_control_tx_buffer);
 	if (ret) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}

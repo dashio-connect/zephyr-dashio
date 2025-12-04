@@ -473,8 +473,7 @@ int get_config_info_from_settings(uint32_t config_id, uint16_t chunk_number, con
 }
 
 
-int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffer,
-			     size_t buffer_len)
+int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffer)
 {
 	if (config_id < 1 || config_id > 3) {
 		LOG_ERR("Invalid config ID: %d", config_id);
@@ -521,7 +520,7 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffe
 			chunk_size);
 
 	// Load chunk data
-	rc = settings_load_one(chunk_key_buf, buffer, chunk_size);
+	int rc = settings_load_one(chunk_key_buf, buffer, chunk_size);
 	if (rc <= 0) {
 		LOG_ERR("Failed to load config%d chunk %d from key '%s': rc=%d", config_id,
 			chunk_num, chunk_key_buf, rc);
