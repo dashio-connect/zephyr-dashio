@@ -57,8 +57,6 @@ extern "C" {
 #define DASHIO_MQTT_CONN_BIT      (1 << DASHIO_MQTT_CONN)
 #define DASHIO_SERIAL_CONN_BIT    (1 << DASHIO_SERIAL_CONN)
 #define DASHIO_QUEUE_CONN_BIT     (1 << DASHIO_QUEUE_CONN)
-// Used to signal consecutive transmit of CFG message.
-#define DASHIO_SEQUENCE_BIT       (1 << DASHIO_ALL_CONN)
 
 /* Build DASHIO_ALL_CONN_BIT step by step */
 #define DASHIO_ALL_CONN_BIT_BASE 0x00
@@ -101,7 +99,7 @@ extern "C" {
 #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
 #endif
 
-/* ==================================== DDM Errors ==================================== */
+/* ==================================== Data Control Errors ==================================== */
 typedef enum {
 	DASHIO_DATA_CONTINUE = 0,
 	DASHIO_DATA_FINISHED = 1,
@@ -135,7 +133,8 @@ typedef enum {
 	DASHIO_NVS_STORE_ERROR = 301,
 	DASHIO_NVS_COMMIT_ERROR = 302
 } dashio_data_error_code_t;
-/* ================================== Transfer Process Structs ==================================== */
+
+/* ================================== DATA Control Transfer Process Structs ==================================== */
 
 typedef enum {
 	DASHIO_DATA_TRANSFER_IDLE,
@@ -153,7 +152,6 @@ typedef struct dashio_data_process_state {
 	dashio_data_transfer_state_t transfer_state;
 } dashio_data_process_state_t;
 
-/* ==================================== Function Definitions ==================================== */
 
 // Structure to hold config info
 typedef struct {
@@ -163,6 +161,7 @@ typedef struct {
 	bool has_stored_data;
 } config_info_t;
 
+// Transmit Message Pools
 typedef enum {
 	MSG_POOL_SMALL,
 	MSG_POOL_LONG,
@@ -170,7 +169,7 @@ typedef enum {
 	MSG_POOL_COUNT
 } msg_pool_tier_t;
 
-/* message structure with locking */
+/* tx messagemessage structure with locking */
 typedef struct {
 	dashio_connection_t dashio_to_connection; // Target connection
 	uint64_t control_type_id_hash;            // Control type and control_id hash

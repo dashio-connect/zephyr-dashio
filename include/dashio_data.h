@@ -30,12 +30,14 @@ typedef struct dashio_data_json_get_rx {
 	char *devType; // (optional) device type and will only be
 		       // checked if it is included in the JSON
 	int chunkNum; // required
+	int screenNum; //optional - used for CFG
 } dashio_data_json_get_rx_t;
 
 static const struct json_obj_descr dashio_data_json_get_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, appID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, devType, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, chunkNum, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_rx, screenNum, JSON_TOK_NUMBER),
 };
 
 typedef struct dashio_data_json_get_tx {

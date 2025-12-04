@@ -557,7 +557,7 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 		return;
 	}
 	// Start a send sequence
-	mark_connections_busy(DASHIO_SEQUENCE_BIT);
+	mark_connections_busy(target_mask);
 	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
 	message_pool[DASH_SMALL_MSG].message_length = make_cfg_du_msg(
 		app_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);

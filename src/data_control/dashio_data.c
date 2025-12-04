@@ -59,6 +59,7 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 	// Initialize struct
 	memset(get_tx, 0, sizeof(dashio_data_json_get_rx_t));
 	get_tx->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
+	get_tx->screenNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), get_tx);
 
@@ -204,7 +205,9 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	int screen_number = 1;
+
+	uint8_t sn = get_rx.screenNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL ? 1 : get_rx.screenNum;
+	uint8_t screen_number = dashio_map_screen_number(sn);
 
 	config_info_t info;
 	int rc = get_config_info_from_settings(screen_number, &info);
