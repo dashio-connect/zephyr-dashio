@@ -226,7 +226,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	//dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
+	dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
 
 	return DASHIO_DATA_CONTINUE;
 }
