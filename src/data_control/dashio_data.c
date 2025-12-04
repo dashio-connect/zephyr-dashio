@@ -24,6 +24,7 @@ char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 dashio_data_process_state_t data_control_process_state;
 
 char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
+
 size_t data_control_buffer_offset = 0;
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
@@ -184,6 +185,22 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 
 dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
 {
+	dashio_data_json_get_rx_t get_rx;
+	dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
+	if (err != DASHIO_DATA_CONTINUE) {
+		LOG_ERR("JSON error: %d", err);
+		return err;
+	}
+	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	dashio_data_json_get_tx_t get_tx;
+	get_tx.appID = get_rx.appID ? get_rx.appID : "";
+	get_tx.dataType = "CFG";
+	get_tx.chunkNum = get_rx.chunkNum;
+	// TODO: get_tx.numChunks
+
+	return DASHIO_DATA_CONTINUE;
 }
 
 dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
@@ -222,10 +239,11 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 #endif
 	case DASHIO_CONTROL_CONFIG:{
 		LOG_INF("RX: DATA CFG");
-		safe_string_copy(json_to_decode, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
-		dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 		if (data_msg->control_data.dashio_data.data_message_type == DASHIO_DATA_MSG_GET) {
-
+			err = parse_cfg(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
+			if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
+				dashio_send_ota_error(&data_msg->dashio_from_connection, err);
+			}
 		}
 	} break;
 	case DASHIO_DATA_TYPE_MDB:

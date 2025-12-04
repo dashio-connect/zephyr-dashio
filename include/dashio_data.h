@@ -41,7 +41,7 @@ static const struct json_obj_descr dashio_data_json_get_rx_descr[] = {
 typedef struct dashio_data_json_get_tx {
 	char *appID;                          //
 	char *dataType;                       // (optional) defines different types of data
-					      // subtypes to be transferred. e.g. Modbus = MDB
+					                      // subtypes to be transferred. e.g. Modbus = MDB
 	int chunkNum;                         // required
 	int numChunks;                        // required
 	const char hash[DASHIO_MAX_HASH_LEN]; // optional

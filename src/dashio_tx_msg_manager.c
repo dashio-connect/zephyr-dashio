@@ -24,14 +24,16 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
 #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
 #endif
-
+#define DASHIO_MSG_SIZE_DATA CONFIG_DASHIO_TX_CHUNK_SIZE + 256
 #define DASHIO_MSG_SIZE_SMALL 100 // Most common
 
 #define DASHIO_SMALL_POOL_SIZE 22
 #define DASHIO_LONG_POOL_SIZE  11
+#define DASHIO_DATA_POOL_SIZE  1
 
 #define DASH_SMALL_MSG 0
 #define DASH_LARGE_MSG 1
+#define DASH_DATA_MSG 2
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
 #define USE_DASH_REPLY
@@ -112,13 +114,14 @@ static uint16_t total_allocated_message_count = 0;
 
 /* Message Array and management */
 static dashio_tx_message_t
-	message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 2]; // Add two for dashio messages
+	message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 3]; // Add the for dashio messages
 static dashio_tx_message_t
 	*status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS]; // Pointers to status messages
 
 // Tiered message buffer pools
 K_MEM_SLAB_DEFINE(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
 K_MEM_SLAB_DEFINE(long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, DASHIO_LONG_POOL_SIZE, 4);
+K_MEM_SLAB_DEFINE(data_msg_pool, DASHIO_MSG_SIZE_DATA, DASHIO_DATA_POOL_SIZE, 4);
 
 // Pool configuration
 static const struct {
@@ -127,7 +130,9 @@ static const struct {
 	const char *name;
 } msg_pools[MSG_POOL_COUNT] = {
 	[MSG_POOL_SMALL] = {&small_msg_pool, DASHIO_MSG_SIZE_SMALL, "small"},
-	[MSG_POOL_LONG] = {&long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, "long"}};
+	[MSG_POOL_LONG] = {&long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, "long"},
+	[MSG_POOL_DATA] = {&data_msg_pool, DASHIO_MSG_SIZE_DATA, "data"}
+};
 
 static struct k_mutex pool_lock;
 // static uint32_t next_message_id = 1;
@@ -193,6 +198,9 @@ static msg_pool_tier_t get_pool_tier(size_t length)
 	}
 	if (length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) {
 		return MSG_POOL_LONG;
+	}
+	if (length <= DASHIO_MSG_SIZE_DATA) {
+		return MSG_POOL_DATA;
 	}
 	return MSG_POOL_COUNT; // Invalid
 }
@@ -281,6 +289,11 @@ int dashio_message_system_init(void)
 		case DASH_LARGE_MSG: // configs and other dashio large internal messages.
 			message_pool[i].message = alloc_message_buffer(
 				CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
+			total_allocated_message_count++;
+			break;
+		case DASH_DATA_MSG: // data messages.
+			message_pool[i].message = alloc_message_buffer(
+				DASHIO_MSG_SIZE_DATA, &message_pool[i].message_pool);
 			total_allocated_message_count++;
 			break;
 		}

@@ -5,9 +5,11 @@
  */
 
 #include <zephyr/logging/log.h>
+#include <cstdint>
 #include <dashio_internals.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <dashio_internals.h>
@@ -251,7 +253,7 @@ static int save_config_to_settings(uint32_t config_id, const char *data, size_t 
 	char chunk_key_buf[64];
 
 	while (remaining > 0) {
-		size_t chunk_size = MIN(remaining, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		size_t chunk_size = MIN(remaining, CONFIG_DASHIO_TX_CHUNK_SIZE);
 
 		// Create chunk key: "mylib/config1/chunk/0", "mylib/config1/chunk/1", etc.
 		snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
@@ -469,6 +471,69 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
 	return loaded;
 }
 
+int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer,
+			     size_t buffer_len)
+{
+	if (config_id < 1 || config_id > 3) {
+		LOG_ERR("Invalid config ID: %d", config_id);
+		return -EINVAL;
+	}
+	struct config_info *info = &config_infos[config_id - 1];
+	if (!info->has_stored_data) {
+		LOG_ERR("Config%d has no stored data", config_id);
+		return -ENOENT;
+	}
+	LOG_INF("Getting config%d from settings: %d bytes", config_id, info->stored_size);
+
+	// Determine chunk key prefix
+	const char *chunk_key;
+	switch (config_id) {
+	case 1:
+		chunk_key = CONFIG1_CHUNK_KEY;
+		break;
+	case 2:
+		chunk_key = CONFIG2_CHUNK_KEY;
+		break;
+	case 3:
+		chunk_key = CONFIG3_CHUNK_KEY;
+		break;
+	default:
+		return -EINVAL;
+	}
+	char chunk_key_buf[64];
+	size_t remaining = info->stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
+	uint16_t last_chunk = info->stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
+
+	if (remaining) {
+		last_chunk++;
+	}
+
+	size_t chunk_size = CONFIG_DASHIO_TX_CHUNK_SIZE;
+	if (chunk_number == last_chunk) {
+		chunk_size = remaining;
+	}
+
+	snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
+
+	LOG_INF("Loading chunk %d: key='%s', expected_size=%d", chunk_num, chunk_key_buf,
+			chunk_size);
+
+	// Load chunk data
+	rc = settings_load_one(chunk_key_buf, buffer, chunk_size);
+	if (rc <= 0) {
+		LOG_ERR("Failed to load config%d chunk %d from key '%s': rc=%d", config_id,
+			chunk_num, chunk_key_buf, rc);
+		return -EIO;
+	}
+
+	// Verify we got the expected amount
+	if (rc != (int)chunk_size) {
+		LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes", config_id,
+			chunk_num, chunk_size, rc);
+	}
+
+}
+
 // Function to send config from settings (fixed version)
 int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message)
 {
@@ -508,7 +573,7 @@ int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_messag
 
 	while (loaded < info->stored_size) {
 		size_t remaining = info->stored_size - loaded;
-		size_t chunk_size = MIN(remaining, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+		size_t chunk_size = MIN(remaining, CONFIG_DASHIO_TX_CHUNK_SIZE);
 
 		// Create chunk key
 		snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);

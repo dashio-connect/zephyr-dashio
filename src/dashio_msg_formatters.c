@@ -823,6 +823,11 @@ int make_data_msg(const char *data_type, const char *message_type, const char *j
 	return written;
 }
 
+int make_data_cfg_get_msg(const char *json, char *result_msg, ssize_t result_msg_len)
+{
+	return make_data_msg("CFG", "GET", json, result_msg, result_msg_len);
+}
+
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len)
 {
 	return make_data_msg("OTA", "STATUS", msg, result_msg, result_msg_len);
