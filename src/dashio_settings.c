@@ -462,7 +462,7 @@ int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_si
 	return loaded;
 }
 
-int get_config_info_from_settings(uint32_t config_id, uint16_t chunk_number, config_info_t *info)
+int get_config_info_from_settings(uint32_t config_id, config_info_t *info)
 {
 	if (config_id < 1 || config_id > 3) {
 		LOG_ERR("Invalid config ID: %d", config_id);

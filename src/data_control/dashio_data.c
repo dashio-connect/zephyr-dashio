@@ -199,7 +199,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	int screen_number = 1;
 
 	config_info_t *info;
-	int rc = get_config_info_from_settings(screen_number, et_rx.chunkNum, info);
+	int rc = get_config_info_from_settings(screen_number, get_rx.chunkNum, info);
 	if (rc) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
@@ -217,7 +217,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	get_tx.numChunks = number_of_chunks;
 
 
-	int ret = get_config_from_settings(screen_number, get_rx.chunkNum, data_control_tx_buffer);
+	int ret = get_config_from_settings(screen_number, data_control_tx_buffer);
 	if (ret) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
