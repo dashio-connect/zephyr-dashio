@@ -597,6 +597,7 @@ void dashio_send_complete(uint32_t conn_mask);
 int send_message_internal(dashio_tx_message_t *tx_msg);
 
 int get_config_info_from_settings(uint32_t config_id, config_info_t *info);
+
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer);
 
 int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message);
