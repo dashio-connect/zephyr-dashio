@@ -204,8 +204,8 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	size_t remaining = info->stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
-	uint16_t number_of_chunks = info->stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
+	size_t remaining = info.stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
+	uint16_t number_of_chunks = info.stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
 	if (remaining) {
 		number_of_chunks++;
 	}
