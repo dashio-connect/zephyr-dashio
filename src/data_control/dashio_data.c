@@ -32,18 +32,18 @@ size_t data_control_buffer_offset = 0;
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
 
-dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *request, char *json_buf, size_t buf_size)
+dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *get_tx, char *json_buf, size_t buf_size)
 {
-	if (request == NULL || json_buf == NULL || buf_size == 0) {
+	if (get_tx == NULL || json_buf == NULL || buf_size == 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
 	}
 
 	// Validate required fields
-	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL || request->numChunks == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
+	if (get_tx->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL || get_tx->numChunks == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
-	int ret = json_obj_encode_buf(dashio_data_json_get_tx_descr, ARRAY_SIZE(dashio_data_json_get_tx_descr), request, json_buf, buf_size);
+	int ret = json_obj_encode_buf(dashio_data_json_get_tx_descr, ARRAY_SIZE(dashio_data_json_get_tx_descr), get_tx, json_buf, buf_size);
 
 	if (ret != 0) {
 		return DASHIO_JSON_ENCODE_ERROR;
@@ -52,24 +52,27 @@ dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *req
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *request)
+dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *get_tx)
 {
-	if (json_str == NULL || request == NULL) {
+	if (json_str == NULL || get_tx == NULL) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
-
+	// Validate required fields
+	if (get_tx->devType == NULL || get_tx->manuID == NULL || get_tx->modelID == NULL) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
 	// Initialize struct
-	memset(request, 0, sizeof(dashio_data_json_get_rx_t));
-	request->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
+	memset(get_tx, 0, sizeof(dashio_data_json_get_rx_t));
+	get_tx->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
-	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), request);
+	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), get_tx);
 
 	if (ret < 0) {
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 
 	// Check required fields (devType is optional)
-	if (request->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
+	if (get_tx->chunkNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
@@ -233,7 +236,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
     LOG_INF("number_of_chunks=%u (after adjustment)", number_of_chunks);
 
     dashio_data_json_get_tx_t get_tx;
-    get_tx.appID = get_rx.appID ? get_rx.appID : "";
+    get_tx.appID = "";
     get_tx.dataType = "CFG";
     get_tx.chunkNum = get_rx.chunkNum;
     get_tx.numChunks = number_of_chunks;
