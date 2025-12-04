@@ -526,7 +526,7 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffe
 			chunk_num, chunk_key_buf, rc);
 		return -EIO;
 	}
-
+	buffer[rc] = "\0";
 	// Verify we got the expected amount
 	if (rc != (int)chunk_size) {
 		LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes", config_id,
