@@ -184,52 +184,129 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 	return (ssize_t)total_bytes_added;
 }
 
-
 dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
 {
-	dashio_data_json_get_rx_t get_rx;
-	dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
-	if (err != DASHIO_DATA_CONTINUE) {
-		LOG_ERR("JSON error: %d", err);
-		return err;
-	}
-	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	int screen_number = 1;
+    LOG_INF("=== START dashio_data_cfg_get_handler ===");
 
-	config_info_t info;
-	int rc = get_config_info_from_settings(screen_number, &info);
-	if (rc) {
-		return DASHIO_DATA_MESSAGE_ERROR;
-	}
+    dashio_data_json_get_rx_t get_rx;
+    dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
+    if (err != DASHIO_DATA_CONTINUE) {
+        LOG_ERR("JSON error: %d", err);
+        return err;
+    }
 
-	size_t remaining = info.stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
-	uint16_t number_of_chunks = info.stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
-	if (remaining) {
-		number_of_chunks++;
-	}
+    LOG_INF("Parsed get_rx successfully");
 
-	dashio_data_json_get_tx_t get_tx;
-	get_tx.appID = get_rx.appID ? get_rx.appID : "";
-	get_tx.dataType = "CFG";
-	get_tx.chunkNum = get_rx.chunkNum;
-	get_tx.numChunks = number_of_chunks;
+    if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
+        return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+    }
 
-	int ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
-	if (ret != DASHIO_DATA_CONTINUE) {
-		return err;
-	}
-	ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
+    LOG_INF("Device type check passed");
 
-	if (ret) {
-		return DASHIO_DATA_MESSAGE_ERROR;
-	}
+    int screen_number = 1;
+    config_info_t info;
+    memset(&info, 0, sizeof(info));
 
-	dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
+    LOG_INF("About to call get_config_info_from_settings(screen_number=%d)", screen_number);
 
-	return DASHIO_DATA_CONTINUE;
+    int rc = get_config_info_from_settings(screen_number, &info);
+
+    LOG_INF("get_config_info_from_settings returned: %d", rc);
+    LOG_INF("info: has_stored_data=%d, stored_size=%u", info.has_stored_data, info.stored_size);
+
+    if (rc) {
+        return DASHIO_DATA_MESSAGE_ERROR;
+    }
+
+    LOG_INF("About to calculate remaining");
+    size_t remaining = info.stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
+
+    LOG_INF("remaining=%u, about to calculate number_of_chunks", remaining);
+    uint16_t number_of_chunks = info.stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
+
+    LOG_INF("number_of_chunks=%u (before adjustment)", number_of_chunks);
+
+    if (remaining) {
+        number_of_chunks++;
+    }
+
+    LOG_INF("number_of_chunks=%u (after adjustment)", number_of_chunks);
+
+    dashio_data_json_get_tx_t get_tx;
+    get_tx.appID = get_rx.appID ? get_rx.appID : "";
+    get_tx.dataType = "CFG";
+    get_tx.chunkNum = get_rx.chunkNum;
+    get_tx.numChunks = number_of_chunks;
+
+    LOG_INF("About to encode_data_get_tx");
+    int ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+
+    LOG_INF("encode_data_get_tx returned: %d", ret);
+
+    if (ret != DASHIO_DATA_CONTINUE) {
+        return ret;
+    }
+
+    LOG_INF("About to call get_config_from_settings");
+    ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
+
+    LOG_INF("get_config_from_settings returned: %d", ret);
+
+    if (ret) {
+        return DASHIO_DATA_MESSAGE_ERROR;
+    }
+
+    LOG_INF("=== END dashio_data_cfg_get_handler ===");
+
+    //dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
+    return DASHIO_DATA_CONTINUE;
 }
+
+// dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
+// {
+// 	dashio_data_json_get_rx_t get_rx;
+// 	dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
+// 	if (err != DASHIO_DATA_CONTINUE) {
+// 		LOG_ERR("JSON error: %d", err);
+// 		return err;
+// 	}
+// 	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
+// 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+// 	}
+// 	int screen_number = 1;
+
+// 	config_info_t info;
+// 	int rc = get_config_info_from_settings(screen_number, &info);
+// 	if (rc) {
+// 		return DASHIO_DATA_MESSAGE_ERROR;
+// 	}
+
+// 	size_t remaining = info.stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
+// 	uint16_t number_of_chunks = info.stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
+// 	if (remaining) {
+// 		number_of_chunks++;
+// 	}
+
+// 	dashio_data_json_get_tx_t get_tx;
+// 	get_tx.appID = get_rx.appID ? get_rx.appID : "";
+// 	get_tx.dataType = "CFG";
+// 	get_tx.chunkNum = get_rx.chunkNum;
+// 	get_tx.numChunks = number_of_chunks;
+
+// 	int ret = encode_data_get_tx(&get_tx, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+// 	if (ret != DASHIO_DATA_CONTINUE) {
+// 		return err;
+// 	}
+// 	ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
+
+// 	if (ret) {
+// 		return DASHIO_DATA_MESSAGE_ERROR;
+// 	}
+
+// 	dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
+
+// 	return DASHIO_DATA_CONTINUE;
+// }
 
 dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
 {
