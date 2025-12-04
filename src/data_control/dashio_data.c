@@ -225,7 +225,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	char hash_str[17];
 
 	int ret = get_config_from_settings(screen_number, get_rx.chunkNum - 1, data_control_tx_buffer);
-	if (ret) {
+	if (ret< 0) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
