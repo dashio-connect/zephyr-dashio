@@ -468,7 +468,7 @@ int get_config_info_from_settings(uint32_t config_id, config_info_t *info)
 		LOG_ERR("Invalid config ID: %d", config_id);
 		return -EINVAL;
 	}
-	*info = &config_infos[config_id - 1];
+	*info = config_infos[config_id - 1];
 	return 0;
 }
 
