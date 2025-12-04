@@ -199,7 +199,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	int screen_number = 1;
 
 	config_info_t *info;
-	int rc = get_config_info_from_settings(screen_number, get_rx.chunkNum, info);
+	int rc = get_config_info_from_settings(screen_number, info);
 	if (rc) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
