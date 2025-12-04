@@ -44,7 +44,7 @@ typedef struct dashio_data_json_get_tx {
 					                      // subtypes to be transferred. e.g. Modbus = MDB
 	int chunkNum;                         // required
 	int numChunks;                        // required
-	const char hash[DASHIO_MAX_HASH_LEN]; // optional
+	char *hash;                           // optional
 } dashio_data_json_get_tx_t;
 
 static const struct json_obj_descr dashio_data_json_get_tx_descr[] = {
