@@ -1898,7 +1898,7 @@ void dashio_send_chart_status(void)
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data)
 {
 	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	int err = wait_for_connections_free(target_mask, K_MSEC(1000));
 	if (err) {
 		return err;
 	}
