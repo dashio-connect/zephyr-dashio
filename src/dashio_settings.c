@@ -504,10 +504,10 @@ int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffe
 	char chunk_key_buf[64];
 	size_t remaining = info->stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
 	uint16_t last_chunk = info->stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
-
 	if (remaining) {
 		last_chunk++;
 	}
+	LOG_INF("Remaining: %d, last_chunk: %d, chunk_number: %d", remaining, last_chunk, chunk_num);
 
 	size_t chunk_size = CONFIG_DASHIO_TX_CHUNK_SIZE;
 	if (chunk_num == last_chunk) {

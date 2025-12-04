@@ -24,7 +24,7 @@ char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 dashio_data_process_state_t data_control_process_state;
 
 char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
-char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE];
+char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE+1];
 
 
 size_t data_control_buffer_offset = 0;
@@ -217,7 +217,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	get_tx.numChunks = number_of_chunks;
 
 
-	int ret = get_config_from_settings(screen_number, get_rx.chunkNum, data_control_tx_buffer);
+	int ret = get_config_from_settings(screen_number, get_rx.chunkNum-1, data_control_tx_buffer);
 	if (ret) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
