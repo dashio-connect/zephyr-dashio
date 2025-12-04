@@ -58,9 +58,6 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 		return DASHIO_JSON_PARSE_ERROR;
 	}
 	// Validate required fields
-	if (get_tx->devType == NULL || get_tx->manuID == NULL || get_tx->modelID == NULL) {
-		return DASHIO_DATA_MESSAGE_ERROR;
-	}
 	// Initialize struct
 	memset(get_tx, 0, sizeof(dashio_data_json_get_rx_t));
 	get_tx->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
