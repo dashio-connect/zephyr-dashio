@@ -347,25 +347,6 @@ int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
     return 0;
 }
 
-/* Wait for connections to be free */
-int sequence_wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout)
-{
-	uint32_t busy_connections;
-	int64_t end_time = k_uptime_get() + k_ticks_to_ms_floor32(timeout.ticks);
-
-	do {
-		busy_connections =
-			atomic_get(&connection_busy_mask) & (target_mask | DASHIO_SEQUENCE_BIT);
-		if (busy_connections == DASHIO_SEQUENCE_BIT) {
-			return 0; /* All target connections are free */
-		}
-		k_sleep(K_MSEC(1)); /* Small delay to avoid busy waiting */
-
-	} while (K_TIMEOUT_EQ(timeout, K_FOREVER) || k_uptime_get() < end_time);
-	LOG_ERR("Sequence Err: %d", busy_connections);
-	return -ETIMEDOUT;
-}
-
 /* Mark connections as busy */
 static void mark_connections_busy(uint32_t target_mask)
 {
@@ -584,61 +565,40 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 	send_message_internal(&message_pool[DASH_SMALL_MSG]);
 }
 
-
-void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
-			int config_number)
+uint8_t dashio_map_screen_number(uint8_t screen_number)
 {
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	/* Wait for target connections to be free */
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int ret = wait_for_connections_free(target_mask, K_MSEC(500));
-	if (ret != 0) {
-		LOG_ERR("send message wait for connection timeout");
-		return;
-	}
-	// Start a send sequence
-	mark_connections_busy(DASHIO_SEQUENCE_BIT);
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_cfg_msg_hdr(
-		app_id, message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_LARGE_MSG]);
-
 	switch (config_number) {
 	case 1:
 		if (has_cfg_1) {
-			send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
+			return 1;
 		} else if (has_cfg_2) {
-			send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
+			return 2;
 		} else if (has_cfg_3) {
-			send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
+			return 3;
 		}
 		break;
 	case 2:
 		if (has_cfg_2) {
-			send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
+			return 2;
 		} else if (has_cfg_1) {
-			send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
+			return 1;
 		} else if (has_cfg_3) {
-			send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
+			return 3;
 		}
 		break;
 	case 3:
 		if (has_cfg_3) {
-			send_config_from_settings(3, &message_pool[DASH_LARGE_MSG]);
+			return 3;
 		} else if (has_cfg_2) {
-			send_config_from_settings(2, &message_pool[DASH_LARGE_MSG]);
+			return 2;
 		} else if (has_cfg_1) {
-			send_config_from_settings(1, &message_pool[DASH_LARGE_MSG]);
+			return 1;
 		}
 		break;
 	default:
 		break;
 	}
-	// end of send sequence
-	dashio_mark_connections_free(DASHIO_SEQUENCE_BIT);
+	return 0;
 }
 
 int dashio_init_button(const char *control_id, dashio_button_state btn_state)

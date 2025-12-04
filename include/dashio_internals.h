@@ -428,8 +428,9 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection);
 void dashio_set_device_name(const char *device_name);
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
 void dashio_send_status(const dashio_connection_t *dashio_to_connection);
-void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
-			int config_number);
+
+uint8_t dashio_map_screen_number(uint8_t screen_number);
+
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id,
 			   int config_number);
 
@@ -600,8 +601,6 @@ int get_config_info_from_settings(uint32_t config_id, config_info_t *info);
 
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer);
 
-int send_config_from_settings(uint32_t config_id, dashio_tx_message_t *tx_message);
-
 int config_settings_init(void);
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);
 ssize_t dashio_load_username(char *addr, size_t addr_len);
@@ -614,7 +613,7 @@ ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
 int wait_for_all_connections_free(k_timeout_t timeout);
 int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout);
-int sequence_wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout);
+
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value
  * Format: "YYYY-MM-DDTHH:MM:SSZ"
