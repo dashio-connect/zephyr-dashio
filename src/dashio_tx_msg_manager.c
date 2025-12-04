@@ -557,28 +557,6 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 #endif
 }
 
-void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id, int config_number)
-{
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	/* Wait for target connections to be free */
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int ret = wait_for_connections_free(target_mask, K_MSEC(500));
-	if (ret != 0) {
-		LOG_ERR("send message wait for connection timeout");
-		return;
-	}
-	// Start a send sequence
-	mark_connections_busy(DASHIO_SEQUENCE_BIT);
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length = make_cfg_du_msg(
-		app_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
-}
-
-
 void dashio_send_config(const dashio_connection_t *dashio_to_connection, const char *app_id,
 			int config_number)
 {
