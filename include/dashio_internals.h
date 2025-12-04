@@ -430,8 +430,7 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection);
 
 uint8_t dashio_map_screen_number(uint8_t config_number);
 
-void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id,
-			   int config_number);
+void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id);
 
 /* Helper function prototypes */
 /**

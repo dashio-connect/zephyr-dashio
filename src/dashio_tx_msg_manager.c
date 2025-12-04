@@ -544,7 +544,7 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 #endif
 }
 
-void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id, int config_number)
+void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id)
 {
 	if (dashio_to_connection == NULL) {
 		return;
