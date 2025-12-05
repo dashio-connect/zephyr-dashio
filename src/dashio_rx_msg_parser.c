@@ -243,7 +243,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			}
 		}
 		break;
-	case DASHIO_CONTROL_DATA:
+	case DASHIO_CONTROL_DATA: {
 		//       0              1             2             3            4        5
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
@@ -264,7 +264,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
 			}
 		}
-		break;
+	} break;
 	default:
 		// Unknown control type - basic parsing only
 		break;
@@ -366,6 +366,7 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 				} else if (dm->token_len > 1) {
 					// Second token should be the control
 					dm->control_type = parse_dashio_control(dm->msg_tokens[1]);
+				}
 				// Parse tokens into dashio_rx_msg_t structure
 				if (parse_tokens_to_rx_msg(dm) < 0) {
 					dm->error_state = EBADMSG;
