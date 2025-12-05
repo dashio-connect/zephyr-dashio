@@ -247,18 +247,22 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		//       0              1             2             3            4        5
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
-		switch (dm->token_len) {
-//		case 6:
-//			rx_msg->control_data.dashio_data.data = safe_strdup(dm->msg_tokens[5]);
-		case 5:
+		if (dm->token_len >= 5) {
 			rx_msg->control_data.dashio_data.json_str = safe_strdup(dm->msg_tokens[4]);
 			rx_msg->control_data.dashio_data.data_message_type =
 				parse_dashio_control(dm->msg_tokens[3]);
 			rx_msg->control_data.dashio_data.data_type =
 				parse_dashio_control(dm->msg_tokens[2]);
-			break;
-		default:
-			return -EBADMSG;
+		}
+		if (dm->token_len > 5) {
+			if (rx_msg->control_data.dashio_data.data_message_type ==
+			    CONFIG_DASHIO_DATA_OTA) {
+				ssize_t len_added = base64_add_to_data_control_buffer(
+					dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
+				LOG_DBG("Added %d to DATA buffer", len_added)
+			} else {
+				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
+			}
 		}
 		break;
 	default:
@@ -356,14 +360,12 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 				}
 				dm->msg_tokens[dm->token_len++] =
 					dm->message + dm->last_token_start;
-
 				if (dm->token_len == 1) {
 					// Only one token so it should be a WHO
 					dm->control_type = parse_dashio_control(dm->msg_tokens[0]);
 				} else if (dm->token_len > 1) {
 					// Second token should be the control
 					dm->control_type = parse_dashio_control(dm->msg_tokens[1]);
-				}
 				// Parse tokens into dashio_rx_msg_t structure
 				if (parse_tokens_to_rx_msg(dm) < 0) {
 					dm->error_state = EBADMSG;
