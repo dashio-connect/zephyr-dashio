@@ -259,7 +259,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			    CONFIG_DASHIO_DATA_OTA) {
 				ssize_t len_added = base64_add_to_data_control_buffer(
 					dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
-				LOG_DBG("Added %d to DATA buffer", len_added)
+				LOG_DBG("Added %d to DATA buffer", len_added);
 			} else {
 				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
 			}
