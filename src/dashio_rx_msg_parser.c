@@ -247,6 +247,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		//       0              1             2             3            4        5
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
+		LOG_INF("DATA: no tokes: %d", dm->token_len);
 		if (dm->token_len >= 5) {
 			rx_msg->control_data.dashio_data.json_str = safe_strdup(dm->msg_tokens[4]);
 			rx_msg->control_data.dashio_data.data_message_type =
