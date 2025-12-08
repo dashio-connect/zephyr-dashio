@@ -255,6 +255,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			rx_msg->control_data.dashio_data.data_type =
 				parse_dashio_control(dm->msg_tokens[2]);
 		}
+		LOG_INF("DATA: DATA_TYPE: %d, MSG_TYPE: %d", rx_msg->control_data.dashio_data.data_type, rx_msg->control_data.dashio_data.data_message_type);
 		if (dm->token_len > 5) {
 			if (rx_msg->control_data.dashio_data.data_type ==
 			    CONFIG_DASHIO_DATA_OTA) {
