@@ -46,6 +46,7 @@ static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
 ota_result_t ota_flash_erase_slot(ota_slot_t slot);
 
+static size_t slot1_erased_up_to = 0;
 
 ota_result_t ota_flash_init(void)
 {
@@ -134,88 +135,183 @@ static uint8_t slot_to_flash_area(ota_slot_t slot)
 	}
 }
 
+// ota_result_t ota_flash_erase_slot(ota_slot_t slot)
+// {
+// 	if (!initialized) {
+// 		LOG_ERR("OTA not initialized");
+// 		return OTA_ERROR_NOT_INITIALIZED;
+// 	}
+
+// 	uint8_t area_id = slot_to_flash_area(slot);
+// 	if (area_id == 0xFF) {
+// 		LOG_ERR("Invalid slot: %d", slot);
+// 		return OTA_ERROR_INVALID_SLOT;
+// 	}
+
+// 	const struct flash_area *fa;
+// 	int ret;
+
+// 	ret = flash_area_open(area_id, &fa);
+// 	if (ret != 0) {
+// 		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+// 		return OTA_ERROR_FLASH_INIT;
+// 	}
+
+// 	LOG_INF("Erasing slot %d (size: %zu bytes)...", slot, fa->fa_size);
+
+// 	ret = flash_area_erase(fa, 0, fa->fa_size);
+// 	flash_area_close(fa);
+
+// 	if (ret != 0) {
+// 		LOG_ERR("Failed to erase slot %d: %d", slot, ret);
+// 		return OTA_ERROR_FLASH_ERASE;
+// 	}
+
+// 	LOG_INF("Slot %d erased successfully", slot);
+// 	return OTA_SUCCESS;
+// }
+
 ota_result_t ota_flash_erase_slot(ota_slot_t slot)
 {
-	if (!initialized) {
-		LOG_ERR("OTA not initialized");
-		return OTA_ERROR_NOT_INITIALIZED;
-	}
+    if (!initialized) {
+        LOG_ERR("OTA not initialized");
+        return OTA_ERROR_NOT_INITIALIZED;
+    }
 
-	uint8_t area_id = slot_to_flash_area(slot);
-	if (area_id == 0xFF) {
-		LOG_ERR("Invalid slot: %d", slot);
-		return OTA_ERROR_INVALID_SLOT;
-	}
+    uint8_t area_id = slot_to_flash_area(slot);
+    if (area_id == 0xFF) {
+        LOG_ERR("Invalid slot: %d", slot);
+        return OTA_ERROR_INVALID_SLOT;
+    }
 
-	const struct flash_area *fa;
-	int ret;
+    // Reset lazy erase tracking - actual erase happens during writes
+    slot1_erased_up_to = 0;
 
-	ret = flash_area_open(area_id, &fa);
-	if (ret != 0) {
-		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
-		return OTA_ERROR_FLASH_INIT;
-	}
-
-	LOG_INF("Erasing slot %d (size: %zu bytes)...", slot, fa->fa_size);
-
-	ret = flash_area_erase(fa, 0, fa->fa_size);
-	flash_area_close(fa);
-
-	if (ret != 0) {
-		LOG_ERR("Failed to erase slot %d: %d", slot, ret);
-		return OTA_ERROR_FLASH_ERASE;
-	}
-
-	LOG_INF("Slot %d erased successfully", slot);
-	return OTA_SUCCESS;
+    LOG_INF("Slot %d prepared for lazy erase", slot);
+    return OTA_SUCCESS;
 }
+// Add this static variable at file scope
+static size_t slot1_erased_up_to = 0;
 
 ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
 {
-	if (!initialized) {
-		LOG_ERR("OTA not initialized");
-		return OTA_ERROR_NOT_INITIALIZED;
-	}
+    if (!initialized) {
+        LOG_ERR("OTA not initialized");
+        return OTA_ERROR_NOT_INITIALIZED;
+    }
 
-	if (data == NULL || len == 0) {
-		LOG_ERR("Invalid data pointer or length");
-		return OTA_ERROR_INVALID_SIZE;
-	}
+    if (data == NULL || len == 0) {
+        LOG_ERR("Invalid data pointer or length");
+        return OTA_ERROR_INVALID_SIZE;
+    }
 
-	uint8_t area_id = slot_to_flash_area(slot);
-	if (area_id == 0xFF) {
-		LOG_ERR("Invalid slot: %d", slot);
-		return OTA_ERROR_INVALID_SLOT;
-	}
+    uint8_t area_id = slot_to_flash_area(slot);
+    if (area_id == 0xFF) {
+        LOG_ERR("Invalid slot: %d", slot);
+        return OTA_ERROR_INVALID_SLOT;
+    }
 
-	const struct flash_area *fa;
-	int ret;
+    const struct flash_area *fa;
+    int ret;
 
-	ret = flash_area_open(area_id, &fa);
-	if (ret != 0) {
-		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
-		return OTA_ERROR_FLASH_INIT;
-	}
+    ret = flash_area_open(area_id, &fa);
+    if (ret != 0) {
+        LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+        return OTA_ERROR_FLASH_INIT;
+    }
 
-	/* Validate offset and size */
-	if (offset + len > fa->fa_size) {
-		LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)", offset, len, fa->fa_size);
-		flash_area_close(fa);
-		return OTA_ERROR_INVALID_OFFSET;
-	}
+    /* Validate offset and size */
+    if (offset + len > fa->fa_size) {
+        LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)",
+                offset, len, fa->fa_size);
+        flash_area_close(fa);
+        return OTA_ERROR_INVALID_OFFSET;
+    }
 
-	LOG_DBG("Writing %zu bytes to slot %d at offset 0x%x", len, slot, offset);
+    /* Lazy erase: erase only what we need for this write */
+    size_t write_end = offset + len;
+    size_t erase_alignment = 4096;  // ESP32 flash sector size
 
-	ret = flash_area_write(fa, offset, data, len);
-	flash_area_close(fa);
+    // Round up to next sector boundary
+    size_t erase_needed = (write_end + erase_alignment - 1) & ~(erase_alignment - 1);
 
-	if (ret != 0) {
-		LOG_ERR("Failed to write to slot %d: %d", slot, ret);
-		return OTA_ERROR_FLASH_WRITE;
-	}
+    if (erase_needed > slot1_erased_up_to) {
+        // Align start to sector boundary
+        size_t erase_start = slot1_erased_up_to & ~(erase_alignment - 1);
+        size_t erase_len = erase_needed - erase_start;
 
-	return OTA_SUCCESS;
+        LOG_DBG("Erasing %zu bytes at offset %zu", erase_len, erase_start);
+
+        ret = flash_area_erase(fa, erase_start, erase_len);
+        if (ret != 0) {
+            LOG_ERR("Failed to erase: %d", ret);
+            flash_area_close(fa);
+            return OTA_ERROR_FLASH_ERASE;
+        }
+
+        slot1_erased_up_to = erase_needed;
+        k_msleep(5);  // Brief yield for BLE
+    }
+
+    LOG_DBG("Writing %zu bytes at offset 0x%x", len, offset);
+
+    ret = flash_area_write(fa, offset, data, len);
+    flash_area_close(fa);
+
+    if (ret != 0) {
+        LOG_ERR("Failed to write: %d", ret);
+        return OTA_ERROR_FLASH_WRITE;
+    }
+
+    return OTA_SUCCESS;
 }
+
+// ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
+// {
+// 	if (!initialized) {
+// 		LOG_ERR("OTA not initialized");
+// 		return OTA_ERROR_NOT_INITIALIZED;
+// 	}
+
+// 	if (data == NULL || len == 0) {
+// 		LOG_ERR("Invalid data pointer or length");
+// 		return OTA_ERROR_INVALID_SIZE;
+// 	}
+
+// 	uint8_t area_id = slot_to_flash_area(slot);
+// 	if (area_id == 0xFF) {
+// 		LOG_ERR("Invalid slot: %d", slot);
+// 		return OTA_ERROR_INVALID_SLOT;
+// 	}
+
+// 	const struct flash_area *fa;
+// 	int ret;
+
+// 	ret = flash_area_open(area_id, &fa);
+// 	if (ret != 0) {
+// 		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
+// 		return OTA_ERROR_FLASH_INIT;
+// 	}
+
+// 	/* Validate offset and size */
+// 	if (offset + len > fa->fa_size) {
+// 		LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)", offset, len, fa->fa_size);
+// 		flash_area_close(fa);
+// 		return OTA_ERROR_INVALID_OFFSET;
+// 	}
+
+// 	LOG_DBG("Writing %zu bytes to slot %d at offset 0x%x", len, slot, offset);
+
+// 	ret = flash_area_write(fa, offset, data, len);
+// 	flash_area_close(fa);
+
+// 	if (ret != 0) {
+// 		LOG_ERR("Failed to write to slot %d: %d", slot, ret);
+// 		return OTA_ERROR_FLASH_WRITE;
+// 	}
+
+// 	return OTA_SUCCESS;
+// }
 
 ota_result_t ota_flash_read_chunk(ota_slot_t slot, uint32_t offset, uint8_t *data, size_t len)
 {
