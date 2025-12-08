@@ -190,8 +190,6 @@ ota_result_t ota_flash_erase_slot(ota_slot_t slot)
     LOG_INF("Slot %d prepared for lazy erase", slot);
     return OTA_SUCCESS;
 }
-// Add this static variable at file scope
-static size_t slot1_erased_up_to = 0;
 
 ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
 {
