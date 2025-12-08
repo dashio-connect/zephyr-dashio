@@ -197,6 +197,7 @@ void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
 dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
 {
 	dashio_data_json_get_rx_t get_rx;
+	LOG_INF("Get RX Json: %s", json_to_decode);
 	dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
@@ -242,7 +243,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	if (ret != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	LOG_INF("GET TX: %s", json_encoded);
+	LOG_DBG("GET TX: %s", json_encoded);
 
 	dashio_send_data_cfg_get_msg(dash_connection, json_encoded, data_control_tx_buffer);
 
@@ -255,14 +256,14 @@ dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const ch
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (data_message_type) {
 	case DASHIO_DATA_MSG_GET:
-		LOG_INF("Rx: GET");
+		LOG_DBG("Rx: GET");
 		err = dashio_data_cfg_get_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_REQUEST:
-		LOG_INF("Rx: REQUEST");
+		LOG_DBG("Rx: REQUEST");
 		break;
 	case DASHIO_DATA_MSG_UPDATE:
-		LOG_INF("Rx: UPDATE");
+		LOG_DBG("Rx: UPDATE");
 		break;
 	default:
 		break;
@@ -284,7 +285,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		break;
 #endif
 	case DASHIO_CONTROL_CONFIG:{
-		LOG_INF("RX: DATA CFG");
+		LOG_DBG("RX: DATA CFG");
 		if (data_msg->control_data.dashio_data.data_message_type == DASHIO_DATA_MSG_GET) {
 			err = parse_cfg(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
 			if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
@@ -295,7 +296,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 	case DASHIO_DATA_TYPE_MDB:
 		break;
 	default:
-		LOG_INF("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);
+		LOG_DBG("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);
 		break;
 	}
 }
