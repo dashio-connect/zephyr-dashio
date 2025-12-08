@@ -978,7 +978,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		break;
 	case DASHIO_DATA_ACTION_UPD: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
+		//dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
