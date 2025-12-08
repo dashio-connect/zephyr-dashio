@@ -44,6 +44,9 @@ extern size_t data_control_buffer_offset;
 
 static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
+ota_result_t ota_flash_erase_slot(ota_slot_t slot);
+
+
 ota_result_t ota_flash_init(void)
 {
 	if (initialized) {
@@ -403,7 +406,7 @@ static void ota_finalize_work_handler(struct k_work *work)
 	ARG_UNUSED(work);
 	LOG_INF("Finalizing OTA update...");
 
-	// Mark the image as pending and reboot
+	//Mark the image as pending and reboot
 	ota_result_t result = ota_mcuboot_swap_and_reboot();
 
 	if (result != OTA_SUCCESS) {
@@ -874,13 +877,6 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	case DASHIO_DATA_ACTION_DASH:
 		// start the LTE connection do clever stuff, mumble mumble...
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
-		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
-		if (result != OTA_SUCCESS) {
-			LOG_ERR("Failed to erase slot 1: %d", result);
-			return DASHIO_DATA_REQUEST_ERROR;
-		}
-		dashio_send_ota_status_msg(dash_connection, "Flash Erased");
 		err = dashio_data_ota_send_svr_info();
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
@@ -888,13 +884,13 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		break;
 	case DASHIO_DATA_ACTION_UPD: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		//dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
-		// ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
-		// if (result != OTA_SUCCESS) {
-		// 	LOG_ERR("Failed to erase slot 1: %d", result);
-		// 	return DASHIO_DATA_REQUEST_ERROR;
-		// }
-		// dashio_send_ota_status_msg(dash_connection, "Flash Erased");
+		dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
+		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
+		if (result != OTA_SUCCESS) {
+			LOG_ERR("Failed to erase slot 1: %d", result);
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
+		//dashio_send_ota_status_msg(dash_connection, "Flash Erased");
 	} break;
 
 	default:
