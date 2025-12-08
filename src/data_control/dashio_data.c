@@ -279,6 +279,7 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
 		err = parse_ota(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
+		data_control_buffer_offset = 0; // May need to move this for other data importers.
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
 		}

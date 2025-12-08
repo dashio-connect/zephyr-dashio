@@ -259,9 +259,9 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len > 5) {
 			if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
 				LOG_INF("Addeding to DATA buffer");
-				// ssize_t len_added = base64_add_to_data_control_buffer(
-				// 	dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
-				//LOG_INF("Added %d to DATA buffer", (int)len_added);
+				ssize_t len_added = base64_add_to_data_control_buffer(
+				 	dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
+				LOG_INF("Added %d to DATA buffer", (int)len_added);
 			} else {
 				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
 			}
