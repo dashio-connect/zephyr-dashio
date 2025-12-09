@@ -135,42 +135,6 @@ static uint8_t slot_to_flash_area(ota_slot_t slot)
 	}
 }
 
-// ota_result_t ota_flash_erase_slot(ota_slot_t slot)
-// {
-// 	if (!initialized) {
-// 		LOG_ERR("OTA not initialized");
-// 		return OTA_ERROR_NOT_INITIALIZED;
-// 	}
-
-// 	uint8_t area_id = slot_to_flash_area(slot);
-// 	if (area_id == 0xFF) {
-// 		LOG_ERR("Invalid slot: %d", slot);
-// 		return OTA_ERROR_INVALID_SLOT;
-// 	}
-
-// 	const struct flash_area *fa;
-// 	int ret;
-
-// 	ret = flash_area_open(area_id, &fa);
-// 	if (ret != 0) {
-// 		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
-// 		return OTA_ERROR_FLASH_INIT;
-// 	}
-
-// 	LOG_INF("Erasing slot %d (size: %zu bytes)...", slot, fa->fa_size);
-
-// 	ret = flash_area_erase(fa, 0, fa->fa_size);
-// 	flash_area_close(fa);
-
-// 	if (ret != 0) {
-// 		LOG_ERR("Failed to erase slot %d: %d", slot, ret);
-// 		return OTA_ERROR_FLASH_ERASE;
-// 	}
-
-// 	LOG_INF("Slot %d erased successfully", slot);
-// 	return OTA_SUCCESS;
-// }
-
 ota_result_t ota_flash_erase_slot(ota_slot_t slot)
 {
     if (!initialized) {
@@ -263,53 +227,6 @@ ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8
 
     return OTA_SUCCESS;
 }
-
-// ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
-// {
-// 	if (!initialized) {
-// 		LOG_ERR("OTA not initialized");
-// 		return OTA_ERROR_NOT_INITIALIZED;
-// 	}
-
-// 	if (data == NULL || len == 0) {
-// 		LOG_ERR("Invalid data pointer or length");
-// 		return OTA_ERROR_INVALID_SIZE;
-// 	}
-
-// 	uint8_t area_id = slot_to_flash_area(slot);
-// 	if (area_id == 0xFF) {
-// 		LOG_ERR("Invalid slot: %d", slot);
-// 		return OTA_ERROR_INVALID_SLOT;
-// 	}
-
-// 	const struct flash_area *fa;
-// 	int ret;
-
-// 	ret = flash_area_open(area_id, &fa);
-// 	if (ret != 0) {
-// 		LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
-// 		return OTA_ERROR_FLASH_INIT;
-// 	}
-
-// 	/* Validate offset and size */
-// 	if (offset + len > fa->fa_size) {
-// 		LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)", offset, len, fa->fa_size);
-// 		flash_area_close(fa);
-// 		return OTA_ERROR_INVALID_OFFSET;
-// 	}
-
-// 	LOG_DBG("Writing %zu bytes to slot %d at offset 0x%x", len, slot, offset);
-
-// 	ret = flash_area_write(fa, offset, data, len);
-// 	flash_area_close(fa);
-
-// 	if (ret != 0) {
-// 		LOG_ERR("Failed to write to slot %d: %d", slot, ret);
-// 		return OTA_ERROR_FLASH_WRITE;
-// 	}
-
-// 	return OTA_SUCCESS;
-// }
 
 ota_result_t ota_flash_read_chunk(ota_slot_t slot, uint32_t offset, uint8_t *data, size_t len)
 {
@@ -418,27 +335,22 @@ ota_result_t ota_mcuboot_confirm_image(void)
 
 ota_result_t ota_mcuboot_swap_and_reboot(void)
 {
-    LOG_INF("=== ENTERING ota_mcuboot_swap_and_reboot ===");
     k_sleep(K_MSEC(50));
 
     if (!initialized) {
-        LOG_ERR("OTA not initialized");
         return OTA_ERROR_NOT_INITIALIZED;
     }
 
-    LOG_INF("Calling mark_pending...");
     k_sleep(K_MSEC(50));
 
     ota_result_t result = ota_mcuboot_mark_pending();
 
-    LOG_INF("mark_pending returned: %d", result);
     k_sleep(K_MSEC(50));
 
     if (result != OTA_SUCCESS) {
         return result;
     }
 
-    LOG_WRN("About to reboot...");
     k_sleep(K_MSEC(100));
 
     sys_reboot(SYS_REBOOT_COLD);
