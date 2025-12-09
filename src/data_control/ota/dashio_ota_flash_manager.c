@@ -212,7 +212,7 @@ ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8
         }
 
         slot1_erased_up_to = erase_needed;
-        k_msleep(5);  // Brief yield for BLE
+        k_msleep(50);  // Brief yield for BLE
     }
 
     LOG_DBG("Writing %zu bytes at offset 0x%x", len, offset);
