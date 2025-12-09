@@ -20,21 +20,43 @@
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
 // Message buffer memory slab
-#define MESSAGE_BUFFER_SIZE 4096    // Size of each buffer
-#define MESSAGE_BUFFER_COUNT 8      // Number of buffers in pool
+#define DASHIO_RX_MESSAGE_BUFFER_SIZE 4096    // Size of each buffer
+#define DASHIO_RX_MESSAGE_BUFFER_COUNT 8      // Number of buffers in pool
 
-// Place in SPIRAM on ESP32 if available
+// Manually define slab buffer in SPIRAM
 #if defined(CONFIG_ESP_SPIRAM)
-K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
-                         MESSAGE_BUFFER_SIZE,
-                         MESSAGE_BUFFER_COUNT,
-                         4);
-    __attribute__((section(".ext_ram.bss")));
+static uint8_t dashio_rx_message_slab_buffer[DASHIO_RX_MESSAGE_BUFFER_SIZE * DASHIO_RX_MESSAGE_BUFFER_COUNT]
+    __attribute__((section(".ext_ram.bss")))
+    __aligned(4);
+
+// Define slab using the SPIRAM buffer
+static struct k_mem_slab dashio_rx_message_slab;
+
+// Initialize in your init function
+int dashio_rx_message_pool_init(void)
+{
+    k_mem_slab_init(&dashio_rx_message_slab,
+                    dashio_rx_message_slab_buffer,
+                    DASHIO_RX_MESSAGE_BUFFER_SIZE,
+                    DASHIO_RX_MESSAGE_BUFFER_COUNT);
+
+    LOG_INF("Message slab initialized in SPIRAM: %d buffers of %d bytes",
+            DASHIO_RX_MESSAGE_BUFFER_COUNT, DASHIO_RX_MESSAGE_BUFFER_SIZE);
+
+    return 0;
+}
 #else
+// Non-ESP32: use standard static definition
 K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
-                         MESSAGE_BUFFER_SIZE,
-                         MESSAGE_BUFFER_COUNT,
+                         DASHIO_RX_MESSAGE_BUFFER_SIZE,
+                         DASHIO_RX_MESSAGE_BUFFER_COUNT,
                          4);
+
+int dashio_mrx_essage_pool_init(void)
+{
+    LOG_INF("Message slab initialized in internal RAM");
+    return 0;
+}
 #endif
 
 // Allocate from pool
