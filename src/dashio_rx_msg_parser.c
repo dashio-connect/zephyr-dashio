@@ -81,14 +81,12 @@ void dashio_rx_message_buffer_free(void *buffer)
     }
 }
 
-// Get pool usage stats
 void dashio_rx_message_buffer_stats(void)
 {
-    struct k_mem_slab_info info;
-    k_mem_slab_runtime_stats_get(&dashio_rx_message_slab, &info);
-
-    LOG_INF("Message buffers: %u/%u used (%u bytes each)",
-            info.num_used, info.num_blocks, info.block_size);
+    LOG_INF("Message buffer pool: %d blocks of %d bytes (%d KB total)",
+            MESSAGE_BUFFER_COUNT,
+            MESSAGE_BUFFER_SIZE,
+            (MESSAGE_BUFFER_SIZE * MESSAGE_BUFFER_COUNT) / 1024);
 }
 
 // Get the completed dashio_rx_msg_t
