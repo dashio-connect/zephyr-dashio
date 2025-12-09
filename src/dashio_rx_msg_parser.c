@@ -19,6 +19,56 @@
 
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
+// Message buffer memory slab
+#define MESSAGE_BUFFER_SIZE 4096    // Size of each buffer
+#define MESSAGE_BUFFER_COUNT 8      // Number of buffers in pool
+
+// Place in SPIRAM on ESP32 if available
+#if defined(CONFIG_ESP_SPIRAM)
+K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
+                         MESSAGE_BUFFER_SIZE,
+                         MESSAGE_BUFFER_COUNT,
+                         4)
+    __attribute__((section(".ext_ram.bss")));
+#else
+K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
+                         MESSAGE_BUFFER_SIZE,
+                         MESSAGE_BUFFER_COUNT,
+                         4);
+#endif
+
+// Allocate from pool
+void *dashio_rx_message_buffer_alloc(void)
+{
+    void *buffer;
+    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, &buffer, K_NO_WAIT);
+
+    if (ret != 0) {
+        LOG_ERR("Message buffer pool exhausted");
+        return NULL;
+    }
+
+    return buffer;
+}
+
+// Free back to pool
+void dashio_rx_message_buffer_free(void *buffer)
+{
+    if (buffer) {
+        k_mem_slab_free(&dashio_rx_message_slab, buffer);
+    }
+}
+
+// Get pool usage stats
+void dashio_rx_message_buffer_stats(void)
+{
+    struct k_mem_slab_info info;
+    k_mem_slab_runtime_stats_get(&dashio_rx_message_slab, &info);
+
+    LOG_INF("Message buffers: %u/%u used (%u bytes each)",
+            info.num_used, info.num_blocks, info.block_size);
+}
+
 // Get the completed dashio_rx_msg_t
 const dashio_rx_msg_t *dashio_get_completed_rx_msg(const dashio_rx_message_t *dm)
 {
@@ -28,35 +78,54 @@ const dashio_rx_msg_t *dashio_get_completed_rx_msg(const dashio_rx_message_t *dm
 	return dm->completed_msg;
 }
 
-// Grow message buffer
 static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_size)
 {
-	if (!dm) {
-		return -1;
-	}
+    if (!dm) {
+        return -1;
+    }
 
-	if (required_size <= dm->buffer_capacity) {
-		return 0;
-	}
+    if (required_size <= dm->buffer_capacity) {
+        return 0;  // Already large enough
+    }
 
-	size_t new_capacity = dm->buffer_capacity;
-	if (new_capacity == 0) {
-		new_capacity = 256;
-	}
+    // Check if requested size exceeds slab block size
+    if (required_size > MESSAGE_BUFFER_SIZE) {
+        LOG_ERR("Message size %zu exceeds maximum buffer size %d",
+                required_size, MESSAGE_BUFFER_SIZE);
+        return -EMSGSIZE;
+    }
 
-	while (new_capacity < required_size) {
-		new_capacity *= 2;
-	}
+    // Allocate new buffer from slab
+    char *new_buffer;
+    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&new_buffer, K_NO_WAIT);
+    if (ret != 0) {
+        LOG_ERR("Failed to allocate message buffer from pool (exhausted)");
+        return -ENOMEM;
+    }
 
-	char *new_buffer = k_realloc(dm->message, new_capacity);
-	if (!new_buffer) {
-		LOG_ERR("Failed to reallocate message buffer to %zu bytes", new_capacity);
-		return -1;
-	}
+    // Copy existing data if any
+    if (dm->message && dm->message_length > 0) {
+        memcpy(new_buffer, dm->message, dm->message_length);
 
-	dm->message = new_buffer;
-	dm->buffer_capacity = new_capacity;
-	return 0;
+        // Free old buffer back to pool
+        k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
+    }
+
+    dm->message = new_buffer;
+    dm->buffer_capacity = MESSAGE_BUFFER_SIZE;
+
+    return 0;
+}
+
+// Helper function to free message buffer
+void dashio_free_rx_message_buffer(dashio_rx_message_t *dm)
+{
+    if (dm && dm->message) {
+        k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
+        dm->message = NULL;
+        dm->buffer_capacity = 0;
+        dm->message_length = 0;
+    }
 }
 
 // Grow tokens array

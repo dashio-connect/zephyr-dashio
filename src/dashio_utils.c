@@ -472,7 +472,7 @@ void dashio_rx_message_free(dashio_rx_message_t *dm)
 		return;
 	}
 
-	k_free(dm->message);
+	dashio_free_rx_message_buffer(dm);
 	k_free(dm->msg_tokens);
 
 	if (dm->completed_msg) {
