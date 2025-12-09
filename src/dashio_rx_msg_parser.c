@@ -109,20 +109,20 @@ static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_s
     }
 
     // Check if requested size exceeds slab block size
-    if (required_size > MESSAGE_BUFFER_SIZE) {
+    if (required_size > DASHIO_RX_MESSAGE_BUFFER_SIZE) {
         LOG_ERR("Message size %zu exceeds maximum buffer size %d",
-                required_size, MESSAGE_BUFFER_SIZE);
+                required_size, DASHIO_RX_MESSAGE_BUFFER_SIZE);
         return -EMSGSIZE;
     }
 
     // If already at max capacity, nothing to do
-    if (dm->buffer_capacity >= MESSAGE_BUFFER_SIZE && dm->message != NULL) {
+    if (dm->buffer_capacity >= DASHIO_RX_MESSAGE_BUFFER_SIZE && dm->message != NULL) {
         return 0;
     }
 
     // Allocate new buffer from slab
     char *new_buffer;
-    int ret = k_mem_slab_alloc(&dashio_message_slab, (void **)&new_buffer, K_NO_WAIT);
+    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&new_buffer, K_NO_WAIT);
     if (ret != 0) {
         LOG_ERR("Failed to allocate message buffer from pool");
         return -ENOMEM;
@@ -132,14 +132,14 @@ static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_s
     if (dm->buffer_capacity > 0 && dm->message != NULL && dm->message_length > 0) {
         memcpy(new_buffer, dm->message, dm->message_length);
 
-        // Only free if it was from our slab (capacity == MESSAGE_BUFFER_SIZE)
-        if (dm->buffer_capacity == MESSAGE_BUFFER_SIZE) {
-            k_mem_slab_free(&dashio_message_slab, (void *)dm->message);
+        // Only free if it was from our slab (capacity == DASHIO_RX_MESSAGE_BUFFER_SIZE)
+        if (dm->buffer_capacity == DASHIO_RX_MESSAGE_BUFFER_SIZE) {
+            k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
         }
     }
 
     dm->message = new_buffer;
-    dm->buffer_capacity = MESSAGE_BUFFER_SIZE;
+    dm->buffer_capacity = DASHIO_RX_MESSAGE_BUFFER_SIZE;
 
     return 0;
 }
