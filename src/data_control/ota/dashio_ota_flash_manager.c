@@ -376,19 +376,26 @@ size_t ota_flash_get_slot_size(ota_slot_t slot)
 
 ota_result_t ota_mcuboot_mark_pending(void)
 {
-	if (!initialized) {
-		LOG_ERR("OTA not initialized");
-		return OTA_ERROR_NOT_INITIALIZED;
-	}
+    if (!initialized) {
+        LOG_ERR("OTA not initialized");
+        return OTA_ERROR_NOT_INITIALIZED;
+    }
 
-	int ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
-	if (ret != 0) {
-		LOG_ERR("Failed to mark image as pending: %d", ret);
-		return OTA_ERROR_MCUBOOT;
-	}
+    LOG_INF("About to call boot_request_upgrade...");
+    k_sleep(K_MSEC(50)); // Ensure log is printed
 
-	LOG_INF("Image marked as pending for next boot");
-	return OTA_SUCCESS;
+    int ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
+
+    LOG_INF("boot_request_upgrade returned: %d", ret);
+    k_sleep(K_MSEC(50));
+
+    if (ret != 0) {
+        LOG_ERR("Failed to mark image as pending: %d", ret);
+        return OTA_ERROR_MCUBOOT;
+    }
+
+    LOG_INF("Image marked as pending for next boot");
+    return OTA_SUCCESS;
 }
 
 ota_result_t ota_mcuboot_confirm_image(void)
@@ -409,40 +416,37 @@ ota_result_t ota_mcuboot_confirm_image(void)
 }
 ota_result_t ota_mcuboot_swap_and_reboot(void)
 {
+    LOG_INF("=== ENTERING ota_mcuboot_swap_and_reboot ===");
+    k_sleep(K_MSEC(50));
+
     if (!initialized) {
         LOG_ERR("OTA not initialized");
         return OTA_ERROR_NOT_INITIALIZED;
     }
 
+    LOG_INF("Calling mark_pending...");
+    k_sleep(K_MSEC(50));
+
     ota_result_t result = ota_mcuboot_mark_pending();
+
+    LOG_INF("mark_pending returned: %d", result);
+    k_sleep(K_MSEC(50));
+
     if (result != OTA_SUCCESS) {
         return result;
     }
 
-    LOG_WRN("Rebooting to apply firmware update...");
-    k_sleep(K_MSEC(100)); /* Allow log to flush */
+    LOG_WRN("About to reboot...");
+    k_sleep(K_MSEC(100));
 
-    #if defined(CONFIG_SOC_FAMILY_ESP32) || defined(CONFIG_SOC_SERIES_ESP32)
-    // Flush/invalidate flash cache on ESP32
-    #include <soc.h>
-    #if defined(CONFIG_IDF_TARGET_ESP32)
-    extern void Cache_Flush(int cpu_no);
-    Cache_Flush(0);
-    #if CONFIG_MP_NUM_CPUS > 1
-    Cache_Flush(1);
-    #endif
-    #endif
-    #endif
+    sys_reboot(SYS_REBOOT_COLD);
 
-    sys_reboot(SYS_REBOOT_COLD);  // Try COLD instead of WARM for ESP32
-
-    /* Should not reach here */
     return OTA_ERROR_MCUBOOT;
 }
 
 /**
  * @brief Check if image in slot 1 is marked as pending
- *
+ *boot_request_upgrade
  * @return true if pending, false otherwise
  */
 bool ota_mcuboot_is_pending(void)
@@ -982,6 +986,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	case DASHIO_DATA_ACTION_DASH:
 		// start the LTE connection do clever stuff, mumble mumble...
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
+		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		err = dashio_data_ota_send_svr_info();
 		if (err != DASHIO_DATA_CONTINUE) {
 			return err;
