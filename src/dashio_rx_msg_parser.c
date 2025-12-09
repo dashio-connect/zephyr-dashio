@@ -111,9 +111,9 @@ static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_s
     }
 
     // Check if requested size exceeds slab block size
-    if (required_size > MESSAGE_BUFFER_SIZE) {
+    if (required_size > DASHIO_RX_MESSAGE_BUFFER_SIZE) {
         LOG_ERR("Message size %zu exceeds maximum buffer size %d",
-                required_size, MESSAGE_BUFFER_SIZE);
+                required_size, DASHIO_RX_MESSAGE_BUFFER_SIZE);
         return -EMSGSIZE;
     }
 
@@ -134,7 +134,7 @@ static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_s
     }
 
     dm->message = new_buffer;
-    dm->buffer_capacity = MESSAGE_BUFFER_SIZE;
+    dm->buffer_capacity = DASHIO_RX_MESSAGE_BUFFER_SIZE;
 
     return 0;
 }
