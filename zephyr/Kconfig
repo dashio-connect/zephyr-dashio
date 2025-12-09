@@ -190,12 +190,12 @@ if DASHIO
 
 		config DASHIO_OTA_CHUNK_SIZE
 			int "Chunk size for OTA data transfers"
-			default 5120
+			default 8192
 			depends on DASHIO_DATA_OTA
 			help
 				Set the OTA transmission chunk size.
-				default 5120, set larger for faster OTA transfers,
-				set lower if memory constrained
+				default 8192, set larger for faster OTA transfers,
+				set lower if memory constrained.
 	endif
 
 	config DASHIO_BLE

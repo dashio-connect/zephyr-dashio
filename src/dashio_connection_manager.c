@@ -333,6 +333,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 bool dashio_init(const char *device_type, const char *device_name)
 {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+	dashio_ota_init();
 	ota_check_and_confirm_boot();
 #endif
 	config_settings_init();

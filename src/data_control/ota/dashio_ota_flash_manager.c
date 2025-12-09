@@ -56,7 +56,6 @@ ota_result_t ota_flash_init(void)
 
 	/* Verify flash areas are accessible */
 	const struct flash_area *fa;
-
 	if (flash_area_open(FLASH_AREA_IMAGE_0, &fa) != 0) {
 		LOG_ERR("Cannot open slot 0 flash area");
 		return OTA_ERROR_FLASH_INIT;
