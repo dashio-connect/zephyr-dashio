@@ -169,6 +169,7 @@ if DASHIO
 		select STREAM_FLASH
 		select MPU_ALLOW_FLASH_WRITE
 		select BOOTLOADER_MCUBOOT
+		select REBOOT
 #			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
 		help
 			Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
