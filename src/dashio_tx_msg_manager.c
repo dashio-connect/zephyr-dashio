@@ -1888,11 +1888,11 @@ int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connecti
 	}
 	mark_connections_busy(target_mask);
 
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length = make_ota_status_percent_msg(percent, message_pool[DASH_SMALL_MSG].message,
-		DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_status_percent_msg(percent, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
 		return err;
 	}
@@ -1908,11 +1908,11 @@ int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, 
 	}
 	mark_connections_busy(target_mask);
 
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length = make_ota_status_msg(msg, message_pool[DASH_SMALL_MSG].message,
-		DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_status_msg(msg, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
 		return err;
 	}
@@ -1928,11 +1928,11 @@ int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashi
 	}
 	mark_connections_busy(target_mask);
 
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length = make_ota_err_msg(ddm_err, message_pool[DASH_SMALL_MSG].message,
-		DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
+	message_pool[DASH_LARGE_MSG].message_length = make_ota_err_msg(ddm_err, message_pool[DASH_LARGE_MSG].message,
+		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
+	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
 	if (err) {
 		return err;
 	}
