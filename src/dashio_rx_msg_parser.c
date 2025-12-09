@@ -84,9 +84,9 @@ void dashio_rx_message_buffer_free(void *buffer)
 void dashio_rx_message_buffer_stats(void)
 {
     LOG_INF("Message buffer pool: %d blocks of %d bytes (%d KB total)",
-            MESSAGE_BUFFER_COUNT,
-            MESSAGE_BUFFER_SIZE,
-            (MESSAGE_BUFFER_SIZE * MESSAGE_BUFFER_COUNT) / 1024);
+            DASHIO_RX_MESSAGE_BUFFER_COUNT,
+            DASHIO_RX_MESSAGE_BUFFER_SIZE,
+            (DASHIO_RX_MESSAGE_BUFFER_SIZE * DASHIO_RX_MESSAGE_BUFFER_COUNT) / 1024);
 }
 
 // Get the completed dashio_rx_msg_t
