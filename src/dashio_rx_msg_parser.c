@@ -28,7 +28,7 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
 K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
                          MESSAGE_BUFFER_SIZE,
                          MESSAGE_BUFFER_COUNT,
-                         4)
+                         4);
     __attribute__((section(".ext_ram.bss")));
 #else
 K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
