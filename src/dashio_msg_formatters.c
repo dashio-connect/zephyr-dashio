@@ -830,8 +830,11 @@ int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_le
 
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len)
 {
+	char percent_value_str[16];
+	format_float(percent_value_str, sizeof(percent_value_str), percent);
+
 	int written = snprintk(result_msg, result_msg_len,
-			       "\t%.12s\tDATA\tOTA\tSTATUS\t%.1f\n", dashio_device.device_id, (double)percent);
+			       "\t%.12s\tDATA\tOTA\tSTATUS\t%s\n", dashio_device.device_id, percent_value_str);
 	return written;
 }
 
