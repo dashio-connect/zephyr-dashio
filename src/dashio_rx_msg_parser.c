@@ -104,35 +104,42 @@ static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_s
         return -1;
     }
 
-    if (required_size <= dm->buffer_capacity) {
-        return 0;  // Already large enough
+    if (required_size <= dm->buffer_capacity && dm->message != NULL) {
+        return 0;  // Already large enough and allocated
     }
 
     // Check if requested size exceeds slab block size
-    if (required_size > DASHIO_RX_MESSAGE_BUFFER_SIZE) {
+    if (required_size > MESSAGE_BUFFER_SIZE) {
         LOG_ERR("Message size %zu exceeds maximum buffer size %d",
-                required_size, DASHIO_RX_MESSAGE_BUFFER_SIZE);
+                required_size, MESSAGE_BUFFER_SIZE);
         return -EMSGSIZE;
+    }
+
+    // If already at max capacity, nothing to do
+    if (dm->buffer_capacity >= MESSAGE_BUFFER_SIZE && dm->message != NULL) {
+        return 0;
     }
 
     // Allocate new buffer from slab
     char *new_buffer;
-    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&new_buffer, K_NO_WAIT);
+    int ret = k_mem_slab_alloc(&dashio_message_slab, (void **)&new_buffer, K_NO_WAIT);
     if (ret != 0) {
-        LOG_ERR("Failed to allocate message buffer from pool (exhausted)");
+        LOG_ERR("Failed to allocate message buffer from pool");
         return -ENOMEM;
     }
 
-    // Copy existing data if any
-    if (dm->message && dm->message_length > 0) {
+    // Copy existing data if buffer was previously allocated AND has data
+    if (dm->buffer_capacity > 0 && dm->message != NULL && dm->message_length > 0) {
         memcpy(new_buffer, dm->message, dm->message_length);
 
-        // Free old buffer back to pool
-        k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
+        // Only free if it was from our slab (capacity == MESSAGE_BUFFER_SIZE)
+        if (dm->buffer_capacity == MESSAGE_BUFFER_SIZE) {
+            k_mem_slab_free(&dashio_message_slab, (void *)dm->message);
+        }
     }
 
     dm->message = new_buffer;
-    dm->buffer_capacity = DASHIO_RX_MESSAGE_BUFFER_SIZE;
+    dm->buffer_capacity = MESSAGE_BUFFER_SIZE;
 
     return 0;
 }
