@@ -407,26 +407,37 @@ ota_result_t ota_mcuboot_confirm_image(void)
 	LOG_INF("Current image confirmed");
 	return OTA_SUCCESS;
 }
-
 ota_result_t ota_mcuboot_swap_and_reboot(void)
 {
-	if (!initialized) {
-		LOG_ERR("OTA not initialized");
-		return OTA_ERROR_NOT_INITIALIZED;
-	}
+    if (!initialized) {
+        LOG_ERR("OTA not initialized");
+        return OTA_ERROR_NOT_INITIALIZED;
+    }
 
-	ota_result_t result = ota_mcuboot_mark_pending();
-	if (result != OTA_SUCCESS) {
-		return result;
-	}
+    ota_result_t result = ota_mcuboot_mark_pending();
+    if (result != OTA_SUCCESS) {
+        return result;
+    }
 
-	LOG_WRN("Rebooting to apply firmware update...");
-	k_sleep(K_MSEC(100)); /* Allow log to flush */
+    LOG_WRN("Rebooting to apply firmware update...");
+    k_sleep(K_MSEC(100)); /* Allow log to flush */
 
-	sys_reboot(SYS_REBOOT_WARM);
+    #if defined(CONFIG_SOC_FAMILY_ESP32) || defined(CONFIG_SOC_SERIES_ESP32)
+    // Flush/invalidate flash cache on ESP32
+    #include <soc.h>
+    #if defined(CONFIG_IDF_TARGET_ESP32)
+    extern void Cache_Flush(int cpu_no);
+    Cache_Flush(0);
+    #if CONFIG_MP_NUM_CPUS > 1
+    Cache_Flush(1);
+    #endif
+    #endif
+    #endif
 
-	/* Should not reach here */
-	return OTA_ERROR_MCUBOOT;
+    sys_reboot(SYS_REBOOT_COLD);  // Try COLD instead of WARM for ESP32
+
+    /* Should not reach here */
+    return OTA_ERROR_MCUBOOT;
 }
 
 /**
