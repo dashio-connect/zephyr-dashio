@@ -20,8 +20,8 @@
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
 // Message buffer memory slab
-#define DASHIO_RX_MESSAGE_BUFFER_SIZE 4096    // Size of each buffer
-#define DASHIO_RX_MESSAGE_BUFFER_COUNT 8      // Number of buffers in pool
+#define DASHIO_RX_MESSAGE_BUFFER_SIZE 12288    // Size of each buffer
+#define DASHIO_RX_MESSAGE_BUFFER_COUNT 3      // Number of buffers in pool
 
 // Manually define slab buffer in SPIRAM
 #if defined(CONFIG_ESP_SPIRAM)
@@ -391,7 +391,7 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 		}
 
 		// Ensure we have enough space in message buffer
-		if (grow_dashio_message_buffer(dm, dm->message_length + 1) < 0) {
+		if (grow_dashio_message_buffer(dm, dm->message_length) < 0) {
 			dm->error_state = ENOMEM;
 			return NULL;
 		}
