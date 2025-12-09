@@ -10,6 +10,7 @@
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/dfu/mcuboot.h>
 #include <zephyr/sys/reboot.h>
+#include <zephyr/toolchain.h>
 #include <zephyr/logging/log.h>
 #include <string.h>
 #include <stdlib.h>
@@ -413,6 +414,8 @@ ota_result_t ota_mcuboot_confirm_image(void)
 	LOG_INF("Current image confirmed");
 	return OTA_SUCCESS;
 }
+
+
 ota_result_t ota_mcuboot_swap_and_reboot(void)
 {
     LOG_INF("=== ENTERING ota_mcuboot_swap_and_reboot ===");
