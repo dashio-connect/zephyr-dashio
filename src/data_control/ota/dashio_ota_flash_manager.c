@@ -712,19 +712,9 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 {
 	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
 
-	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if ((ota_request.manuID == NULL) ||  (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if ((ota_request.fwVersion == NULL) || (!compare_version(ota_request.fwVersion))) {
+	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
-
 	data_control_process_state.fw_bytes_to_download = ota_request.size;
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
 
@@ -762,7 +752,7 @@ dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t 
 	if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if ((ota_request.fwVersion == NULL) || (!compare_version(ota_request.fwVersion))) {
+	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
 
@@ -803,13 +793,13 @@ dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connectio
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	if (strcmp(svr_info.devType, dashio_device.device_type) != 0) {
+	if ((svr_info.devType == NULL) || (strcmp(svr_info.devType, dashio_device.device_type) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(svr_info.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
+	if ((svr_info.manuID == NULL) || (strcmp(svr_info.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(svr_info.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0) {
+	if ((svr_info.modelID == NULL) || (strcmp(svr_info.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
 	if (!compare_version(svr_info.fwVersion)) {
@@ -988,7 +978,11 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 			LOG_ERR("Failed to erase slot 1: %d", result);
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
-		err = dashio_data_ota_start_svr_upd(dash_connection);
+		if (ota_request.fwVersion == NULL) {
+			err = dashio_data_ota_send_svr_info();
+		} else {
+			err = dashio_data_ota_start_svr_upd(dash_connection);
+		}
 		return err;
 	} break;
 	case DASHIO_DATA_ACTION_UPD: {
@@ -998,8 +992,18 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 			LOG_ERR("Failed to erase slot 1: %d", result);
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
-		err = dashio_data_ota_start_update(dash_connection);
-		return err;
+		if ((ota_request.devType == NULL) || (strcmp(ota_request.devType, dashio_device.device_type) != 0)) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+		}
+		if ((ota_request.manuID == NULL) || (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
+			return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+		}
+		if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
+			return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+		}
+		if  (!compare_version(ota_request.fwVersion)) {
+			return DASHIO_DATA_REVISION_ERROR;
+		}
 	} break;
 
 	default:
