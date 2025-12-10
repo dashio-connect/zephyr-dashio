@@ -19,17 +19,22 @@
 
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
+#define DASHIO_RX_BASE_SIZE 1024
 // Message buffer memory slab
 #if defined(CONFIG_DASHIO_DATA_OTA)
-    // Base message (1024) + base64 encoded OTA chunk + protocol overhead
-    #define DASHIO_RX_BASE_SIZE 1024
-    #define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
-    #define DASHIO_RX_MESSAGE_BUFFER_SIZE (DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE)
+    // Base message (1024) + base64 encoded OTA chunk
+	#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
+	// 4-byte align
+    #define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
 #else
-    #define DASHIO_RX_MESSAGE_BUFFER_SIZE 1024
+    #define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
 #endif
 
-#define DASHIO_RX_MESSAGE_BUFFER_COUNT 3      // Number of buffers in pool
+// Calculate number of buffers based on enabled transports
+#define DASHIO_RX_MESSAGE_BUFFER_COUNT                                                             \
+	(IS_ENABLED(CONFIG_DASHIO_BLE) + IS_ENABLED(CONFIG_DASHIO_TCP) +                           \
+	 IS_ENABLED(CONFIG_DASHIO_MQTT))
+
 
 // Manually define slab buffer in SPIRAM
 #if defined(CONFIG_ESP_SPIRAM)
