@@ -163,14 +163,11 @@ if DASHIO
 	config DASHIO_DATA_OTA
 		bool "Enable Over The Air updates"
 		default n
-#			imply IMG_MANAGER
-#			imply MCUBOOT_IMG_MANAGER
 		select IMG_ERASE_PROGRESSIVELY
 		select STREAM_FLASH
 		select MPU_ALLOW_FLASH_WRITE
 		select BOOTLOADER_MCUBOOT
 		select REBOOT
-#			select MCUBOOT_BOOTLOADER_MODE_SINGLE_APP
 		help
 			Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
 			MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.

@@ -20,7 +20,15 @@
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
 // Message buffer memory slab
-#define DASHIO_RX_MESSAGE_BUFFER_SIZE 12288    // Size of each buffer
+#if defined(CONFIG_DASHIO_DATA_OTA)
+    // Base message (1024) + base64 encoded OTA chunk + protocol overhead
+    #define DASHIO_RX_BASE_SIZE 1024
+    #define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
+    #define DASHIO_RX_MESSAGE_BUFFER_SIZE (DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE)
+#else
+    #define DASHIO_RX_MESSAGE_BUFFER_SIZE 1024
+#endif
+
 #define DASHIO_RX_MESSAGE_BUFFER_COUNT 3      // Number of buffers in pool
 
 // Manually define slab buffer in SPIRAM
