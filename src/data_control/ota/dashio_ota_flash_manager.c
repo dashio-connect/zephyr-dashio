@@ -45,6 +45,8 @@ extern size_t data_control_buffer_offset;
 
 static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
+static dashio_data_json_ota_request_rx_t ota_request;
+
 ota_result_t ota_flash_erase_slot(ota_slot_t slot);
 
 static size_t slot1_erased_up_to = 0;
@@ -586,6 +588,7 @@ dashio_data_error_code_t encode_data_svr_info_tx(const dashio_data_json_ota_svr_
 	return DASHIO_DATA_CONTINUE;
 }
 
+// {"chunkNum": 1, "hash": "4bd22c4e50887e00"}
 dashio_data_error_code_t parse_data_svr_upd_rx(char *json_str, dashio_data_json_ota_svr_upd_rx_t *request)
 {
 	if (json_str == NULL || request == NULL) {
@@ -705,6 +708,89 @@ cleanup:
 	return result;
 }
 
+dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t *dash_connection)
+{
+	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
+	svr_conn.connection = dash_connection->connection;
+	svr_conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
+
+	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (!compare_version(ota_request.fwVersion)) {
+		return DASHIO_DATA_REVISION_ERROR;
+	}
+
+	data_control_process_state.fw_bytes_to_download = ota_request.size;
+	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
+
+	dashio_data_json_ota_svr_upd_tx_t request_svr_upd;
+	request_svr_upd.devType = dashio_device.device_type;
+	request_svr_upd.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
+	request_svr_upd.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
+	request_svr_upd.fwVersion = svr_upd_fw_version;
+	request_svr_upd.chunkNum = 1;
+
+	err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	if (err != DASHIO_DATA_CONTINUE) {
+		return err;
+	}
+
+	int send_err = dashio_send_ota_svr_upd(&dash_conn, json_encoded);
+
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR;
+	}
+
+	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
+	dashio_send_ota_status_percent(dash_connection, percent);
+	return DASHIO_DATA_CONTINUE;
+}
+
+dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t *dash_connection)
+{
+	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0) {
+		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
+	}
+	if (!compare_version(ota_request.fwVersion)) {
+		return DASHIO_DATA_REVISION_ERROR;
+	}
+
+	data_control_process_state.fw_bytes_to_download = ota_request.size;
+	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
+
+	dashio_data_json_update_tx_t update_response;
+	update_response.appID = update.appID ? update.appID : "";
+	update_response.chunkNum = 1;
+
+	err = encode_data_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	if (err != DASHIO_DATA_CONTINUE) {
+		return err;
+	}
+	send_err = dashio_send_ota_update(dash_connection, json_encoded);
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR;
+	}
+	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
+	send_err = dashio_send_ota_status_percent(dash_connection, percent);
+	if (send_err) {
+		return DASHIO_DATA_REQUEST_ERROR;
+	}
+	return DASHIO_DATA_CONTINUE;
+}
+
 dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connection_t *dash_connection)
 {
 	dashio_connection_t svr_conn;
@@ -781,6 +867,7 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 
 	data_control_process_state.current_chunk_num = svr_upd.chunkNum;
 	uint64_t rx_hash = hex_string_to_uint64(svr_upd.hash);
+
 	// Check hash
 	uint64_t calc_hash = fnv1a_hash(data_control_buffer, data_control_buffer_offset);
 
@@ -874,60 +961,58 @@ dashio_data_error_code_t dashio_data_ota_send_svr_info(void)
 
 dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection_t *dash_connection)
 {
-	dashio_data_json_ota_request_rx_t request;
 	dashio_data_error_code_t err = parse_data_request_rx(json_to_decode, &request);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	data_control_process_state.fw_bytes_to_download = request.size;
+	data_control_process_state.fw_bytes_to_download = ota_request.size;
 
 	dashio_data_json_ota_request_tx_t request_response;
 
-	request_response.action = request.action;
-	request_response.appID = request.appID ? request.appID : "BRDCST";
+	request_response.action = ota_request.action;
+	request_response.appID = ota_request.appID ? ota_request.appID : "BRDCST";
 	request_response.chunkSize = CONFIG_DASHIO_OTA_CHUNK_SIZE;
 	request_response.fwVersion = APP_VERSION_TWEAK_STRING;
 	request_response.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID;
 	request_response.modelID = CONFIG_DASHIO_OTA_MODEL_ID;
 
-	dashio_controls_t data_request_action = parse_dashio_control(request.action);
+	dashio_controls_t data_request_action = parse_dashio_control(ota_request.action);
 
 	switch (data_request_action) {
 	case DASHIO_DATA_ACTION_INFO:
 		LOG_INF("Request ACTION: INFO");
 		break;
 	case DASHIO_DATA_ACTION_DASH:
-		// start the LTE connection do clever stuff, mumble mumble...
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
-		err = dashio_data_ota_send_svr_info();
-		if (err != DASHIO_DATA_CONTINUE) {
-			return err;
-		}
-		break;
-	case DASHIO_DATA_ACTION_UPD: {
-		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		//dashio_send_ota_status_msg(dash_connection, "Erasing Flash");
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
-		//dashio_send_ota_status_msg(dash_connection, "Flash Erased");
+		err = dashio_data_ota_start_svr_upd(dash_connection);
+		return err;
+		break;
+	case DASHIO_DATA_ACTION_UPD: {
+		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
+		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
+		if (result != OTA_SUCCESS) {
+			LOG_ERR("Failed to erase slot 1: %d", result);
+			return DASHIO_DATA_REQUEST_ERROR;
+		}
+		err = dashio_data_ota_start_update(dash_connection);
+		return err;
 	} break;
 
 	default:
 		LOG_ERR("Request ACTION: %d, Not supported", data_request_action);
 		return DASHIO_DATA_REQUEST_ERROR;
 	}
-
 	err = encode_data_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("Failed to encode JSON");
 		return err;
 	}
-
 	int send_err = dashio_send_ota_request(dash_connection, json_encoded);
 	if (send_err) {
 		return DASHIO_DATA_REQUEST_ERROR;
