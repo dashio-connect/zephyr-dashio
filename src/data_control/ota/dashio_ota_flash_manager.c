@@ -3,7 +3,7 @@
  * @brief Low-level OTA flash and MCUboot interface implementation
  */
 
-#include <cstddef>
+#include <stddef>
 #include <dashio_ota_flash_manager.h>
 #include <app_version.h>
 #include <zephyr/kernel.h>
