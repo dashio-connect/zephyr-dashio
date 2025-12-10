@@ -711,8 +711,6 @@ cleanup:
 dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t *dash_connection)
 {
 	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
-	svr_conn.connection = dash_connection->connection;
-	svr_conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 
 	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
@@ -737,7 +735,7 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	request_svr_upd.fwVersion = svr_upd_fw_version;
 	request_svr_upd.chunkNum = 1;
 
-	err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	dashio_data_error_code_t err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
@@ -772,14 +770,14 @@ dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t 
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
 
 	dashio_data_json_update_tx_t update_response;
-	update_response.appID = update.appID ? update.appID : "";
+	update_response.appID = ota_request.appID ? ota_request.appID : "";
 	update_response.chunkNum = 1;
 
-	err = encode_data_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	dashio_data_error_code_t err = encode_data_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	send_err = dashio_send_ota_update(dash_connection, json_encoded);
+	int send_err = dashio_send_ota_update(dash_connection, json_encoded);
 	if (send_err) {
 		return DASHIO_DATA_REQUEST_ERROR;
 	}
@@ -961,7 +959,7 @@ dashio_data_error_code_t dashio_data_ota_send_svr_info(void)
 
 dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection_t *dash_connection)
 {
-	dashio_data_error_code_t err = parse_data_request_rx(json_to_decode, &request);
+	dashio_data_error_code_t err = parse_data_request_rx(json_to_decode, &ota_request);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
