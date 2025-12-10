@@ -72,7 +72,7 @@ ota_result_t ota_flash_init(void)
 	flash_area_close(fa);
 
 	initialized = true;
-	LOG_INF("OTA flash manager initialized");
+	LOG_DBG("OTA flash manager initialized");
 
 	return OTA_SUCCESS;
 }
@@ -99,11 +99,11 @@ void ota_check_and_confirm_boot(void)
         bool firmware_is_good = true;  // Replace with actual checks
 
         if (firmware_is_good) {
-            LOG_INF("Firmware validation passed, confirming image...");
+            LOG_DBG("Firmware validation passed, confirming image...");
             result = ota_mcuboot_confirm_image();
 
             if (result == OTA_SUCCESS) {
-                LOG_INF("Firmware confirmed successfully");
+                LOG_DBG("Firmware confirmed successfully");
             } else {
                 LOG_ERR("Failed to confirm firmware: %d", result);
             }
@@ -121,7 +121,7 @@ void ota_check_and_confirm_boot(void)
     // Log current swap state for debugging
     char swap_state[32];
     if (ota_mcuboot_get_swap_state(swap_state, sizeof(swap_state)) == OTA_SUCCESS) {
-        LOG_INF("MCUboot swap state: %s", swap_state);
+        LOG_DBG("MCUboot swap state: %s", swap_state);
     }
 }
 
@@ -153,7 +153,7 @@ ota_result_t ota_flash_erase_slot(ota_slot_t slot)
     // Reset lazy erase tracking - actual erase happens during writes
     slot1_erased_up_to = 0;
 
-    LOG_INF("Slot %d prepared for lazy erase", slot);
+    LOG_DBG("Slot %d prepared for lazy erase", slot);
     return OTA_SUCCESS;
 }
 
@@ -300,12 +300,12 @@ ota_result_t ota_mcuboot_mark_pending(void)
         return OTA_ERROR_NOT_INITIALIZED;
     }
 
-    LOG_INF("About to call boot_request_upgrade...");
+    LOG_DBG("About to call boot_request_upgrade...");
     k_sleep(K_MSEC(50)); // Ensure log is printed
 
     int ret = boot_request_upgrade(BOOT_UPGRADE_TEST);
 
-    LOG_INF("boot_request_upgrade returned: %d", ret);
+    LOG_DBG("boot_request_upgrade returned: %d", ret);
     k_sleep(K_MSEC(50));
 
     if (ret != 0) {
@@ -313,7 +313,7 @@ ota_result_t ota_mcuboot_mark_pending(void)
         return OTA_ERROR_MCUBOOT;
     }
 
-    LOG_INF("Image marked as pending for next boot");
+    LOG_DBG("Image marked as pending for next boot");
     return OTA_SUCCESS;
 }
 
@@ -330,7 +330,7 @@ ota_result_t ota_mcuboot_confirm_image(void)
 		return OTA_ERROR_MCUBOOT;
 	}
 
-	LOG_INF("Current image confirmed");
+	LOG_DBG("Current image confirmed");
 	return OTA_SUCCESS;
 }
 
@@ -429,7 +429,7 @@ ota_result_t ota_mcuboot_get_swap_state(char *buf, size_t buflen)
 static void ota_finalize_work_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	LOG_INF("Finalizing OTA update...");
+	LOG_DBG("Finalizing OTA update...");
 
 	//Mark the image as pending and reboot
 	ota_result_t result = ota_mcuboot_swap_and_reboot();
@@ -741,44 +741,6 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t *dash_connection)
-{
-	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if ((ota_request.manuID == NULL) ||  (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
-		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
-	}
-	if (!compare_version(ota_request.fwVersion)) {
-		return DASHIO_DATA_REVISION_ERROR;
-	}
-
-	data_control_process_state.fw_bytes_to_download = ota_request.size;
-	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
-
-	dashio_data_json_update_tx_t update_response;
-	update_response.appID = ota_request.appID ? ota_request.appID : "";
-	update_response.chunkNum = 1;
-
-	dashio_data_error_code_t err = encode_data_update_tx(&update_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
-	if (err != DASHIO_DATA_CONTINUE) {
-		return err;
-	}
-	int send_err = dashio_send_ota_update(dash_connection, json_encoded);
-	if (send_err) {
-		return DASHIO_DATA_REQUEST_ERROR;
-	}
-	float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
-	send_err = dashio_send_ota_status_percent(dash_connection, percent);
-	if (send_err) {
-		return DASHIO_DATA_REQUEST_ERROR;
-	}
-	return DASHIO_DATA_CONTINUE;
-}
-
 dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connection_t *dash_connection)
 {
 	dashio_connection_t svr_conn;
@@ -859,8 +821,8 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 	// Check hash
 	uint64_t calc_hash = fnv1a_hash(data_control_buffer, data_control_buffer_offset);
 
-	LOG_INF("Rx Hash str: %s, chunkNum: %d, transfer state: %d", svr_upd.hash, svr_upd.chunkNum, data_control_process_state.transfer_state);
-	LOG_INF("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
+	LOG_DBG("Rx Hash str: %s, chunkNum: %d, transfer state: %d", svr_upd.hash, svr_upd.chunkNum, data_control_process_state.transfer_state);
+	LOG_DBG("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
 
 	if (data_control_process_state.current_chunk_num != svr_upd.chunkNum) {
 		return DASHIO_DATA_CHUNK_ORDER_ERROR;
@@ -889,7 +851,7 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
 			last_chunk = true;
-			LOG_INF("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
+			LOG_DBG("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
 
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
@@ -969,7 +931,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 
 	switch (data_request_action) {
 	case DASHIO_DATA_ACTION_INFO:
-		LOG_INF("Request ACTION: INFO");
+		LOG_DBG("Request ACTION: INFO");
 		break;
 	case DASHIO_DATA_ACTION_DASH: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
@@ -1069,7 +1031,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
 			last_chunk = true;
-			LOG_INF("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
+			LOG_DBG("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
 
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
@@ -1114,19 +1076,19 @@ dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const ch
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (data_message_type) {
 	case DASHIO_DATA_MSG_SVR_INFO:
-		LOG_INF("Rx: SVR_INFO");
+		LOG_DBG("Rx: SVR_INFO");
 		err = dashio_data_ota_svr_info_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_SVR_UPD:
-		LOG_INF("Rx: SVR_UPD");
+		LOG_DBG("Rx: SVR_UPD");
 		err = dashio_data_ota_svr_upd_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_REQUEST:
-		LOG_INF("Rx: REQUEST");
+		LOG_DBG("Rx: REQUEST");
 		err = dashio_data_ota_request_handler(dash_connection);
 		break;
 	case DASHIO_DATA_MSG_UPDATE:
-		LOG_INF("Rx: UPDATE");
+		LOG_DBG("Rx: UPDATE");
 		err = dashio_data_ota_update_handler(dash_connection);
 		break;
 	default:

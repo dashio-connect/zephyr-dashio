@@ -197,7 +197,7 @@ void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
 dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *dash_connection)
 {
 	dashio_data_json_get_rx_t get_rx;
-	LOG_INF("Get RX Json: %s", json_to_decode);
+	LOG_DBG("Get RX Json: %s", json_to_decode);
 	dashio_data_error_code_t err = parse_data_get_rx(json_to_decode, &get_rx);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
