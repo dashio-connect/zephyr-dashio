@@ -3,6 +3,7 @@
  * @brief Low-level OTA flash and MCUboot interface implementation
  */
 
+#include <cstddef>
 #include <dashio_ota_flash_manager.h>
 #include <app_version.h>
 #include <zephyr/kernel.h>
@@ -753,6 +754,11 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 
 dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t *dash_connection)
 {
+	if ((ota_request.devType == NULL) || (ota_request.manuID == NULL) ||
+	    (ota_request.modelID == NULL) || (ota_request.fwVersion == NULL)) {
+		return DASHIO_DATA_REQUEST_ERROR;
+	}
+
 	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
@@ -981,7 +987,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	case DASHIO_DATA_ACTION_INFO:
 		LOG_INF("Request ACTION: INFO");
 		break;
-	case DASHIO_DATA_ACTION_DASH:
+	case DASHIO_DATA_ACTION_DASH: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
@@ -990,7 +996,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		}
 		err = dashio_data_ota_start_svr_upd(dash_connection);
 		return err;
-		break;
+	} break;
 	case DASHIO_DATA_ACTION_UPD: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
