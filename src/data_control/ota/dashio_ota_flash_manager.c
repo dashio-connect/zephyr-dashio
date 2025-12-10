@@ -715,13 +715,13 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
+	if ((ota_request.manuID == NULL) ||  (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0) {
+	if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (!compare_version(ota_request.fwVersion)) {
+	if ((ota_request.fwVersion == NULL) || (!compare_version(ota_request.fwVersion))) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
 
@@ -753,21 +753,16 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 
 dashio_data_error_code_t dashio_data_ota_start_update(const dashio_connection_t *dash_connection)
 {
-	if ((ota_request.devType == NULL) || (ota_request.manuID == NULL) ||
-	    (ota_request.modelID == NULL) || (ota_request.fwVersion == NULL)) {
-		return DASHIO_DATA_REQUEST_ERROR;
-	}
-
 	if (strcmp(ota_request.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0) {
+	if ((ota_request.manuID == NULL) ||  (strcmp(ota_request.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0) {
+	if ((ota_request.modelID == NULL) || (strcmp(ota_request.modelID, CONFIG_DASHIO_OTA_MODEL_ID) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	if (!compare_version(ota_request.fwVersion)) {
+	if ((ota_request.fwVersion == NULL) || (!compare_version(ota_request.fwVersion))) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
 
