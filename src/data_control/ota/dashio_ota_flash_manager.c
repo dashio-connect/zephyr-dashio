@@ -931,7 +931,6 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 
 	switch (data_request_action) {
 	case DASHIO_DATA_ACTION_INFO:
-		LOG_DBG("Request ACTION: INFO");
 		break;
 	case DASHIO_DATA_ACTION_DASH: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
@@ -967,11 +966,11 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 			return DASHIO_DATA_REVISION_ERROR;
 		}
 	} break;
-
 	default:
 		LOG_ERR("Request ACTION: %d, Not supported", data_request_action);
 		return DASHIO_DATA_REQUEST_ERROR;
 	}
+	
 	err = encode_data_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("Failed to encode JSON");
@@ -1013,6 +1012,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 		data_control_process_state.chunk_retry_counter = 0;
 		update_response.chunkNum = update.chunkNum + 1;
 		data_control_process_state.current_chunk_num = update_response.chunkNum;
+
 		// Write chunk to flash (slot 1 is the secondary/update slot)
 		ota_result_t result = ota_flash_write_chunk(OTA_SLOT_1,
 							    data_control_process_state.fw_bytes_received, // Current offset
@@ -1054,7 +1054,6 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 		if (send_err) {
 			return DASHIO_DATA_REQUEST_ERROR;
 		}
-
 		float percent = (float)data_control_process_state.fw_bytes_received / data_control_process_state.fw_bytes_to_download * 100;
 		send_err = dashio_send_ota_status_percent(dash_connection, percent);
 		if (send_err) {

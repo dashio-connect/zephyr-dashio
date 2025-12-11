@@ -294,8 +294,6 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 			}
 		}
 	} break;
-	case DASHIO_DATA_TYPE_MDB:
-		break;
 	default:
 		LOG_DBG("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);
 		break;
