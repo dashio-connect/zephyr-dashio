@@ -205,7 +205,7 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-	uint8_t sn;
+	uint8_t sn = 0;
 	if (get_rx.assetID != NULL) {
 		sn = (uint8_t)(get_rx.assetID[0] - '0');
 	}
@@ -226,9 +226,12 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 		number_of_chunks++;
 	}
 
+	char sn_str[3];
+	sn_str[0] = '0' + screen_number;
+	sn_str[1] = '\0';
 	dashio_data_json_get_tx_t get_tx;
 	get_tx.appID = "";
-	snprintf(get_tx.assetID, 2, "%d", screen_number);
+	get_tx.assetID = sn_str;
 	get_tx.chunkNum = get_rx.chunkNum;
 	get_tx.numChunks = number_of_chunks;
 	char hash_str[17];
