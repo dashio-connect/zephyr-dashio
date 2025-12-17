@@ -229,7 +229,6 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	dashio_data_json_get_tx_t get_tx;
 	get_tx.appID = "";
 	snprintf(get_tx.assetID, 2, "%d", screen_number);
-	get_tx.assetID
 	get_tx.chunkNum = get_rx.chunkNum;
 	get_tx.numChunks = number_of_chunks;
 	char hash_str[17];
