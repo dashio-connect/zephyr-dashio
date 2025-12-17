@@ -206,8 +206,13 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 	if (get_rx.devType && strcmp(get_rx.devType, dashio_device.device_type) != 0) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 	}
-
-	uint8_t sn = get_rx.screenNum == DASHIO_JSON_OPTIONAL_INT_SENTINEL ? 1 : get_rx.screenNum;
+	uint8_t sn;
+	if (get_rx.assetID != NULL) {
+		sn = (uint8_t)(get_rx.assetID[0] - '0');
+	}
+	if ((sn < 1) || (sn > 3)) {
+		sn = 1;
+	}
 	uint8_t screen_number = dashio_map_screen_number(sn);
 
 	config_info_t info;

@@ -20,7 +20,6 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
 #define MAX_OTA_RETRIES     3
 
-
 /* Flash area IDs from MCUboot partition layout */
 /* Nordic nRF SDK uses Partition Manager with different naming */
 #ifdef PM_MCUBOOT_PRIMARY_ID
@@ -970,7 +969,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		LOG_ERR("Request ACTION: %d, Not supported", data_request_action);
 		return DASHIO_DATA_REQUEST_ERROR;
 	}
-	
+
 	err = encode_data_request_tx(&request_response, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("Failed to encode JSON");
