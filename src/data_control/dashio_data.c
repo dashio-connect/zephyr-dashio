@@ -59,7 +59,6 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 	// Initialize struct
 	memset(get_tx, 0, sizeof(dashio_data_json_get_rx_t));
 	get_tx->chunkNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
-	get_tx->screenNum = DASHIO_JSON_OPTIONAL_INT_SENTINEL;
 
 	int ret = json_obj_parse(json_str, strlen(json_str), dashio_data_json_get_rx_descr, ARRAY_SIZE(dashio_data_json_get_rx_descr), get_tx);
 
@@ -229,7 +228,8 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 
 	dashio_data_json_get_tx_t get_tx;
 	get_tx.appID = "";
-	get_tx.dataType = "CFG";
+	snprintf(get_tx.assetID, 2, "%d", screen_number);
+	get_tx.assetID
 	get_tx.chunkNum = get_rx.chunkNum;
 	get_tx.numChunks = number_of_chunks;
 	char hash_str[17];
