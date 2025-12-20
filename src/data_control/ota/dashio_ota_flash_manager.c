@@ -915,8 +915,6 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		LOG_ERR("JSON error: %d", err);
 		return err;
 	}
-	data_control_process_state.fw_bytes_to_download = ota_request.size;
-
 	dashio_data_json_ota_request_tx_t request_response;
 
 	request_response.action = ota_request.action;
@@ -933,6 +931,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		break;
 	case DASHIO_DATA_ACTION_DASH: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
+		data_control_process_state.fw_bytes_to_download = ota_request.size;
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);
@@ -947,6 +946,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	} break;
 	case DASHIO_DATA_ACTION_UPD: {
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
+		data_control_process_state.fw_bytes_to_download = ota_request.size;
 		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to erase slot 1: %d", result);

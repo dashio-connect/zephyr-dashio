@@ -214,7 +214,7 @@ int dashio_save_device_type(const char *new_device_type, const size_t new_device
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
 int dashio_rx_message_pool_init(void);
-static void dashio_free_rx_message_buffer(dashio_rx_message_t *dm);
+void dashio_free_rx_message_buffer(dashio_rx_message_t *dm);
 // Switch-based hasher
 uint64_t fnv1a_hash(const char *str, size_t len);
 

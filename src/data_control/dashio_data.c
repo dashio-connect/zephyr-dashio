@@ -86,6 +86,8 @@ void dashio_init_data_control_process_state(dashio_data_transfer_state_t state)
 	data_control_process_state.current_chunk_num = 1;
 	data_control_process_state.chunk_retry_counter = 0;
 	data_control_process_state.total_number_chunks = 0;
+	data_control_process_state.fw_bytes_to_download = 0;
+	data_control_process_state.fw_bytes_received = 0;
 	data_control_process_state.transfer_state = state;
 }
 
