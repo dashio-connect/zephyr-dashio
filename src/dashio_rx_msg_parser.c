@@ -65,7 +65,7 @@ K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
                          DASHIO_RX_MESSAGE_BUFFER_COUNT,
                          4);
 
-int dashio_mrx_essage_pool_init(void)
+int dashio_rx_message_pool_init(void)
 {
     LOG_INF("Message slab initialized in internal RAM");
     return 0;
