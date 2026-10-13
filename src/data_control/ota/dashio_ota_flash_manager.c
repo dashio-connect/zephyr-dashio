@@ -4,7 +4,7 @@
  */
 
 #include <dashio_ota_flash_manager.h>
-#include <app_version.h>
+#include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/storage/flash_map.h>
