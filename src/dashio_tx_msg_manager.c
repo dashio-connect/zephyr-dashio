@@ -31,9 +31,13 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #define DASHIO_LONG_POOL_SIZE  11
 #define DASHIO_DATA_POOL_SIZE  1
 
+/* Messages in the first slots of message_pool, for messages that aren't a control's state */
 #define DASH_SMALL_MSG 0
 #define DASH_LARGE_MSG 1
 #define DASH_DATA_MSG 2
+#define DASHIO_SYSTEM_MSG_COUNT 3
+
+#define DASHIO_TX_TIMEOUT K_MSEC(500)
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
 #define USE_DASH_REPLY
@@ -112,9 +116,8 @@ extern dashio_device_t dashio_device; // Declaration from dashio_connection_mana
 static uint16_t status_count = 0;
 static uint16_t total_allocated_message_count = 0;
 
-/* Message Array and management */
-static dashio_tx_message_t
-	message_pool[CONFIG_DASHIO_MAX_NUMBER_CONTROLS + 3]; // Add the for dashio messages
+/* Message Array and management: the system messages, then one slot per control holding its state */
+static dashio_tx_message_t message_pool[DASHIO_SYSTEM_MSG_COUNT + CONFIG_DASHIO_MAX_NUMBER_CONTROLS];
 static dashio_tx_message_t
 	*status_messages[CONFIG_DASHIO_MAX_NUMBER_CONTROLS]; // Pointers to status messages
 
@@ -228,38 +231,29 @@ static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
 	return NULL;
 }
 
-uint16_t find_msg_slot(uint64_t id_hash)
-{
-	for (int i = 0; i < total_allocated_message_count; i++) {
-		if (message_pool[i].control_type_id_hash == id_hash) {
-			return i;
-		}
-	}
-	return 0xFFFF; // Not found
-}
-
-uint16_t dashio_new_msg_slot(size_t pool_size)
-{
-	if (total_allocated_message_count >= CONFIG_DASHIO_MAX_NUMBER_CONTROLS) {
-		return 0xFFFF; // No can do
-	}
-	message_pool[total_allocated_message_count].message = alloc_message_buffer(
-		pool_size, &message_pool[total_allocated_message_count].message_pool);
-	total_allocated_message_count++;
-	return total_allocated_message_count - 1;
-}
-
 // Free message buffer back to appropriate tier
-// static void free_message_buffer(char *buffer, msg_pool_tier_t tier)
-// {
-// 	if (tier < MSG_POOL_COUNT && buffer) {
-// 		k_mem_slab_free(msg_pools[tier].slab, buffer);
-// 	}
-// }
+static void free_message_buffer(char *buffer, msg_pool_tier_t tier)
+{
+	if (tier < MSG_POOL_COUNT && buffer) {
+		k_mem_slab_free(msg_pools[tier].slab, buffer);
+	}
+}
+
+// Size of a message's buffer, which can be from a larger tier than was asked for
+static size_t msg_capacity(const dashio_tx_message_t *msg)
+{
+	return msg_pools[msg->message_pool].size;
+}
 
 /* Initialize the message system */
 int dashio_message_system_init(void)
 {
+	static const msg_pool_tier_t system_msg_tiers[DASHIO_SYSTEM_MSG_COUNT] = {
+		[DASH_SMALL_MSG] = MSG_POOL_SMALL, // WHO, CONNECT etc
+		[DASH_LARGE_MSG] = MSG_POOL_LONG,  // configs and other dashio large internal messages.
+		[DASH_DATA_MSG] = MSG_POOL_DATA,   // data messages.
+	};
+
 	k_mutex_init(&pool_lock);
 	LOG_INF("dashio_init: starting");
 
@@ -274,30 +268,15 @@ int dashio_message_system_init(void)
 		save_config3_if_changed(config_3);
 	}
 
-	/* Initialize message pool */
-	for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_CONTROLS; i++) {
-		message_pool[i].control_type_id_hash = 0;
-		message_pool[i].target_mask = 0;
-		message_pool[i].message_length = 0;
-		// Setup none status message space
-		switch (i) {
-		case DASH_SMALL_MSG: // WHO, CONNECT etc
-			message_pool[i].message = alloc_message_buffer(
-				DASHIO_MSG_SIZE_SMALL, &message_pool[i].message_pool);
-			total_allocated_message_count++;
-			break;
-		case DASH_LARGE_MSG: // configs and other dashio large internal messages.
-			message_pool[i].message = alloc_message_buffer(
-				CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, &message_pool[i].message_pool);
-			total_allocated_message_count++;
-			break;
-		case DASH_DATA_MSG: // data messages.
-			message_pool[i].message = alloc_message_buffer(
-				DASHIO_MSG_SIZE_DATA, &message_pool[i].message_pool);
-			total_allocated_message_count++;
-			break;
+	for (int i = 0; i < DASHIO_SYSTEM_MSG_COUNT; i++) {
+		message_pool[i].message = alloc_message_buffer(msg_pools[system_msg_tiers[i]].size,
+							       &message_pool[i].message_pool);
+		if (message_pool[i].message == NULL) {
+			LOG_ERR("No buffer for system message %d", i);
+			return -ENOMEM;
 		}
 	}
+	total_allocated_message_count = DASHIO_SYSTEM_MSG_COUNT;
 	return 0;
 }
 
@@ -379,10 +358,132 @@ void dashio_send_complete(uint32_t conn_mask)
 	atomic_and(&connection_busy_mask, ~conn_mask);
 }
 
-int send_pool_message(uint8_t pool_index)
+/* Address a message to dashio_to_connection, or to all connections when it's NULL */
+static void tx_address(dashio_tx_message_t *msg, const dashio_connection_t *dashio_to_connection)
 {
-	// TODO This needs fixing
-	return send_message_internal(&message_pool[pool_index]);
+	if (dashio_to_connection == NULL) {
+		msg->target_mask = DASHIO_ALL_CONN_BIT;
+		dashio_conn_all_init(&msg->dashio_to_connection);
+	} else {
+		msg->target_mask = BIT(dashio_to_connection->connection);
+		dashio_conn_copy(dashio_to_connection, &msg->dashio_to_connection);
+	}
+}
+
+/*
+ * Wait until no connection is sending, as a message buffer may be in use by any of them, then get a
+ * system message addressed to dashio_to_connection, or to all connections when it's NULL.
+ */
+static int tx_begin(uint8_t pool_index, const dashio_connection_t *dashio_to_connection,
+		    k_timeout_t timeout, dashio_tx_message_t **msg)
+{
+	int err = wait_for_all_connections_free(timeout);
+	if (err) {
+		return err;
+	}
+	*msg = &message_pool[pool_index];
+	tx_address(*msg, dashio_to_connection);
+	return 0;
+}
+
+/* Set a message's length from its formatter's result, which is negative on error */
+static int msg_set_length(dashio_tx_message_t *msg, int len)
+{
+	if (len < 0) {
+		LOG_ERR("Message format err: %d", len);
+		msg->message_length = 0;
+		return len;
+	}
+	msg->message_length = len;
+	return 0;
+}
+
+/* Send a message, given its formatter's result */
+static int tx_send(dashio_tx_message_t *msg, int len)
+{
+	int err = msg_set_length(msg, len);
+	if (err) {
+		return err;
+	}
+	mark_connections_busy(msg->target_mask);
+	return send_message_internal(msg);
+}
+
+static dashio_tx_message_t *find_msg_slot(uint64_t id_hash)
+{
+	for (int i = DASHIO_SYSTEM_MSG_COUNT; i < total_allocated_message_count; i++) {
+		if (message_pool[i].control_type_id_hash == id_hash) {
+			return &message_pool[i];
+		}
+	}
+	return NULL;
+}
+
+/*
+ * Get the slot holding a control's state, with room for a message from the tier. A new slot is
+ * created, and added to the status messages, the first time a control is used.
+ */
+static int state_slot_get(dashio_controls_t control_type, const char *control_id,
+			  msg_pool_tier_t tier, dashio_tx_message_t **slot)
+{
+	uint64_t id_hash =
+		make_combined_key(control_type, fnv1a_hash(control_id, strlen(control_id)));
+	int err = 0;
+
+	k_mutex_lock(&pool_lock, K_FOREVER);
+	dashio_tx_message_t *msg = find_msg_slot(id_hash);
+	if (msg != NULL) {
+		if (msg_capacity(msg) < msg_pools[tier].size) {
+			// A longer message than the slot was made for, e.g. a selector's list after
+			// its position.
+			msg_pool_tier_t new_tier;
+			char *buffer = alloc_message_buffer(msg_pools[tier].size, &new_tier);
+			if (buffer == NULL) {
+				err = -ENOMEM;
+				goto unlock;
+			}
+			free_message_buffer(msg->message, msg->message_pool);
+			msg->message = buffer;
+			msg->message_pool = new_tier;
+			msg->message_length = 0;
+		}
+	} else {
+		if (total_allocated_message_count >= ARRAY_SIZE(message_pool)) {
+			err = -ENOMEM;
+			goto unlock;
+		}
+		msg = &message_pool[total_allocated_message_count];
+		msg->message = alloc_message_buffer(msg_pools[tier].size, &msg->message_pool);
+		if (msg->message == NULL) {
+			err = -ENOMEM;
+			goto unlock;
+		}
+		msg->control_type_id_hash = id_hash;
+		msg->message_length = 0;
+		tx_address(msg, NULL);
+		total_allocated_message_count++;
+		status_messages[status_count++] = msg;
+	}
+	*slot = msg;
+unlock:
+	k_mutex_unlock(&pool_lock);
+	return err;
+}
+
+/* Get a control's state slot, as state_slot_get(), ready to send its new state to all connections */
+static int state_slot_begin_send(dashio_controls_t control_type, const char *control_id,
+				 msg_pool_tier_t tier, dashio_tx_message_t **slot)
+{
+	int err = wait_for_all_connections_free(DASHIO_TX_TIMEOUT);
+	if (err) {
+		return err;
+	}
+	err = state_slot_get(control_type, control_id, tier, slot);
+	if (err) {
+		return err;
+	}
+	tx_address(*slot, NULL);
+	return 0;
 }
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection)
@@ -390,19 +491,13 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	int err = wait_for_all_connections_free(K_MSEC(500));
-	if (err) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg)) {
 		return;
 	}
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	mark_connections_busy(target_mask);
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.config_revision_str,
-			     message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_who_msg(dashio_device.device_type, dashio_device.device_name,
+				  dashio_device.config_revision_str, msg->message,
+				  msg_capacity(msg)));
 }
 
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
@@ -410,17 +505,11 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	int err = wait_for_all_connections_free(K_MSEC(500));
-	if (err) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg)) {
 		return;
 	}
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	mark_connections_busy(target_mask);
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_connect_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_connect_msg(msg->message, msg_capacity(msg)));
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
@@ -429,20 +518,15 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	int err = wait_for_all_connections_free(K_MSEC(500));
-	if (err) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg)) {
 		return;
 	}
-	uint32_t target_mask = (1 << DASHIO_MQTT_CONN);
-	mark_connections_busy(target_mask);
-	dashio_to_connection->connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.config_revision_str,
-			     message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	msg->target_mask = DASHIO_MQTT_CONN_BIT;
+	msg->dashio_to_connection.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
+	tx_send(msg, make_who_msg(dashio_device.device_type, dashio_device.device_name,
+				  dashio_device.config_revision_str, msg->message,
+				  msg_capacity(msg)));
 }
 #endif
 
@@ -454,17 +538,11 @@ void dashio_set_device_name(const char *device_name)
 	if (err) {
 		return;
 	}
-	/* Wait for target connections to be free */
-	err = wait_for_all_connections_free(K_MSEC(500));
-	if (err) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, NULL, DASHIO_TX_TIMEOUT, &msg)) {
 		return;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[DASH_SMALL_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_SMALL_MSG].message_length = make_name_msg(
-		device_name, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_name_msg(device_name, msg->message, msg_capacity(msg)));
 }
 #endif
 
@@ -478,19 +556,12 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 		LOG_ERR("Wifi store failed: %d", err);
 		return err;
 	}
-	/* Wait for target connections to be free */
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	err = tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-	// Start a send sequence
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_wifi_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_wifi_msg(msg->message, msg_capacity(msg)));
 	return 0;
 }
 #endif
@@ -505,35 +576,27 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 		LOG_ERR("Dass login store failed: %d", err);
 		return;
 	}
-	/* Wait for target connections to be free */
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	err = wait_for_connections_free(target_mask, K_MSEC(500));
-	if (err) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg)) {
 		return;
 	}
-	mark_connections_busy(target_mask);
-	// Start a send sequence
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length =
-		make_dashio_msg(message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_dashio_msg(msg->message, msg_capacity(msg)));
 }
 #endif
 
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
 	for (int i = 0; i < status_count; i++) {
-
-		int err = wait_for_all_connections_free(K_MSEC(500));
+		dashio_tx_message_t *msg = status_messages[i];
+		if (msg->message_length == 0) {
+			continue; // Never set, or its last update failed to format.
+		}
+		int err = wait_for_all_connections_free(DASHIO_TX_TIMEOUT);
 		if (err) {
 			return;
 		}
-		mark_connections_busy(target_mask);
-		status_messages[i]->target_mask = target_mask;
-		dashio_conn_copy(dashio_to_connection, &status_messages[i]->dashio_to_connection);
-		send_message_internal(status_messages[i]);
+		tx_address(msg, dashio_to_connection);
+		tx_send(msg, msg->message_length);
 	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 	dashio_send_table_status();
@@ -549,20 +612,12 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	/* Wait for target connections to be free */
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int ret = wait_for_connections_free(target_mask, K_MSEC(500));
-	if (ret != 0) {
+	dashio_tx_message_t *msg;
+	if (tx_begin(DASH_SMALL_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg)) {
 		LOG_ERR("send message wait for connection timeout");
 		return;
 	}
-	// Start a send sequence
-	mark_connections_busy(target_mask);
-	message_pool[DASH_SMALL_MSG].target_mask = target_mask;
-	message_pool[DASH_SMALL_MSG].message_length = make_cfg_du_msg(
-		app_id, message_pool[DASH_SMALL_MSG].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_SMALL_MSG].dashio_to_connection);
-	send_message_internal(&message_pool[DASH_SMALL_MSG]);
+	tx_send(msg, make_cfg_du_msg(app_id, msg->message, msg_capacity(msg)));
 }
 
 uint8_t dashio_map_screen_number(uint8_t config_number)
@@ -601,1191 +656,544 @@ uint8_t dashio_map_screen_number(uint8_t config_number)
 	return 0;
 }
 
+/*
+ * Control state messages. Each control's dashio_init_ function sets its state, which is sent in reply
+ * to STATUS, and its dashio_send_ function sets its state and sends it to all connections.
+ */
+
 int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_button_state(
-		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_button_state(control_id, btn_state, s->message,
+						   msg_capacity(s)));
 }
 
 int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_button(control_id, btn_state);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_button_state(
-		control_id, btn_state, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_button_state(control_id, btn_state, s->message, msg_capacity(s)));
 }
 
 int dashio_init_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_button_state_icon(control_id, btn_state, icon,
-				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_button_state_icon(control_id, btn_state, icon, s->message,
+							msg_capacity(s)));
 }
 
 int dashio_send_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_button_icon(control_id, btn_state, icon);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_button_state_icon(control_id, btn_state, icon,
-				       message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_button_state_icon(control_id, btn_state, icon, s->message,
+						 msg_capacity(s)));
 }
 
 int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_button_state_icon_text(
-		control_id, btn_state, icon, text, message_pool[pool_index].message,
-		DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_button_state_icon_text(control_id, btn_state, icon, text,
+							     s->message, msg_capacity(s)));
 }
 
 int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BUTTON, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_button_icon(control_id, btn_state, icon);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_button_state_icon_text(
-		control_id, btn_state, icon, text, message_pool[pool_index].message,
-		DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_button_state_icon_text(control_id, btn_state, icon, text,
+						      s->message, msg_capacity(s)));
 }
 
 int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_COLOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_COLOR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_color_picker_rgb(control_id, red, green, blue,
-				      message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_color_picker_rgb(control_id, red, green, blue, s->message,
+						       msg_capacity(s)));
 }
 
 int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_COLOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_color_picker(control_id, red, green, blue);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_COLOR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_color_picker_rgb(control_id, red, green, blue,
-				      message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_color_picker_rgb(control_id, red, green, blue, s->message,
+						msg_capacity(s)));
 }
 
 int dashio_init_dial_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_dial_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_dial_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_dial_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_dial_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_dial_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_dial_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_dial(const char *control_id, float dial_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_dial_msg(
-		control_id, dial_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_dial_msg(control_id, dial_value, s->message, msg_capacity(s)));
 }
 
 int dashio_send_dial(const char *control_id, float dial_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_dial(control_id, dial_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_dial_msg(
-		control_id, dial_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_dial_msg(control_id, dial_value, s->message, msg_capacity(s)));
 }
 
 int dashio_init_direction(const char *control_id, float direction_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_direction_msg(control_id, direction_value, message_pool[pool_index].message,
-				   DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_direction_msg(control_id, direction_value, s->message,
+						    msg_capacity(s)));
 }
 
 int dashio_send_direction(const char *control_id, float direction_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_dial(control_id, direction_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_direction_msg(control_id, direction_value, message_pool[pool_index].message,
-				   DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_direction_msg(control_id, direction_value, s->message,
+					     msg_capacity(s)));
 }
 
 int dashio_init_direction_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_direction_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_direction_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_direction_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_DIRECTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_direction_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_direction_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_direction_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_knob(const char *control_id, float knob_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_knob_msg(
-		control_id, knob_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_knob_msg(control_id, knob_value, s->message, msg_capacity(s)));
 }
 
 int dashio_send_knob(const char *control_id, float knob_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_knob(control_id, knob_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_knob_msg(
-		control_id, knob_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_knob_msg(control_id, knob_value, s->message, msg_capacity(s)));
 }
 
 int dashio_init_knob_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_knob_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_knob_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_knob_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_knob_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_knob_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_knob_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_knob_dial_msg(control_id, knob_dial_value, message_pool[pool_index].message,
-				   DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_knob_dial_msg(control_id, knob_dial_value, s->message,
+						    msg_capacity(s)));
 }
 
 int dashio_send_knob_dial(const char *control_id, float knob_dial_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_knob_dial(control_id, knob_dial_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_knob_dial_msg(control_id, knob_dial_value, message_pool[pool_index].message,
-				   DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_knob_dial_msg(control_id, knob_dial_value, s->message,
+					     msg_capacity(s)));
 }
 
 int dashio_init_knob_dial_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_knob_dial_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_knob_dial_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_knob_dial_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_KNOB_DIAL, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_knob_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_knob_dial_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_knob_dial_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_selector_list_msg(
-		control_id, position, selection_list, list_size, message_pool[pool_index].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_selector_list_msg(control_id, position, selection_list,
+							list_size, s->message, msg_capacity(s)));
 }
 
 int dashio_send_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_selector(control_id, position, selection_list, list_size);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_selector_list_msg(
-		control_id, position, selection_list, list_size, message_pool[pool_index].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_selector_list_msg(control_id, position, selection_list, list_size,
+						 s->message, msg_capacity(s)));
 }
 
 int dashio_init_selector_position(const char *control_id, uint8_t position)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_selector_position_msg(
-		control_id, position, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_selector_position_msg(control_id, position, s->message,
+							    msg_capacity(s)));
 }
 
 int dashio_send_selector_position(const char *control_id, uint8_t position)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SELECTOR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_selector_position(control_id, position);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_selector_position_msg(
-		control_id, position, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_selector_position_msg(control_id, position, s->message,
+						     msg_capacity(s)));
 }
 
 int dashio_init_slider(const char *control_id, float slider_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_slider_msg(
-		control_id, slider_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_slider_msg(control_id, slider_value, s->message,
+						 msg_capacity(s)));
 }
 
 int dashio_send_slider(const char *control_id, float slider_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_slider(control_id, slider_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_slider_msg(
-		control_id, slider_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_slider_msg(control_id, slider_value, s->message, msg_capacity(s)));
 }
 
 int dashio_init_slider_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_slider_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_slider_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_slider_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_slider_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_slider_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_slider_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_single_bar(const char *control_id, float bar_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_single_bar_msg(
-		control_id, bar_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_single_bar_msg(control_id, bar_value, s->message,
+						     msg_capacity(s)));
 }
 
 int dashio_send_single_bar(const char *control_id, float bar_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_single_bar(control_id, bar_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_single_bar_msg(
-		control_id, bar_value, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_single_bar_msg(control_id, bar_value, s->message, msg_capacity(s)));
 }
 
 int dashio_init_single_bar_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_single_bar_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_single_bar_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_single_bar_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_single_bar_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_single_bar_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_single_bar_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_double_bar(const char *control_id, float bar1_value, float bar2_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_double_bar_msg(control_id, bar1_value, bar2_value,
-				    message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_double_bar_msg(control_id, bar1_value, bar2_value,
+						     s->message, msg_capacity(s)));
 }
 
 int dashio_send_double_bar(const char *control_id, float bar1_value, float bar2_value)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_double_bar(control_id, bar1_value, bar2_value);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_double_bar_msg(control_id, bar1_value, bar2_value,
-				    message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_double_bar_msg(control_id, bar1_value, bar2_value, s->message,
+					      msg_capacity(s)));
 }
 
 int dashio_init_double_bar_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_BAR, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_double_bar_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_double_bar_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_send_double_bar_na(const char *control_id)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_SLIDER, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_double_bar_na(control_id);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_double_bar_msg_na(
-		control_id, message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_double_bar_msg_na(control_id, s->message, msg_capacity(s)));
 }
 
 int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_TEXT, control_id, MSG_POOL_LONG, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length = make_text_box_msg(
-		control_id, textbox_text, text_color, message_pool[pool_index].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_text_box_msg(control_id, textbox_text, text_color,
+						   s->message, msg_capacity(s)));
 }
 
 int dashio_send_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_text_box(control_id, textbox_text, text_color);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_TEXT, control_id, MSG_POOL_LONG, &s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length = make_text_box_msg(
-		control_id, textbox_text, text_color, message_pool[pool_index].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_text_box_msg(control_id, textbox_text, text_color, s->message,
+					    msg_capacity(s)));
 }
 
 int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT_CAPTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	if (pool_index == 0xFFFF) {
-		pool_index = dashio_new_msg_slot(DASHIO_MSG_SIZE_SMALL);
-		if (pool_index == 0xFFFF) {
-			return -ENOMEM;
-		}
+	dashio_tx_message_t *s;
+	int err = state_slot_get(DASHIO_CONTROL_TEXT_CAPTION, control_id, MSG_POOL_SMALL, &s);
+	if (err) {
+		return err;
 	}
-	status_messages[status_count++] = &message_pool[pool_index];
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].control_type_id_hash = id_hash;
-	message_pool[pool_index].message_length =
-		make_text_box_caption_msg(control_id, textbox_caption, text_color,
-					  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-	dashio_conn_all_init(&message_pool[pool_index].dashio_to_connection);
-	return 0;
+	return msg_set_length(s, make_text_box_caption_msg(control_id, textbox_caption,
+							   text_color, s->message,
+							   msg_capacity(s)));
 }
 
 int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	uint64_t control_id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t id_hash = make_combined_key(DASHIO_CONTROL_TEXT_CAPTION, control_id_hash);
-	uint16_t pool_index = find_msg_slot(id_hash);
-	int err = 0;
-	if (pool_index == 0xFFFF) {
-		err = dashio_init_text_box_caption(control_id, textbox_caption, text_color);
-		if (err) {
-			return err;
-		}
-	}
-	err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *s;
+	int err = state_slot_begin_send(DASHIO_CONTROL_TEXT_CAPTION, control_id, MSG_POOL_SMALL,
+					&s);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-	message_pool[pool_index].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[pool_index].message_length =
-		make_text_box_caption_msg(control_id, textbox_caption, text_color,
-					  message_pool[pool_index].message, DASHIO_MSG_SIZE_SMALL);
-
-	err = send_message_internal(&message_pool[pool_index]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(s, make_text_box_caption_msg(control_id, textbox_caption, text_color,
+						    s->message, msg_capacity(s)));
 }
 
 int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
 			       dashio_color_t text_color, char axis_side, float value)
 {
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_bar_send_msg(
-		control_id, line_id, line_name, text_color, axis_side, value,
-		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_time_graph_bar_send_msg(control_id, line_id, line_name,
+							 text_color, axis_side, value,
+							 msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, bool value)
 {
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_bool_send_msg(
-		control_id, line_id, line_name, text_color, axis_side, value,
-		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_time_graph_bool_send_msg(control_id, line_id, line_name,
+							  text_color, axis_side, value,
+							  msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, float value)
 {
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_line_send_msg(
-		control_id, line_id, line_name, text_color, axis_side, value,
-		message_pool[DASH_LARGE_MSG].message, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_time_graph_line_send_msg(control_id, line_id, line_name,
+							  text_color, axis_side, value,
+							  msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 				  const char *line_name)
 {
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_LARGE_MSG].message_length = make_time_graph_delete_send_msg(
-		control_id, line_id, line_name, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_time_graph_delete_send_msg(control_id, line_id, line_name,
+							    msg->message, msg_capacity(msg)));
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 int dashio_send_alarm(const char *control_id, const char *header, const char *body)
 {
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(DASHIO_ALL_CONN_BIT);
-
-	message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-	message_pool[DASH_LARGE_MSG].message_length =
-		make_alarm_msg(control_id, header, body, message_pool[DASH_LARGE_MSG].message,
-			       CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	dashio_conn_mqtt_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection,
-			      DASHIO_MQTT_MSG_ALARM);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	dashio_conn_mqtt_init(&msg->dashio_to_connection, DASHIO_MQTT_MSG_ALARM);
+	return tx_send(msg, make_alarm_msg(control_id, header, body, msg->message,
+					   msg_capacity(msg)));
 }
 #endif
 
@@ -1793,17 +1201,13 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 int dashio_send_table_data(dashio_table_control_t *table)
 {
 	for (uint8_t i = 0; i < table->row_count; i++) {
-		int err = wait_for_all_connections_free(K_MSEC(500));
+		dashio_tx_message_t *msg;
+		int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 		if (err) {
 			return err;
 		}
-		dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-		message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-		mark_connections_busy(DASHIO_ALL_CONN_BIT);
-		message_pool[DASH_LARGE_MSG].message_length =
-			make_table_send_row_msg(table, i, message_pool[DASH_LARGE_MSG].message,
-						CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-		err = send_pool_message(DASH_LARGE_MSG);
+		err = tx_send(msg, make_table_send_row_msg(table, i, msg->message,
+							   msg_capacity(msg)));
 		if (err != 0) {
 			return err;
 		}
@@ -1826,17 +1230,13 @@ void dashio_send_table_status(void)
 int dashio_send_chart_data(dashio_chart_control_t *chart)
 {
 	for (uint8_t i = 0; i < chart->line_count; i++) {
-		int err = wait_for_all_connections_free(K_MSEC(500));
+		dashio_tx_message_t *msg;
+		int err = tx_begin(DASH_LARGE_MSG, NULL, DASHIO_TX_TIMEOUT, &msg);
 		if (err) {
 			return err;
 		}
-		dashio_conn_all_init(&message_pool[DASH_LARGE_MSG].dashio_to_connection);
-		message_pool[DASH_LARGE_MSG].target_mask = DASHIO_ALL_CONN_BIT;
-		mark_connections_busy(DASHIO_ALL_CONN_BIT);
-		message_pool[DASH_LARGE_MSG].message_length =
-			make_chart_send_line_msg(chart, i, message_pool[DASH_LARGE_MSG].message,
-						 CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-		err = send_pool_message(DASH_LARGE_MSG);
+		err = tx_send(msg, make_chart_send_line_msg(chart, i, msg->message,
+							    msg_capacity(msg)));
 		if (err != 0) {
 			return err;
 		}
@@ -1857,166 +1257,84 @@ void dashio_send_chart_status(void)
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_connections_free(target_mask, K_MSEC(1000));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_DATA_MSG, dashio_to_connection, K_MSEC(1000), &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_DATA_MSG].target_mask = target_mask;
-	message_pool[DASH_DATA_MSG].message_length = make_cfg_get_msg(json, data, message_pool[DASH_DATA_MSG].message,
-		DASHIO_MSG_SIZE_DATA);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_DATA_MSG].dashio_to_connection);
-	//LOG_INF("D GET: %*.s", message_pool[DASH_DATA_MSG].message_length, message_pool[DASH_DATA_MSG].message);
-	err = send_message_internal(&message_pool[DASH_DATA_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_cfg_get_msg(json, data, msg->message, msg_capacity(msg)));
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent)
 {
-
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_status_percent_msg(percent, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_status_percent_msg(percent, msg->message, msg_capacity(msg)));
 }
 
-int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *msg)
+int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *status)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_status_msg(msg, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_status_msg(status, msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection, dashio_data_error_code_t ddm_err)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_err_msg(ddm_err, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_err_msg(ddm_err, msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_svr_upd_msg(json, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_svr_upd_msg(json, msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_svr_info_msg(json, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_svr_info_msg(json, msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_request_msg(json, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_request_msg(json, msg->message, msg_capacity(msg)));
 }
 
 int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	uint32_t target_mask = (1 << dashio_to_connection->connection);
-	int err = wait_for_all_connections_free(K_MSEC(500));
+	dashio_tx_message_t *msg;
+	int err = tx_begin(DASH_LARGE_MSG, dashio_to_connection, DASHIO_TX_TIMEOUT, &msg);
 	if (err) {
 		return err;
 	}
-	mark_connections_busy(target_mask);
-
-	message_pool[DASH_LARGE_MSG].target_mask = target_mask;
-	message_pool[DASH_LARGE_MSG].message_length = make_ota_update_msg(json, message_pool[DASH_LARGE_MSG].message,
-		CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-	dashio_conn_copy(dashio_to_connection, &message_pool[DASH_LARGE_MSG].dashio_to_connection);
-	err = send_message_internal(&message_pool[DASH_LARGE_MSG]);
-	if (err) {
-		return err;
-	}
-	return 0;
+	return tx_send(msg, make_ota_update_msg(json, msg->message, msg_capacity(msg)));
 }
 
 #endif

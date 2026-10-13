@@ -637,7 +637,6 @@ void safe_reset();
 const char *dashio_color_to_str(dashio_color_t color);
 
 int sanitize_string(char *dest, const char *src, size_t max_len);
-int send_pool_message(uint8_t pool_index);
 uint64_t hex_string_to_uint64(char *hex_str);
 
 // Conditional function definitions
