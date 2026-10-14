@@ -179,6 +179,9 @@ typedef struct {
 	char *message;                            // Message
 } dashio_tx_message_t;
 
+/* Outbound message channel, defined in dashio_tx_msg_manager.c. Transports observe it. */
+ZBUS_CHAN_DECLARE(dashio_outbound_chan);
+
 // Structure for incremental message parsing
 typedef struct {
 	char *message;                         // Dynamic buffer for the complete message

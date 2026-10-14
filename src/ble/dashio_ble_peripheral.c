@@ -55,6 +55,7 @@ static const struct bt_data sd[] = { // Secondary advertising data
 	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_DASH_SERVICE_UUID_VAL)};
 
 ZBUS_SUBSCRIBER_DEFINE(ble_outbound_sub, 4);
+ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, ble_outbound_sub, 0);
 
 void ble_thread_function(void *p1, void *p2, void *p3);
 static void mtu_exchange_func(struct bt_conn *conn, uint8_t err,

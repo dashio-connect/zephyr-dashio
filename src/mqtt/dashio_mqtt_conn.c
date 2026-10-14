@@ -35,6 +35,7 @@ struct k_thread mqtt_zbus_thread_data;
 struct k_thread mqtt_rx_thread_data;
 
 ZBUS_SUBSCRIBER_DEFINE(mqtt_outbound_sub, 4);
+ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, mqtt_outbound_sub, 0);
 
 /* MQTT client instance */
 static struct mqtt_client mqtt_cli;

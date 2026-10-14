@@ -143,55 +143,9 @@ static struct k_mutex pool_lock;
 /* Connection status tracking */
 static atomic_t connection_busy_mask = ATOMIC_INIT(0);
 
-/* Conditionally add each observer */
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
-#define DASHIO_OBSERVERS_BLE ble_outbound_sub,
-#else
-#define DASHIO_OBSERVERS_BLE
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_TCP)
-#define DASHIO_OBSERVERS_TCP tcp_outbound_sub,
-#else
-#define DASHIO_OBSERVERS_TCP
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-#define DASHIO_OBSERVERS_MQTT mqtt_outbound_sub,
-#else
-#define DASHIO_OBSERVERS_MQTT
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
-#define DASHIO_OBSERVERS_SERIAL serial_outbound_sub,
-#else
-#define DASHIO_OBSERVERS_SERIAL
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_QUEUE)
-#define DASHIO_OBSERVERS_QUEUE queue_outbound_sub,
-#else
-#define DASHIO_OBSERVERS_QUEUE
-#endif
-
-/* Combine all enabled observers - remove the trailing comma with a dummy entry */
-#define DASHIO_ALL_OBSERVERS                                                                       \
-	DASHIO_OBSERVERS_BLE                                                                       \
-	DASHIO_OBSERVERS_TCP                                                                       \
-	DASHIO_OBSERVERS_MQTT                                                                      \
-	DASHIO_OBSERVERS_SERIAL                                                                    \
-	DASHIO_OBSERVERS_QUEUE
-
-/* Helper macro to clean up trailing commas */
-#define REMOVE_TRAILING_COMMA(...) __VA_ARGS__
-
-#define DASHIO_CLEAN_OBSERVERS                                                                     \
-	REMOVE_TRAILING_COMMA(DASHIO_OBSERVERS_BLE DASHIO_OBSERVERS_TCP DASHIO_OBSERVERS_MQTT      \
-				      DASHIO_OBSERVERS_SERIAL DASHIO_OBSERVERS_QUEUE)
-
-/* zbus channel for outbound messages with conditional observers */
-ZBUS_CHAN_DEFINE(dashio_outbound_chan, dashio_tx_message_t *, NULL, NULL,
-		 ZBUS_OBSERVERS(DASHIO_CLEAN_OBSERVERS), ZBUS_MSG_INIT(0));
+/* Outbound messages. Each transport adds itself as an observer with ZBUS_CHAN_ADD_OBS. */
+ZBUS_CHAN_DEFINE(dashio_outbound_chan, dashio_tx_message_t *, NULL, NULL, ZBUS_OBSERVERS_EMPTY,
+		 ZBUS_MSG_INIT(0));
 
 // Determine which pool tier to use based on message length
 static msg_pool_tier_t get_pool_tier(size_t length)

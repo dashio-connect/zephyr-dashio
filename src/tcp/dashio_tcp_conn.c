@@ -41,6 +41,7 @@ struct k_thread tcp_task_thread_data;
 struct k_thread tcp_accept_thread_data;
 
 ZBUS_SUBSCRIBER_DEFINE(tcp_outbound_sub, 4);
+ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, tcp_outbound_sub, 0);
 
 void tcp_thread_function(void *p1, void *p2, void *p3);
 void tcp_accept_thread_function(void *p1, void *p2, void *p3);
