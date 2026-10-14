@@ -54,8 +54,7 @@ static char adv_id[BLE_DEVICE_NAME_MAX_LEN];
 static const struct bt_data sd[] = { // Secondary advertising data
 	BT_DATA_BYTES(BT_DATA_UUID128_ALL, BT_DASH_SERVICE_UUID_VAL)};
 
-ZBUS_SUBSCRIBER_DEFINE(ble_outbound_sub, 4);
-ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, ble_outbound_sub, 0);
+DASHIO_TX_QUEUE_DEFINE(ble_tx_queue, DASHIO_BLE_PERIPHERAL_BIT);
 
 void ble_thread_function(void *p1, void *p2, void *p3);
 static void mtu_exchange_func(struct bt_conn *conn, uint8_t err,
@@ -749,51 +748,33 @@ static void ble_send_to_all(const char *message, uint16_t message_length)
 	}
 }
 
-/* BLE outbound message subscriber */
-static void ble_outbound_subscriber(const struct zbus_channel *chan)
+/* Send an outbound message over BLE */
+static void ble_send_tx_buf(struct net_buf *buf)
 {
-	dashio_tx_message_t *tx_msg;
-	int ret;
+	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
-	/* Get the message from the channel */
-	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
-	if (ret != 0) {
-		dashio_send_complete(DASHIO_BLE_PERIPHERAL_BIT);
-		return;
-	}
-	/* Check if this message is for BLE connections using target_mask */
-	if (!(tx_msg->target_mask & DASHIO_BLE_PERIPHERAL_BIT)) {
-		return; /* Not for BLE */
-	}
-
-	if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
-		ble_send_to_all(tx_msg->message, tx_msg->message_length);
+	if (meta->to.connection == DASHIO_ALL_CONN) {
+		ble_send_to_all((const char *)buf->data, buf->len);
 	} else {
-		/* Get the BLE connection handle */
-		uint16_t ble_handle =
-			tx_msg->dashio_to_connection.connection_id.ble_connection_handle;
-		/* Send the message via BLE (no locking needed for reading) */
-		ret = ble_send_chunky_message(ble_handle, tx_msg->message, tx_msg->message_length);
+		ble_send_chunky_message(meta->to.connection_id.ble_connection_handle,
+					(const char *)buf->data, buf->len);
 	}
-	dashio_send_complete(DASHIO_BLE_PERIPHERAL_BIT);
 }
 
-/* BLE thread function - subscribes to ZBUS and processes outbound messages */
+/* BLE thread function - sends the outbound messages */
 void ble_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	int ret;
-	const struct zbus_channel *chan;
-
-	/* Main loop - wait for outbound messages */
+	dashio_tx_queue_start(&ble_tx_queue);
 	while (1) {
-		/* Wait for outbound messages from connection manager */
-		ret = zbus_sub_wait(&ble_outbound_sub, &chan, K_FOREVER);
-		if (ret == 0) {
-			ble_outbound_subscriber(chan);
+		struct net_buf *buf = dashio_tx_queue_get(&ble_tx_queue, K_FOREVER);
+
+		if (buf != NULL) {
+			ble_send_tx_buf(buf);
+			net_buf_unref(buf);
 		}
 	}
 }

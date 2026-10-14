@@ -10,13 +10,13 @@ config DASHIO
 	select SETTINGS
 	select ZBUS
 	select ZBUS_CHANNEL_NAME
-	select ZBUS_MSG_SUBSCRIBER
+	select NET_BUF
 	select SETTINGS
 	select HWINFO
 	select JSON_LIBRARY
 	help
 		Enable DashIO library, This library uses NVS, Settings,
-		Flash, ZBUS and HWINFO.
+		Flash, ZBUS, net_buf and HWINFO.
 
 if DASHIO
 
@@ -99,6 +99,22 @@ if DASHIO
 		default 1024
 		help
 			Max message transmit length. Default 1024 bytes. Can be reduced if you require memory at the expense of throughput.
+
+	config DASHIO_TX_BUF_COUNT
+		int "Max number of messages queued for sending"
+		default 16
+		help
+			Messages waiting to be sent, shared by all connections. A message sent to
+			several connections counts once. When all are in use, senders wait up to
+			500 ms for one to be sent.
+
+	config DASHIO_TX_POOL_SIZE
+		int "Memory for messages queued for sending (bytes)"
+		default 8192
+		help
+			Memory shared by the queued messages, each taking only the size of its
+			message. It must hold at least one data message, which is
+			DASHIO_TX_CHUNK_SIZE + 256 bytes.
 
 	config DASHIO_MAX_NUMBER_CONTROLS
 		int "Max number of controls"

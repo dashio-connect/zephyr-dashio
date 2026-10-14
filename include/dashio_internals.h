@@ -10,6 +10,7 @@
 #include <dashio.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/net_buf.h>
 #include <zephyr/zbus/zbus.h>
 #include <time.h>
 #include <dashio_controls.h>
@@ -161,26 +162,53 @@ typedef struct {
 	bool has_stored_data;
 } config_info_t;
 
-// Transmit Message Pools
-typedef enum {
-	MSG_POOL_SMALL,
-	MSG_POOL_LONG,
-	MSG_POOL_DATA,
-	MSG_POOL_COUNT
-} msg_pool_tier_t;
+/*
+ * Outbound messages. Each one is a net_buf from the tx pool in dashio_tx_msg_manager.c, holding
+ * the message, with where it goes in its user data. The sender publishes it on
+ * dashio_outbound_chan, and each transport takes a reference in its queue (DASHIO_TX_QUEUE_DEFINE),
+ * sends it from its own thread, then unrefs it. The buffer is freed once every transport is done.
+ */
+struct dashio_tx_meta {
+	dashio_connection_t to; // Target connection, or DASHIO_ALL_CONN
+	uint32_t target_mask;   // Connection types to send to
+};
 
-/* tx messagemessage structure with locking */
-typedef struct {
-	dashio_connection_t dashio_to_connection; // Target connection
-	uint64_t control_type_id_hash;            // Control type and control_id hash
-	uint32_t target_mask;                     // Bitmask for targeting connections
-	size_t message_length;                    // Actual message length
-	msg_pool_tier_t message_pool;             // which message pool
-	char *message;                            // Message
-} dashio_tx_message_t;
+static inline struct dashio_tx_meta *dashio_tx_meta(struct net_buf *buf)
+{
+	return net_buf_user_data(buf);
+}
 
-/* Outbound message channel, defined in dashio_tx_msg_manager.c. Transports observe it. */
 ZBUS_CHAN_DECLARE(dashio_outbound_chan);
+
+/* A transport's queue of outbound messages */
+struct dashio_tx_queue {
+	struct k_msgq *msgq;
+	uint32_t conn_bit; // The transport's DASHIO_*_CONN_BIT
+	atomic_t active;   // Set once the transport's thread takes messages
+};
+
+/* Queue a published message if the transport is active and the message is for it */
+void dashio_tx_queue_put(struct dashio_tx_queue *queue, struct net_buf *buf);
+
+/* Start queueing messages for a transport, once its thread is ready to take them */
+void dashio_tx_queue_start(struct dashio_tx_queue *queue);
+
+/* The next message for a transport, or NULL on timeout. net_buf_unref() it once sent. */
+struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t timeout);
+
+/*
+ * Define a transport's queue, and a zbus listener that fills it from dashio_outbound_chan. A queue
+ * holds as many messages as the tx pool has buffers, so it never overflows.
+ */
+#define DASHIO_TX_QUEUE_DEFINE(_name, _conn_bit)                                                   \
+	K_MSGQ_DEFINE(_name##_msgq, sizeof(struct net_buf *), CONFIG_DASHIO_TX_BUF_COUNT, 4);      \
+	static struct dashio_tx_queue _name = {.msgq = &_name##_msgq, .conn_bit = (_conn_bit)};   \
+	static void _name##_listener_cb(const struct zbus_channel *chan)                           \
+	{                                                                                          \
+		dashio_tx_queue_put(&_name, *(struct net_buf *const *)zbus_chan_const_msg(chan));  \
+	}                                                                                          \
+	ZBUS_LISTENER_DEFINE(_name##_listener, _name##_listener_cb);                               \
+	ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, _name##_listener, 0)
 
 // Structure for incremental message parsing
 typedef struct {
@@ -596,10 +624,6 @@ const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
 
 int dashio_message_system_init(void);
 
-void dashio_send_complete(uint32_t conn_mask);
-
-int send_message_internal(dashio_tx_message_t *tx_msg);
-
 int get_config_info_from_settings(uint8_t config_id, config_info_t *info);
 
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer);
@@ -613,9 +637,6 @@ int dashio_save_device_name(const char *new_name, const size_t new_name_len);
 ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
-
-int wait_for_all_connections_free(k_timeout_t timeout);
-int wait_for_connections_free(uint32_t target_mask, k_timeout_t timeout);
 
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value

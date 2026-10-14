@@ -40,8 +40,7 @@ struct k_thread tcp_zbus_thread_data;
 struct k_thread tcp_task_thread_data;
 struct k_thread tcp_accept_thread_data;
 
-ZBUS_SUBSCRIBER_DEFINE(tcp_outbound_sub, 4);
-ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, tcp_outbound_sub, 0);
+DASHIO_TX_QUEUE_DEFINE(tcp_tx_queue, DASHIO_TCP_CONN_BIT);
 
 void tcp_thread_function(void *p1, void *p2, void *p3);
 void tcp_accept_thread_function(void *p1, void *p2, void *p3);
@@ -271,38 +270,20 @@ static void tcp_send_to_all(const char *message, uint16_t message_length)
 	k_mutex_unlock(&clients_mutex);
 }
 
-/* TCP outbound message subscriber */
-static void tcp_outbound_subscriber(const struct zbus_channel *chan)
+/* Send an outbound message over TCP */
+static void tcp_send_tx_buf(struct net_buf *buf)
 {
-	dashio_tx_message_t *tx_msg;
-	int ret;
+	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
-	/* Get the message from the channel */
-	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
-	if (ret != 0) {
-		dashio_send_complete(DASHIO_TCP_CONN_BIT);
-		LOG_ERR("zbus read failed: %d", ret);
-		return;
-	}
-
-	/* Check if this message is for TCP connections using target_mask */
-	if (!(tx_msg->target_mask & DASHIO_TCP_CONN_BIT)) {
-		return; /* Not for TCP */
-	}
-
-	if (tx_msg->dashio_to_connection.connection == DASHIO_ALL_CONN) {
-		tcp_send_to_all(tx_msg->message, tx_msg->message_length);
+	if (meta->to.connection == DASHIO_ALL_CONN) {
+		tcp_send_to_all((const char *)buf->data, buf->len);
 	} else {
-		/* Get the TCP connection handle */
-		int tcp_socket_fd = tx_msg->dashio_to_connection.connection_id.tcp_socket_fd;
-		/* Send the message via TCP */
-		ret = tcp_send_chunky_message(tcp_socket_fd, tx_msg->message,
-					      tx_msg->message_length);
+		int ret = tcp_send_chunky_message(meta->to.connection_id.tcp_socket_fd,
+						  (const char *)buf->data, buf->len);
 		if (ret != 0) {
 			LOG_ERR("Failed to send TCP message err: %d", ret);
 		}
 	}
-	dashio_send_complete(DASHIO_TCP_CONN_BIT);
 }
 
 /* TCP accept thread - handles new client connections */
@@ -461,26 +442,21 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 	}
 }
 
-/* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
+/* TCP tx thread - sends the outbound messages */
 void tcp_zbus_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	const struct zbus_channel *chan;
-	int ret;
-
-	LOG_INF("TCP ZBus thread started");
-	/* Handle ONLY outbound zbus messages */
+	LOG_INF("TCP tx thread started");
+	dashio_tx_queue_start(&tcp_tx_queue);
 	while (1) {
-		// Wait for outbound zbus messages (blocking, no timeout)
-		ret = zbus_sub_wait(&tcp_outbound_sub, &chan, K_FOREVER);
-		if (ret == 0) {
-			tcp_outbound_subscriber(chan);
-		} else {
-			// Small delay to prevent tight loop on persistent errors
-			k_msleep(100);
+		struct net_buf *buf = dashio_tx_queue_get(&tcp_tx_queue, K_FOREVER);
+
+		if (buf != NULL) {
+			tcp_send_tx_buf(buf);
+			net_buf_unref(buf);
 		}
 	}
 }

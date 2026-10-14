@@ -34,8 +34,7 @@ K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
 struct k_thread mqtt_zbus_thread_data;
 struct k_thread mqtt_rx_thread_data;
 
-ZBUS_SUBSCRIBER_DEFINE(mqtt_outbound_sub, 4);
-ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, mqtt_outbound_sub, 0);
+DASHIO_TX_QUEUE_DEFINE(mqtt_tx_queue, DASHIO_MQTT_CONN_BIT);
 
 /* MQTT client instance */
 static struct mqtt_client mqtt_cli;
@@ -534,70 +533,50 @@ int mqtt_send_chunky_message(const char *mqtt_topic, const char *message, uint16
 	return 0;
 }
 
-/* MQTT outbound message subscriber */
-static void dashio_mqtt_outbound_subscriber(const struct zbus_channel *chan)
+/* Send an outbound message over MQTT, to the topic for its message type */
+static void mqtt_send_tx_buf(struct net_buf *buf)
 {
-	dashio_tx_message_t *tx_msg;
+	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 	int ret;
 
-	/* Get the message from the channel */
-	ret = zbus_chan_read(chan, &tx_msg, K_MSEC(100));
-	if (ret != 0) {
-		LOG_ERR("zbus read failed: %d", ret);
-		dashio_send_complete(DASHIO_MQTT_CONN_BIT);
-		return;
-	}
-	/* Check if this message is for MQTT connections using target_mask */
-	if (!(tx_msg->target_mask & DASHIO_MQTT_CONN_BIT)) {
-		return; /* Not for MQTT */
-	}
-	/* Create subscription topic: username/device_id/control */
-	if (tx_msg->dashio_to_connection.connection == DASHIO_MQTT_CONN) {
-		switch (tx_msg->dashio_to_connection.connection_id.dash_msg_type) {
-		case DASHIO_MQTT_MSG_DATA:
-			ret = set_send_data_topic();
-			break;
+	if (meta->to.connection == DASHIO_MQTT_CONN) {
+		switch (meta->to.connection_id.dash_msg_type) {
 		case DASHIO_MQTT_MSG_ALARM:
 			ret = set_send_alarm_topic();
 			break;
 		case DASHIO_MQTT_MSG_ANNOUNCE:
 			ret = set_send_announce_topic();
 			break;
+		case DASHIO_MQTT_MSG_DATA:
 		default:
+			ret = set_send_data_topic();
 			break;
 		}
 	} else {
 		ret = set_send_data_topic();
 	}
 	if (ret > 0) {
-		ret = mqtt_send_chunky_message(dash_send_topic, tx_msg->message,
-					       tx_msg->message_length);
+		ret = mqtt_send_chunky_message(dash_send_topic, (const char *)buf->data, buf->len);
 		if (ret != 0) {
 			LOG_ERR("Failed to send MQTT message err: %d", ret);
 		}
 	}
-	dashio_send_complete(DASHIO_MQTT_CONN_BIT);
 }
 
-/* Dedicated ZBus subscriber thread - handles ONLY outbound messages */
+/* MQTT tx thread - sends the outbound messages */
 void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	const struct zbus_channel *chan;
-	int ret;
-
-	/* Handle ONLY outbound zbus messages */
+	dashio_tx_queue_start(&mqtt_tx_queue);
 	while (1) {
-		// Wait for outbound zbus messages (blocking, no timeout)
-		ret = zbus_sub_wait(&mqtt_outbound_sub, &chan, K_FOREVER);
-		if (ret == 0) {
-			dashio_mqtt_outbound_subscriber(chan);
-		} else {
-			// Small delay to prevent tight loop on persistent errors
-			k_msleep(100);
+		struct net_buf *buf = dashio_tx_queue_get(&mqtt_tx_queue, K_FOREVER);
+
+		if (buf != NULL) {
+			mqtt_send_tx_buf(buf);
+			net_buf_unref(buf);
 		}
 	}
 }
