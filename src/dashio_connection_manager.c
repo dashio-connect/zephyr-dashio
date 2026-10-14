@@ -9,6 +9,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
+#include <stdlib.h>
 #include <dashio.h>
 #include <dashio_data.h>
 
@@ -62,10 +63,6 @@ dashio_device_t dashio_device;
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
 			    dashio_handler_t handler)
 {
-	if (handler_count >= DASHIO_MAX_TOTAL_MSG_HANDLERS) {
-		return -ENOMEM;
-	}
-
 	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
 	uint64_t key = make_combined_key(control_type, id_hash);
 
@@ -73,6 +70,16 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
 	int insert_pos = 0;
 	while (insert_pos < handler_count && handler_table[insert_pos].combined_key < key) {
 		insert_pos++;
+	}
+
+	// Registering a control again replaces its handler
+	if (insert_pos < handler_count && handler_table[insert_pos].combined_key == key) {
+		handler_table[insert_pos].handler = handler;
+		return 0;
+	}
+
+	if (handler_count >= DASHIO_MAX_TOTAL_MSG_HANDLERS) {
+		return -ENOMEM;
 	}
 
 	// Shift elements to the right to make space
@@ -87,24 +94,21 @@ int dashio_register_handler(dashio_controls_t control_type, const char *control_
 	return 0;
 }
 
-uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id_hash)
+static int handler_key_cmp(const void *key, const void *entry)
+{
+	uint64_t a = *(const uint64_t *)key;
+	uint64_t b = ((const msg_handler_entry_t *)entry)->combined_key;
+
+	return (a > b) - (a < b);
+}
+
+static dashio_handler_t find_msg_handler(dashio_controls_t control_type, uint64_t control_id_hash)
 {
 	uint64_t key = make_combined_key(control_type, control_id_hash);
-	uint16_t left = 0, right = handler_count - 1;
+	const msg_handler_entry_t *entry = bsearch(&key, handler_table, handler_count,
+						   sizeof(handler_table[0]), handler_key_cmp);
 
-	while (left <= right) {
-		uint16_t mid = left + (right - left) / 2;
-		if (handler_table[mid].combined_key == key) {
-			return mid;
-		}
-
-		if (handler_table[mid].combined_key < key) {
-			left = mid + 1;
-		} else {
-			right = mid - 1;
-		}
-	}
-	return 0xFFFF; // Not found
+	return (entry != NULL) ? entry->handler : NULL;
 }
 
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
@@ -535,10 +539,10 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 					     rx_message->control_type, rx_message->control_id_hash);
 		__fallthrough; // Then to the application's handler, if it has one
 	default: {
-		uint16_t index =
-			find_msg_handler_id(rx_message->control_type, rx_message->control_id_hash);
-		if (index < DASHIO_MAX_TOTAL_MSG_HANDLERS) {
-			handler_table[index].handler(rx_message);
+		dashio_handler_t handler =
+			find_msg_handler(rx_message->control_type, rx_message->control_id_hash);
+		if (handler != NULL) {
+			handler(rx_message);
 		}
 	} break;
 	}
