@@ -16,7 +16,7 @@
 #define DASHIO_MAX_CFG_REV_LEN            12
 #define DASHIO_MAX_HASH_LEN               20
 #define DASHIO_MAX_JSON_ENCODED_LEN       256
-#define DASHIO_MAX_JSON_DECODE_LEN        256
+#define DASHIO_MAX_JSON_DECODE_LEN        1024 // Holds the Dash server's SDU REQUEST
 #define DASHIO_MAX_SVR_UPD_FW_VERSION_LEN 48
 
 

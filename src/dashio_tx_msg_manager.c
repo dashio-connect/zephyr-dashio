@@ -386,6 +386,12 @@ static int tx_send_copy(const char *message, size_t length,
 	return tx_publish(buf);
 }
 
+int dashio_send_message(const char *message, size_t length,
+			const dashio_connection_t *dashio_to_connection)
+{
+	return tx_send_copy(message, length, dashio_to_connection);
+}
+
 static struct state_slot *find_state_slot(uint64_t key)
 {
 	for (int i = 0; i < state_slot_count; i++) {

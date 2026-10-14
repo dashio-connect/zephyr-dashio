@@ -185,7 +185,7 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 }
 
 
-void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
+static void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
 {
 	uint32_t high = (uint32_t)(hash >> 32);
 	uint32_t low = (uint32_t)(hash & 0xFFFFFFFF);
@@ -291,6 +291,16 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		data_control_buffer_offset = 0; // May need to move this for other data importers.
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
+		}
+		break;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	case DASHIO_DATA_TYPE_SDU:
+		err = dashio_dsm_sdu_message(data_msg->control_data.dashio_data.data_message_type,
+					     data_msg->control_data.dashio_data.json_str,
+					     &data_msg->dashio_from_connection);
+		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
+			LOG_WRN("SDU message error: %d", err);
 		}
 		break;
 #endif

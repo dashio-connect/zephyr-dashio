@@ -16,13 +16,12 @@
 #endif
 #include <zephyr/settings/settings.h>
 #include <stdio.h>
-#include <dashio_data_manager.h>
+#include <dashio_sdu.h>
 #include <dash_cbors_types.h>
 #include <dash_cbors_encode.h>
 #include <dash_cbors_decode.h>
 #include "rtc_utils.h"
-#include "dashio.h"
-#include "dashioDefines.h"
+#include <dashio_internals.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,12 +32,26 @@ extern "C" {
 /* Queue Configuration */
 #define DSM_QUEUE_SIZE 10 /* Queue depth for bursty traffic */
 
+#ifdef CONFIG_DASHIO_DSM_STACK_SIZE
+#define DSM_MANAGER_STACK_SIZE CONFIG_DASHIO_DSM_STACK_SIZE
+#else
 #define DSM_MANAGER_STACK_SIZE 16384
+#endif
 #define DSM_MANAGER_PRIORITY   6
 #define DSM_HIGH_WATER_MARK    8192 // 8 KB reserve
 
 /* NVS-specific defines */
-#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(ext_data)
+/* The board's dsm_data_partition, or ext_data */
+#if DT_NODE_EXISTS(DT_NODELABEL(dsm_data_partition))
+#define DSM_PARTITION_NODELABEL dsm_data_partition
+#else
+#define DSM_PARTITION_NODELABEL ext_data
+#endif
+#ifdef PARTITION_ID
+#define NVS_DSM_PARTITION_ID PARTITION_ID(DSM_PARTITION_NODELABEL)
+#else
+#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(DSM_PARTITION_NODELABEL)
+#endif
 
 #define FNV_PRIME        16777619
 #define FNV_OFFSET_BASIS 2166136261

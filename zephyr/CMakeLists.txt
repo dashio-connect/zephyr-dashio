@@ -103,8 +103,9 @@ if(CONFIG_DASHIO)
         zephyr_library_sources(
             ../src/dsm/rtc_utils.c
             ../src/dsm/dashio_storage_manager.c
-            ../src/dsm/zcbor/dashio_cbors_decode.c
-            ../src/dsm/zcbor/dashio_cbors_encode.c
+            ../src/dsm/dashio_dsm_port.c
+            ../src/dsm/zcbor/dash_cbors_decode.c
+            ../src/dsm/zcbor/dash_cbors_encode.c
         )
     endif()
     if(CONFIG_DASHIO_BLE)

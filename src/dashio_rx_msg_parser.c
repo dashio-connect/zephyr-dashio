@@ -221,10 +221,14 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		}
 		break;
 	case DASHIO_CONTROL_CLOCK:
-		// Format: device_id + control + req_id + timestamp
+		// Format: device_id + control + req_id + timestamp, or from the Dash server,
+		// device_id + control + epoch seconds
 		if (dm->token_len >= 4) {
 			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[2];
 			safe_parse_time(dm->msg_tokens[3],
+					&rx_msg->control_data.dsm_request.from_time);
+		} else if (dm->token_len == 3) {
+			safe_parse_time(dm->msg_tokens[2],
 					&rx_msg->control_data.dsm_request.from_time);
 		}
 		break;
@@ -307,12 +311,14 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		//       0              1             2             3            4        5
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
-		if (dm->token_len >= 5) {
-			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
+		if (dm->token_len >= 4) { // e.g. "\t<id>\tDATA\tSDU\tACK\n" has no JSON
 			rx_msg->control_data.dashio_data.data_message_type =
 				parse_dashio_control(dm->msg_tokens[3]);
 			rx_msg->control_data.dashio_data.data_type =
 				parse_dashio_control(dm->msg_tokens[2]);
+		}
+		if (dm->token_len >= 5) {
+			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
 		}
 		if (dm->token_len > 5) {
 			if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {

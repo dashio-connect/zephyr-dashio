@@ -466,6 +466,20 @@ uint8_t dashio_map_screen_number(uint8_t config_number);
 
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id);
 
+/* Send a ready-made message, e.g. from the storage manager */
+int dashio_send_message(const char *message, size_t length,
+			const dashio_connection_t *dashio_to_connection);
+
+#ifdef CONFIG_DASHIO_STORAGE_MANAGER
+/* The storage manager, in src/dsm/dashio_dsm_port.c */
+bool dashio_dsm_start(void);
+void dashio_dsm_mqtt_connected(void);
+void dashio_dsm_set_time(time_t epoch);
+dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_type,
+						const char *json_str,
+						dashio_connection_t *dash_connection);
+#endif
+
 /* Reply to a Menu or ButtonGroup tap with the states of the controls in it */
 void dashio_send_container_states(const dashio_connection_t *dashio_to_connection,
 				  dashio_controls_t container_type, uint64_t container_id_hash);

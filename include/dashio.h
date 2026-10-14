@@ -1121,6 +1121,55 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
  */
 int dashio_send_alarm(const char *control_id, const char *header, const char *body);
 
+#ifdef CONFIG_DASHIO_STORAGE_MANAGER
+/*
+ * Data the Dash server stores (CONFIG_DASHIO_STORAGE_MANAGER). Time graph and event log values are
+ * kept in flash, stamped with UTC time, and uploaded to the Dash server when MQTT connects, so the
+ * Dash app shows their history. Values are only stored once the Dash server has set the clock.
+ */
+
+/**
+ * @brief Register a time graph line whose values the Dash server stores
+ *
+ * Register each line once at startup, in the same order every time.
+ *
+ * @param control_id Time graph control ID
+ * @param line_id Line ID
+ * @param name Line name, as shown in the Dash app
+ * @param line_type "LINE", "BAR", "BOOL" etc.
+ * @param color Line colour, e.g. "red", or "" for the default
+ * @param axis 'L' or 'R'
+ *
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_store_add_time_graph_line(const char *control_id, const char *line_id,
+				     const char *name, const char *line_type, const char *color,
+				     char axis);
+
+/**
+ * @brief Register an event log whose entries the Dash server stores
+ *
+ * @param control_id Event log control ID
+ *
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_store_add_log(const char *control_id);
+
+/** @brief Store a value for a time graph line. False if not stored, e.g. the clock isn't set. */
+bool dashio_store_time_graph_float(const char *control_id, const char *line_id, float value);
+
+/** @brief Store a value for a BOOL time graph line. False if not stored. */
+bool dashio_store_time_graph_bool(const char *control_id, const char *line_id, bool value);
+
+/** @brief Store an array of values, e.g. "[1,2,3]", for a time graph line. False if not stored. */
+bool dashio_store_time_graph_array(const char *control_id, const char *line_id,
+				   const char *values);
+
+/** @brief Store an event log entry of up to 3 lines. False if not stored. */
+bool dashio_store_event_log(const char *control_id, const char *color, char **lines,
+			    size_t num_lines);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

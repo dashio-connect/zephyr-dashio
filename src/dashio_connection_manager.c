@@ -324,6 +324,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 	}
 
 	dashio_message_system_init();
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	dashio_dsm_start();
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 	if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)) {
@@ -449,6 +452,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		case DASHIO_MQTT_EVT_CONNECTED:
 			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+			dashio_dsm_mqtt_connected();
+#endif
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
 			dashio_mqtt_connect();
@@ -505,6 +511,12 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		break;
 	case DASHIO_EVENT_WIFI:
 #if IS_ENABLED(CONFIG_DASHIO_WIFI)
+#endif
+		break;
+	case DASHIO_CONTROL_CLOCK:
+		LOG_DBG("Rx: CLK");
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+		dashio_dsm_set_time(rx_message->control_data.dsm_request.from_time);
 #endif
 		break;
 	case DASHIO_CONTROL_LOG:

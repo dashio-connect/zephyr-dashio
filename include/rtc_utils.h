@@ -1,13 +1,11 @@
 #ifndef RTC_UTILS_H
 #define RTC_UTILS_H
 
-#include <signal.h>
-#include <unistd.h>
 #include <errno.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/clock.h>
 #include <time.h>
-#include <zephyr/posix/sys/time.h>
 
 #ifdef __cplusplus
 extern "C" {

@@ -53,34 +53,6 @@ if DASHIO
 		help
 			Connection manager thread stack size
 
-	config DASHIO_STORAGE_MANAGER
-		bool "Use DashIO Storage manager to store time series data"
-		default false
-		help
-			DashIO Storage manager to store time series data in NVS
-
-	config DASHIO_DSM_LOG_LEVEL
-		int "DashIO Storage Manager log level"
-		depends on DASHIO_STORAGE_MANAGER
-		default 0
-		help
-			Set log level for DashIO Storage Manager.
-			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
-
-	config DASHIO_DSM_STACK_SIZE
-		int "DashIO Storage Manager Thread stack size"
-		depends on DASHIO_STORAGE_MANAGER
-		default 3072
-		help
-			DashIO Storage Manager Thread stack size.
-
-	config DASHIO_DSM_PARTITION_LABEL
-		string "NVS Partition to use for time series data storage"
-		depends on DASHIO_STORAGE_MANAGER
-		default "DSM_DATA"
-		help
-			Specify the partition label for to use for time series data storage.
-
 	config DASHIO_APP_RESET
 		bool "Allow dashio app to reset device"
 		default false
@@ -544,19 +516,39 @@ if DASHIO
 	endif # DASHIO_MQTT
 
 	config DASHIO_STORAGE_MANAGER
-		bool "Enable DashIO Storage Manager"
-		select ZCBOR
-		select ZCBOR_CANONICAL
-		select POSIX_API
-		select POSIX_TIMERS
-		select POSIX_SIGNALS
-		select SYSTEM_CLOCK_SLOPPY_IDLE
-		select TIMER_READS_ITS_FREQUENCY_AT_RUNTIME
-		select CLOCK_CONTROL
+		bool "Store time graph and event log data for the Dash server"
 		default n
+		depends on DASHIO_MQTT
+		select ZCBOR
+		select POLL
+		select REBOOT
 		help
-			Enable the DashIO Storage manager. The DSM uses nvs
-			to store time graph lines, log entries, and map tracks.
+			Keeps time graph and event log values in flash, in the board's
+			dsm_data_partition, and uploads them to the Dash server (DATA SDU
+			messages) when MQTT connects, so the Dash app shows their history.
+			The Dash server sets the clock. From DashIO's earlier embedded library.
+
+	if DASHIO_STORAGE_MANAGER
+
+	config DASHIO_DSM_STACK_SIZE
+		int "Storage manager thread stack size"
+		default 4096
+		help
+			Measured at about 1.3 KB on an ESP32-S3 during an SDU upload: its
+			buffers are static. DashIO's earlier embedded library uses 16384.
+
+	config DASHIO_DSM_MAX_TIME_GRAPHS
+		int "Most time graphs with stored lines"
+		default 6
+		help
+			Each line takes about 350 bytes of RAM in the storage manager's
+			registry, whether used or not.
+
+	config DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH
+		int "Most stored lines per time graph"
+		default 6
+
+	endif # DASHIO_STORAGE_MANAGER
 
 	config DASHIO_CHART
 		bool "Include DashIO Chart Control"
