@@ -537,6 +537,16 @@ if DASHIO
 			Measured at about 1.3 KB on an ESP32-S3 during an SDU upload: its
 			buffers are static. DashIO's earlier embedded library uses 16384.
 
+	config DASHIO_DSM_MAX_ENTRY_DATA
+		int "Largest stored entry's CBOR data (bytes)"
+		default 256
+		range 64 1024
+		help
+			Entries are queued by value, and read back into a static buffer,
+			so this sets their RAM: the save queue holds 10 of them. A 3-line
+			event log, the largest entry, is about 237 bytes, and a time graph
+			value about 40. A value whose data is longer isn't stored.
+
 	config DASHIO_DSM_MAX_TIME_GRAPHS
 		int "Most time graphs with stored lines"
 		default 6

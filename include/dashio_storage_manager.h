@@ -58,9 +58,7 @@ extern "C" {
 
 #define MAX_KEY_SIZE 128
 
-#define MAX_LINE_IDS_PER_ENTRY 12 // Can be dynamic if needed
 
-#define MAX_CBOR_BUF_SIZE     1024
 /* Bounded by struct LogData.tstr0_63[], which zcbor sized from DEFAULT_MAX_QTY (3).
  * Raising this means regenerating the CBOR code with a larger --default-max-qty. */
 #define DSM_MAX_NUM_LOG_LINES DEFAULT_MAX_QTY
@@ -71,12 +69,6 @@ typedef enum {
 	DASHIO_DSM_MAP
 } dashio_dsm_control_type;
 
-typedef struct {
-	sys_snode_t node;
-	uint64_t device_control_hash;                     // upper 48 bits from generate_data_id_64
-	uint64_t header_data_ids[MAX_LINE_IDS_PER_ENTRY]; // full data_id_64 for each line or track
-	size_t header_count;
-} control_header_map_t;
 
 /**
  * @brief Structure for timestamp metadata
@@ -118,6 +110,15 @@ struct dsm_entry {
 /**
  * @brief Time series storage handle
  */
+/* Largest CBOR data in one entry. A 3-line event log, the largest, is about 237 bytes. */
+#define DSM_MAX_ENTRY_DATA CONFIG_DASHIO_DSM_MAX_ENTRY_DATA
+
+/* An entry with room for the largest data: a save queue item, or an entry read back from flash */
+union dsm_entry_buf {
+	struct dsm_entry entry;
+	uint8_t bytes[sizeof(struct dsm_entry) + DSM_MAX_ENTRY_DATA];
+};
+
 struct dsm_storage {
 	struct nvs_fs nvs;        /* NVS file system */
 	struct dsm_metadata meta; /* Storage metadata */

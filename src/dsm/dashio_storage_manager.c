@@ -30,8 +30,8 @@ static k_tid_t dsm_task_tid = 0;
 K_THREAD_STACK_DEFINE(dsm_task_stack_area, DSM_MANAGER_STACK_SIZE);
 struct k_thread dsm_task_thread_data;
 
-/* Queue stores pointers to dsm_entry structs */
-K_MSGQ_DEFINE(dsm_save_queue, sizeof(struct dsm_entry *), DSM_QUEUE_SIZE, 4);
+/* Entries waiting to be written to flash, held by value: no allocation */
+K_MSGQ_DEFINE(dsm_save_queue, sizeof(union dsm_entry_buf), DSM_QUEUE_SIZE, 8);
 
 /* Global session state — set before giving semaphore */
 static dashio_connection_t sdu_pending_connection;
@@ -141,8 +141,6 @@ static char tx_buf[MAX_OUT_BUFFER_SIZE];
 
 static int nvs_backend_init(struct nvs_fs *fs, int fa_id);
 
-static char *out_buf = NULL;
-static size_t offset = 0;
 
 static dashio_dsm_finished_handler_t finished_handler = NULL;
 
@@ -151,6 +149,7 @@ static void dsm_sdu_send_current_packet(void);
 
 /* File level */
 static char sdu_entry_buf[512];
+static union dsm_entry_buf sdu_read_buf; /* the entry being read in the SDU walk */
 static union {
 	struct TimegraphData tgd;
 	struct MapData md;
@@ -703,58 +702,25 @@ void reset_nvs()
 }
 
 /**
- * @brief Send dsm_entry to storage manager (non-blocking)
+ * @brief Queue an entry, whose CBOR data is already in buf, for the DSM task to write to flash.
+ * Waits up to 2 s while the queue is full.
  * @return 0 on success, negative error code on failure
  */
-int dsm_send_save_request(struct dsm_entry *entry)
+static int dsm_queue_entry(union dsm_entry_buf *buf, time_t timestamp, uint64_t data_id, dashio_dsm_control_type ct, size_t cbor_len)
 {
-	int ret = k_msgq_put(&dsm_save_queue, &entry, K_MSEC(2000));
+	buf->entry.timestamp = timestamp;
+	buf->entry.data_id = data_id;
+	buf->entry.cbor_data_len = cbor_len;
+	buf->entry.control_type = ct;
+
+	int ret = k_msgq_put(&dsm_save_queue, buf, K_MSEC(2000));
 	if (ret != 0) {
 		save_queue_full_count++;
-		/* Caller must handle cleanup on failure */
+		LOG_ERR("Failed to queue store data: %d", ret);
+		return ret;
 	}
-	return ret;
-}
-
-/**
- * @brief Allocate and initialize a dsm_entry
- */
-struct dsm_entry *dsm_entry_alloc(time_t timestamp, uint64_t data_id, dashio_dsm_control_type ct, const uint8_t *cbor_data, uint16_t cbor_len)
-{
-	size_t total_size = sizeof(struct dsm_entry) + cbor_len;
-	struct dsm_entry *entry = k_malloc(total_size);
-
-	if (!entry) {
-		return NULL;
-	}
-
-	entry->timestamp = timestamp;
-	entry->data_id = data_id;
-	entry->cbor_data_len = cbor_len;
-	entry->control_type = ct;
-	memcpy(entry->cbor_data, cbor_data, cbor_len);
-
 	alloc_count++;
-	return entry;
-}
-
-/**
- * @brief Convenience function to create and send in one call
- */
-int dsm_store_data_request(time_t timestamp, uint64_t data_id, dashio_dsm_control_type ct, const uint8_t *cbor_data, uint16_t cbor_len)
-{
-	struct dsm_entry *entry = dsm_entry_alloc(timestamp, data_id, ct, cbor_data, cbor_len);
-	if (!entry) {
-		return -ENOMEM;
-	}
-
-	int ret = dsm_send_save_request(entry);
-	if (ret != 0) {
-		/* Send failed - cleanup */
-		LOG_ERR("Failed to send store data request: %d", ret);
-		k_free(entry);
-	}
-	return ret;
+	return 0;
 }
 
 /**
@@ -767,25 +733,6 @@ void dsm_get_stats(uint32_t *allocs, uint32_t *queue_fulls)
 	}
 	if (queue_fulls) {
 		*queue_fulls = save_queue_full_count;
-	}
-}
-
-/*****************<-Queue Management--********************************************/
-
-void get_entry_control_type_str(dashio_dsm_control_type ct, char *out_str, size_t str_len)
-{
-	switch (ct) {
-	case DASHIO_DSM_LOG:
-		snprintf(out_str, str_len, "LOG");
-		break;
-	case DASHIO_DSM_MAP:
-		snprintf(out_str, str_len, "MAP");
-		break;
-	case DASHIO_DSM_TGRPH:
-		snprintf(out_str, str_len, "TGRPH");
-		break;
-	default:
-		break;
 	}
 }
 
@@ -1138,25 +1085,6 @@ static int store_data_with_dsm_entry(struct dsm_storage *data_store, struct dsm_
 }
 
 // New function to generate device-only hash (the "mask")
-static uint32_t __unused generate_device_hash(const char *device_id)
-{
-	uint32_t hash = FNV_OFFSET_BASIS;
-
-	// Hash device_id
-	if (device_id) {
-		while (*device_id) {
-			hash ^= (uint8_t)*device_id++;
-			hash *= FNV_PRIME;
-		}
-	}
-
-	// Add separator for better distribution
-	hash ^= 0xFF;
-	hash *= FNV_PRIME;
-
-	return hash;
-}
-
 /**
  * Generates a 64-bit hash ID with embedded device mask for efficient filtering.
  *
@@ -1205,59 +1133,9 @@ uint64_t generate_data_id_64(const char *device_id, const char *control_id, cons
 }
 
 // Extract device+control portion from the 64-bit hash
-static uint64_t extract_device_control_mask_64(uint64_t full_hash)
-{
-	return (full_hash >> 16) & 0xFFFFFFFFFFFF;
-}
-
 // Check if two 64-bit hashes have the same device+control
-static bool __unused same_device_control_64(uint64_t hash1, uint64_t hash2)
-{
-	return extract_device_control_mask_64(hash1) == extract_device_control_mask_64(hash2);
-}
-
 // Generate 48-bit device+control mask for filtering
-static uint64_t __unused generate_device_control_mask_64(const char *device_id, const char *control_id)
-{
-	uint64_t device_control_hash = FNV_OFFSET_BASIS;
-
-	if (device_id) {
-		while (*device_id) {
-			device_control_hash ^= (uint8_t)*device_id++;
-			device_control_hash *= FNV_PRIME;
-		}
-	}
-
-	// Add separator between device and control
-	device_control_hash ^= 0xFF;
-	device_control_hash *= FNV_PRIME;
-
-	if (control_id) {
-		while (*control_id) {
-			device_control_hash ^= (uint8_t)*control_id++;
-			device_control_hash *= FNV_PRIME;
-		}
-	}
-
-	return device_control_hash & 0xFFFFFFFFFFFF;
-}
-
-void generate_header_key_from_hash(uint64_t hash, char *key_buf, size_t buf_size)
-{
-	uint32_t high = (uint32_t)(hash >> 32);
-	uint32_t low = (uint32_t)(hash & 0xFFFFFFFF);
-
-	snprintf(key_buf, buf_size, "tgline/%08x%08x", high, low);
-}
-
 // Generate device+control mask for filtering
-static uint64_t __unused get_device_control_mask(const char *device_id, const char *control_id)
-{
-	// Use empty line_id to get just the device+control portion
-	uint64_t hash = generate_data_id_64(device_id, control_id, "");
-	return hash & 0xFFFFFFFFFFFF0000ULL; // Clear lower 16 bits
-}
-
 /**
  * @brief Convert a TimegraphData value into a string.
  *
@@ -1298,66 +1176,6 @@ bool timegraph_data_to_string(const struct TimegraphData *data, char *buffer, si
 		return false;
 	}
 	return true;
-}
-
-/**
- * @brief Format a TimegraphData record with timestamp as a TSV string.
- *
- * Converts timestamp to ISO8601 UTC format and appends the value from
- * TimegraphData as a CSV line. Uses dynamic memory (k_malloc) only if array_data is present.
- *
- * @param timestamp   The UNIX epoch time (UTC) to format.
- * @param tgd         Pointer to TimegraphData to format.
- * @param out_buf     Output buffer to hold the resulting string.
- * @param out_buf_len Length of the output buffer.
- *
- * @return true on success, false on error (null input, formatting failure, or insufficient space).
- */
-bool dash_format_timegraphData(time_t timestamp, const struct TimegraphData *tgd, char *out_buf, size_t out_buf_len)
-{
-	if (!tgd || !out_buf || out_buf_len == 0) {
-		return false;
-	}
-
-	char timestamp_str[21]; // "YYYY-MM-DDTHH:MM:SSZ"
-	if (!epoch_to_iso8601(timestamp, timestamp_str, sizeof(timestamp_str))) {
-		return false;
-	}
-
-	size_t data_str_len = 32; // Default buffer size for bool/int/float
-	if (tgd->array_data_present && tgd->is_array) {
-		data_str_len = tgd->array_data.array_data.len + 1; // +1 for null terminator
-	}
-
-	char *data_str = NULL;
-	bool used_heap = false;
-
-	// Allocate dynamically for large array_data
-	if (data_str_len > 32) {
-		data_str = k_malloc(data_str_len);
-		if (!data_str) {
-			return false;
-		}
-		used_heap = true;
-	} else {
-		static char local_data_str[32];
-		data_str = local_data_str;
-	}
-
-	if (!timegraph_data_to_string(tgd, data_str, data_str_len)) {
-		if (used_heap) {
-			k_free(data_str);
-		}
-		return false;
-	}
-
-	int written = snprintf(out_buf, out_buf_len, "%s,%s\t", timestamp_str, data_str);
-
-	if (used_heap) {
-		k_free(data_str);
-	}
-
-	return (written > 0 && (size_t)written < out_buf_len);
 }
 
 /**
@@ -1636,183 +1454,6 @@ bool dash_format_logData(const struct LogData *ld, char *out_buf, size_t out_buf
 	return true;
 }
 
-void make_timegraph_buffer(const dashio_connection_t *dash_connection, const struct dsm_entry *entry, uint32_t count, char *header)
-{
-	ARG_UNUSED(count);
-	if (!out_buf) {
-		out_buf = k_malloc(MAX_OUT_BUFFER_SIZE);
-		if (!out_buf) {
-			LOG_ERR("Failed to allocate output buffer");
-			return;
-		}
-		offset = 0;
-
-		// Insert header at start
-		if (header) {
-			size_t header_len = strlen((char *)header);
-			if (header_len + 1 >= MAX_OUT_BUFFER_SIZE) { // +1 for final \n
-				LOG_ERR("Header too large for buffer");
-				k_free(out_buf);
-				out_buf = NULL;
-				return;
-			}
-			memcpy(out_buf, header, header_len);
-			offset = header_len;
-		}
-	}
-
-	char tmp[256];
-	struct TimegraphData tgd;
-
-	if (cbor_decode_TimegraphData(entry->cbor_data, entry->cbor_data_len, &tgd, NULL) != ZCBOR_SUCCESS) {
-		LOG_ERR("Error decoding TimegraphData CBOR");
-		return;
-	}
-
-	if (!dash_format_timegraphData(entry->timestamp, &tgd, tmp, sizeof(tmp))) {
-		LOG_ERR("Error formatting TimegraphData");
-		return;
-	}
-
-	size_t tmp_len = strlen(tmp);
-	size_t required_len = tmp_len + 2; // +2 for '\n' + '\0'
-
-	if (offset + required_len >= MAX_OUT_BUFFER_SIZE) {
-		// over write the last \t and add \0
-		out_buf[offset - 1] = '\n';
-		out_buf[offset] = '\0';
-		dash_dsm_send_cb(out_buf, dash_connection);
-		k_free(out_buf);
-		out_buf = NULL;
-		offset = 0;
-
-		// Reallocate and reinsert header
-		out_buf = k_malloc(MAX_OUT_BUFFER_SIZE);
-		if (!out_buf) {
-			LOG_ERR("Failed to reallocate output buffer");
-			return;
-		}
-		if (header) {
-			size_t header_len = strlen((char *)header);
-			memcpy(out_buf, header, header_len);
-			offset = header_len;
-		}
-	}
-
-	memcpy(out_buf + offset, tmp, tmp_len);
-	offset += tmp_len;
-}
-
-void make_log_buffer(const dashio_connection_t *dash_connection, const struct dsm_entry *entry, uint32_t count, char *header)
-{
-	ARG_UNUSED(count);
-	if (!out_buf) {
-		out_buf = k_malloc(MAX_OUT_BUFFER_SIZE);
-		if (!out_buf) {
-			LOG_ERR("Failed to allocate output buffer");
-			return;
-		}
-		offset = 0;
-
-		// Insert header at start
-		if (header) {
-			size_t header_len = strlen((char *)header);
-			if (header_len + 1 >= MAX_OUT_BUFFER_SIZE) { // +1 for final \n
-				LOG_ERR("Header too large for buffer");
-				k_free(out_buf);
-				out_buf = NULL;
-				return;
-			}
-			memcpy(out_buf, header, header_len);
-			offset = header_len;
-		}
-	}
-
-	char tmp[1024];
-	struct LogData log_data;
-
-	if (cbor_decode_LogData(entry->cbor_data, entry->cbor_data_len, &log_data, NULL) != ZCBOR_SUCCESS) {
-		LOG_ERR("Error decoding LogData CBOR");
-		k_free(out_buf);
-		out_buf = NULL;
-		return;
-	}
-	if (!dash_format_logData(&log_data, tmp, sizeof(tmp))) {
-		LOG_ERR("Error formatting LogData");
-		k_free(out_buf);
-		out_buf = NULL;
-		return;
-	}
-	size_t tmp_len = strlen(tmp);
-	size_t required_len = tmp_len + 2; // +2 for '\n' + '\0'
-
-	if (offset + required_len >= MAX_OUT_BUFFER_SIZE) {
-		// over write the last \t and add \0
-		out_buf[offset - 1] = '\n';
-		out_buf[offset] = '\0';
-		dash_dsm_send_cb(out_buf, dash_connection);
-		k_free(out_buf);
-		out_buf = NULL;
-		offset = 0;
-
-		// Reallocate and reinsert header
-		out_buf = k_malloc(MAX_OUT_BUFFER_SIZE);
-		if (!out_buf) {
-			LOG_ERR("Failed to reallocate output buffer");
-			return;
-		}
-		if (header) {
-			size_t header_len = strlen((char *)header);
-			memcpy(out_buf, header, header_len);
-			offset = header_len;
-		}
-	}
-	memcpy(out_buf + offset, tmp, tmp_len);
-	offset += tmp_len;
-}
-
-void print_data_cbors_info(const struct dsm_entry *entry, uint32_t count, uint8_t *header)
-{
-	ARG_UNUSED(count);
-	ARG_UNUSED(header);
-	char ct[6] = {0};
-	get_entry_control_type_str(entry->control_type, ct, sizeof(ct));
-	// LOG_HEXDUMP_INF(entry->cbor_data, entry->cbor_data_len, "CBORS:");
-	switch (entry->control_type) {
-	case DASHIO_DSM_TGRPH: {
-		struct TimegraphData tgd;
-		if (cbor_decode_TimegraphData(entry->cbor_data, entry->cbor_data_len, &tgd, NULL) != ZCBOR_SUCCESS) {
-			LOG_ERR("Error decoding cbors TimegraphData");
-			break;
-		}
-		char tmp[100];
-		if (!dash_format_timegraphData(entry->timestamp, &tgd, tmp, sizeof(tmp))) {
-			LOG_ERR("Error in timegraphData decoding.");
-		}
-		LOG_INF("TGRPH: %s", tmp);
-		break;
-	}
-	case DASHIO_DSM_MAP: {
-		struct MapData mp;
-		if (cbor_decode_MapData(entry->cbor_data, entry->cbor_data_len, &mp, NULL) != ZCBOR_SUCCESS) {
-			LOG_ERR("Error decoding cbors mapData");
-			break;
-		}
-		break;
-	}
-	case DASHIO_DSM_LOG: {
-		struct LogData ld;
-		if (cbor_decode_LogData(entry->cbor_data, entry->cbor_data_len, &ld, NULL) != ZCBOR_SUCCESS) {
-			LOG_ERR("Error decoding cbors logData");
-			break;
-		}
-		break;
-	}
-	default:
-		break;
-	}
-}
-
 /**
  * @brief Stores a boolean time graph data point into the storage queue.
  *
@@ -1835,7 +1476,7 @@ bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_i
 	tg_data.is_bool = true;
 
 	// Set the bool_char as a zcbor_string
-	static char bool_str[2]; // Static to ensure it persists
+	char bool_str[2]; // Encoded before returning
 	bool_str[0] = (data == 0) ? 'F' : 'T';
 	bool_str[1] = '\0';
 
@@ -1845,9 +1486,9 @@ bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_i
 
 	// Encode the data to CBOR
 	size_t cbor_size = 0;
-	uint8_t cbor_buf[MAX_CBOR_BUF_SIZE];
+	union dsm_entry_buf buf;
 
-	if (cbor_encode_TimegraphData(cbor_buf, sizeof(cbor_buf), &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
+	if (cbor_encode_TimegraphData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
 		return false; // Encoding failed
 	}
 
@@ -1855,7 +1496,7 @@ bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_i
 	uint64_t data_id = generate_data_id_64(device_id, control_id, line_id);
 
 	// Enqueue the encoded data for storage
-	int rc = dsm_store_data_request(get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_buf, (uint16_t)cbor_size);
+	int rc = dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_size);
 	if (rc == 0) {
 		return true;
 	}
@@ -1890,8 +1531,8 @@ bool dsm_store_time_graph_float_data(const char *device_id, const char *control_
 
 	// Encode the data to CBOR
 	size_t cbor_size = 0;
-	uint8_t cbor_buf[MAX_CBOR_BUF_SIZE];
-	if (cbor_encode_TimegraphData(cbor_buf, sizeof(cbor_buf), &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
+	union dsm_entry_buf buf;
+	if (cbor_encode_TimegraphData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
 		return false; // Encoding failed
 	}
 
@@ -1899,7 +1540,7 @@ bool dsm_store_time_graph_float_data(const char *device_id, const char *control_
 	uint64_t data_id = generate_data_id_64(device_id, control_id, line_id);
 
 	// Enqueue the encoded data for storage
-	int rc = dsm_store_data_request(get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_buf, (uint16_t)cbor_size);
+	int rc = dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_size);
 	if (rc == 0) {
 		return true;
 	}
@@ -1936,8 +1577,8 @@ bool dsm_store_time_graph_array_data(const char *device_id, const char *control_
 	// Set the float value in the nested struct
 	// Encode the data to CBOR
 	size_t cbor_size = 0;
-	uint8_t cbor_buf[MAX_CBOR_BUF_SIZE];
-	if (cbor_encode_TimegraphData(cbor_buf, sizeof(cbor_buf), &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
+	union dsm_entry_buf buf;
+	if (cbor_encode_TimegraphData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &tg_data, &cbor_size) != ZCBOR_SUCCESS) {
 		return false; // Encoding failed
 	}
 
@@ -1945,7 +1586,7 @@ bool dsm_store_time_graph_array_data(const char *device_id, const char *control_
 	uint64_t data_id = generate_data_id_64(device_id, control_id, line_id);
 
 	// Enqueue the encoded data for storage
-	int rc = dsm_store_data_request(get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_buf, (uint16_t)cbor_size);
+	int rc = dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_TGRPH, cbor_size);
 	if (rc == 0) {
 		return true;
 	}
@@ -1999,8 +1640,8 @@ bool dsm_store_event_log_entry(const char *device_id, const char *control_id, co
 
 	// Encode the data to CBOR
 	size_t cbor_size = 0;
-	uint8_t cbor_buf[MAX_CBOR_BUF_SIZE];
-	if (cbor_encode_LogData(cbor_buf, sizeof(cbor_buf), &log_data, &cbor_size) != ZCBOR_SUCCESS) {
+	union dsm_entry_buf buf;
+	if (cbor_encode_LogData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &log_data, &cbor_size) != ZCBOR_SUCCESS) {
 		LOG_ERR("Failed to encode Event LOG into CBOR");
 		return false;
 	}
@@ -2008,7 +1649,7 @@ bool dsm_store_event_log_entry(const char *device_id, const char *control_id, co
 	uint64_t data_id = generate_data_id_64(device_id, control_id, NULL);
 
 	// Enqueue the encoded data for storage
-	int rc = dsm_store_data_request(get_time_time_t(), data_id, DASHIO_DSM_LOG, cbor_buf, (uint16_t)cbor_size);
+	int rc = dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_LOG, cbor_size);
 
 	if (rc == 0) {
 		return true;
@@ -2139,27 +1780,13 @@ static void dsm_sdu_send_next_packet(void)
 
 		uint16_t nvs_id = entry_nvs_id(sdu_session.scan_index);
 
-		/* Read entry header first to get size */
-		struct dsm_entry entry_hdr;
-		int rc = nvs_read(&dsm_store.nvs, nvs_id, &entry_hdr, sizeof(struct dsm_entry));
-		if (rc < 0) {
+		/* Read the whole entry. nvs_read() returns the entry's size, which is larger than the
+		 * buffer only for an entry written with a larger CONFIG_DASHIO_DSM_MAX_ENTRY_DATA. */
+		struct dsm_entry *entry = &sdu_read_buf.entry;
+		int rc = nvs_read(&dsm_store.nvs, nvs_id, &sdu_read_buf, sizeof(sdu_read_buf));
+		if (rc < (int)sizeof(struct dsm_entry) || rc > (int)sizeof(sdu_read_buf) ||
+		    entry->cbor_data_len > DSM_MAX_ENTRY_DATA) {
 			LOG_WRN("Failed to read entry at index %u: %d", sdu_session.scan_index, rc);
-			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
-			continue;
-		}
-
-		/* Allocate full entry */
-		size_t full_size = sizeof(struct dsm_entry) + entry_hdr.cbor_data_len;
-		struct dsm_entry *entry = k_malloc(full_size);
-		if (!entry) {
-			LOG_ERR("Failed to allocate entry for read");
-			goto send_packet;
-		}
-
-		rc = nvs_read(&dsm_store.nvs, nvs_id, entry, full_size);
-		if (rc < 0) {
-			LOG_WRN("Failed to read full entry at index %u: %d", sdu_session.scan_index, rc);
-			k_free(entry);
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
 		}
@@ -2232,7 +1859,6 @@ static void dsm_sdu_send_next_packet(void)
 		}
 
 		if (skip || ctrl_info_idx < 0) {
-			k_free(entry);
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
 		}
@@ -2271,7 +1897,6 @@ static void dsm_sdu_send_next_packet(void)
 
 		if (!format_ok || strlen(sdu_entry_buf) == 0) {
 			LOG_WRN("Failed to format entry at index %u type=%d — skipping", sdu_session.scan_index, entry->control_type);
-			k_free(entry);
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
 		}
@@ -2279,11 +1904,10 @@ static void dsm_sdu_send_next_packet(void)
 		/* Check if entry fits in remaining buffer space */
 		size_t entry_json_len = strlen(sdu_entry_buf) + 64;
 		if (entry_json_len >= remaining) {
-			k_free(entry);
 			goto send_packet;
 		}
 
-		/* Append entry to data array — k_free AFTER APPEND */
+		/* Append entry to data array */
 		char ts_buf[21]; /* max 20 digits + null terminator */
 		char *ts_str = u64toa((uint64_t)entry->timestamp, ts_buf);
 
@@ -2297,7 +1921,6 @@ static void dsm_sdu_send_next_packet(void)
 		first_entry = false;
 		sdu_session.packet_end_ts = entry->timestamp;
 		sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
-		k_free(entry);
 	}
 
 send_packet:
@@ -2628,7 +2251,8 @@ void dsm_task_function(void *p1, void *p2, void *p3)
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
-	struct dsm_entry *entry;
+	static union dsm_entry_buf queued; // Off the stack
+	struct dsm_entry *entry = &queued.entry;
 
 	int ret;
 	bool metadata_changed = false;
@@ -2658,7 +2282,7 @@ void dsm_task_function(void *p1, void *p2, void *p3)
 		// Check save queue (events[0])
 		if (events[0].state == K_POLL_STATE_MSGQ_DATA_AVAILABLE) {
 			// Reset the event state for next poll
-			while (k_msgq_get(&dsm_save_queue, &entry, K_MSEC(1)) == 0) {
+			while (k_msgq_get(&dsm_save_queue, &queued, K_MSEC(1)) == 0) {
 				LOG_DBG("Retrieved from queue: timestamp=%lld, data_id=%llu, "
 					"type=%d, cbor_data_len=%u",
 					entry->timestamp, entry->data_id, entry->control_type, entry->cbor_data_len);
@@ -2667,7 +2291,6 @@ void dsm_task_function(void *p1, void *p2, void *p3)
 				if (ret == 0) {
 					metadata_changed = true;
 				}
-				k_free(entry);
 			}
 
 			if (metadata_changed) {
