@@ -1,11 +1,9 @@
 #include <rtc_utils.h>
+#include <zephyr/drivers/rtc.h>
 
 LOG_MODULE_REGISTER(rtc_utils, CONFIG_DASHIO_LOG_LEVEL);
 
 static const struct device *rtc;
-
-/* RTC device name */
-#define RTC_DEVICE_NAME DT_LABEL(DT_NODELABEL(rtc0))
 
 /**
  * Get current time as time_t (your existing function)
@@ -64,17 +62,28 @@ bool set_utc_unix_time(time_t new_time)
 {
 	struct timespec ts = {.tv_sec = new_time, .tv_nsec = 0};
 
+	/* Set system time */
 	int ret = clock_settime(CLOCK_REALTIME, &ts);
 	if (ret < 0) {
-		LOG_ERR("Failed to set time: %d", ret);
+		LOG_ERR("Failed to set system time: %d", ret);
 		return false;
 	}
+
+	/* Also set the DS3231 hardware RTC */
+	struct rtc_time rtc_time;
+	gmtime_r(&new_time, (struct tm *)&rtc_time);
+
+	ret = rtc_set_time(rtc, &rtc_time);
+	if (ret < 0) {
+		LOG_ERR("Failed to set DS3231 RTC: %d", ret);
+		return false;
+	}
+
 	// Log the time change
 	struct tm *timeinfo = localtime(&new_time);
 	if (timeinfo) {
-		LOG_INF("System time set to: %04d-%02d-%02d %02d:%02d:%02d UTC",
-			timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday,
-			timeinfo->tm_hour, timeinfo->tm_min, timeinfo->tm_sec);
+		LOG_INF("System and RTC time set to: %04d-%02d-%02d %02d:%02d:%02d UTC", timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday, timeinfo->tm_hour, timeinfo->tm_min,
+			timeinfo->tm_sec);
 	}
 
 	return true;
@@ -103,6 +112,40 @@ void set_initial_time(void)
 	}
 	// The clock is not set to the correct time.
 	LOG_INF("Initial system time set and storage timer synchronized");
+}
+
+bool restore_time_from_rtc(void)
+{
+	struct rtc_time rtc_time;
+	int ret = rtc_get_time(rtc, &rtc_time);
+
+	if (ret < 0) {
+		LOG_ERR("Failed to read time from DS3231: %d", ret);
+		return false;
+	}
+
+	/* Convert RTC time to Unix timestamp */
+	struct tm tm_time = {.tm_sec = rtc_time.tm_sec,
+			     .tm_min = rtc_time.tm_min,
+			     .tm_hour = rtc_time.tm_hour,
+			     .tm_mday = rtc_time.tm_mday,
+			     .tm_mon = rtc_time.tm_mon,
+			     .tm_year = rtc_time.tm_year,
+			     .tm_wday = rtc_time.tm_wday,
+			     .tm_yday = rtc_time.tm_yday,
+			     .tm_isdst = rtc_time.tm_isdst};
+
+	time_t unix_time = mktime(&tm_time);
+
+	/* Set system time from RTC */
+	struct timespec ts = {.tv_sec = unix_time, .tv_nsec = 0};
+	ret = clock_settime(CLOCK_REALTIME, &ts);
+
+	if (ret < 0) {
+		LOG_ERR("Failed to restore system time from RTC: %d", ret);
+		return false;
+	}
+	return true;
 }
 
 /* Format and print the current time */
@@ -157,7 +200,7 @@ int get_current_time(char *time_str, size_t time_str_size)
 bool init_rtc(void)
 {
 	/* Get RTC device */
-	rtc = DEVICE_DT_GET(DT_NODELABEL(rtc0));
+	rtc = DEVICE_DT_GET(DT_ALIAS(dashio_rtc));
 	if (!device_is_ready(rtc)) {
 		LOG_ERR("Error: RTC device %s not ready\n", rtc->name);
 		return false;
@@ -166,9 +209,39 @@ bool init_rtc(void)
 	LOG_INF("RTC device is ready");
 
 	/* Set up initial time */
-	set_initial_time();
+	// set_initial_time();
+	restore_time_from_rtc();
 	print_current_time();
 	return true;
+}
+
+/**
+ * Parse an ISO 8601 UTC timestamp string into a time_t value
+ * Format: "YYYY-MM-DDTHH:MM:SSZ"
+ *
+ * @param iso_str The ISO 8601 formatted string
+ * @return time_t value representing seconds since Unix epoch, or -1 on error
+ *
+ * Note sscanf free version as sscanf crashes the nrf5340
+ */
+time_t parse_iso8601_utc(const char *timestamp)
+{
+	if (!timestamp || timestamp[19] != 'Z') {
+		return (time_t)-1; // Invalid format
+	}
+
+	struct tm tm = {0};
+
+	// Manual substring parsing
+	tm.tm_year = (timestamp[0] - '0') * 1000 + (timestamp[1] - '0') * 100 + (timestamp[2] - '0') * 10 + (timestamp[3] - '0') - 1900;
+	tm.tm_mon = (timestamp[5] - '0') * 10 + (timestamp[6] - '0') - 1;
+	tm.tm_mday = (timestamp[8] - '0') * 10 + (timestamp[9] - '0');
+	tm.tm_hour = (timestamp[11] - '0') * 10 + (timestamp[12] - '0');
+	tm.tm_min = (timestamp[14] - '0') * 10 + (timestamp[15] - '0');
+	tm.tm_sec = (timestamp[17] - '0') * 10 + (timestamp[18] - '0');
+	tm.tm_isdst = 0;
+
+	return mktime(&tm); // Safe since system is UTC
 }
 
 /**
@@ -185,12 +258,12 @@ bool init_rtc(void)
  */
 bool epoch_to_iso8601(const time_t epoch, char *buffer, size_t buffer_size)
 {
-	struct tm *utc_time = gmtime(&epoch); // Convert to UTC time
-	if (utc_time == NULL) {
-		return CONFIG_POSIX_FD_MGMT_ALIAS_LSEEK;
+	struct tm utc_time;
+
+	if (gmtime_r(&epoch, &utc_time) == NULL) { // Convert to UTC time
+		return false;
 	}
 
 	// Format the time as "YYYY-MM-DDTHH:MM:SSZ"
-	strftime(buffer, buffer_size, "%Y-%m-%dT%H:%M:%SZ", utc_time);
-	return true;
+	return strftime(buffer, buffer_size, "%Y-%m-%dT%H:%M:%SZ", &utc_time) > 0;
 }

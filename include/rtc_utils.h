@@ -1,9 +1,3 @@
-/*
- * Copyright (c) 2025 DashIO Connect Ltd
- *
- * SPDX-License-Identifier: Apache-2.0
- */
-
 #ifndef RTC_UTILS_H
 #define RTC_UTILS_H
 
@@ -29,6 +23,17 @@ bool set_utc_unix_time(time_t new_time);
 bool init_rtc(void);
 
 /**
+ * Parse an ISO 8601 UTC timestamp string into a time_t value
+ * Format: "YYYY-MM-DDTHH:MM:SSZ"
+ *
+ * @param iso_str The ISO 8601 formatted string
+ * @return time_t value representing seconds since Unix epoch, or -1 on error
+ *
+ * Note sscanf free version as sscanf crashes the nrf5340
+ */
+time_t parse_iso8601_utc(const char *iso_str);
+
+/**
  * @brief Converts a Unix epoch timestamp to an ISO 8601 UTC string.
  *
  * Converts a time_t value representing seconds since the Unix epoch
@@ -42,6 +47,7 @@ bool init_rtc(void);
  */
 bool epoch_to_iso8601(const time_t epoch, char *buffer, size_t buffer_size);
 
+bool restore_time_from_rtc(void);
 #ifdef __cplusplus
 }
 #endif

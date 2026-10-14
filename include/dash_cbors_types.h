@@ -6,8 +6,8 @@
  * Generated with a --default-max-qty of 3
  */
 
-#ifndef DASHIO_CBORS_TYPES_H__
-#define DASHIO_CBORS_TYPES_H__
+#ifndef DASH_CBORS_TYPES_H__
+#define DASH_CBORS_TYPES_H__
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -121,4 +121,4 @@ struct MapData {
 }
 #endif
 
-#endif /* DASHIO_CBORS_TYPES_H__ */
+#endif /* DASH_CBORS_TYPES_H__ */

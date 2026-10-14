@@ -1,37 +1,44 @@
-/*
- * Copyright (c) 2025 DashIO Connect Ltd
- *
- * SPDX-License-Identifier: Apache-2.0
+/**
+ * @file time_series_storage.h
+ * @brief Circular time series storage using CBOR and NVS for Zephyr
  */
 
-#ifndef DASHIO_STORAGE_MANAGER_H
-#define DASHIO_STORAGE_MANAGER_H
+#ifndef TIME_SERIES_STORAGE_H
+#define TIME_SERIES_STORAGE_H
 
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/kernel.h>
+#if __has_include(<zephyr/kvss/nvs.h>) /* Zephyr 4.4 / NCS 3.4 moved it */
+#include <zephyr/kvss/nvs.h>
+#else
 #include <zephyr/fs/nvs.h>
+#endif
 #include <zephyr/settings/settings.h>
 #include <stdio.h>
-
-#include <dashio_cbors_types.h>
-#include <dashio_cbors_encode.h>
-#include <dashio_cbors_decode.h>
-#include <rtc_utils.h>
-#include <dashio_internals.h>
+#include <dashio_data_manager.h>
+#include <dash_cbors_types.h>
+#include <dash_cbors_encode.h>
+#include <dash_cbors_decode.h>
+#include "rtc_utils.h"
+#include "dashio.h"
+#include "dashioDefines.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Queue Configuration */
-#define QUEUE_SIZE 8 /* Queue depth for bursty traffic */
+#define DSM_METADATA_VERSION 3 /* Increment when struct layout changes */
 
-#define DSM_MANAGER_PRIORITY 6
-#define DSM_HIGH_WATER_MARK  8192 // 8 KB reserve
+/* Queue Configuration */
+#define DSM_QUEUE_SIZE 10 /* Queue depth for bursty traffic */
+
+#define DSM_MANAGER_STACK_SIZE 16384
+#define DSM_MANAGER_PRIORITY   6
+#define DSM_HIGH_WATER_MARK    8192 // 8 KB reserve
 
 /* NVS-specific defines */
-#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(CONFIG_DASHIO_DSM_PARTITION_LABEL)
+#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(ext_data)
 
 #define FNV_PRIME        16777619
 #define FNV_OFFSET_BASIS 2166136261
@@ -41,7 +48,9 @@ extern "C" {
 #define MAX_LINE_IDS_PER_ENTRY 12 // Can be dynamic if needed
 
 #define MAX_CBOR_BUF_SIZE     1024
-#define DSM_MAX_NUM_LOG_LINES 15 // ((1025 - 16) / 64) ~= 15
+/* Bounded by struct LogData.tstr0_63[], which zcbor sized from DEFAULT_MAX_QTY (3).
+ * Raising this means regenerating the CBOR code with a larger --default-max-qty. */
+#define DSM_MAX_NUM_LOG_LINES DEFAULT_MAX_QTY
 
 typedef enum {
 	DASHIO_DSM_TGRPH,
@@ -60,36 +69,37 @@ typedef struct {
  * @brief Structure for timestamp metadata
  */
 struct dsm_metadata {
-	uint32_t head_index;     /* Current head index in circular buffer */
-	uint32_t tail_index;     /* Current tail index in circular buffer */
-	uint32_t entry_count;    /* Number of valid entries */
-	uint32_t used_bytes;     /* Number of bytes used. */
-	time_t oldest_timestamp; /* Timestamp of oldest stored entry */
-	time_t newest_timestamp; /* Timestamp of newest stored entry */
+	uint32_t version;
+	uint32_t head_index;             /* next write slot */
+	uint32_t last_ack_index;         /* first unsynced entry slot — replaces tail_index */
+	uint32_t entry_count;            /* entries between last_ack_index and head */
+	uint32_t used_bytes;             /* bytes used — can be derived, kept for convenience */
+	time_t newest_timestamp;         /* clock reset guard on write */
+	time_t last_ack_timestamp;       /* scan start point, set on server ACK */
+	bool sequence_break;             /* send break message on next upload */
+	time_t sequence_break_timestamp; /* when the break occurred */
+	/*
+	 * true iff last_ack_index == head_index because a completed ACK
+	 * advanced it there (everything currently stored has been synced).
+	 * false iff they're equal only because head_index wrapped back onto
+	 * an unmoved last_ack_index (nothing since has been synced).
+	 * Cleared on every store, set on every completed ACK — needed
+	 * because the two histories leave identical index values behind
+	 * and can't be told apart from head_index/last_ack_index alone.
+	 */
+	bool fully_synced;
 };
 
 /**
  * @brief Structure for a time series entry
  */
 struct dsm_entry {
-	time_t timestamp; /* UTC timestamp in seconds */
-	uint64_t data_id; /* ID representing hash of deviceID, controlID, and if relevent lineID or
-			     TrackID*/
+	time_t timestamp;       /* UTC timestamp in seconds */
+	uint64_t data_id;       /* ID representing hash of deviceID, controlID, and if relevent lineID or
+				   TrackID*/
 	uint16_t cbor_data_len; /* Length of CBOR data */
 	dashio_dsm_control_type control_type;
 	uint8_t cbor_data[]; /* CBOR encoded data - flexible array */
-};
-
-/**
- * @brief Structure for a time series retrieval
- */
-struct dsm_retrieval {
-	time_t timestamp; /* UTC timestamp in seconds */
-	dashio_dsm_control_type control_type;
-	dashio_connection_t dashio_connection;
-	char device_id[32];
-	char control_id[32];
-	char app_id[32];
 };
 
 /**
@@ -101,20 +111,26 @@ struct dsm_storage {
 	struct k_mutex mutex;     /* Mutex for thread safety */
 };
 
+// dsm finished handler function definition
+typedef void (*dashio_dsm_finished_handler_t)(void);
+
 /**
  * @brief Get simple statistics
  */
 void dsm_get_stats(uint32_t *allocs, uint32_t *queue_fulls);
-
-bool dsm_start(void (*send_callback)(const char *message,
-				     const dashio_connection_t *dashio_connection));
+void dsm_register_finished_handler(dashio_dsm_finished_handler_t _finished_handler);
+bool dsm_start(send_callback_t send_callback);
 void dsm_task_function(void *p1, void *p2, void *p3);
 void dsm_clear_flash(void);
+void abort_dsm_thread(void);
 
 int dsm_save_dash_username(const char *new_addr, const size_t new_addr_len);
 ssize_t dsm_load_dash_username(char *addr, size_t addr_len);
 int dsm_save_dash_password(const char *new_addr, const size_t new_addr_len);
 ssize_t dsm_load_dash_password(char *addr, size_t addr_len);
+
+int dsm_save_reboot_reason(const char *new_reason, const size_t new_reason_len);
+ssize_t dsm_load_reboot_reason(char *reason, size_t reason_len);
 
 /**
  * Save device name to persistent storage
@@ -149,90 +165,61 @@ int dsm_save_device_type(const char *new_device_type, const size_t new_device_ty
 ssize_t dsm_load_device_type(char *, size_t device_type_len);
 
 /**
- * Save timegraph line information to settings
+ * @brief Register a timegraph line at boot
  *
- * @param device_id The device ID
- * @param control_id The control ID
- * @param line_name Name of the line
- * @param line_type Type of the line
- * @param color Color of the line
- * @param axis_side Which axis the line uses
+ * Adds a timegraph line to the registry and rebuilds the controlInfo
+ * JSON fragment. Must be called before any upload session starts.
+ * Multiple lines can be registered under the same control_id.
  *
- * @return 0 on success, negative error code otherwise
+ * @param device_id   Device ID
+ * @param control_id  Timegraph control ID
+ * @param line_id     Line ID within the control
+ * @param name        Display name of the line
+ * @param type        Line type (e.g. "line", "bar")
+ * @param color       Line color string
+ * @param axis        Axis side ('l' or 'r')
+ *
+ * @return 0 on success
+ * @return -ENOMEM if max controls or lines per control exceeded
+ * @return -EINVAL if any required parameter is NULL
  */
-int dsm_save_timegraph_line(const char *device_id, const char *control_id, const char *line_id,
-			    const char *line_name, const char *line_type, const char *color,
-			    char axis_side);
+int dsm_add_timegraph_line(const char *device_id, const char *control_id, const char *line_id, const char *name, const char *type, const char *color, char axis);
 
 /**
- * Load timegraph line information from settings
+ * @brief Register a map track at boot
  *
- * @param hash The hash of the requested line
- * @param line_data Pointer to the TimegraphLine struct to load into
+ * Adds a map track to the registry and rebuilds the controlInfo
+ * JSON fragment. Must be called before any upload session starts.
  *
- * @return 0 on success, negative error code otherwise
+ * @param device_id   Device ID
+ * @param control_id  Map control ID
+ * @param track_id    Track ID within the control
+ * @param name        Display name of the track
+ * @param color       Track color string
+ *
+ * @return 0 on success
+ * @return -ENOMEM if max map controls exceeded
+ * @return -EINVAL if any required parameter is NULL
  */
-int dsm_load_timegraph_line(uint64_t hash, struct TimegraphLine *line_data);
+int dsm_add_map_track(const char *device_id, const char *control_id, const char *track_id, const char *name, const char *color);
 
 /**
- * Delete timegraph line information from settings
+ * @brief Register a log control at boot
  *
- * @param device_id  The device ID
- * @param control_id The control ID
- * @param line_id    The line ID
+ * Adds a log control ID to the registry and rebuilds the controlInfo
+ * JSON fragment. Must be called before any upload session starts.
  *
- * @return 0 on success, negative error code otherwise
+ * @param device_id   Device ID
+ * @param control_id  Log control ID
+ *
+ * @return 0 on success
+ * @return -ENOMEM if max log controls exceeded
+ * @return -EINVAL if any required parameter is NULL
  */
-int dsm_delete_timegraph_line(const char *device_id, const char *control_id, const char *line_id);
+int dsm_add_log_id(const char *device_id, const char *control_id);
 
-/**
- * @brief Stores a LOG entry into the storage queue.
- *
- * This function encodes LOG entry into a LogData
- * structure, generates a unique data ID from the given identifiers, and enqueues
- * the result for deferred flash storage.
- *
- * @param device_id    Unique device identifier string.
- * @param control_id   Control identifier string associated with the data.
- * @param color_str    Color of the log entry.
- * @param line_strings array of strings representing lines in the log entry,
- * @param num_lines    number of lines in the data
- *
- * @return true if the data was successfully enqueued; false otherwise.
- */
-bool dsm_store_event_log_entry(const char *device_id, const char *control_id, const char *color_str,
-			       char **line_strings, size_t num_lines);
-
-/**
- * Save map track information to settings
- *
- * @param device_id The device ID
- * @param control_id The control ID
- * @param track_id Type of the line
- * @param track_name Type of the line
- * @param color Color of the line
- *
- * @return 0 on success, negative error code otherwise
- */
-int dsm_save_map_track(const char *device_id, const char *control_id, const char *track_id,
-		       const char *track_name, const char *color);
-
-/**
- * Delete map track information from settings
- *
- * @param device_id The device ID
- * @param control_id The control ID
- * @param track_id The track ID
- *
- * @return 0 on success, negative error code otherwise
- */
-int dsm_delete_map_track(const char *device_id, const char *control_id, const char *track_id);
-
-int dsm_retrieve_data_request(time_t timestamp, const char *app_id, const char *device_id,
-			      const dashio_dsm_control_type control_type, const char *control_id,
-			      const dashio_connection_t *dashio_connection);
-
-void print_line_info(const struct TimegraphLine *line);
+int dsm_retrieve_data_request(time_t timestamp, const char *app_id, const char *device_id, const dashio_dsm_control_type control_type, const char *control_id,
+			      const dashio_connection_t *dash_connection);
 /**
  * @brief Stores a boolean time graph data point into the storage queue.
  *
@@ -247,8 +234,7 @@ void print_line_info(const struct TimegraphLine *line);
  *
  * @return true if the data was successfully enqueued; false otherwise.
  */
-bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_id,
-				    const char *line_id, bool data);
+bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_id, const char *line_id, bool data);
 
 /**
  * @brief Stores a float time graph data point into the storage queue.
@@ -264,8 +250,7 @@ bool dsm_store_time_graph_bool_data(const char *device_id, const char *control_i
  *
  * @return true if the data was successfully enqueued; false otherwise.
  */
-bool dsm_store_time_graph_float_data(const char *device_id, const char *control_id,
-				     const char *line_id, float data);
+bool dsm_store_time_graph_float_data(const char *device_id, const char *control_id, const char *line_id, float data);
 
 /**
  * @brief Stores array data time graph data point into the storage queue.
@@ -282,17 +267,52 @@ bool dsm_store_time_graph_float_data(const char *device_id, const char *control_
  *
  * @return true if the data was successfully enqueued; false otherwise.
  */
-bool dsm_store_time_graph_array_data(const char *device_id, const char *control_id,
-				     const char *line_id, const char *data, size_t data_len);
+bool dsm_store_time_graph_array_data(const char *device_id, const char *control_id, const char *line_id, const char *data, size_t data_len);
 
-int retrieve_from_timestamp(time_t from_timestamp, uint64_t data_id,
-			    const dashio_connection_t *dash_connection,
-			    void (*callback)(const dashio_connection_t *dashio_connection,
-					     const struct dsm_entry *entry, uint32_t count,
-					     char *dash_header),
-			    char *dash_header);
+/**
+ * @brief Stores a LOG entry into the storage queue.
+ *
+ * This function encodes LOG entry into a LogData
+ * structure, generates a unique data ID from the given identifiers, and enqueues
+ * the result for deferred flash storage.
+ *
+ * @param device_id    Unique device identifier string.
+ * @param control_id   Control identifier string associated with the data.
+ * @param color_str    Color of the log entry.
+ * @param line_strings array of strings representing lines in the log entry,
+ * @param num_lines    number of lines in the data
+ *
+ * @return true if the data was successfully enqueued; false otherwise.
+ */
+bool dsm_store_event_log_entry(const char *device_id, const char *control_id, const char *color_str, char **line_strings, size_t num_lines);
+
+int retrieve_from_timestamp(time_t from_timestamp, uint64_t data_id, const dashio_connection_t *dash_connection,
+			    void (*callback)(const dashio_connection_t *dash_connection, const struct dsm_entry *entry, uint32_t count, char *dash_header), char *dash_header);
 
 uint64_t generate_data_id_64(const char *device_id, const char *control_id, const char *line_id);
+
+dashio_ddm_error_code_t ddm_data_sdu_request_handler(const char *json_str, dashio_connection_t *dash_connection);
+
+/**
+ * @brief Build a timestamp request message to send to the server
+ *
+ * Constructs a full SDU REQUEST message containing all registered control IDs
+ * and their sub-elements (lines, tracks) to request the server's current
+ * timestamps. Sections for control types with no registered controls are
+ * omitted entirely.
+ *
+ * Message format: \tDeviceID\tDATA\tSDU\tREQUEST\t{json}\n
+ *
+ * @param device_id Device ID string
+ * @param buf       Buffer to write the message into
+ * @param buf_len   Size of the buffer
+ *
+ * @return length of the message on success
+ * @return -EINVAL if buf or device_id is NULL
+ * @return -ENOMEM if buffer is too small
+ */
+int dsm_build_timestamp_request(char *buf, size_t buf_len);
+
 #ifdef __cplusplus
 }
 #endif
