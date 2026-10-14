@@ -5,6 +5,7 @@
  */
 
 #include <dashio_connection_manager.h>
+#include "dashio_layout.h" // Generated from the application's config_N.c64 layouts
 #include <dashio_rx_msg_parser.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
@@ -173,8 +174,8 @@ static void bt_ready(int err)
 /**
  * @brief Creates a formatted string with DashIO column layout revisions
  *
- * This function creates a comma-separated string of the defined CONFIG values.
- * The format adapts based on which CONFIG values are defined:
+ * The layouts' cfgRev values (from the config_N.c64 files), comma separated, with an empty field
+ * for a missing layout before the last one:
  * - All defined: 'c1,c2,c3'
  * - Only c1: 'c1'
  * - c1 and c2: 'c1,c2'
@@ -186,112 +187,47 @@ static void bt_ready(int err)
  */
 int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 {
+	/* Each layout's cfgRev, from the config_N.c64 files (dashio_layout.h); -1 for no layout */
+	static const int revisions[] = {
+#ifdef DASHIO_LAYOUT_COLUMN_1_REVISION
+		DASHIO_LAYOUT_COLUMN_1_REVISION,
+#else
+		-1,
+#endif
+#ifdef DASHIO_LAYOUT_COLUMN_2_REVISION
+		DASHIO_LAYOUT_COLUMN_2_REVISION,
+#else
+		-1,
+#endif
+#ifdef DASHIO_LAYOUT_COLUMN_3_REVISION
+		DASHIO_LAYOUT_COLUMN_3_REVISION,
+#else
+		-1,
+#endif
+	};
+	size_t last = 0; // Number of fields up to the last layout
+	int len = 0;
+
 	if (buffer == NULL || buffer_size == 0) {
 		return -1;
 	}
-
-	// Clear the buffer
-	memset(buffer, 0, buffer_size);
-
-	// Check which configs are defined and determine the format
-	bool c1_defined = false, c2_defined = false, c3_defined = false;
-
-#ifdef CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
-	c1_defined = true;
-#endif
-
-#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
-	c2_defined = true;
-#endif
-
-#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
-	c3_defined = true;
-#endif
-
-	// If no configs are defined, return empty string
-	if (!c1_defined && !c2_defined && !c3_defined) {
-		return 0;
-	}
-
-	int len = 0;
-
-	// Always start with c1 if it's defined (based on the examples provided)
-	if (c1_defined) {
-#ifdef CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
-		len = snprintf(buffer, buffer_size, "%d",
-			       CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION);
-#endif
-
-		// Add c2 if defined, or empty field if c3 is defined
-		if (c2_defined || c3_defined) {
-			int remaining = buffer_size - len;
-			int added;
-
-			if (c2_defined) {
-#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
-				added = snprintf(buffer + len, remaining, ",%d",
-						 CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
-#endif
-			} else {
-				added = snprintf(buffer + len, remaining, ",");
-			}
-
-			if (added >= remaining) {
-				return -1; // Buffer overflow
-			}
-			len += added;
-
-			// Add c3 if defined
-			if (c3_defined) {
-				remaining = buffer_size - len;
-#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
-				added = snprintf(buffer + len, remaining, ",%d",
-						 CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
-#endif
-				if (added >= remaining) {
-					return -1; // Buffer overflow
-				}
-				len += added;
-			}
+	buffer[0] = '\0';
+	for (size_t i = 0; i < ARRAY_SIZE(revisions); i++) {
+		if (revisions[i] >= 0) {
+			last = i + 1;
 		}
 	}
-	// Handle cases where c1 is not defined but others are
-	else if (c2_defined || c3_defined) {
-		// Start with empty field for c1
-		len = snprintf(buffer, buffer_size, "");
+	for (size_t i = 0; i < last; i++) {
+		int added = (revisions[i] >= 0)
+				    ? snprintf(buffer + len, buffer_size - len, "%s%d", i ? "," : "",
+					       revisions[i])
+				    : snprintf(buffer + len, buffer_size - len, "%s", i ? "," : "");
 
-		if (c2_defined || c3_defined) {
-			int remaining = buffer_size - len;
-			int added;
-
-			if (c2_defined) {
-#ifdef CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
-				added = snprintf(buffer + len, remaining, ",%d",
-						 CONFIG_DASHIO_CFG_COLUMN_2_LAYOUT_REVISION);
-#endif
-			} else {
-				added = snprintf(buffer + len, remaining, ",");
-			}
-
-			if (added >= remaining) {
-				return -1; // Buffer overflow
-			}
-			len += added;
-
-			if (c3_defined) {
-				remaining = buffer_size - len;
-#ifdef CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
-				added = snprintf(buffer + len, remaining, ",%d",
-						 CONFIG_DASHIO_CFG_COLUMN_3_LAYOUT_REVISION);
-#endif
-				if (added >= remaining) {
-					return -1; // Buffer overflow
-				}
-				len += added;
-			}
+		if (added < 0 || (size_t)added >= buffer_size - len) {
+			return -1;
 		}
+		len += added;
 	}
-
 	return len;
 }
 

@@ -164,9 +164,11 @@ if DASHIO
 	config DASHIO_CFG_COLUMN_1_LAYOUT_REVISION
 		int "Layout revision for column 1 configs"
 		depends on DASHIO_CFG_FILE_COLUMN_1
-		default 1
+		default 0
 		help
-			Layout revision number for 1 column screen configs.
+			No longer used: WHO reports the cfgRev in config_1.c64. Kept so
+			applications that set it still build; the build warns if it's set
+			and differs from the layout.
 
 	config DASHIO_CFG_FILE_COLUMN_2
 		bool  "Use configuration file config_2.c64 for 2 column devices"
@@ -177,9 +179,11 @@ if DASHIO
 	config DASHIO_CFG_COLUMN_2_LAYOUT_REVISION
 		int "Layout revision for column 2 configs"
 		depends on DASHIO_CFG_FILE_COLUMN_2
-		default 1
+		default 0
 		help
-			Layout revision number for 2 column screen configs.
+			No longer used: WHO reports the cfgRev in config_2.c64. Kept so
+			applications that set it still build; the build warns if it's set
+			and differs from the layout.
 
 	config DASHIO_CFG_FILE_COLUMN_3
 		bool "Use configuration file config_3.c64 for 3 column devices"
@@ -190,9 +194,11 @@ if DASHIO
 	config DASHIO_CFG_COLUMN_3_LAYOUT_REVISION
 		int "Layout revision for column 3 configs"
 		depends on DASHIO_CFG_FILE_COLUMN_3
-		default 1
+		default 0
 		help
-			Layout revision number for 3 column screen configs.
+			No longer used: WHO reports the cfgRev in config_3.c64. Kept so
+			applications that set it still build; the build warns if it's set
+			and differs from the layout.
 
 	config DASHIO_DATA_LOG_LEVEL
 		int "DashIO DATA control log level"

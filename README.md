@@ -126,7 +126,6 @@ These config files are layout definitions for different screen types:
 ```KConfig
 # Phone (1 column) - config_1.c64
 CONFIG_DASHIO_CFG_FILE_COLUMN_1=y
-CONFIG_DASHIO_CFG_COLUMN_1_LAYOUT_REVISION=1
 
 # Foldable phone (2 columns) - config_2.c64
 CONFIG_DASHIO_CFG_FILE_COLUMN_2=n
@@ -145,7 +144,7 @@ The workflow is beautiful:
 
 **Most projects only need CONFIG_DASHIO_CFG_FILE_COLUMN_1=y** for phone support. Enable column 2 or 3 only if your users have foldables or tablets. Each layout you enable costs storage space.
 
-The layout revision number lets you version your UI designs. Increment it when you make significant layout changes, and the app knows to update.
+Each layout carries its own revision number (`cfgRev`), which the device reports in WHO. The app fetches the layout again whenever it changes, so increase `cfgRev` each time you change a layout. The build reads it from the `.c64` file; the old `CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION` options are no longer used.
 
 ### WiFi Configuration
 

@@ -48,9 +48,12 @@ if(CONFIG_DASHIO)
     # Generate the table of controls in each Menu and ButtonGroup from the application's layouts,
     # the same config_N.c64 files dashio_tx_msg_manager.c includes
     set(DASHIO_LAYOUTS)
+    set(DASHIO_LAYOUT_REVISIONS)
     foreach(column 1 2 3)
         if(CONFIG_DASHIO_CFG_FILE_COLUMN_${column} AND EXISTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
             list(APPEND DASHIO_LAYOUTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
+            list(APPEND DASHIO_LAYOUT_REVISIONS
+                --kconfig-revision ${column}=${CONFIG_DASHIO_CFG_COLUMN_${column}_LAYOUT_REVISION})
         endif()
     endforeach()
     set(DASHIO_LAYOUT_GEN ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_layout_gen.py)
@@ -58,6 +61,7 @@ if(CONFIG_DASHIO)
     add_custom_command(
         OUTPUT ${DASHIO_LAYOUT_OUTPUT}
         COMMAND ${PYTHON_EXECUTABLE} -B ${DASHIO_LAYOUT_GEN} ${DASHIO_LAYOUT_OUTPUT} ${DASHIO_LAYOUTS}
+                ${DASHIO_LAYOUT_REVISIONS}
         DEPENDS ${DASHIO_LAYOUT_GEN} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_config_parser.py
                 ${DASHIO_LAYOUTS}
         COMMENT "Generating DashIO layout table"
