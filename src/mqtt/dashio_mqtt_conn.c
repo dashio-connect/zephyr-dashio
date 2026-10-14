@@ -516,45 +516,23 @@ int set_send_announce_topic(void)
 	return set_send_topic("announce");
 }
 
+/*
+ * Publish a message whole, whatever its length. Each MQTT publish is a separate message to the Dash
+ * server, so splitting one (as BLE must for its MTU) would deliver broken messages, e.g. a 4 KB SDU
+ * UPDATE. The MQTT library sends the payload straight from this buffer.
+ */
 int mqtt_send_chunky_message(const char *mqtt_topic, const char *message, uint16_t message_length)
 {
 	if (message == NULL || message_length == 0) {
 		return -EINVAL;
 	}
-	int ret;
+	int ret = mqtt_send_message_chunk(mqtt_topic, message, message_length);
 
-	if (message_length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) {
-		// Single message
-		ret = mqtt_send_message_chunk(mqtt_topic, message, message_length);
-		if (ret != 0) {
-			LOG_ERR("Failed to send MQTT err: %d", ret);
-			return ret;
-		}
-		LOG_INF("--> MQTT Sent Length: %d to topic %s", message_length, mqtt_topic);
-		return 0;
-	} else {
-		// Multiple chunks - send directly from original buffer
-		int start = 0;
-		int chunk_num = 0;
-
-		while (start < message_length) {
-			int chunk_size =
-				(message_length - start > CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)
-					? CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
-					: (message_length - start);
-
-			ret = mqtt_send_message_chunk(mqtt_topic, message + start, chunk_size);
-			if (ret != 0) {
-				LOG_ERR("Failed to send MQTT chunk num: %d, err: %d", chunk_num,
-					ret);
-				return ret;
-			}
-
-			start += chunk_size;
-			chunk_num++;
-		}
+	if (ret != 0) {
+		LOG_ERR("Failed to send MQTT err: %d", ret);
+		return ret;
 	}
-	LOG_INF("--> MQTT Sent Length: %d bytes to topic %s", message_length, mqtt_topic);
+	LOG_INF("--> MQTT Sent Length: %d to topic %s", message_length, mqtt_topic);
 	return 0;
 }
 
