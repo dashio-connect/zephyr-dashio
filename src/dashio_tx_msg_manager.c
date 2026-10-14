@@ -5,6 +5,7 @@
  */
 
 #include <zephyr/kernel.h>
+#include <zephyr/data/json.h>
 #include <zephyr/net_buf.h>
 #include <zephyr/sys/atomic.h>
 #include <string.h>
@@ -31,6 +32,9 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Buffers for the controls' state. Most fit a small one. */
 #define DASHIO_SMALL_POOL_SIZE 22
 #define DASHIO_LONG_POOL_SIZE  11
+
+/* STATUS replies package the controls' states into PKG messages of up to this size */
+#define DASHIO_PKG_SIZE CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
 
 /* How long a sender waits for a free tx buffer */
 #define DASHIO_TX_TIMEOUT K_MSEC(500)
@@ -494,8 +498,122 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 }
 #endif
 
+/*
+ * PKG messages: several messages for this device packaged into one, which saves sending many
+ * separate messages, e.g. for a STATUS reply. As in python-dashio's package.py:
+ * "\t<device_id>\tPKG\tJAOS\t<json>\n", where <json> is a JSON array of strings, each a message
+ * without its leading "\t<device_id>\t" and trailing newline.
+ */
+
+/* Start a PKG message, with its JSON array open */
+static struct net_buf *pkg_start(const dashio_connection_t *dashio_to_connection)
+{
+	struct net_buf *buf = tx_alloc(DASHIO_PKG_SIZE, dashio_to_connection);
+
+	if (buf != NULL) {
+		net_buf_add(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%.12s\tPKG\tJAOS\t[",
+					  dashio_device.device_id));
+	}
+	return buf;
+}
+
+static bool pkg_is_empty(const struct net_buf *buf)
+{
+	return buf->data[buf->len - 1] == '[';
+}
+
+/* Close a PKG message's JSON array and send it */
+static int pkg_send(struct net_buf *buf)
+{
+	net_buf_add_mem(buf, "]\n", 2);
+	return tx_publish(buf);
+}
+
+/*
+ * Add a message to a PKG message. Returns -ENOSPC, leaving the package unchanged, if it doesn't
+ * fit with room left to close the package.
+ */
+static int pkg_add(struct net_buf *buf, const char *message, size_t length)
+{
+	/* Skip "\t<device_id>\t" and drop the newline */
+	const char *item = (length > 1) ? memchr(message + 1, '\t', length - 1) : NULL;
+
+	if (item == NULL) {
+		return -EINVAL;
+	}
+	item++;
+	size_t item_len = (message + length) - item;
+
+	if (item_len > 0 && item[item_len - 1] == '\n') {
+		item_len--;
+	}
+
+	/* [,]"<escaped item>" then "]\n" to close the package */
+	bool first = pkg_is_empty(buf);
+	size_t needed = (first ? 1 : 2) + json_calc_escaped_len(item, item_len) + 3;
+
+	if (needed >= net_buf_tailroom(buf)) { // >=: json_escape() also writes a terminating NUL
+		return -ENOSPC;
+	}
+	if (!first) {
+		net_buf_add_u8(buf, ',');
+	}
+	net_buf_add_u8(buf, '"');
+	char *str = net_buf_tail(buf);
+	size_t str_len = item_len;
+
+	memcpy(str, item, item_len);
+	(void)json_escape(str, &str_len, net_buf_tailroom(buf)); // Fits, checked above
+	net_buf_add(buf, str_len);
+	net_buf_add_u8(buf, '"');
+	return 0;
+}
+
+/*
+ * Add a control's state to a STATUS reply's package, sending the package and starting another when
+ * it's full. A state too long for a package of its own is sent as it is.
+ */
+static int status_add(struct net_buf **pkg, const struct state_slot *slot,
+		      const dashio_connection_t *dashio_to_connection)
+{
+	if (*pkg == NULL) {
+		*pkg = pkg_start(dashio_to_connection);
+		if (*pkg == NULL) {
+			return -ENOMEM;
+		}
+	}
+	int err = pkg_add(*pkg, slot->message, slot->length);
+
+	if (err == -EINVAL) {
+		LOG_WRN("Control state not packaged: no device_id");
+		return 0;
+	}
+	if (err != -ENOSPC) {
+		return err;
+	}
+	if (pkg_is_empty(*pkg)) {
+		return tx_send_copy(slot->message, slot->length, dashio_to_connection);
+	}
+	err = pkg_send(*pkg);
+	*pkg = NULL;
+	if (err) {
+		return err;
+	}
+	return status_add(pkg, slot, dashio_to_connection);
+}
+
+/* Reply to STATUS with the device name, then the controls' states in PKG messages */
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
+
+	if (buf == NULL || tx_send(buf, make_name_msg(dashio_device.device_name, buf->data,
+						      net_buf_tailroom(buf)))) {
+		return;
+	}
+
+	struct net_buf *pkg = NULL;
+
 	/* Lock per control, so the application can still update controls during a long reply */
 	for (int i = 0;; i++) {
 		k_mutex_lock(&pool_lock, K_FOREVER);
@@ -507,10 +625,20 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 		int err = 0;
 
 		if (s->length > 0) { // Never set, or its last update failed to format
-			err = tx_send_copy(s->message, s->length, dashio_to_connection);
+			err = status_add(&pkg, s, dashio_to_connection);
 		}
 		k_mutex_unlock(&pool_lock);
 		if (err) {
+			if (pkg != NULL) {
+				net_buf_unref(pkg);
+			}
+			return;
+		}
+	}
+	if (pkg != NULL) {
+		if (pkg_is_empty(pkg)) {
+			net_buf_unref(pkg);
+		} else if (pkg_send(pkg)) {
 			return;
 		}
 	}
