@@ -9,7 +9,7 @@
 #include <dashio_rx_msg_parser.h>
 #include <stdio.h>
 #include <dashio_internals.h>
-#include <dashio_ble_led.h>
+#include <dashio_led.h>
 
 LOG_MODULE_REGISTER(ble_peripheral, CONFIG_DASHIO_BLE_LOG_LEVEL);
 
@@ -237,7 +237,7 @@ static ssize_t write_data(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	if (err) {
 		return 0;
 	}
-	dashio_ble_led_traffic();
+	dashio_led_traffic(DASHIO_LED_BLE);
 	int messages_processed = ble_rx_msg(handle, len, buf);
 	if (messages_processed < 0) { // Only negative values are errors
 		LOG_ERR("BLE RX error: %d", messages_processed);
@@ -355,7 +355,7 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 		LOG_DBG("->->->->->-> Peripheral Disconnected, reason 0x%02x %s", reason,
 			bt_hci_err_to_str(reason));
 		set_ble_connection_inactive(conn);
-		dashio_ble_led_disconnected();
+		dashio_led_disconnected(DASHIO_LED_BLE);
 		adv_start();
 	}
 }
@@ -534,7 +534,7 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len)
 	}
 
 	bleClient->send_error_ctr = 0;
-	dashio_ble_led_traffic();
+	dashio_led_traffic(DASHIO_LED_BLE);
 	return 0;
 }
 
@@ -579,7 +579,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 			uint16_t handle;
 			bt_hci_get_conn_handle(conn, &handle);
 
-			dashio_ble_led_connected();
+			dashio_led_connected(DASHIO_LED_BLE);
 			bt_security_t level = bt_conn_get_security(conn);
 			LOG_DBG("Peripheral Connected, handle: %d, security level: %d", handle,
 				level);

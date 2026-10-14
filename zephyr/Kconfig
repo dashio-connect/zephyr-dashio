@@ -116,6 +116,46 @@ if DASHIO
 			message. It must hold at least one data message, which is
 			DASHIO_TX_CHUNK_SIZE + 256 bytes.
 
+	config DASHIO_BLE_LED
+		bool "Show BLE connections and traffic on the board's ble-led"
+		default y
+		depends on DASHIO_BLE && $(dt_alias_enabled,ble-led)
+		select GPIO
+		help
+			Lights the LED the board's devicetree calls ble-led while a BLE
+			client is connected, and flicks it for each message sent or received.
+
+	config DASHIO_TCP_LED
+		bool "Show TCP connections and traffic on the board's tcp-led"
+		default y
+		depends on DASHIO_TCP && $(dt_alias_enabled,tcp-led)
+		select GPIO
+		help
+			Lights the LED the board's devicetree calls tcp-led while a TCP
+			client is connected, and flicks it for each message sent or received.
+
+	config DASHIO_MQTT_LED
+		bool "Show the MQTT connection and traffic on the board's mqtt-led"
+		default y
+		depends on DASHIO_MQTT && $(dt_alias_enabled,mqtt-led)
+		select GPIO
+		help
+			Lights the LED the board's devicetree calls mqtt-led while connected
+			to the Dash MQTT server, and flicks it for each message sent or
+			received.
+
+	config DASHIO_LEDS
+		bool
+		default y if DASHIO_BLE_LED || DASHIO_TCP_LED || DASHIO_MQTT_LED
+
+	config DASHIO_LED_FLICK_MS
+		int "Status LED flick time (ms)"
+		default 50
+		depends on DASHIO_LEDS
+		help
+			How long a status LED shows each message, and the gap before it can
+			show another.
+
 	config DASHIO_RX_STRINGS_SIZE
 		int "Space for a received message's strings (bytes)"
 		default 256
@@ -267,24 +307,6 @@ if DASHIO
 			default 2048
 			help
 				BLE thread stack size.
-
-		config DASHIO_BLE_LED
-			bool "Show BLE connections and traffic on the board's ble-led"
-			default y
-			depends on $(dt_alias_enabled,ble-led)
-			select GPIO
-			help
-				Lights the LED the board's devicetree calls ble-led while a BLE
-				client is connected, and flicks it the other way for each message
-				sent or received. Not available on boards without a ble-led alias.
-
-		config DASHIO_BLE_LED_FLICK_MS
-			int "BLE LED flick time (ms)"
-			default 50
-			depends on DASHIO_BLE_LED
-			help
-				How long the LED shows each message, and the gap before it can
-				show another.
 	endif
 
 	# Base networking support

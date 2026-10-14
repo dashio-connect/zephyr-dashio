@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <dashio_mqtt_conn.h>
 #include <dashio_internals.h>
+#include <dashio_led.h>
 #include <zephyr/net/mqtt.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/net/tls_credentials.h>
@@ -74,6 +75,17 @@ extern dashio_device_t dashio_device; // Declaration from dashio_connection_mana
 // For Internal MQTT messages
 dashio_rx_msg_t mqtt_msg;
 
+/* Track whether the client is connected, and show it on the MQTT status LED */
+static void mqtt_set_connected(bool connected)
+{
+	if (connected && !mqtt_connected) {
+		dashio_led_connected(DASHIO_LED_MQTT);
+	} else if (!connected && mqtt_connected) {
+		dashio_led_disconnected(DASHIO_LED_MQTT);
+	}
+	mqtt_connected = connected;
+}
+
 static void send_mqtt_event(dashio_event_type mqtt_event)
 {
 	dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_MSG_NONE);
@@ -92,7 +104,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
 		if (evt->result == 0) {
 			LOG_DBG("MQTT client connected!");
-			mqtt_connected = true;
+			mqtt_set_connected(true);
 			int ret = dashio_mqtt_subscribe_topic(dash_sub_topic);
 			if (ret != 0) {
 				LOG_ERR("Failed to subscribe to topic %s: %d", dash_sub_topic, ret);
@@ -101,20 +113,21 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 			LOG_ERR("MQTT connect failed!");
 			LOG_ERR("evt->result: %d", evt->result);
 			send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
-			mqtt_connected = false;
+			mqtt_set_connected(false);
 		}
 		break;
 
 	case MQTT_EVT_DISCONNECT:
 		LOG_DBG("MQTT client disconnected: %d", evt->result);
 		send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
-		mqtt_connected = false;
+		mqtt_set_connected(false);
 		break;
 
 	case MQTT_EVT_PUBLISH:
 		const struct mqtt_publish_param *pub = &evt->param.publish;
 
 		if (pub->message.payload.len > 0) {
+			dashio_led_traffic(DASHIO_LED_MQTT);
 			// Initialize connection info once at the start
 			dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
 
@@ -206,7 +219,8 @@ publish_done:
 		break;
 
 	case MQTT_EVT_PUBACK:
-		send_mqtt_event(DASHIO_MQTT_EVT_PUBLISH_ACK);
+		/* Nothing handles publish acks, so don't queue an event for each one */
+		LOG_DBG("MQTT PUBACK received");
 		break;
 
 	case MQTT_EVT_SUBACK:
@@ -387,7 +401,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 				ret = mqtt_ping(&mqtt_cli);
 				if (ret != 0) {
 					LOG_ERR("Failed to send MQTT ping: %d", ret);
-					mqtt_connected = false;
+					mqtt_set_connected(false);
 				}
 			}
 			continue;
@@ -399,7 +413,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 			if (ret != 0 && ret != -EAGAIN) {
 				LOG_ERR("MQTT input error: %d", ret);
 				if (mqtt_connected) {
-					mqtt_connected = false;
+					mqtt_set_connected(false);
 				}
 			}
 
@@ -567,6 +581,7 @@ static void mqtt_send_tx_buf(struct net_buf *buf)
 		ret = set_send_data_topic();
 	}
 	if (ret > 0) {
+		dashio_led_traffic(DASHIO_LED_MQTT);
 		ret = mqtt_send_chunky_message(dash_send_topic, (const char *)buf->data, buf->len);
 		if (ret != 0) {
 			LOG_ERR("Failed to send MQTT message err: %d", ret);
@@ -597,7 +612,7 @@ void mqtt_task_cleanup(void)
 	// Disconnect MQTT client
 	if (mqtt_connected) {
 		mqtt_disconnect(&mqtt_cli, NULL);
-		mqtt_connected = false;
+		mqtt_set_connected(false);
 	}
 
 	// Abort threads

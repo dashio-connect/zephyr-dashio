@@ -81,6 +81,8 @@ if(CONFIG_DASHIO)
         ${APPLICATION_SOURCE_DIR}
     )
 
+    zephyr_library_sources_ifdef(CONFIG_DASHIO_LEDS ../src/dashio_led.c)
+
     # Source files
     zephyr_library_sources(
         ../src/dashio_utils.c
@@ -109,9 +111,6 @@ if(CONFIG_DASHIO)
         zephyr_library_sources(
             ../src/ble/dashio_ble_peripheral.c
             ../src/ble/ble_power.c
-        )
-        zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_LED
-            ../src/ble/dashio_ble_led.c
         )
     endif()
     if(CONFIG_DASHIO_CHART)

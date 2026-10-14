@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <dashio_tcp_conn.h>
 #include <dashio_internals.h>
+#include <dashio_led.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/sys/slist.h>
 #include <zephyr/net/mdns_responder.h>
@@ -67,7 +68,7 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 	k_mutex_lock(&clients_mutex, K_FOREVER);
 
 	// Find available slot
-	for (int i = 0; i < CONFIG_DASHIO_TCP_PORT; i++) {
+	for (size_t i = 0; i < ARRAY_SIZE(tcp_clients); i++) {
 		if (!tcp_clients[i].active) {
 			tcp_clients[i].socket_fd = socket_fd;
 			tcp_clients[i].active = true;
@@ -76,7 +77,7 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 			// Initialize parser for this client
 			int ret = dashio_rx_message_init(&tcp_clients[i].parser);
 			if (ret < 0) {
-				LOG_ERR("Failed to initialize parser for client %d: %d", i, ret);
+				LOG_ERR("Failed to initialize parser for client %zu: %d", i, ret);
 				tcp_clients[i].active = false;
 				k_mutex_unlock(&clients_mutex);
 				return NULL;
@@ -86,7 +87,8 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 			sys_slist_append(&active_clients, &tcp_clients[i].node);
 
 			k_mutex_unlock(&clients_mutex);
-			LOG_INF("Added TCP client %d (socket %d)", i, socket_fd);
+			dashio_led_connected(DASHIO_LED_TCP);
+			LOG_INF("Added TCP client %zu (socket %d)", i, socket_fd);
 			return &tcp_clients[i];
 		}
 	}
@@ -107,6 +109,7 @@ static void remove_client(int socket_fd)
 		dashio_rx_message_free(&client->parser);
 		zsock_close(client->socket_fd);
 		client->active = false;
+		dashio_led_disconnected(DASHIO_LED_TCP);
 		LOG_INF("Removed TCP client (socket %d)", socket_fd);
 	}
 
@@ -275,6 +278,7 @@ static void tcp_send_tx_buf(struct net_buf *buf)
 {
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
+	dashio_led_traffic(DASHIO_LED_TCP);
 	if (meta->to.connection == DASHIO_ALL_CONN) {
 		tcp_send_to_all((const char *)buf->data, buf->len);
 	} else {
@@ -405,6 +409,7 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 								  sizeof(rx_buffer) - 1, 0);
 
 					if (bytes_received > 0) {
+						dashio_led_traffic(DASHIO_LED_TCP);
 						// Process received data and forward to DCM
 						int processed = tcp_rx_msg(
 							poll_fds[i].fd, rx_buffer, bytes_received);
