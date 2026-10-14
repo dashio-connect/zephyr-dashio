@@ -23,6 +23,7 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define DASHIO_SERVER_URL        "dash.dashio.io"
 #define DASHIO_SERVER_PORT       8883
 #define MQTT_CLIENT_ID_MAX_LEN   64
+#define MQTT_CREDENTIAL_MAX_LEN  64
 #define MQTT_KEEPALIVE           60
 #define MQTT_CONNECT_TIMEOUT_MS  30000
 #define CA_CERT_TAG              1
@@ -65,6 +66,8 @@ static dashio_rx_message_t mqtt_parser;
 
 static struct mqtt_utf8 mqtt_user_name;
 static struct mqtt_utf8 mqtt_password;
+static char mqtt_user_name_buf[MQTT_CREDENTIAL_MAX_LEN];
+static char mqtt_password_buf[MQTT_CREDENTIAL_MAX_LEN];
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
@@ -278,10 +281,18 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	/* Set MQTT connection parameters */
 	mqtt_client_init(&mqtt_cli);
 
-	mqtt_user_name.utf8 = (uint8_t *)safe_strdup(username);
+	/* Kept for the client, which reads them on every (re)connect */
+	if (strlen(username) >= sizeof(mqtt_user_name_buf) ||
+	    strlen(password) >= sizeof(mqtt_password_buf)) {
+		LOG_ERR("MQTT username or password longer than %d", MQTT_CREDENTIAL_MAX_LEN - 1);
+		return -EINVAL;
+	}
+	strcpy(mqtt_user_name_buf, username);
+	mqtt_user_name.utf8 = (uint8_t *)mqtt_user_name_buf;
 	mqtt_user_name.size = strlen(username);
 
-	mqtt_password.utf8 = (uint8_t *)safe_strdup(password);
+	strcpy(mqtt_password_buf, password);
+	mqtt_password.utf8 = (uint8_t *)mqtt_password_buf;
 	mqtt_password.size = strlen(password);
 
 	/* Set MQTT connection parameters */

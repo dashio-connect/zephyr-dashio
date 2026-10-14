@@ -116,6 +116,14 @@ if DASHIO
 			message. It must hold at least one data message, which is
 			DASHIO_TX_CHUNK_SIZE + 256 bytes.
 
+	config DASHIO_RX_STRINGS_SIZE
+		int "Space for a received message's strings (bytes)"
+		default 256
+		help
+			Each received message waiting to be handled keeps its own copy of its
+			strings: text, credentials and request IDs. A message whose strings are
+			longer is dropped, with an error logged.
+
 	config DASHIO_MAX_NUMBER_CONTROLS
 		int "Max number of controls"
 		default 30

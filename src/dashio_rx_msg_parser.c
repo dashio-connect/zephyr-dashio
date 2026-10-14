@@ -30,9 +30,10 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
     #define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
 #endif
 
-// Calculate number of buffers based on enabled transports
+// One buffer per parser: BLE and MQTT have one each, and TCP one per client
 #define DASHIO_RX_MESSAGE_BUFFER_COUNT                                                             \
-	(IS_ENABLED(CONFIG_DASHIO_BLE) + IS_ENABLED(CONFIG_DASHIO_TCP) +                           \
+	(IS_ENABLED(CONFIG_DASHIO_BLE) +                                                           \
+	 COND_CODE_1(CONFIG_DASHIO_TCP, (CONFIG_DASHIO_TCP_MAX_CLIENTS), (0)) +                    \
 	 IS_ENABLED(CONFIG_DASHIO_MQTT))
 
 
@@ -105,10 +106,10 @@ void dashio_rx_message_buffer_stats(void)
 // Get the completed dashio_rx_msg_t
 const dashio_rx_msg_t *dashio_get_completed_rx_msg(const dashio_rx_message_t *dm)
 {
-	if (!dm || !dm->is_complete || !dm->completed_msg) {
+	if (!dm || !dm->is_complete) {
 		return NULL;
 	}
-	return dm->completed_msg;
+	return &dm->completed_msg;
 }
 
 static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_size)
@@ -168,43 +169,15 @@ void dashio_free_rx_message_buffer(dashio_rx_message_t *dm)
     }
 }
 
-// Grow tokens array
-static int grow_tokens_array(dashio_rx_message_t *dm)
-{
-	if (!dm) {
-		return -1;
-	}
-
-	if (dm->token_len < dm->tokens_capacity) {
-		return 0;
-	}
-
-	size_t new_capacity = dm->tokens_capacity;
-	if (new_capacity == 0) {
-		new_capacity = 8;
-	} else {
-		new_capacity *= 2;
-	}
-
-	char **new_tokens = k_realloc(dm->msg_tokens, new_capacity * sizeof(char *));
-	if (!new_tokens) {
-		LOG_ERR("Failed to reallocate tokens array to %zu entries", new_capacity);
-		return -1;
-	}
-
-	dm->msg_tokens = new_tokens;
-	dm->tokens_capacity = new_capacity;
-	return 0;
-}
-
 // Parse tokens into dashio_rx_msg_t structure
 static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 {
-	if (!dm || !dm->completed_msg) {
+	if (!dm) {
 		return -EINVAL;
 	}
 
-	dashio_rx_msg_t *rx_msg = dm->completed_msg;
+	/* String fields point at the tokens in dm->message: no copies */
+	dashio_rx_msg_t *rx_msg = &dm->completed_msg;
 	rx_msg->control_type = dm->control_type;
 	rx_msg->dashio_from_connection = dm->dashio_connection;
 
@@ -242,10 +215,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len >= 5) {
 			rx_msg->control_id_hash =
 				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			rx_msg->control_data.dsm_request.req_id = safe_strdup(dm->msg_tokens[3]);
-			if (!rx_msg->control_data.dsm_request.req_id) {
-				return -ENOMEM;
-			}
+			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[3];
 			rx_msg->control_data.dsm_request.from_time =
 				parse_iso8601_utc(dm->msg_tokens[4]);
 		}
@@ -253,10 +223,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_CLOCK:
 		// Format: device_id + control + req_id + timestamp
 		if (dm->token_len >= 4) {
-			rx_msg->control_data.dsm_request.req_id = safe_strdup(dm->msg_tokens[2]);
-			if (!rx_msg->control_data.dsm_request.req_id) {
-				return -ENOMEM;
-			}
+			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[2];
 			safe_parse_time(dm->msg_tokens[3],
 					&rx_msg->control_data.dsm_request.from_time);
 		}
@@ -265,10 +232,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_CONFIG64:
 		// Format: device_id + control + req_id + screen_width
 		if (dm->token_len >= 4) {
-			rx_msg->control_data.cfg_request.req_id = safe_strdup(dm->msg_tokens[2]);
-			if (!rx_msg->control_data.cfg_request.req_id) {
-				return -ENOMEM;
-			}
+			rx_msg->control_data.cfg_request.req_id = dm->msg_tokens[2];
 			safe_parse_uint8(dm->msg_tokens[3],
 					 &rx_msg->control_data.cfg_request.screen_width);
 		}
@@ -277,28 +241,19 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		// Format: device_id + control + credential + password
 		if (dm->token_len >= 4) {
 			rx_msg->control_data.credentials.credential =
-				safe_strdup(dm->msg_tokens[2]);
-			rx_msg->control_data.credentials.password = safe_strdup(dm->msg_tokens[3]);
+				dm->msg_tokens[2];
+			rx_msg->control_data.credentials.password = dm->msg_tokens[3];
 			rx_msg->control_data.credentials.country_code = NULL;
-			if (!rx_msg->control_data.credentials.credential ||
-			    !rx_msg->control_data.credentials.password) {
-				return -ENOMEM;
-			}
 		}
 		break;
 	case DASHIO_CONTROL_WIFI:
 		// Format: device_id + control + country_code + credential + password
 		if (dm->token_len >= 5) {
 			rx_msg->control_data.credentials.country_code =
-				safe_strdup(dm->msg_tokens[2]);
+				dm->msg_tokens[2];
 			rx_msg->control_data.credentials.credential =
-				safe_strdup(dm->msg_tokens[3]);
-			rx_msg->control_data.credentials.password = safe_strdup(dm->msg_tokens[4]);
-			if (!rx_msg->control_data.credentials.credential ||
-			    !rx_msg->control_data.credentials.password ||
-			    !rx_msg->control_data.credentials.country_code) {
-				return -ENOMEM;
-			}
+				dm->msg_tokens[3];
+			rx_msg->control_data.credentials.password = dm->msg_tokens[4];
 		}
 		break;
 	case DASHIO_CONTROL_BUTTON:
@@ -328,19 +283,13 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len >= 4) {
 			rx_msg->control_id_hash =
 				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			rx_msg->control_data.text = safe_strdup(dm->msg_tokens[3]);
-			if (!rx_msg->control_data.text) {
-				return -ENOMEM;
-			}
+			rx_msg->control_data.text = dm->msg_tokens[3];
 		}
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
 		// Format: device_id + control + text
 		if (dm->token_len >= 3) {
-			rx_msg->control_data.text = safe_strdup(dm->msg_tokens[2]);
-			if (!rx_msg->control_data.text) {
-				return -ENOMEM;
-			}
+			rx_msg->control_data.text = dm->msg_tokens[2];
 		}
 		break;
 	case DASHIO_CONTROL_SELECTOR:
@@ -359,7 +308,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
 		if (dm->token_len >= 5) {
-			rx_msg->control_data.dashio_data.json_str = safe_strdup(dm->msg_tokens[4]);
+			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
 			rx_msg->control_data.dashio_data.data_message_type =
 				parse_dashio_control(dm->msg_tokens[3]);
 			rx_msg->control_data.dashio_data.data_type =
@@ -442,9 +391,8 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 			dm->message[dm->message_length - 1] =
 				'\0'; // Replace \t with null terminator
 
-			// Ensure tokens array has space
-			if (grow_tokens_array(dm) < 0) {
-				dm->error_state = ENOMEM;
+			if (dm->token_len >= DASHIO_RX_MAX_TOKENS) {
+				dm->error_state = EBADMSG; // More tokens than any DashIO message has
 				return NULL;
 			}
 
@@ -462,8 +410,8 @@ const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *
 
 			// Add final token if there's content
 			if (dm->message_length > dm->last_token_start) {
-				if (grow_tokens_array(dm) < 0) {
-					dm->error_state = ENOMEM;
+				if (dm->token_len >= DASHIO_RX_MAX_TOKENS) {
+					dm->error_state = EBADMSG;
 					return NULL;
 				}
 				dm->msg_tokens[dm->token_len++] =

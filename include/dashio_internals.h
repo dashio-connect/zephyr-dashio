@@ -210,21 +210,27 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
 	ZBUS_LISTENER_DEFINE(_name##_listener, _name##_listener_cb);                               \
 	ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, _name##_listener, 0)
 
-// Structure for incremental message parsing
+/* Most tokens in a received message, e.g. "\t<id>\tWIFI\t<country>\t<ssid>\t<password>\n" has 5 */
+#define DASHIO_RX_MAX_TOKENS 12
+
+/*
+ * A transport's parser for received messages. It collects a message's characters in a buffer from
+ * the rx slab, splitting it into null-terminated tokens in place, and parses a complete message
+ * into completed_msg, whose strings point at the tokens. Nothing else is allocated.
+ */
 typedef struct {
-	char *message;                         // Dynamic buffer for the complete message
-	size_t message_length;                 // Current length of message
-	size_t buffer_capacity;                // Allocated capacity of message buffer
-	char **msg_tokens;                     // Temporary array of token pointers for parsing
-	size_t token_len;                      // Number of tokens parsed
-	size_t tokens_capacity;                // Allocated capacity of tokens array
-	size_t last_token_start;               // Start position of current token being built
-	dashio_controls_t control_type;        // Parsed control type
-	int started;                           // Has message parsing started?
-	int is_complete;                       // Is message complete?
-	int error_state;                       // Error code if parsing failed
-	dashio_rx_msg_t *completed_msg;        // Populated when message is complete
-	dashio_connection_t dashio_connection; // Received connection info
+	char *message;                              // Buffer for the message, from the rx slab
+	size_t message_length;                      // Current length of message
+	size_t buffer_capacity;                     // Size of message buffer
+	char *msg_tokens[DASHIO_RX_MAX_TOKENS];     // The message's tokens, in message buffer
+	size_t token_len;                           // Number of tokens parsed
+	size_t last_token_start;                    // Start position of current token being built
+	dashio_controls_t control_type;             // Parsed control type
+	int started;                                // Has message parsing started?
+	int is_complete;                            // Is message complete?
+	int error_state;                            // Error code if parsing failed
+	dashio_rx_msg_t completed_msg;              // Valid while is_complete, until the next reset
+	dashio_connection_t dashio_connection;      // Received connection info
 } dashio_rx_message_t;
 
 typedef struct {
@@ -252,9 +258,6 @@ uint64_t fnv1a_hash(const char *str, size_t len);
 // get the device_id from hwinfo
 int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len);
 
-// Helper function to safely duplicate a string
-char *safe_strdup(const char *str);
-
 // Helper function to safely copy string data with null termination
 void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len);
 
@@ -273,11 +276,9 @@ int safe_parse_time(const char *str, time_t *result);
 // Initialize a dashio_rx_msg_t structure
 void dashio_rx_msg_init(dashio_rx_msg_t *msg);
 
-// Free all allocated memory in a dashio_rx_msg_t structure (Zephyr-safe)
-void dashio_rx_msg_free(dashio_rx_msg_t *msg);
-
-// Deep copy a dashio_rx_msg_t structure
-int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst);
+// Copy a dashio_rx_msg_t, with the strings it points to copied into strings[strings_size]
+int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *strings,
+		       size_t strings_size);
 
 // Initialize dashio_rx_message_t parser (Zephyr-safe)
 int dashio_rx_message_init(dashio_rx_message_t *dm);

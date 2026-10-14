@@ -187,22 +187,6 @@ int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len)
     return -ENODEV;
 }
 
-// Helper function to safely duplicate a string
-char *safe_strdup(const char *str)
-{
-	if (!str) {
-		return NULL;
-	}
-	size_t len = strlen(str);
-	char *dup = k_malloc(len + 1);
-	if (!dup) {
-		LOG_ERR("Failed to allocate %zu bytes for string duplication", len + 1);
-		return NULL;
-	}
-	memcpy(dup, str, len + 1);
-	return dup;
-}
-
 // Helper function to safely copy string data with null termination
 void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len)
 {
@@ -286,165 +270,74 @@ void dashio_rx_msg_init(dashio_rx_msg_t *msg)
 	dashio_conn_all_init(&msg->dashio_from_connection);
 }
 
-// Free all allocated memory in a dashio_rx_msg_t structure (Zephyr-safe)
-void dashio_rx_msg_free(dashio_rx_msg_t *msg)
+/* The string fields a message of its control type uses. Returns how many, up to 3. */
+static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 {
-	if (!msg) {
-		return;
-	}
-
-	msg->device_id_hash = 0;
-	msg->control_id_hash = 0;
-
-	// Free union members based on control type
 	switch (msg->control_type) {
 	case DASHIO_CONTROL_LOG:
 	case DASHIO_CONTROL_TIME_GRAPH:
 	case DASHIO_CONTROL_MAP:
 	case DASHIO_CONTROL_CLOCK:
-		k_free(msg->control_data.dsm_request.req_id);
-		break;
-
+		fields[0] = &msg->control_data.dsm_request.req_id;
+		return 1;
 	case DASHIO_CONTROL_CONFIG:
 	case DASHIO_CONTROL_CONFIG64:
-		k_free(msg->control_data.cfg_request.req_id);
-		break;
-
+		fields[0] = &msg->control_data.cfg_request.req_id;
+		return 1;
 	case DASHIO_CONTROL_DASHIO:
 	case DASHIO_CONTROL_WIFI:
-		k_free(msg->control_data.credentials.credential);
-		k_free(msg->control_data.credentials.password);
-		break;
-
+		fields[0] = &msg->control_data.credentials.credential;
+		fields[1] = &msg->control_data.credentials.password;
+		fields[2] = &msg->control_data.credentials.country_code;
+		return 3;
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
 	case DASHIO_CONTROL_DEVICE_NAME:
-		k_free(msg->control_data.text);
-		break;
+		fields[0] = &msg->control_data.text;
+		return 1;
 	case DASHIO_CONTROL_DATA:
-		k_free(msg->control_data.dashio_data.json_str);
-		break;
-	// KNOB, SLDR use rx_float_value (no memory to free)
-	// SLCTR uses rx_int_value (no memory to free)
+		fields[0] = &msg->control_data.dashio_data.json_str;
+		return 1;
 	default:
-		break;
+		return 0;
 	}
-
-	// Reset structure
-	dashio_rx_msg_init(msg);
 }
 
-// Deep copy a dashio_rx_msg_t structure
-int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst)
+/*
+ * Copy a message, with the strings it points to copied into strings[strings_size] and its fields
+ * pointing at the copies. -ENOMEM if the strings don't fit.
+ */
+int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *strings,
+		       size_t strings_size)
 {
 	if (!src || !dst) {
 		return -EINVAL;
 	}
+	*dst = *src;
 
-	// Initialize destination
-	dashio_rx_msg_init(dst);
+	char **fields[3];
+	size_t count = rx_msg_string_fields(dst, fields);
+	char *next = strings;
 
-	// Copy basic fields
-	dst->control_type = src->control_type;
+	for (size_t i = 0; i < count; i++) {
+		if (*fields[i] == NULL) {
+			continue;
+		}
+		size_t len = strlen(*fields[i]) + 1;
 
-	int err = dashio_conn_copy(&src->dashio_from_connection, &dst->dashio_from_connection);
-	if (err) {
-		return -ENOMEM;
+		if (len > strings_size - (next - strings)) {
+			LOG_ERR("Received message's strings too long for %zu bytes", strings_size);
+			dashio_rx_msg_init(dst);
+			return -ENOMEM;
+		}
+		memcpy(next, *fields[i], len);
+		*fields[i] = next;
+		next += len;
 	}
-
-	// Copy device_id and control_id
-	dst->device_id_hash = src->device_id_hash;
-	dst->control_id_hash = src->control_id_hash;
-
-	// Copy union data based on control type
-	switch (src->control_type) {
-	case DASHIO_CONTROL_LOG:
-	case DASHIO_CONTROL_TIME_GRAPH:
-	case DASHIO_CONTROL_MAP:
-	case DASHIO_CONTROL_CLOCK:
-		if (src->control_data.dsm_request.req_id) {
-			dst->control_data.dsm_request.req_id =
-				safe_strdup(src->control_data.dsm_request.req_id);
-			if (!dst->control_data.dsm_request.req_id) {
-				goto error;
-			}
-		}
-		dst->control_data.dsm_request.from_time = src->control_data.dsm_request.from_time;
-		break;
-
-	case DASHIO_CONTROL_CONFIG:
-	case DASHIO_CONTROL_CONFIG64:
-		if (src->control_data.cfg_request.req_id) {
-			dst->control_data.cfg_request.req_id =
-				safe_strdup(src->control_data.cfg_request.req_id);
-			if (!dst->control_data.cfg_request.req_id) {
-				goto error;
-			}
-		}
-		dst->control_data.cfg_request.screen_width =
-			src->control_data.cfg_request.screen_width;
-		break;
-
-	case DASHIO_CONTROL_DASHIO:
-	case DASHIO_CONTROL_WIFI:
-		if (src->control_data.credentials.credential) {
-			dst->control_data.credentials.credential =
-				safe_strdup(src->control_data.credentials.credential);
-			if (!dst->control_data.credentials.credential) {
-				goto error;
-			}
-		}
-		if (src->control_data.credentials.password) {
-			dst->control_data.credentials.password =
-				safe_strdup(src->control_data.credentials.password);
-			if (!dst->control_data.credentials.password) {
-				goto error;
-			}
-		}
-		break;
-
-	case DASHIO_CONTROL_TEXT:
-	case DASHIO_CONTROL_COLOR:
-	case DASHIO_CONTROL_DEVICE_NAME:
-		if (src->control_data.text) {
-			dst->control_data.text = safe_strdup(src->control_data.text);
-			if (!dst->control_data.text) {
-				goto error;
-			}
-		}
-		break;
-
-	case DASHIO_CONTROL_KNOB:
-	case DASHIO_CONTROL_SLIDER:
-		dst->control_data.rx_float_value = src->control_data.rx_float_value;
-		break;
-	case DASHIO_CONTROL_SELECTOR:
-		dst->control_data.rx_int_value = src->control_data.rx_int_value;
-		break;
-	case DASHIO_EVENT_MQTT:
-	case DASHIO_EVENT_BLE:
-	case DASHIO_EVENT_NET:
-	case DASHIO_EVENT_WIFI:
-		dst->control_data.dashio_event = src->control_data.dashio_event;
-		break;
-	case DASHIO_CONTROL_DATA:
-		dst->control_data.dashio_data.json_str =
-			safe_strdup(src->control_data.dashio_data.json_str);
-		dst->control_data.dashio_data.data_type = src->control_data.dashio_data.data_type;
-		dst->control_data.dashio_data.data_message_type = src->control_data.dashio_data.data_message_type;
-		break;
-	default:
-		break;
-	}
-
 	return 0;
-
-error:
-	dashio_rx_msg_free(dst);
-	return -ENOMEM;
 }
 
-// Initialize dashio_rx_message_t parser (Zephyr-safe)
+// Initialize dashio_rx_message_t parser
 int dashio_rx_message_init(dashio_rx_message_t *dm)
 {
 	if (!dm) {
@@ -453,19 +346,11 @@ int dashio_rx_message_init(dashio_rx_message_t *dm)
 
 	memset(dm, 0, sizeof(dashio_rx_message_t));
 	dm->control_type = DASHIO_CONTROL_INVALID;
-
-	// Allocate completed message structure
-	dm->completed_msg = k_malloc(sizeof(dashio_rx_msg_t));
-	if (!dm->completed_msg) {
-		LOG_ERR("Failed to allocate dashio_rx_msg_t structure");
-		return -ENOMEM;
-	}
-
-	dashio_rx_msg_init(dm->completed_msg);
+	dashio_rx_msg_init(&dm->completed_msg);
 	return 0;
 }
 
-// Free dashio_message_t parser (Zephyr-safe)
+// Release a parser's message buffer, e.g. when its connection closes
 void dashio_rx_message_free(dashio_rx_message_t *dm)
 {
 	if (!dm) {
@@ -473,13 +358,6 @@ void dashio_rx_message_free(dashio_rx_message_t *dm)
 	}
 
 	dashio_free_rx_message_buffer(dm);
-	k_free(dm->msg_tokens);
-
-	if (dm->completed_msg) {
-		dashio_rx_msg_free(dm->completed_msg);
-		k_free(dm->completed_msg);
-	}
-
 	memset(dm, 0, sizeof(dashio_rx_message_t));
 }
 
@@ -497,11 +375,8 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm)
 	dm->is_complete = 0;
 	dm->error_state = 0;
 
-	if (dm->completed_msg) {
-		dashio_rx_msg_free(dm->completed_msg);
-		dashio_rx_msg_init(dm->completed_msg);
-		dm->completed_msg->dashio_from_connection = dm->dashio_connection;
-	}
+	dashio_rx_msg_init(&dm->completed_msg);
+	dm->completed_msg.dashio_from_connection = dm->dashio_connection;
 }
 
 // Assumes destination is properly setup by caller

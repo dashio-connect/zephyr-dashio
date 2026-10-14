@@ -21,8 +21,6 @@ struct ble_client_holder {
 	atomic_t notify_pending;
 };
 
-extern struct ble_client_holder *ble_clients;
-
 uint8_t max_ble_clients = 1;
 
 // Clean BLE usage example for Zephyr:
@@ -30,7 +28,7 @@ uint8_t max_ble_clients = 1;
 static dashio_rx_message_t ble_parser;
 
 static struct bt_gatt_exchange_params exchange_params;
-struct ble_client_holder *ble_clients = NULL;
+static struct ble_client_holder ble_clients[CONFIG_DASHIO_BLE_MAX_CLIENTS];
 
 static struct k_work adv_work;
 
@@ -140,29 +138,20 @@ static void notify_complete_cb(struct bt_conn *conn, void *user_data)
 
 void initialise_client_holders()
 {
-	if (ble_clients == NULL) {
-		ble_clients = (struct ble_client_holder *)malloc(max_ble_clients *
-								 sizeof(struct ble_client_holder));
-	}
-
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			ble_clients[i].conn = NULL;
-			ble_clients[i].connection_handle = 65535;
-			k_sem_init(&ble_clients[i].notify_sem, 1, 1);
-			atomic_set(&ble_clients[i].notify_pending, 0);
-			ble_clients[i].send_error_ctr = 0;
-		}
+	for (int i = 0; i < max_ble_clients; i++) {
+		ble_clients[i].conn = NULL;
+		ble_clients[i].connection_handle = 65535;
+		k_sem_init(&ble_clients[i].notify_sem, 1, 1);
+		atomic_set(&ble_clients[i].notify_pending, 0);
+		ble_clients[i].send_error_ctr = 0;
 	}
 }
 
 struct ble_client_holder *get_connection(uint16_t conn_handle)
 {
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			if (ble_clients[i].connection_handle == conn_handle) {
-				return &ble_clients[i];
-			}
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].connection_handle == conn_handle) {
+			return &ble_clients[i];
 		}
 	}
 	return NULL;
@@ -172,13 +161,11 @@ uint8_t get_num_connections()
 {
 	uint8_t num_connections = 0;
 	struct bt_conn_info info;
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			if (ble_clients[i].conn &&
-			    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
-			    (info.state == BT_CONN_STATE_CONNECTED)) {
-				num_connections++;
-			}
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn &&
+		    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
+		    (info.state == BT_CONN_STATE_CONNECTED)) {
+			num_connections++;
 		}
 	}
 	return num_connections;
@@ -187,13 +174,11 @@ uint8_t get_num_connections()
 bool has_connection(void)
 {
 	struct bt_conn_info info;
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			if (ble_clients[i].conn &&
-			    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
-			    (info.state == BT_CONN_STATE_CONNECTED)) {
-				return true;
-			}
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn &&
+		    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
+		    (info.state == BT_CONN_STATE_CONNECTED)) {
+			return true;
 		}
 	}
 	return false;
@@ -203,25 +188,23 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn)
 {
 	bool success = false;
 	struct bt_conn_info info;
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) { // Just in case it already exists
-			if (ble_clients[i].connection_handle == conn_handle) {
+	for (int i = 0; i < max_ble_clients; i++) { // Just in case it already exists
+		if (ble_clients[i].connection_handle == conn_handle) {
+			ble_clients[i].conn = conn;
+			success = true;
+			break;
+		}
+	}
+
+	if (!success) { // Find an inactive conn holder and use it
+		for (int i = 0; i < max_ble_clients; i++) {
+			if (!ble_clients[i].conn ||
+			    ((!bt_conn_get_info(ble_clients[i].conn, &info)) &&
+			     (info.state != BT_CONN_STATE_CONNECTED))) {
 				ble_clients[i].conn = conn;
+				ble_clients[i].connection_handle = conn_handle;
 				success = true;
 				break;
-			}
-		}
-
-		if (!success) { // Find an inactive conn holder and use it
-			for (int i = 0; i < max_ble_clients; i++) {
-				if (!ble_clients[i].conn ||
-				    ((!bt_conn_get_info(ble_clients[i].conn, &info)) &&
-				     (info.state != BT_CONN_STATE_CONNECTED))) {
-					ble_clients[i].conn = conn;
-					ble_clients[i].connection_handle = conn_handle;
-					success = true;
-					break;
-				}
 			}
 		}
 	}
@@ -230,17 +213,15 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn)
 
 void set_ble_connection_inactive(struct bt_conn *conn)
 {
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			if (ble_clients[i].conn == conn) {
-				LOG_ERR("BLE Conn Disconnected and inactive for handle: %d",
-					ble_clients[i].connection_handle);
-				ble_clients[i].conn = NULL;
-				ble_clients[i].connection_handle = -1;
-				ble_clients[i].send_error_ctr = 0;
-				per_disconnect_req_starrt_adv = true;
-				break;
-			}
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn == conn) {
+			LOG_ERR("BLE Conn Disconnected and inactive for handle: %d",
+				ble_clients[i].connection_handle);
+			ble_clients[i].conn = NULL;
+			ble_clients[i].connection_handle = -1;
+			ble_clients[i].send_error_ctr = 0;
+			per_disconnect_req_starrt_adv = true;
+			break;
 		}
 	}
 }
@@ -619,7 +600,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 bool ble_client_init(uint8_t max_num_clients)
 {
 
-	max_ble_clients = max_num_clients;
+	max_ble_clients = MIN(max_num_clients, ARRAY_SIZE(ble_clients));
 	initialise_client_holders();
 
 	k_work_init(&adv_work, adv_start_handler);
@@ -738,17 +719,15 @@ static void ble_send_to_all(const char *message, uint16_t message_length)
 {
 	struct bt_conn_info info;
 	uint16_t ble_handle;
-	if (ble_clients != NULL) {
-		for (int i = 0; i < max_ble_clients; i++) {
-			if (ble_clients[i].conn &&
-			    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
-			    (info.state == BT_CONN_STATE_CONNECTED)) {
-				int err = bt_hci_get_conn_handle(ble_clients[i].conn, &ble_handle);
-				if (err) {
-					continue;
-				}
-				ble_send_chunky_message(ble_handle, message, message_length);
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn &&
+		    (!bt_conn_get_info(ble_clients[i].conn, &info)) &&
+		    (info.state == BT_CONN_STATE_CONNECTED)) {
+			int err = bt_hci_get_conn_handle(ble_clients[i].conn, &ble_handle);
+			if (err) {
+				continue;
 			}
+			ble_send_chunky_message(ble_handle, message, message_length);
 		}
 	}
 }

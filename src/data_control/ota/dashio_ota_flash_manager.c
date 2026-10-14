@@ -647,13 +647,13 @@ bool compare_version(const char *version_str)
 
 	uint8_t major = 0, minor = 0, patch = 0, tweak = 0;
 
+	char str_copy[32]; // A copy to split: "major.minor.patch+tweak"
 	size_t len = strlen(version_str);
-	char *str_copy = k_malloc(len + 1);
-	if (str_copy != NULL) {
-		memcpy(str_copy, version_str, len + 1);
-	} else {
+
+	if (len >= sizeof(str_copy)) {
 		return false;
 	}
+	memcpy(str_copy, version_str, len + 1);
 
 	bool result = false;
 	char *saveptr;
@@ -703,7 +703,6 @@ bool compare_version(const char *version_str)
 	}
 
 cleanup:
-	k_free(str_copy);
 	return result;
 }
 

@@ -6,7 +6,7 @@
 
 #include <dashio_connection_manager.h>
 #include <dashio_rx_msg_parser.h>
-#include <zephyr/kernel.h>   // For k_malloc, k_free, k_strdup, etc.
+#include <zephyr/kernel.h>
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
 #include <dashio.h>
@@ -37,14 +37,19 @@ LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
 K_THREAD_STACK_DEFINE(dcm_stack_area, CONFIG_DASHIO_DCM_STACK_SIZE);
 
-static dashio_rx_msg_t msg_pool[DCM_RX_QUEUE_SIZE];
-static bool msg_pool_used[DCM_RX_QUEUE_SIZE] = {false};
+/*
+ * A received message waiting for the DCM thread, with its own copies of the strings it points to,
+ * so the transport's parser can take the next message at once.
+ */
+struct dcm_msg {
+	dashio_rx_msg_t msg;
+	char strings[CONFIG_DASHIO_RX_STRINGS_SIZE];
+};
 
-// Mutex to protect the message pool allocation
-K_MUTEX_DEFINE(msg_pool_mutex);
+K_MEM_SLAB_DEFINE_STATIC(dcm_msg_slab, sizeof(struct dcm_msg), DCM_RX_QUEUE_SIZE, 4);
 
-// Queue holds indices into the message pool, not the messages themselves
-K_MSGQ_DEFINE(dcm_rx_queue, sizeof(int), DCM_RX_QUEUE_SIZE, 4);
+// Queue of received messages for the DCM thread, as many as the slab holds
+K_MSGQ_DEFINE(dcm_rx_queue, sizeof(struct dcm_msg *), DCM_RX_QUEUE_SIZE, 4);
 
 static k_tid_t dcm_tid = 0;
 struct k_thread dcm_thread_data;
@@ -102,82 +107,35 @@ uint16_t find_msg_handler_id(dashio_controls_t control_type, uint64_t control_id
 	return 0xFFFF; // Not found
 }
 
-// Free a message slot back to the pool
-static void free_msg_slot(int slot_index)
-{
-	if (slot_index < 0 || slot_index >= DCM_RX_QUEUE_SIZE) {
-		return;
-	}
-
-	k_mutex_lock(&msg_pool_mutex, K_FOREVER);
-
-	// Free any dynamic memory in the message
-	dashio_rx_msg_free(&msg_pool[slot_index]);
-
-	// Mark slot as available
-	msg_pool_used[slot_index] = false;
-
-	k_mutex_unlock(&msg_pool_mutex);
-}
-
-// Allocate a message slot from the pool
-static int allocate_msg_slot(void)
-{
-	k_mutex_lock(&msg_pool_mutex, K_FOREVER);
-
-	for (int i = 0; i < DCM_RX_QUEUE_SIZE; i++) {
-		if (!msg_pool_used[i]) {
-			msg_pool_used[i] = true;
-			k_mutex_unlock(&msg_pool_mutex);
-			return i;
-		}
-	}
-
-	k_mutex_unlock(&msg_pool_mutex);
-	return -1; // No free slots
-}
-
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 {
-	// Allocate a slot from the message pool
-	int slot_index = allocate_msg_slot();
-	if (slot_index < 0) {
-		return -ENOMEM; // No free slots available
-	}
+	struct dcm_msg *dcm_msg;
 
-	// Initialize the message in the allocated slot
-	dashio_rx_msg_init(&msg_pool[slot_index]);
-
-	// Copy directly into the pool
-	int copy_ret = dashio_rx_msg_copy(dashio_message, &msg_pool[slot_index]);
-	if (copy_ret != 0) {
-		free_msg_slot(slot_index);
-		return copy_ret;
+	if (k_mem_slab_alloc(&dcm_msg_slab, (void **)&dcm_msg, K_NO_WAIT) != 0) {
+		return -ENOMEM; // DCM_RX_QUEUE_SIZE messages already waiting
 	}
+	int err = dashio_rx_msg_copy(dashio_message, &dcm_msg->msg, dcm_msg->strings,
+				     sizeof(dcm_msg->strings));
 
-	// Put only the index into the queue
-	int ret = k_msgq_put(&dcm_rx_queue, &slot_index, K_MSEC(500));
-	if (ret != 0) {
-		// Send failed - free the slot
-		free_msg_slot(slot_index);
+	if (err == 0) {
+		err = k_msgq_put(&dcm_rx_queue, &dcm_msg, K_MSEC(500));
 	}
-	return ret;
+	if (err != 0) {
+		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
+	}
+	return err;
 }
 
 // Function to receive messages from the queue
-int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
+static int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
 {
-	int slot_index;
+	struct dcm_msg *dcm_msg;
+	int ret = k_msgq_get(&dcm_rx_queue, &dcm_msg, timeout);
 
-	// Get the index from the queue
-	int ret = k_msgq_get(&dcm_rx_queue, &slot_index, timeout);
-	if (ret != 0) {
-		return ret;
+	if (ret == 0) {
+		*msg = &dcm_msg->msg;
 	}
-
-	// Return pointer to the message in the pool
-	*msg = &msg_pool[slot_index];
-	return 0;
+	return ret;
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
@@ -575,11 +533,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 }
 
 // Function to free the message after processing
-void free_received_msg(dashio_rx_msg_t *msg)
+static void free_received_msg(dashio_rx_msg_t *msg)
 {
-	// Calculate the slot index from the message pointer
-	int slot_index = msg - msg_pool;
-	free_msg_slot(slot_index);
+	k_mem_slab_free(&dcm_msg_slab, CONTAINER_OF(msg, struct dcm_msg, msg));
 }
 
 void dcm_task_function(void *p1, void *p2, void *p3)
