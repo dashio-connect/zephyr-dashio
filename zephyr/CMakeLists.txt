@@ -110,6 +110,9 @@ if(CONFIG_DASHIO)
             ../src/ble/dashio_ble_peripheral.c
             ../src/ble/ble_power.c
         )
+        zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_LED
+            ../src/ble/dashio_ble_led.c
+        )
     endif()
     if(CONFIG_DASHIO_CHART)
         zephyr_library_sources(

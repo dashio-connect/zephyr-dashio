@@ -259,6 +259,24 @@ if DASHIO
 			default 2048
 			help
 				BLE thread stack size.
+
+		config DASHIO_BLE_LED
+			bool "Show BLE connections and traffic on the board's ble-led"
+			default y
+			depends on $(dt_alias_enabled,ble-led)
+			select GPIO
+			help
+				Lights the LED the board's devicetree calls ble-led while a BLE
+				client is connected, and flicks it the other way for each message
+				sent or received. Not available on boards without a ble-led alias.
+
+		config DASHIO_BLE_LED_FLICK_MS
+			int "BLE LED flick time (ms)"
+			default 50
+			depends on DASHIO_BLE_LED
+			help
+				How long the LED shows each message, and the gap before it can
+				show another.
 	endif
 
 	# Base networking support
