@@ -136,6 +136,16 @@ if DASHIO
 			strings: text, credentials and request IDs. A message whose strings are
 			longer is dropped, with an error logged.
 
+	config DASHIO_RX_BUF_COUNT
+		int "Messages being received at once"
+		default 2
+		range 1 16
+		help
+			Buffers for messages part way through being received, shared by all
+			connections. A connection holds one from a message's first character to
+			its end. Each is 1 KB, plus a base64 OTA chunk with DASHIO_DATA_OTA. A
+			message that finds none free is dropped, with an error logged.
+
 	config DASHIO_MAX_NUMBER_CONTROLS
 		int "Max number of controls"
 		default 30

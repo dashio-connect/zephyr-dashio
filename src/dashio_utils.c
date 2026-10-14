@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <zephyr/sys/reboot.h>
+#include <zephyr/sys/timeutil.h>
 
 LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -100,23 +101,35 @@ uint64_t fnv1a_hash(const char *str, size_t len)
  */
 time_t parse_iso8601_utc(const char *timestamp)
 {
-	if (!timestamp || timestamp[19] != 'Z') {
-		return (time_t)-1; // Invalid format
+	static const char form[] = "dddd-dd-ddTdd:dd:dd"; // Then e.g. "Z" or ".123Z", taken as UTC
+	int d[14];
+	int n = 0;
+
+	if (!timestamp || strlen(timestamp) < sizeof(form) - 1) {
+		return (time_t)-1;
+	}
+	for (size_t i = 0; i < sizeof(form) - 1; i++) {
+		if (form[i] != 'd') {
+			if (timestamp[i] != form[i]) {
+				return (time_t)-1;
+			}
+		} else if (timestamp[i] < '0' || timestamp[i] > '9') {
+			return (time_t)-1;
+		} else {
+			d[n++] = timestamp[i] - '0';
+		}
 	}
 
-	struct tm tm = {0};
+	struct tm tm = {
+		.tm_year = d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3] - 1900,
+		.tm_mon = d[4] * 10 + d[5] - 1,
+		.tm_mday = d[6] * 10 + d[7],
+		.tm_hour = d[8] * 10 + d[9],
+		.tm_min = d[10] * 10 + d[11],
+		.tm_sec = d[12] * 10 + d[13],
+	};
 
-	// Manual substring parsing
-	tm.tm_year = (timestamp[0] - '0') * 1000 + (timestamp[1] - '0') * 100 +
-		     (timestamp[2] - '0') * 10 + (timestamp[3] - '0') - 1900;
-	tm.tm_mon = (timestamp[5] - '0') * 10 + (timestamp[6] - '0') - 1;
-	tm.tm_mday = (timestamp[8] - '0') * 10 + (timestamp[9] - '0');
-	tm.tm_hour = (timestamp[11] - '0') * 10 + (timestamp[12] - '0');
-	tm.tm_min = (timestamp[14] - '0') * 10 + (timestamp[15] - '0');
-	tm.tm_sec = (timestamp[17] - '0') * 10 + (timestamp[18] - '0');
-	tm.tm_isdst = 0;
-
-	return mktime(&tm); // Safe since system is UTC
+	return timeutil_timegm(&tm);
 }
 
 // // get the 12 character device_id from hwinfo
@@ -207,7 +220,7 @@ int safe_parse_int(const char *str, int *result)
 	}
 	char *endptr;
 	long val = strtol(str, &endptr, 10);
-	if (*endptr != '\0' || val < INT_MIN || val > INT_MAX) {
+	if (endptr == str || *endptr != '\0' || val < INT_MIN || val > INT_MAX) {
 		return -1;
 	}
 	*result = (int)val;
@@ -222,7 +235,7 @@ int safe_parse_float(const char *str, float *result)
 	}
 	char *endptr;
 	float val = strtof(str, &endptr);
-	if (*endptr != '\0') {
+	if (endptr == str || *endptr != '\0') {
 		return -1;
 	}
 	*result = val;
@@ -237,7 +250,7 @@ int safe_parse_uint8(const char *str, uint8_t *result)
 	}
 	char *endptr;
 	long val = strtol(str, &endptr, 10);
-	if (*endptr != '\0' || val < 0 || val > 255) {
+	if (endptr == str || *endptr != '\0' || val < 0 || val > 255) {
 		return -1;
 	}
 	*result = (uint8_t)val;
@@ -252,7 +265,7 @@ int safe_parse_time(const char *str, time_t *result)
 	}
 	char *endptr;
 	long long val = strtoll(str, &endptr, 10);
-	if (*endptr != '\0') {
+	if (endptr == str || *endptr != '\0') {
 		return -1;
 	}
 	*result = (time_t)val;
@@ -335,48 +348,6 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *s
 		next += len;
 	}
 	return 0;
-}
-
-// Initialize dashio_rx_message_t parser
-int dashio_rx_message_init(dashio_rx_message_t *dm)
-{
-	if (!dm) {
-		return -EINVAL;
-	}
-
-	memset(dm, 0, sizeof(dashio_rx_message_t));
-	dm->control_type = DASHIO_CONTROL_INVALID;
-	dashio_rx_msg_init(&dm->completed_msg);
-	return 0;
-}
-
-// Release a parser's message buffer, e.g. when its connection closes
-void dashio_rx_message_free(dashio_rx_message_t *dm)
-{
-	if (!dm) {
-		return;
-	}
-
-	dashio_free_rx_message_buffer(dm);
-	memset(dm, 0, sizeof(dashio_rx_message_t));
-}
-
-// Reset parser for next message
-void dashio_rx_message_reset(dashio_rx_message_t *dm)
-{
-	if (!dm) {
-		return;
-	}
-	dm->message_length = 0;
-	dm->token_len = 0;
-	dm->last_token_start = 0;
-	dm->control_type = DASHIO_CONTROL_INVALID;
-	dm->started = 0;
-	dm->is_complete = 0;
-	dm->error_state = 0;
-
-	dashio_rx_msg_init(&dm->completed_msg);
-	dm->completed_msg.dashio_from_connection = dm->dashio_connection;
 }
 
 // Assumes destination is properly setup by caller

@@ -20,154 +20,24 @@
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
 #define DASHIO_RX_BASE_SIZE 1024
-// Message buffer memory slab
 #if defined(CONFIG_DASHIO_DATA_OTA)
-    // Base message (1024) + base64 encoded OTA chunk
-	#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
-	// 4-byte align
-    #define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
+/* Base message + base64 encoded OTA chunk, 4-byte aligned */
+#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
+#define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
 #else
-    #define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
+#define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
 #endif
 
-// One buffer per parser: BLE and MQTT have one each, and TCP one per client
-#define DASHIO_RX_MESSAGE_BUFFER_COUNT                                                             \
-	(IS_ENABLED(CONFIG_DASHIO_BLE) +                                                           \
-	 COND_CODE_1(CONFIG_DASHIO_TCP, (CONFIG_DASHIO_TCP_MAX_CLIENTS), (0)) +                    \
-	 IS_ENABLED(CONFIG_DASHIO_MQTT))
+/* Shared by the parsers: each holds one only while a message is part way through */
+#define DASHIO_RX_MESSAGE_BUFFER_COUNT CONFIG_DASHIO_RX_BUF_COUNT
 
-
-// Manually define slab buffer in SPIRAM
 #if defined(CONFIG_ESP_SPIRAM)
-static uint8_t dashio_rx_message_slab_buffer[DASHIO_RX_MESSAGE_BUFFER_SIZE * DASHIO_RX_MESSAGE_BUFFER_COUNT]
-    __attribute__((section(".ext_ram.bss")))
-    __aligned(4);
-
-// Define slab using the SPIRAM buffer
-static struct k_mem_slab dashio_rx_message_slab;
-
-// Initialize in your init function
-int dashio_rx_message_pool_init(void)
-{
-    k_mem_slab_init(&dashio_rx_message_slab,
-                    dashio_rx_message_slab_buffer,
-                    DASHIO_RX_MESSAGE_BUFFER_SIZE,
-                    DASHIO_RX_MESSAGE_BUFFER_COUNT);
-
-    LOG_INF("Message slab initialized in SPIRAM: %d buffers of %d bytes",
-            DASHIO_RX_MESSAGE_BUFFER_COUNT, DASHIO_RX_MESSAGE_BUFFER_SIZE);
-
-    return 0;
-}
+K_MEM_SLAB_DEFINE_IN_SECT_STATIC(dashio_rx_message_slab, Z_GENERIC_SECTION(.ext_ram.bss),
+				 DASHIO_RX_MESSAGE_BUFFER_SIZE, DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
 #else
-// Non-ESP32: use standard static definition
-K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab,
-                         DASHIO_RX_MESSAGE_BUFFER_SIZE,
-                         DASHIO_RX_MESSAGE_BUFFER_COUNT,
-                         4);
-
-int dashio_rx_message_pool_init(void)
-{
-    LOG_INF("Message slab initialized in internal RAM");
-    return 0;
-}
+K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab, DASHIO_RX_MESSAGE_BUFFER_SIZE,
+			 DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
 #endif
-
-// Allocate from pool
-void *dashio_rx_message_buffer_alloc(void)
-{
-    void *buffer;
-    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, &buffer, K_NO_WAIT);
-
-    if (ret != 0) {
-        LOG_ERR("Message buffer pool exhausted");
-        return NULL;
-    }
-
-    return buffer;
-}
-
-// Free back to pool
-void dashio_rx_message_buffer_free(void *buffer)
-{
-    if (buffer) {
-        k_mem_slab_free(&dashio_rx_message_slab, buffer);
-    }
-}
-
-void dashio_rx_message_buffer_stats(void)
-{
-    LOG_INF("Message buffer pool: %d blocks of %d bytes (%d KB total)",
-            DASHIO_RX_MESSAGE_BUFFER_COUNT,
-            DASHIO_RX_MESSAGE_BUFFER_SIZE,
-            (DASHIO_RX_MESSAGE_BUFFER_SIZE * DASHIO_RX_MESSAGE_BUFFER_COUNT) / 1024);
-}
-
-// Get the completed dashio_rx_msg_t
-const dashio_rx_msg_t *dashio_get_completed_rx_msg(const dashio_rx_message_t *dm)
-{
-	if (!dm || !dm->is_complete) {
-		return NULL;
-	}
-	return &dm->completed_msg;
-}
-
-static int grow_dashio_message_buffer(dashio_rx_message_t *dm, size_t required_size)
-{
-    if (!dm) {
-        return -1;
-    }
-
-    if (required_size <= dm->buffer_capacity && dm->message != NULL) {
-        return 0;  // Already large enough and allocated
-    }
-
-    // Check if requested size exceeds slab block size
-    if (required_size > DASHIO_RX_MESSAGE_BUFFER_SIZE) {
-        LOG_ERR("Message size %zu exceeds maximum buffer size %d",
-                required_size, DASHIO_RX_MESSAGE_BUFFER_SIZE);
-        return -EMSGSIZE;
-    }
-
-    // If already at max capacity, nothing to do
-    if (dm->buffer_capacity >= DASHIO_RX_MESSAGE_BUFFER_SIZE && dm->message != NULL) {
-        return 0;
-    }
-
-    // Allocate new buffer from slab
-    char *new_buffer;
-    int ret = k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&new_buffer, K_NO_WAIT);
-    if (ret != 0) {
-        LOG_ERR("Failed to allocate message buffer from pool");
-        return -ENOMEM;
-    }
-
-    // Copy existing data if buffer was previously allocated AND has data
-    if (dm->buffer_capacity > 0 && dm->message != NULL && dm->message_length > 0) {
-        memcpy(new_buffer, dm->message, dm->message_length);
-
-        // Only free if it was from our slab (capacity == DASHIO_RX_MESSAGE_BUFFER_SIZE)
-        if (dm->buffer_capacity == DASHIO_RX_MESSAGE_BUFFER_SIZE) {
-            k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
-        }
-    }
-
-    dm->message = new_buffer;
-    dm->buffer_capacity = DASHIO_RX_MESSAGE_BUFFER_SIZE;
-
-    return 0;
-}
-
-// Helper function to free message buffer
-void dashio_free_rx_message_buffer(dashio_rx_message_t *dm)
-{
-    if (dm && dm->message) {
-        k_mem_slab_free(&dashio_rx_message_slab, (void *)dm->message);
-        dm->message = NULL;
-        dm->buffer_capacity = 0;
-        dm->message_length = 0;
-    }
-}
 
 // Parse tokens into dashio_rx_msg_t structure
 static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
@@ -178,14 +48,21 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 
 	/* String fields point at the tokens in dm->message: no copies */
 	dashio_rx_msg_t *rx_msg = &dm->completed_msg;
-	rx_msg->control_type = dm->control_type;
+
+	dashio_rx_msg_init(rx_msg);
 	rx_msg->dashio_from_connection = dm->dashio_connection;
 
 	if (dm->token_len == 0) {
 		return -EBADMSG;
 	}
+	// A WHO has one token, "WHO"; the control is otherwise the second token, after the device ID
+	rx_msg->control_type = parse_dashio_control(dm->msg_tokens[(dm->token_len == 1) ? 0 : 1]);
+	if (rx_msg->control_type == DASHIO_CONTROL_INVALID) {
+		return -ENOTSUP;
+	}
+
 	// Handle WHO message (single token)
-	if (dm->token_len == 1 && dm->control_type == DASHIO_CONTROL_WHO) {
+	if (dm->token_len == 1 && rx_msg->control_type == DASHIO_CONTROL_WHO) {
 		return 0; // WHO message is complete with just control type
 	}
 
@@ -195,12 +72,12 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	}
 
 	// First token is device_id (except for WHO)
-	if (dm->control_type != DASHIO_CONTROL_WHO) {
+	if (rx_msg->control_type != DASHIO_CONTROL_WHO) {
 		rx_msg->device_id_hash = fnv1a_hash(dm->msg_tokens[0], strlen(dm->msg_tokens[0]));
 	}
 
 	// Parse based on control type and token structure
-	switch (dm->control_type) {
+	switch (rx_msg->control_type) {
 	case DASHIO_CONTROL_WHO:
 		// Already handled above
 		break;
@@ -212,118 +89,131 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_TIME_GRAPH:
 	case DASHIO_CONTROL_MAP:
 		// Format: device_id + control + control_id + req_id + timestamp
-		if (dm->token_len >= 5) {
-			rx_msg->control_id_hash =
-				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[3];
-			rx_msg->control_data.dsm_request.from_time =
-				parse_iso8601_utc(dm->msg_tokens[4]);
+		if (dm->token_len < 5) {
+			return -EBADMSG;
 		}
+		rx_msg->control_id_hash =
+			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[3];
+		rx_msg->control_data.dsm_request.from_time =
+			parse_iso8601_utc(dm->msg_tokens[4]);
 		break;
 	case DASHIO_CONTROL_CLOCK:
 		// Format: device_id + control + req_id + timestamp, or from the Dash server,
 		// device_id + control + epoch seconds
+		if (dm->token_len < 3) {
+			return -EBADMSG;
+		}
 		if (dm->token_len >= 4) {
 			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[2];
-			safe_parse_time(dm->msg_tokens[3],
-					&rx_msg->control_data.dsm_request.from_time);
-		} else if (dm->token_len == 3) {
-			safe_parse_time(dm->msg_tokens[2],
-					&rx_msg->control_data.dsm_request.from_time);
+		}
+		if (safe_parse_time(dm->msg_tokens[dm->token_len >= 4 ? 3 : 2],
+				    &rx_msg->control_data.dsm_request.from_time) < 0) {
+			return -EBADMSG;
 		}
 		break;
 	case DASHIO_CONTROL_CONFIG:
 	case DASHIO_CONTROL_CONFIG64:
-		// Format: device_id + control + req_id + screen_width
+		// Format: device_id + control + req_id [+ screen_width]
+		if (dm->token_len < 3) {
+			return -EBADMSG;
+		}
+		rx_msg->control_data.cfg_request.req_id = dm->msg_tokens[2];
 		if (dm->token_len >= 4) {
-			rx_msg->control_data.cfg_request.req_id = dm->msg_tokens[2];
-			safe_parse_uint8(dm->msg_tokens[3],
-					 &rx_msg->control_data.cfg_request.screen_width);
+			(void)safe_parse_uint8(dm->msg_tokens[3],
+					       &rx_msg->control_data.cfg_request.screen_width);
 		}
 		break;
 	case DASHIO_CONTROL_DASHIO:
 		// Format: device_id + control + credential + password
-		if (dm->token_len >= 4) {
-			rx_msg->control_data.credentials.credential =
-				dm->msg_tokens[2];
-			rx_msg->control_data.credentials.password = dm->msg_tokens[3];
-			rx_msg->control_data.credentials.country_code = NULL;
+		if (dm->token_len < 4) {
+			return -EBADMSG;
 		}
+		rx_msg->control_data.credentials.credential =
+			dm->msg_tokens[2];
+		rx_msg->control_data.credentials.password = dm->msg_tokens[3];
+		rx_msg->control_data.credentials.country_code = NULL;
 		break;
 	case DASHIO_CONTROL_WIFI:
 		// Format: device_id + control + country_code + credential + password
-		if (dm->token_len >= 5) {
-			rx_msg->control_data.credentials.country_code =
-				dm->msg_tokens[2];
-			rx_msg->control_data.credentials.credential =
-				dm->msg_tokens[3];
-			rx_msg->control_data.credentials.password = dm->msg_tokens[4];
+		if (dm->token_len < 5) {
+			return -EBADMSG;
 		}
+		rx_msg->control_data.credentials.country_code =
+			dm->msg_tokens[2];
+		rx_msg->control_data.credentials.credential =
+			dm->msg_tokens[3];
+		rx_msg->control_data.credentials.password = dm->msg_tokens[4];
 		break;
 	case DASHIO_CONTROL_BUTTON:
 	case DASHIO_CONTROL_MENU:
 	case DASHIO_CONTROL_BUTTON_GROUP:
 		// Format: device_id + control + control_id
-		if (dm->token_len >= 3) {
-			rx_msg->control_id_hash =
-				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		if (dm->token_len < 3) {
+			return -EBADMSG;
 		}
+		rx_msg->control_id_hash =
+			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
 		break;
 	case DASHIO_CONTROL_KNOB:
 	case DASHIO_CONTROL_SLIDER:
 		// Format: device_id + control + control_id + value
-		if (dm->token_len >= 4) {
-			rx_msg->control_id_hash =
-				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			if (safe_parse_float(dm->msg_tokens[3],
-					     &rx_msg->control_data.rx_float_value) < 0) {
-				return -EBADMSG;
-			}
+		if (dm->token_len < 4) {
+			return -EBADMSG;
+		}
+		rx_msg->control_id_hash =
+			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		if (safe_parse_float(dm->msg_tokens[3],
+				     &rx_msg->control_data.rx_float_value) < 0) {
+			return -EBADMSG;
 		}
 		break;
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
 		// Format: device_id + control + control_id + text
-		if (dm->token_len >= 4) {
-			rx_msg->control_id_hash =
-				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			rx_msg->control_data.text = dm->msg_tokens[3];
+		if (dm->token_len < 4) {
+			return -EBADMSG;
 		}
+		rx_msg->control_id_hash =
+			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		rx_msg->control_data.text = dm->msg_tokens[3];
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
 		// Format: device_id + control + text
-		if (dm->token_len >= 3) {
-			rx_msg->control_data.text = dm->msg_tokens[2];
+		if (dm->token_len < 3) {
+			return -EBADMSG;
 		}
+		rx_msg->control_data.text = dm->msg_tokens[2];
 		break;
 	case DASHIO_CONTROL_SELECTOR:
 		// Format: device_id + control + control_id + value
-		if (dm->token_len >= 4) {
-			rx_msg->control_id_hash =
-				fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
-			if (safe_parse_int(dm->msg_tokens[3], &rx_msg->control_data.rx_int_value) <
-			    0) {
-				return -EBADMSG;
-			}
+		if (dm->token_len < 4) {
+			return -EBADMSG;
+		}
+		rx_msg->control_id_hash =
+			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		if (safe_parse_int(dm->msg_tokens[3], &rx_msg->control_data.rx_int_value) <
+		    0) {
+			return -EBADMSG;
 		}
 		break;
 	case DASHIO_CONTROL_DATA: {
 		//       0              1             2             3            4        5
 		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
 		rx_msg->control_id_hash = 0;
-		if (dm->token_len >= 4) { // e.g. "\t<id>\tDATA\tSDU\tACK\n" has no JSON
-			rx_msg->control_data.dashio_data.data_message_type =
-				parse_dashio_control(dm->msg_tokens[3]);
-			rx_msg->control_data.dashio_data.data_type =
-				parse_dashio_control(dm->msg_tokens[2]);
+		if (dm->token_len < 4) { // e.g. "\t<id>\tDATA\tSDU\tACK\n" has no JSON
+			return -EBADMSG;
 		}
+		rx_msg->control_data.dashio_data.data_message_type =
+			parse_dashio_control(dm->msg_tokens[3]);
+		rx_msg->control_data.dashio_data.data_type = parse_dashio_control(dm->msg_tokens[2]);
 		if (dm->token_len >= 5) {
 			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
 		}
 		if (dm->token_len > 5) {
 			if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
-				ssize_t len_added = base64_add_to_data_control_buffer(
-				 	dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
+				base64_add_to_data_control_buffer(dm->msg_tokens[5],
+								  strlen(dm->msg_tokens[5]));
 			} else {
 				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
 			}
@@ -336,115 +226,114 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	return 0;
 }
 
-// Process incoming fragment and update message parsing
-// Returns: pointer to next unprocessed part of fragment if message complete,
-//          NULL if fragment completely processed but message incomplete,
-//          NULL on error (check dm->error_state and errno)
-const char *dashio_message_append_fragment(dashio_rx_message_t *dm, const char *fragment,
-					   size_t fragment_len)
+void dashio_rx_message_init(dashio_rx_message_t *dm)
 {
-	if (!dm || !fragment) {
-		if (dm) {
-			dm->error_state = EINVAL;
-		}
-		return NULL;
+	memset(dm, 0, sizeof(*dm));
+}
+
+void dashio_rx_message_reset(dashio_rx_message_t *dm)
+{
+	dm->message_length = 0;
+	dm->token_len = 0;
+	dm->last_token_start = 0;
+	dm->discarding = false;
+}
+
+void dashio_rx_message_free(dashio_rx_message_t *dm)
+{
+	if (dm->message != NULL) {
+		k_mem_slab_free(&dashio_rx_message_slab, dm->message);
+		dm->message = NULL;
 	}
+	dashio_rx_message_reset(dm);
+}
 
-	// Clear error states at start
-	dm->error_state = 0;
+/* Drop the message being received, up to its '\n', at ch */
+static void discard_message(dashio_rx_message_t *dm, char ch, int err)
+{
+	LOG_WRN("Received message dropped: %d", err);
+	dashio_rx_message_reset(dm);
+	dm->discarding = (ch != '\n');
+}
 
-	if (fragment_len == 0) {
-		return dm->is_complete ? fragment : NULL;
+/* End the token being received, at the '\t' or '\n' just stored at the end of the buffer */
+static int end_token(dashio_rx_message_t *dm)
+{
+	if (dm->token_len >= DASHIO_RX_MAX_TOKENS) {
+		return -EBADMSG; // More tokens than any DashIO message has
 	}
+	dm->message[dm->message_length - 1] = '\0';
+	dm->msg_tokens[dm->token_len++] = dm->message + dm->last_token_start;
+	dm->last_token_start = dm->message_length;
+	return 0;
+}
 
-	// Process each character in the fragment
-	for (size_t i = 0; i < fragment_len; i++) {
-		char ch = fragment[i];
-		// If we have a completed message, we shouldn't be processing more characters
-		// This handles the case where multiple messages are in one fragment
-		if (dm->is_complete) {
-			// Return pointer to remaining unprocessed data
-			return fragment + i;
-		}
+/* A message has ended: parse it and hand it to the DCM. Returns 1 if it was handed on. */
+static int end_message(dashio_rx_message_t *dm)
+{
+	int err;
 
-		// Ensure we have enough space in message buffer
-		if (grow_dashio_message_buffer(dm, dm->message_length) < 0) {
-			dm->error_state = ENOMEM;
-			return NULL;
-		}
+	if (dm->message_length == 1) {
+		return 0; // A blank line
+	}
+	err = end_token(dm);
+	if (err == 0) {
+		err = parse_tokens_to_rx_msg(dm);
+	}
+	if (err == 0) {
+		err = send_rx_msg_to_dcm(&dm->completed_msg);
+	}
+	if (err < 0) {
+		LOG_WRN("Received message dropped: %d", err);
+		return 0;
+	}
+	return 1;
+}
 
-		// Handle start of message - must begin with \t
-		if (!dm->started) {
-			if (ch != '\t') {
-				dm->error_state = EBADMSG;
-				return NULL; // Invalid format - must start with tab
+int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len)
+{
+	int handed_on = 0;
+
+	for (size_t i = 0; i < len; i++) {
+		char ch = data[i];
+
+		if (dm->discarding) {
+			if (ch == '\n') {
+				dashio_rx_message_reset(dm);
 			}
-			dm->started = 1;
 			continue;
 		}
-
-		// TODO: Deal with DATA from the data control.
-		// Need to check if control type is data
-		// and if we are at the data part of the
-		// message.
-
-		// Add character to buffer
+		if (dm->message_length == 0 && ch == '\t') {
+			continue; // A message starts with a tab: tokens are between tabs
+		}
+		if (dm->message == NULL &&
+		    k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&dm->message, K_NO_WAIT) != 0) {
+			LOG_ERR("No rx buffer");
+			discard_message(dm, ch, -ENOMEM);
+			continue;
+		}
+		if (dm->message_length >= DASHIO_RX_MESSAGE_BUFFER_SIZE) {
+			discard_message(dm, ch, -EMSGSIZE);
+			continue;
+		}
 		dm->message[dm->message_length++] = ch;
 
-		// Process special characters
 		if (ch == '\t') {
-			// Complete current token
-			dm->message[dm->message_length - 1] =
-				'\0'; // Replace \t with null terminator
-
-			if (dm->token_len >= DASHIO_RX_MAX_TOKENS) {
-				dm->error_state = EBADMSG; // More tokens than any DashIO message has
-				return NULL;
+			if (end_token(dm) < 0) {
+				discard_message(dm, ch, -EBADMSG);
 			}
-
-			// Add pointer to completed token
-			dm->msg_tokens[dm->token_len++] = dm->message + dm->last_token_start;
-
-			// Start next token
-			dm->last_token_start = dm->message_length;
-
 		} else if (ch == '\n') {
-			// Message is complete
-			dm->message[dm->message_length - 1] =
-				'\0'; // Replace \n with null terminator
-			dm->is_complete = 1;
-
-			// Add final token if there's content
-			if (dm->message_length > dm->last_token_start) {
-				if (dm->token_len >= DASHIO_RX_MAX_TOKENS) {
-					dm->error_state = EBADMSG;
-					return NULL;
-				}
-				dm->msg_tokens[dm->token_len++] =
-					dm->message + dm->last_token_start;
-				if (dm->token_len == 1) {
-					// Only one token so it should be a WHO
-					dm->control_type = parse_dashio_control(dm->msg_tokens[0]);
-				} else if (dm->token_len > 1) {
-					// Second token should be the control
-					dm->control_type = parse_dashio_control(dm->msg_tokens[1]);
-				}
-				// Parse tokens into dashio_rx_msg_t structure
-				if (parse_tokens_to_rx_msg(dm) < 0) {
-					dm->error_state = EBADMSG;
-					return NULL;
-				}
+			if (dm->message_length >= 2 && dm->message[dm->message_length - 2] == '\r') {
+				dm->message[--dm->message_length - 1] = '\n';
 			}
-			// Return pointer to next character in fragment (or end of string)
-			return fragment + i + 1;
+			handed_on += end_message(dm);
+			dashio_rx_message_reset(dm);
 		}
 	}
-
-	// Null-terminate current message buffer
-	if (dm->message && dm->message_length < dm->buffer_capacity) {
-		dm->message[dm->message_length] = '\0';
+	if (dm->message_length == 0 && dm->message != NULL) {
+		/* Between messages: give the buffer back for other connections */
+		k_mem_slab_free(&dashio_rx_message_slab, dm->message);
+		dm->message = NULL;
 	}
-
-	// Fragment completely processed but message incomplete
-	return NULL;
+	return handed_on;
 }

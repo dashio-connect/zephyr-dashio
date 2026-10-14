@@ -299,7 +299,6 @@ bool dashio_init(const char *device_type, const char *device_name)
 	ota_check_and_confirm_boot();
 #endif
 	config_settings_init();
-	dashio_rx_message_pool_init();
 	// Add this for debugging - clears all settings
 	// settings_delete("dashio_cfg");
 	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);

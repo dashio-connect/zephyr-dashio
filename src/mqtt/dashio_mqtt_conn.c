@@ -156,53 +156,12 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 				total_bytes_read += bytes_read;
 				remaining_payload -= bytes_read;
 
-				const char *remaining = (const char *)fragment_buf;
-				size_t remaining_len = bytes_read;
-
-				while (remaining_len > 0) {
-					const char *next = dashio_message_append_fragment(
-						&mqtt_parser, remaining, remaining_len);
-
-					if (mqtt_parser.error_state != 0) {
-						LOG_ERR("Error processing fragment: %d",
-							mqtt_parser.error_state);
-						goto publish_done;
-					}
-
-					if (next != NULL) {
-						messages_processed++;
-
-						const dashio_rx_msg_t *completed_msg =
-							dashio_get_completed_rx_msg(&mqtt_parser);
-
-						if (completed_msg &&
-						    completed_msg->control_type !=
-							    DASHIO_CONTROL_INVALID) {
-							int err = send_rx_msg_to_dcm(completed_msg);
-							if (err) {
-								LOG_ERR("Failed to send message to "
-									"DCM: %d",
-									err);
-							}
-						}
-
-						size_t consumed = next - remaining;
-
-						// Reset for next message
-						dashio_rx_message_reset(&mqtt_parser);
-						dashio_conn_mqtt_init(
-							&mqtt_parser.dashio_connection,
-							DASHIO_MQTT_MSG_DATA);
-
-						remaining = next;
-						remaining_len -= consumed;
-					} else {
-						break;
-					}
-				}
+				messages_processed += dashio_rx_feed(
+					&mqtt_parser, (const char *)fragment_buf, bytes_read);
 			}
+			/* A publish holds whole messages, the last one perhaps without its '\n' */
+			messages_processed += dashio_rx_feed(&mqtt_parser, "\n", 1);
 
-publish_done:
 			LOG_DBG("MQTT RX: %d bytes read, %d messages processed", total_bytes_read,
 				messages_processed);
 
@@ -611,17 +570,13 @@ bool mqtt_conn_init(const char *username, const char *password)
 		return false;
 	}
 
-	int ret = dashio_rx_message_init(&mqtt_parser);
-	if (ret < 0) {
-		LOG_ERR("Failed to initialize MQTT parser: %d", ret);
-		return false;
-	}
+	dashio_rx_message_init(&mqtt_parser);
 
 	/* Give DNS resolver time to initialize */
 	k_sleep(K_SECONDS(2));
 
 	/* Setup TLS credentials */
-	ret = dashio_mqtt_setup_tls_credentials();
+	int ret = dashio_mqtt_setup_tls_credentials();
 	if (ret != 0) {
 		LOG_ERR("Failed to setup TLS credentials: %d", ret);
 		return false;

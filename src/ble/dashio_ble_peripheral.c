@@ -19,13 +19,10 @@ struct ble_client_holder {
 	uint8_t send_error_ctr;
 	struct k_sem notify_sem;
 	atomic_t notify_pending;
+	dashio_rx_message_t parser; // Messages from this client
 };
 
 uint8_t max_ble_clients = 1;
-
-// Clean BLE usage example for Zephyr:
-//  Global or task-local parser
-static dashio_rx_message_t ble_parser;
 
 static struct bt_gatt_exchange_params exchange_params;
 static struct ble_client_holder ble_clients[CONFIG_DASHIO_BLE_MAX_CLIENTS];
@@ -61,69 +58,6 @@ static void mtu_exchange_func(struct bt_conn *conn, uint8_t err,
 static void on_connected(struct bt_conn *conn, uint8_t err);
 struct ble_client_holder *get_connection(uint16_t conn_handle);
 
-// return number of messages processed
-int ble_rx_msg(uint16_t handle, uint16_t ble_message_len, const char *ble_message)
-{
-	int err;
-	const char *remaining = ble_message;
-	size_t remaining_len = ble_message_len;
-	int messages_processed = 0;
-
-	// Set connection info
-	err = dashio_conn_ble_peripheral_init(&ble_parser.dashio_connection, handle);
-
-	while (remaining_len > 0) {
-		// Process fragment, get pointer to remaining data
-		const char *next =
-			dashio_message_append_fragment(&ble_parser, remaining, remaining_len);
-
-		if (ble_parser.error_state != 0) {
-			// Error occurred
-			LOG_ERR("Error processing fragment: %d", ble_parser.error_state);
-			return -ble_parser.error_state;
-		}
-
-		if (next != NULL) {
-			// Message completed
-			messages_processed++;
-
-			// Get the completed message structure
-			const dashio_rx_msg_t *completed_msg =
-				dashio_get_completed_rx_msg(&ble_parser);
-
-			if (completed_msg &&
-			    completed_msg->control_type != DASHIO_CONTROL_INVALID) {
-				// Send the structured message to DCM
-				err = send_rx_msg_to_dcm(completed_msg);
-				if (err) {
-					LOG_ERR("Failed to send message to DCM: %d", err);
-				}
-			}
-
-			// Calculate how many bytes were consumed
-			size_t consumed = next - remaining;
-
-			// Reset for next message
-			dashio_rx_message_reset(&ble_parser);
-			dashio_conn_ble_peripheral_init(&ble_parser.dashio_connection, handle);
-
-			// Continue with remaining fragment
-			remaining = next;
-			remaining_len -= consumed;
-		} else {
-			// Fragment completely processed, but message incomplete
-			// Wait for more data
-			break;
-		}
-	}
-	return messages_processed;
-}
-
-void ble_task_cleanup(void)
-{
-	dashio_rx_message_free(&ble_parser);
-}
-
 static void notify_complete_cb(struct bt_conn *conn, void *user_data)
 {
 	ARG_UNUSED(conn);
@@ -144,6 +78,7 @@ void initialise_client_holders()
 		k_sem_init(&ble_clients[i].notify_sem, 1, 1);
 		atomic_set(&ble_clients[i].notify_pending, 0);
 		ble_clients[i].send_error_ctr = 0;
+		dashio_rx_message_init(&ble_clients[i].parser);
 	}
 }
 
@@ -203,6 +138,7 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn)
 			     (info.state != BT_CONN_STATE_CONNECTED))) {
 				ble_clients[i].conn = conn;
 				ble_clients[i].connection_handle = conn_handle;
+				dashio_rx_message_reset(&ble_clients[i].parser);
 				success = true;
 				break;
 			}
@@ -220,6 +156,7 @@ void set_ble_connection_inactive(struct bt_conn *conn)
 			ble_clients[i].conn = NULL;
 			ble_clients[i].connection_handle = -1;
 			ble_clients[i].send_error_ctr = 0;
+			dashio_rx_message_free(&ble_clients[i].parser);
 			per_disconnect_req_starrt_adv = true;
 			break;
 		}
@@ -232,17 +169,21 @@ static ssize_t write_data(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 	ARG_UNUSED(attr);
 	ARG_UNUSED(offset);
 	ARG_UNUSED(flags);
-	uint16_t handle;
-	int err = bt_hci_get_conn_handle(conn, &handle);
-	if (err) {
-		return 0;
+	struct ble_client_holder *client = NULL;
+
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn == conn) {
+			client = &ble_clients[i];
+			break;
+		}
+	}
+	if (client == NULL) {
+		return BT_GATT_ERR(BT_ATT_ERR_UNLIKELY);
 	}
 	dashio_led_traffic(DASHIO_LED_BLE);
-	int messages_processed = ble_rx_msg(handle, len, buf);
-	if (messages_processed < 0) { // Only negative values are errors
-		LOG_ERR("BLE RX error: %d", messages_processed);
-		return 0;
-	}
+	dashio_conn_ble_peripheral_init(&client->parser.dashio_connection,
+					client->connection_handle);
+	(void)dashio_rx_feed(&client->parser, buf, len);
 	return len;
 }
 
@@ -604,12 +545,6 @@ bool ble_client_init(uint8_t max_num_clients)
 	initialise_client_holders();
 
 	k_work_init(&adv_work, adv_start_handler);
-
-	int ret = dashio_rx_message_init(&ble_parser);
-	if (ret < 0) {
-		LOG_ERR("Failed to initialize BLE parser: %d", ret);
-		return false;
-	}
 
 	// int err = bt_conn_auth_cb_register(&conn_auth_cb);
 	// if (err) {

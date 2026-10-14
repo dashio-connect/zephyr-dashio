@@ -74,15 +74,7 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 			tcp_clients[i].active = true;
 			tcp_clients[i].addr = *addr;
 
-			// Initialize parser for this client
-			int ret = dashio_rx_message_init(&tcp_clients[i].parser);
-			if (ret < 0) {
-				LOG_ERR("Failed to initialize parser for client %zu: %d", i, ret);
-				tcp_clients[i].active = false;
-				k_mutex_unlock(&clients_mutex);
-				return NULL;
-			}
-
+			dashio_rx_message_init(&tcp_clients[i].parser);
 			dashio_conn_tcp_init(&tcp_clients[i].parser.dashio_connection, socket_fd);
 			sys_slist_append(&active_clients, &tcp_clients[i].node);
 
@@ -125,55 +117,7 @@ int tcp_rx_msg(int tcp_socket_fd, const char *tcp_message, uint16_t tcp_message_
 		return -ENOENT;
 	}
 
-	int err;
-	const char *remaining = tcp_message;
-	size_t remaining_len = tcp_message_len;
-	int messages_processed = 0;
-
-	while (remaining_len > 0) {
-		// Process fragment, get pointer to remaining data
-		const char *next =
-			dashio_message_append_fragment(&client->parser, remaining, remaining_len);
-
-		if (client->parser.error_state != 0) {
-			// Error occurred
-			return -client->parser.error_state;
-		}
-
-		if (next != NULL) {
-			// Message completed
-			messages_processed++;
-
-			// Get the completed message structure
-			const dashio_rx_msg_t *completed_msg =
-				dashio_get_completed_rx_msg(&client->parser);
-
-			if (completed_msg &&
-			    completed_msg->control_type != DASHIO_CONTROL_INVALID) {
-				// Send the structured message to DCM
-				err = send_rx_msg_to_dcm(completed_msg);
-				if (err) {
-					LOG_ERR("Failed to send message to DCM: %d", err);
-				}
-			}
-
-			// Calculate how many bytes were consumed
-			size_t consumed = next - remaining;
-
-			// Reset for next message
-			dashio_rx_message_reset(&client->parser);
-			dashio_conn_tcp_init(&client->parser.dashio_connection, tcp_socket_fd);
-
-			// Continue with remaining fragment
-			remaining = next;
-			remaining_len -= consumed;
-		} else {
-			// Fragment completely processed, but message incomplete
-			// Wait for more data
-			break;
-		}
-	}
-	return messages_processed;
+	return dashio_rx_feed(&client->parser, tcp_message, tcp_message_len);
 }
 
 int tcp_send_message_chunk(int tcp_socket_fd, const char *chunk, uint16_t chunk_len)

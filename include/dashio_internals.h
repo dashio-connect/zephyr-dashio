@@ -214,23 +214,20 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
 #define DASHIO_RX_MAX_TOKENS 12
 
 /*
- * A transport's parser for received messages. It collects a message's characters in a buffer from
- * the rx slab, splitting it into null-terminated tokens in place, and parses a complete message
- * into completed_msg, whose strings point at the tokens. Nothing else is allocated.
+ * A transport's parser for received messages, one per connection. dashio_rx_feed() collects a
+ * message's characters in a buffer from the rx slab (CONFIG_DASHIO_RX_BUF_COUNT, shared), splitting
+ * it into null-terminated tokens in place, then parses it into completed_msg, whose strings point at
+ * the tokens, and hands it to the DCM. The buffer goes back to the slab between messages.
  */
 typedef struct {
-	char *message;                              // Buffer for the message, from the rx slab
-	size_t message_length;                      // Current length of message
-	size_t buffer_capacity;                     // Size of message buffer
-	char *msg_tokens[DASHIO_RX_MAX_TOKENS];     // The message's tokens, in message buffer
-	size_t token_len;                           // Number of tokens parsed
-	size_t last_token_start;                    // Start position of current token being built
-	dashio_controls_t control_type;             // Parsed control type
-	int started;                                // Has message parsing started?
-	int is_complete;                            // Is message complete?
-	int error_state;                            // Error code if parsing failed
-	dashio_rx_msg_t completed_msg;              // Valid while is_complete, until the next reset
-	dashio_connection_t dashio_connection;      // Received connection info
+	char *message;                          // From the rx slab, while a message is part received
+	size_t message_length;                  // Characters in message
+	char *msg_tokens[DASHIO_RX_MAX_TOKENS]; // The message's tokens, in message
+	size_t token_len;                       // Number of tokens
+	size_t last_token_start;                // Where the token being received starts
+	bool discarding;                        // Dropping a bad message, up to its '\n'
+	dashio_rx_msg_t completed_msg;          // The parsed message, while it's handed to the DCM
+	dashio_connection_t dashio_connection;  // The connection the parser receives from
 } dashio_rx_message_t;
 
 typedef struct {
@@ -250,8 +247,6 @@ ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
-int dashio_rx_message_pool_init(void);
-void dashio_free_rx_message_buffer(dashio_rx_message_t *dm);
 // Switch-based hasher
 uint64_t fnv1a_hash(const char *str, size_t len);
 
@@ -280,14 +275,21 @@ void dashio_rx_msg_init(dashio_rx_msg_t *msg);
 int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *strings,
 		       size_t strings_size);
 
-// Initialize dashio_rx_message_t parser (Zephyr-safe)
-int dashio_rx_message_init(dashio_rx_message_t *dm);
+// Set up a parser, with no buffer until it receives
+void dashio_rx_message_init(dashio_rx_message_t *dm);
 
-// Free dashio_message_t parser (Zephyr-safe)
+// Release a parser's buffer, e.g. when its connection closes
 void dashio_rx_message_free(dashio_rx_message_t *dm);
 
-// Reset parser for next message
+// Drop any partly received message
 void dashio_rx_message_reset(dashio_rx_message_t *dm);
+
+/*
+ * Feed received bytes to a parser. Each complete message is handed to the DCM as it ends, so data
+ * may hold several messages, or part of one. A message that's too long, malformed or can't be
+ * queued is logged and dropped, up to its '\n'. Returns the number of messages handed on.
+ */
+int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
 
 extern bool dcm_start();
 
