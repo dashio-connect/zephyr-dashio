@@ -479,7 +479,7 @@ if DASHIO
 
 	config DASHIO_APP_SET_DASH_LOGIN
 		bool "Allow app to set the Dash Server Login credentials"
-		default false
+		default n
 		help
 			Allow the App to set the Dash Server Login credentials
 

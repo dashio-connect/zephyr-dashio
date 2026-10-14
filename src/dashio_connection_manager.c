@@ -32,8 +32,10 @@
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 #include <dashio_mqtt_conn.h>
 
-static char dash_username[32];
-static char dash_password[32];
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+static char dash_username[64];
+static char dash_password[64];
+#endif
 
 static bool mqtt_is_initialized = false;
 #endif
@@ -234,78 +236,78 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 // init dashio and start all the connections and options.
 bool dashio_init(const char *device_type, const char *device_name)
 {
+	bool ok = true;
+	int err;
+
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	dashio_ota_init();
 	ota_check_and_confirm_boot();
 #endif
 	config_settings_init();
-	// Add this for debugging - clears all settings
-	// settings_delete("dashio_cfg");
-	int err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);
+	err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);
 	if (err) {
-		LOG_ERR("Unable to get hardware device ID");
-		return err;
+		LOG_ERR("Unable to get hardware device ID: %d", err);
+		return false; // Every message carries it
 	}
 
 	snprintk(dashio_device.device_type, DASHIO_MAX_DEVICE_TYPE_LEN, "%s", device_type);
 
-	int ret = dashio_format_layout_revisions(dashio_device.config_revision_str,
-						 DASHIO_MAX_CFG_REV_LEN);
-	if (!ret) {
+	if (dashio_format_layout_revisions(dashio_device.config_revision_str,
+					   DASHIO_MAX_CFG_REV_LEN) <= 0) {
 		snprintk(dashio_device.config_revision_str, DASHIO_MAX_CFG_REV_LEN, "%d", 0);
 	}
 	dashio_device.device_id_hash = fnv1a_hash(
 		dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN - 1); // Don't include the null
 
-	ret = dashio_load_device_name(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN);
-	if (ret <= 0) {
-		ret = dashio_save_device_name(device_name, strlen(device_name));
-		if (!ret) {
-			return ret;
-		}
+	/* The name the app has set, or else this one, saved for next time */
+	if (dashio_load_device_name(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN) <= 0) {
 		snprintk(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN, "%s", device_name);
+		(void)dashio_save_device_name(device_name, strlen(device_name));
 	}
 
 	dashio_message_system_init();
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-	dashio_dsm_start();
+	if (!dashio_dsm_start()) {
+		ok = false;
+	}
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 	if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)) {
-		LOG_ERR("Error BLE not started");
-	}
-
-	err = bt_enable(&bt_ready);
-
-	if (err) {
-		LOG_ERR("Bluetooth enable failed (err %d)", err);
-		return 0;
+		LOG_ERR("BLE not started");
+		ok = false;
+	} else {
+		err = bt_enable(&bt_ready);
+		if (err) {
+			LOG_ERR("Bluetooth enable failed: %d", err);
+			ok = false;
+		}
 	}
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 	err = dashio_net_init(NULL);
 	if (err) {
 		LOG_ERR("Dashio net init err: %d", err);
+		ok = false;
 	}
 #ifdef CONFIG_DASHIO_WIFI
-	char ssid[256];
-	char pwd_buff[256];
-	err = dashio_load_wifi_credentials(ssid, 256, pwd_buff, 256);
+	static char ssid[33];     // 32 bytes at most in WiFi
+	static char wifi_psk[65]; // 64 bytes at most in WPA2
+	err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
 	if (!err) {
-		err = dashio_wifi_connect(ssid, pwd_buff);
+		err = dashio_wifi_connect(ssid, wifi_psk);
 		if (err) {
 			LOG_ERR("wifi connect err: %d", err);
 		}
 	} else {
-		LOG_ERR("wifi load creds err: %d", err);
+		LOG_WRN("No WiFi credentials: %d", err);
 	}
-
+	memset(wifi_psk, 0, sizeof(wifi_psk));
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
-	bool res = tcp_conn_init();
-	if (!res) {
+	if (!tcp_conn_init()) {
 		LOG_ERR("TCP failed to start");
+		ok = false;
 	}
 #endif
 #endif
@@ -315,8 +317,38 @@ bool dashio_init(const char *device_type, const char *device_name)
 #if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(dcm_tid, "DashIO Connection Manager");
 #endif
-	return true;
+	return ok;
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+/* Connect to the Dash server, once the network is up */
+static void start_mqtt(void)
+{
+	const char *username = CONFIG_DASHIO_DASH_USERNAME;
+	const char *password = CONFIG_DASHIO_DASH_PASSWORD;
+
+	if (mqtt_is_initialized) {
+		return;
+	}
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+	/* Credentials the app has set, or else the built-in ones */
+	if (dashio_load_dash_credentials(dash_username, sizeof(dash_username), dash_password,
+					 sizeof(dash_password)) == 0) {
+		username = dash_username;
+		password = dash_password;
+	}
+#endif
+	if (username[0] == '\0') {
+		LOG_WRN("No Dash server login: MQTT not started");
+		return;
+	}
+	if (mqtt_conn_init(username, password)) {
+		mqtt_is_initialized = true;
+	} else {
+		LOG_ERR("MQTT not started");
+	}
+}
+#endif
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
@@ -443,33 +475,9 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-			if (mqtt_is_initialized) {
-				LOG_DBG("MQTT already connected, skipping initialization");
-				break;
-			}
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-			LOG_DBG("Loading Dash credentials from PSA...");
-			int err =
-				dashio_load_dash_credentials(dash_username, 32, dash_password, 32);
-			if (err) {
-				LOG_ERR("Failed to load dash credentials: %d", err);
-				break;
-			}
-			bool result = mqtt_conn_init(dash_username, dash_password);
-			if (result) {
-				mqtt_is_initialized = true;
-			}
-#else
-			err = mqtt_conn_init(dashio_device.device_id, CONFIG_DASHIO_DASH_USERNAME,
-					     CONFIG_DASHIO_DASH_USERNAME);
-			if (err) {
-				LOG_ERR("mqtt connect err: %d", err);
-			} else {
-				mqtt_is_initialized = true;
-			}
+			start_mqtt();
+#endif
 			break;
-#endif
-#endif
 		case DASHIO_NET_EVT_IPV4_ADDR_ADD:
 			break;
 
