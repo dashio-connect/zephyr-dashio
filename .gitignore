@@ -6,3 +6,4 @@
 
 *.der
 *.pem
+__pycache__/
