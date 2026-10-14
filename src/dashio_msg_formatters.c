@@ -443,63 +443,17 @@ int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, ui
 
 void format_float(char *buffer, size_t buffer_len, float value)
 {
-#if IS_ENABLED(CONFIG_CBPRINTF_FP_SUPPORT)
-	if (isnan(value)) {
-		snprintf(buffer, buffer_len, "nan");
-	} else {
-		float abs_val = fabsf(value);
-		if (abs_val < SMALLEST_FLOAT_VALUE) {
-			snprintf(buffer, buffer_len, "0");
-		} else if ((abs_val < 1.0f) || (abs_val >= 100000.0f)) {
-			snprintf(buffer, buffer_len, "%5.2e", (double)value);
-		} else {
-			snprintf(buffer, buffer_len, "%5.2f", (double)value);
-		}
-	}
-#else
-	// Integer-based formatting fallback
-	if (isnan(value)) {
-		snprintf(buffer, buffer_len, "nan");
-		return;
-	}
-
 	float abs_val = fabsf(value);
-	if (abs_val < SMALLEST_FLOAT_VALUE) {
+
+	if (isnan(value)) {
+		snprintf(buffer, buffer_len, "nan");
+	} else if (abs_val < SMALLEST_FLOAT_VALUE) {
 		snprintf(buffer, buffer_len, "0");
-		return;
-	}
-
-	// Handle very large or very small values with simple exponential notation
-	if (abs_val >= 100000.0f || abs_val < 1.0f) {
-		// Simple exponential: find the exponent
-		int exp = 0;
-		float mantissa = value;
-
-		if (abs_val >= 10.0f) {
-			while (fabsf(mantissa) >= 10.0f) {
-				mantissa /= 10.0f;
-				exp++;
-			}
-		} else if (abs_val < 1.0f) {
-			while (fabsf(mantissa) < 1.0f) {
-				mantissa *= 10.0f;
-				exp--;
-			}
-		}
-
-		int32_t whole = (int32_t)mantissa;
-		int32_t frac = (int32_t)((fabsf(mantissa) - fabsf((float)whole)) * 100.0f);
-		snprintf(buffer, buffer_len, "%d.%02de%+d", whole, frac, exp);
+	} else if ((abs_val < 1.0f) || (abs_val >= 100000.0f)) {
+		snprintf(buffer, buffer_len, "%5.2e", (double)value);
 	} else {
-		// Normal range: use integer math
-		int32_t whole = (int32_t)value;
-		int32_t frac = (int32_t)(fabsf(value) * 100.0f) % 100;
-		if (value < 0 && frac != 0) {
-			frac = 100 - frac;
-		}
-		snprintf(buffer, buffer_len, "%d.%02d", whole, frac);
+		snprintf(buffer, buffer_len, "%5.2f", (double)value);
 	}
-#endif
 }
 
 int make_inactive_msg(const char *control_id, const char *control_type, char *result_msg,

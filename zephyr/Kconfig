@@ -14,6 +14,7 @@ config DASHIO
 	select SETTINGS
 	select HWINFO
 	select JSON_LIBRARY
+	select REQUIRES_FLOAT_PRINTF # Control values and stored time graph values use %f
 	help
 		Enable DashIO library, This library uses NVS, Settings,
 		Flash, ZBUS, net_buf and HWINFO.
