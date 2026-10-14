@@ -80,6 +80,8 @@ static struct tcp_client *add_client(int socket_fd, struct sockaddr_in *addr)
 
 			k_mutex_unlock(&clients_mutex);
 			dashio_led_connected(DASHIO_LED_TCP);
+			dashio_app_event(DASHIO_APP_EVT_TCP_CONNECTED,
+					 &tcp_clients[i].parser.dashio_connection, 0);
 			LOG_INF("Added TCP client %zu (socket %d)", i, socket_fd);
 			return &tcp_clients[i];
 		}
@@ -102,6 +104,7 @@ static void remove_client(int socket_fd)
 		zsock_close(client->socket_fd);
 		client->active = false;
 		dashio_led_disconnected(DASHIO_LED_TCP);
+		dashio_app_event(DASHIO_APP_EVT_TCP_DISCONNECTED, &client->parser.dashio_connection, 0);
 		LOG_INF("Removed TCP client (socket %d)", socket_fd);
 	}
 

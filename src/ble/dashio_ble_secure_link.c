@@ -108,6 +108,7 @@ static void verify_tag(struct dash_sec_session *session, const dashio_rx_msg_t *
 		LOG_INF("BLE %u: authenticated",
 			msg->dashio_from_connection.connection_id.ble_connection_handle);
 		reply(msg, "SEC", "TAG", "SUCCESS");
+		dashio_app_event(DASHIO_APP_EVT_BLE_AUTHENTICATED, &msg->dashio_from_connection, 0);
 	} else {
 		LOG_WRN("BLE %u: tag not verified",
 			msg->dashio_from_connection.connection_id.ble_connection_handle);

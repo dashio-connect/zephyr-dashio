@@ -536,11 +536,13 @@ void dashio_set_device_name(const char *device_name)
 	if (err) {
 		return;
 	}
+	snprintk(dashio_device.device_name, sizeof(dashio_device.device_name), "%s", device_name);
 	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, NULL);
 
 	if (buf != NULL) {
 		tx_send(buf, make_name_msg(device_name, buf->data, net_buf_tailroom(buf)));
 	}
+	dashio_app_event(DASHIO_APP_EVT_DEVICE_NAME_SET, NULL, 0);
 }
 #endif
 
@@ -559,6 +561,7 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 	if (buf != NULL) {
 		tx_send(buf, make_wifi_msg(buf->data, net_buf_tailroom(buf)));
 	}
+	dashio_app_event(DASHIO_APP_EVT_WIFI_LOGIN_SET, dashio_to_connection, 0);
 	return 0;
 }
 #endif
@@ -570,7 +573,7 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 	LOG_INF("Setting Dash Login");
 	int err = dashio_store_dash_credentials(username, password);
 	if (err) {
-		LOG_ERR("Dass login store failed: %d", err);
+		LOG_ERR("Dash login store failed: %d", err);
 		return;
 	}
 	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
@@ -578,6 +581,7 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 	if (buf != NULL) {
 		tx_send(buf, make_dashio_msg(buf->data, net_buf_tailroom(buf)));
 	}
+	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, 0);
 }
 #endif
 

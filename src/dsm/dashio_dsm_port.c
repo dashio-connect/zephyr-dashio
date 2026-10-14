@@ -107,6 +107,7 @@ void dashio_dsm_set_time(time_t epoch)
 		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
 		return;
 	}
+	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
 	if (dash_store_count == 0) {
 		return;
 	}

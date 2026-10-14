@@ -352,6 +352,7 @@ ota_result_t ota_mcuboot_swap_and_reboot(void)
         return result;
     }
 
+    dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_OTA);
     k_sleep(K_MSEC(100));
 
     sys_reboot(SYS_REBOOT_COLD);
@@ -713,6 +714,7 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
+	dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, dash_connection, 0);
 	data_control_process_state.fw_bytes_to_download = ota_request.size;
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
 

@@ -480,6 +480,9 @@ int dashio_send_announce(const char *message);
 
 extern dashio_device_t dashio_device;
 
+/* Publish an event for the application on dashio_app_event_chan; conn NULL for none */
+void dashio_app_event(enum dashio_app_event event, const dashio_connection_t *conn, int64_t value);
+
 /* The DCM's handling of a received message. Decrypted ones come from an ENC message over BLE. */
 void dashio_dcm_process(dashio_rx_msg_t *msg, bool decrypted);
 

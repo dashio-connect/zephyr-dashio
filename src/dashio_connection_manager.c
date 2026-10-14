@@ -448,6 +448,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		LOG_DBG("DASHIO MQTT EVENT: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_MQTT_EVT_CONNECTED:
+			dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, NULL, 0);
 			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
@@ -458,6 +459,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #endif
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
+			dashio_app_event(DASHIO_APP_EVT_MQTT_DISCONNECTED, NULL, 0);
 			dashio_mqtt_connect();
 			break;
 		default:
@@ -474,6 +476,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		LOG_DBG("DASHIO_EVENT_NET: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
+			dashio_app_event(DASHIO_APP_EVT_NETWORK_UP, NULL, 0);
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 			start_mqtt();
 #endif
@@ -488,6 +491,9 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		break;
 	case DASHIO_EVENT_WIFI:
 #if IS_ENABLED(CONFIG_DASHIO_WIFI)
+		if (rx_message->control_data.dashio_event == DASHIO_WIFI_EVT_DISCONNECTED) {
+			dashio_app_event(DASHIO_APP_EVT_NETWORK_DOWN, NULL, 0);
+		}
 #endif
 		break;
 	case DASHIO_CONTROL_CLOCK:

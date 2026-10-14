@@ -196,6 +196,8 @@ void dash_sec_keys_on_mqtt_connected(void)
 
 void dash_sec_keys_on_server_key(const char *key)
 {
+	bool confirmed = false;
+
 	if (!key) {
 		return;
 	}
@@ -213,6 +215,7 @@ void dash_sec_keys_on_server_key(const char *key)
 
 		if (keystore_save() == 0) {
 			LOG_INF("BLE key confirmed by server, now at S2");
+			confirmed = true;
 		} else {
 			/* Undo, so the key is announced again on the next connection */
 			keystore_loaded = false;
@@ -223,6 +226,9 @@ void dash_sec_keys_on_server_key(const char *key)
 	}
 
 	k_mutex_unlock(&keys_mutex);
+	if (confirmed) {
+		dashio_app_event(DASHIO_APP_EVT_BLE_KEY_CONFIRMED, NULL, 0);
+	}
 }
 
 int dash_sec_keys_clear(void)

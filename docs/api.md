@@ -1,0 +1,121 @@
+# zephyr-dashio application API
+
+How application code uses the library: starting it, controls, handling what the Dash app sends, and following connections and other events. The public header is `include/dashio.h`. For enabling features with Kconfig, see the [README](../README.md); for BLE security, [ble_security.md](ble_security.md).
+
+## Starting
+
+```c
+#include <dashio.h>
+
+int main(void)
+{
+	if (!dashio_init("WeatherStn", "Garden Station")) {
+		/* Something didn't start; the log says what. The rest is still running. */
+	}
+	/* Then create the controls and register handlers */
+}
+```
+
+`dashio_init(device_type, device_name)`:
+
+- `device_type` names the kind of device, the same for every unit of a product (up to 8 characters shown).
+- `device_name` is this unit's name the first time it starts. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead.
+- It reads the hardware device ID, starts BLE, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
+
+## Controls
+
+Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` function, for example `dashio_init_slider("SLDR", 0)` and `dashio_send_slider("SLDR", value)`. Control IDs are up to 8 characters, and must match the IDs in the layout (`config_N.c64`).
+
+- `dashio_init_*()` sets the control's state without sending it. The library keeps each control's latest state, and sends them all when a Dash app asks for the device's status, so the app always shows current values.
+- `dashio_send_*()` sets the state and sends it to every connection.
+- Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
+
+Controls inside a Menu or ButtonGroup in the layout are handled for you: their states are sent when the app opens the Menu or ButtonGroup.
+
+## Handling messages from the Dash app
+
+```c
+static void slider_handler(const dashio_rx_msg_t *msg)
+{
+	float value = msg->control_data.rx_float_value;
+
+	dashio_send_slider("SLDR", value); /* Echo it, so every app shows it */
+}
+
+dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
+```
+
+- Up to 20 handlers (`DASHIO_MAX_TOTAL_MSG_HANDLERS`). Registering the same control again replaces its handler.
+- `msg->control_type` and `msg->control_id_hash` say which control; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
+- **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
+- `msg` and the strings it points to are only valid during the call. Copy what you need.
+
+## Events
+
+The library publishes events on the zbus channel `dashio_app_event_chan`. Each is a `struct dashio_app_event_msg`:
+
+| Field | |
+|---|---|
+| `event` | What happened: an `enum dashio_app_event` |
+| `conn` | The connection it concerns, e.g. which BLE client; `DASHIO_ALL_CONN` if none |
+| `value` | Depends on the event; 0 if it has none |
+
+| Event | When | `conn` / `value` |
+|---|---|---|
+| `DASHIO_APP_EVT_BLE_CONNECTED` / `_DISCONNECTED` | A phone connects or disconnects over BLE | The BLE connection |
+| `DASHIO_APP_EVT_BLE_AUTHENTICATED` | It completes the BLE security handshake (`CONFIG_DASHIO_BLE_SECURITY`) | The BLE connection |
+| `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
+| `DASHIO_APP_EVT_NETWORK_UP` | The device gets an IP address | |
+| `DASHIO_APP_EVT_NETWORK_DOWN` | WiFi disconnects | |
+| `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down | |
+| `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock (with `CONFIG_DASHIO_STORAGE_MANAGER`) | `value`: UTC seconds |
+| `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
+| `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |
+| `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |
+| `DASHIO_APP_EVT_OTA_STARTED` | A firmware update started downloading | The connection it came from |
+| `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST` or `DASHIO_REBOOT_OTA` |
+
+To follow them, add an observer to the channel. A listener is the simplest:
+
+```c
+#include <dashio.h>
+#include <zephyr/zbus/zbus.h>
+
+static void dashio_events(const struct zbus_channel *chan)
+{
+	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
+
+	switch (evt->event) {
+	case DASHIO_APP_EVT_MQTT_CONNECTED:
+		/* e.g. send what was stored while offline */
+		break;
+	case DASHIO_APP_EVT_REBOOTING:
+		/* save state */
+		break;
+	default:
+		break;
+	}
+}
+ZBUS_LISTENER_DEFINE(dashio_events_listener, dashio_events);
+ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_events_listener, 0);
+```
+
+**A listener runs in the thread that publishes the event,** which may be the Bluetooth stack's, the connection manager's or a network thread. It must be quick and must not block or sleep. For anything more, use a `ZBUS_MSG_SUBSCRIBER` and read the events in a thread of your own:
+
+```c
+ZBUS_MSG_SUBSCRIBER_DEFINE(dashio_events_sub);
+ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_events_sub, 0);
+
+static void events_thread(void)
+{
+	const struct zbus_channel *chan;
+	struct dashio_app_event_msg evt;
+
+	while (zbus_sub_wait_msg(&dashio_events_sub, &chan, &evt, K_FOREVER) == 0) {
+		/* handle evt */
+	}
+}
+K_THREAD_DEFINE(events_tid, 1024, events_thread, NULL, NULL, NULL, 7, 0, 0);
+```
+
+Any number of observers can follow the channel. A message subscriber needs `CONFIG_ZBUS_MSG_SUBSCRIBER`. An event that can't be published within 100 ms (an observer's queue is full) is dropped, with a warning logged.

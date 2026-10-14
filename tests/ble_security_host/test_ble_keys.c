@@ -13,6 +13,7 @@ int test_settings_fail_save;
 char test_announce[256];
 int test_announce_count;
 time_t test_now;
+int test_key_confirmed_events;
 
 dashio_device_t dashio_device = {.device_id = "DEV1"};
 
@@ -74,9 +75,11 @@ int main(void)
 
 	/* A non-matching echo is ignored; the matching one promotes the key */
 	dash_sec_keys_on_server_key("bm90LXRoZS1yaWdodC1rZXktbm90LXRoZS1yaWdodC1rZXk=");
+	CHECK(test_key_confirmed_events == 0); /* A wrong echo raises no event */
 	CHECK(!dash_sec_keys_s2_active());
 	dash_sec_keys_on_server_key(k1);
 	CHECK(dash_sec_keys_s2_active());
+	CHECK(test_key_confirmed_events == 1);
 	CHECK(dash_sec_keys_get(&ks) == 0 && strcmp(ks.primary, k1) == 0 && ks.num_alts == 0);
 	reboot();
 	CHECK(dash_sec_keys_s2_active());

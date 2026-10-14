@@ -64,6 +64,14 @@ static void mtu_exchange_func(struct bt_conn *conn, uint8_t err,
 static void on_connected(struct bt_conn *conn, uint8_t err);
 struct ble_client_holder *get_connection(uint16_t conn_handle);
 
+static void ble_app_event(enum dashio_app_event event, uint16_t handle)
+{
+	dashio_connection_t conn;
+
+	dashio_conn_ble_peripheral_init(&conn, handle);
+	dashio_app_event(event, &conn, 0);
+}
+
 static void notify_complete_cb(struct bt_conn *conn, void *user_data)
 {
 	ARG_UNUSED(conn);
@@ -316,8 +324,13 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	if (info.role == BT_CONN_ROLE_PERIPHERAL) {
 		LOG_DBG("->->->->->-> Peripheral Disconnected, reason 0x%02x %s", reason,
 			bt_hci_err_to_str(reason));
+		uint16_t handle;
+
 		set_ble_connection_inactive(conn);
 		dashio_led_disconnected(DASHIO_LED_BLE);
+		if (bt_hci_get_conn_handle(conn, &handle) == 0) {
+			ble_app_event(DASHIO_APP_EVT_BLE_DISCONNECTED, handle);
+		}
 		adv_start();
 	}
 }
@@ -542,6 +555,7 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 			bt_hci_get_conn_handle(conn, &handle);
 
 			dashio_led_connected(DASHIO_LED_BLE);
+			ble_app_event(DASHIO_APP_EVT_BLE_CONNECTED, handle);
 			bt_security_t level = bt_conn_get_security(conn);
 			LOG_DBG("Peripheral Connected, handle: %d, security level: %d", handle,
 				level);

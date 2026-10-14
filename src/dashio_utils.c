@@ -377,6 +377,7 @@ void safe_reset()
 {
 
 	LOG_WRN("Preparing for safe reboot...");
+	dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_APP_REQUEST);
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	// 1. Stop any tasks that write to NVS
 	// Abort dsm thread

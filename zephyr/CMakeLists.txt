@@ -90,6 +90,7 @@ if(CONFIG_DASHIO)
     # Source files
     zephyr_library_sources(
         ../src/dashio_utils.c
+        ../src/dashio_app_events.c
         ../src/dashio_settings.c
         ../src/dashio_rx_msg_parser.c
         ../src/dashio_tx_msg_manager.c

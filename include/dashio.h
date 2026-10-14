@@ -437,6 +437,61 @@ typedef struct {
 	} control_data;
 } dashio_rx_msg_t;
 
+/**
+ * @brief Events for the application, published on the zbus channel dashio_app_event_chan.
+ *
+ * Observe the channel to follow connections and changes the Dash app makes, e.g.
+ * @code
+ * static void dashio_events(const struct zbus_channel *chan)
+ * {
+ *	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
+ *
+ *	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED) { ... }
+ * }
+ * ZBUS_LISTENER_DEFINE(dashio_events_listener, dashio_events);
+ * ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_events_listener, 0);
+ * @endcode
+ * A listener runs in the thread that publishes the event, which may be the Bluetooth stack's, so
+ * it must be quick and must not block. Use a ZBUS_SUBSCRIBER or ZBUS_MSG_SUBSCRIBER with a thread
+ * of its own for anything longer.
+ */
+enum dashio_app_event {
+	DASHIO_APP_EVT_BLE_CONNECTED,     /**< A phone connected over BLE; conn says which */
+	DASHIO_APP_EVT_BLE_DISCONNECTED,  /**< It disconnected */
+	DASHIO_APP_EVT_BLE_AUTHENTICATED, /**< It completed the BLE security handshake */
+	DASHIO_APP_EVT_TCP_CONNECTED,     /**< An app connected over TCP; conn says which */
+	DASHIO_APP_EVT_TCP_DISCONNECTED,  /**< It disconnected */
+	DASHIO_APP_EVT_NETWORK_UP,        /**< The device has an IP address */
+	DASHIO_APP_EVT_NETWORK_DOWN,      /**< It lost its network connection */
+	DASHIO_APP_EVT_MQTT_CONNECTED,    /**< Connected to the Dash server */
+	DASHIO_APP_EVT_MQTT_DISCONNECTED, /**< Disconnected from it */
+	DASHIO_APP_EVT_CLOCK_SET,         /**< The Dash server set the clock; value: UTC seconds */
+	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
+	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
+	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
+	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
+	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
+	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
+};
+
+/** Why the device is about to reboot, in DASHIO_APP_EVT_REBOOTING's value */
+enum dashio_reboot_reason {
+	DASHIO_REBOOT_APP_REQUEST, /**< The Dash app asked for a reset (CONFIG_DASHIO_APP_RESET) */
+	DASHIO_REBOOT_OTA,         /**< To install a firmware update */
+};
+
+/** An event for the application */
+struct dashio_app_event_msg {
+	enum dashio_app_event event;
+	dashio_connection_t conn; /**< The connection it concerns, or DASHIO_ALL_CONN */
+	int64_t value;            /**< Depends on the event; 0 if it has none */
+};
+
+#ifdef __ZEPHYR__
+#include <zephyr/zbus/zbus.h>
+ZBUS_CHAN_DECLARE(dashio_app_event_chan);
+#endif
+
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
 

@@ -326,6 +326,8 @@ The user experience:
 
 Every feature costs memory. Every unused control wastes RAM. Every extra chart line is wasted bytes. Be honest about your requirements. You can always reconfigure and rebuild.
 
+> **API reference:** [docs/api.md](docs/api.md) covers starting the library, controls, handlers (and which thread they run on), and the events the library publishes for your application: connections, network, the Dash server's clock, and changes made from the Dash app.
+
 ## Chapter 3: The Basics - Your First DashIO Application
 
 Let's start simple. Every DashIO application begins with initialization:
