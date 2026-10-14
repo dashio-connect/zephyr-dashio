@@ -465,6 +465,10 @@ uint8_t dashio_map_screen_number(uint8_t config_number);
 
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id);
 
+/* Reply to a Menu or ButtonGroup tap with the states of the controls in it */
+void dashio_send_container_states(const dashio_connection_t *dashio_to_connection,
+				  dashio_controls_t container_type, uint64_t container_id_hash);
+
 /* Helper function prototypes */
 /**
  * @brief Copy dashio_connection

@@ -162,6 +162,57 @@ static uint16_t state_slot_count;
 /* Guards the state slots, from formatting a control's state until it has been copied to send */
 static K_MUTEX_DEFINE(pool_lock);
 
+/* The controls placed in Menus and ButtonGroups, generated from the application's layouts */
+#include "dashio_layout.h"
+
+struct layout_child {
+	const char *container_type; // MENU or BTGP
+	const char *container_id;
+	const char *control_type;
+	const char *control_id;
+	bool menu_only; // Only ever in Menus or ButtonGroups, so left out of STATUS replies
+};
+
+static const struct layout_child layout_children[] = {DASHIO_LAYOUT_CHILDREN{0}};
+
+/* Keys of the state slots of menu-only controls, from layout_children */
+static uint64_t menu_only_keys[2 * DASHIO_LAYOUT_CHILD_COUNT + 1];
+static size_t menu_only_key_count;
+
+static uint64_t control_key(dashio_controls_t control_type, const char *control_id)
+{
+	return make_combined_key(control_type, fnv1a_hash(control_id, strlen(control_id)));
+}
+
+/*
+ * The other state slot type a control keeps: a Slider's bar (BAR), a Knob's dial (KBDL) and a
+ * TextBox's caption (TXTC) are separate messages with their own slots, as in python-dashio.
+ * DASHIO_CONTROL_INVALID for other controls.
+ */
+static dashio_controls_t second_state_type(dashio_controls_t control_type)
+{
+	switch (control_type) {
+	case DASHIO_CONTROL_SLIDER:
+		return DASHIO_CONTROL_BAR;
+	case DASHIO_CONTROL_KNOB:
+		return DASHIO_CONTROL_KNOB_DIAL;
+	case DASHIO_CONTROL_TEXT:
+		return DASHIO_CONTROL_TEXT_CAPTION;
+	default:
+		return DASHIO_CONTROL_INVALID;
+	}
+}
+
+static bool is_menu_only(uint64_t key)
+{
+	for (size_t i = 0; i < menu_only_key_count; i++) {
+		if (menu_only_keys[i] == key) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Determine which pool tier to use based on message length
 static msg_pool_tier_t get_pool_tier(size_t length)
 {
@@ -225,6 +276,22 @@ int dashio_message_system_init(void)
 	}
 	if (has_cfg_3) {
 		save_config3_if_changed(config_3);
+	}
+
+	for (size_t i = 0; i < DASHIO_LAYOUT_CHILD_COUNT; i++) {
+		const struct layout_child *child = &layout_children[i];
+
+		if (child->menu_only) {
+			dashio_controls_t type = parse_dashio_control(child->control_type);
+
+			menu_only_keys[menu_only_key_count++] =
+				control_key(type, child->control_id);
+			type = second_state_type(type);
+			if (type != DASHIO_CONTROL_INVALID) {
+				menu_only_keys[menu_only_key_count++] =
+					control_key(type, child->control_id);
+			}
+		}
 	}
 	return 0;
 }
@@ -336,7 +403,7 @@ static struct state_slot *find_state_slot(uint64_t key)
 static int state_slot_get(dashio_controls_t control_type, const char *control_id,
 			  msg_pool_tier_t tier, struct state_slot **slot)
 {
-	uint64_t key = make_combined_key(control_type, fnv1a_hash(control_id, strlen(control_id)));
+	uint64_t key = control_key(control_type, control_id);
 
 	k_mutex_lock(&pool_lock, K_FOREVER);
 	struct state_slot *s = find_state_slot(key);
@@ -602,6 +669,19 @@ static int status_add(struct net_buf **pkg, const struct state_slot *slot,
 	return status_add(pkg, slot, dashio_to_connection);
 }
 
+/* Send a STATUS reply's last package, if anything was added to it */
+static int pkg_finish(struct net_buf *pkg)
+{
+	if (pkg == NULL) {
+		return 0;
+	}
+	if (pkg_is_empty(pkg)) {
+		net_buf_unref(pkg);
+		return 0;
+	}
+	return pkg_send(pkg);
+}
+
 /* Reply to STATUS with the device name, then the controls' states in PKG messages */
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
@@ -624,7 +704,8 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 		struct state_slot *s = &state_slots[i];
 		int err = 0;
 
-		if (s->length > 0) { // Never set, or its last update failed to format
+		// Not set, or its last update failed to format, or sent when its Menu is tapped
+		if (s->length > 0 && !is_menu_only(s->key)) {
 			err = status_add(&pkg, s, dashio_to_connection);
 		}
 		k_mutex_unlock(&pool_lock);
@@ -635,12 +716,8 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 			return;
 		}
 	}
-	if (pkg != NULL) {
-		if (pkg_is_empty(pkg)) {
-			net_buf_unref(pkg);
-		} else if (pkg_send(pkg)) {
-			return;
-		}
+	if (pkg_finish(pkg)) {
+		return;
 	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 	dashio_send_table_status();
@@ -649,6 +726,55 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
 	dashio_send_chart_status();
 #endif
+}
+
+/* Add a control's state, if it has one, to a reply's package. Call with pool_lock held. */
+static int container_add(struct net_buf **pkg, dashio_controls_t control_type,
+			 const char *control_id, const dashio_connection_t *dashio_to_connection)
+{
+	if (control_type == DASHIO_CONTROL_INVALID) {
+		return 0;
+	}
+	const struct state_slot *s = find_state_slot(control_key(control_type, control_id));
+
+	return (s != NULL && s->length > 0) ? status_add(pkg, s, dashio_to_connection) : 0;
+}
+
+/*
+ * Reply to a Menu or ButtonGroup tap with the states of the controls in it, in PKG messages, as
+ * python-dashio does. Nothing is sent when none of them has a state.
+ */
+void dashio_send_container_states(const dashio_connection_t *dashio_to_connection,
+				  dashio_controls_t container_type, uint64_t container_id_hash)
+{
+	uint64_t container_key = make_combined_key(container_type, container_id_hash);
+	struct net_buf *pkg = NULL;
+
+	for (size_t i = 0; i < DASHIO_LAYOUT_CHILD_COUNT; i++) {
+		const struct layout_child *child = &layout_children[i];
+
+		if (control_key(parse_dashio_control(child->container_type), child->container_id) !=
+		    container_key) {
+			continue;
+		}
+		dashio_controls_t type = parse_dashio_control(child->control_type);
+
+		k_mutex_lock(&pool_lock, K_FOREVER);
+		int err = container_add(&pkg, type, child->control_id, dashio_to_connection);
+
+		if (err == 0) {
+			err = container_add(&pkg, second_state_type(type), child->control_id,
+					    dashio_to_connection);
+		}
+		k_mutex_unlock(&pool_lock);
+		if (err) {
+			if (pkg != NULL) {
+				net_buf_unref(pkg);
+			}
+			return;
+		}
+	}
+	(void)pkg_finish(pkg);
 }
 
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id)

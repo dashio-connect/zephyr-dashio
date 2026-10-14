@@ -45,12 +45,33 @@ if(CONFIG_DASHIO)
         VERBATIM
     )
 
+    # Generate the table of controls in each Menu and ButtonGroup from the application's layouts,
+    # the same config_N.c64 files dashio_tx_msg_manager.c includes
+    set(DASHIO_LAYOUTS)
+    foreach(column 1 2 3)
+        if(CONFIG_DASHIO_CFG_FILE_COLUMN_${column} AND EXISTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
+            list(APPEND DASHIO_LAYOUTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
+        endif()
+    endforeach()
+    set(DASHIO_LAYOUT_GEN ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_layout_gen.py)
+    set(DASHIO_LAYOUT_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_layout.h)
+    add_custom_command(
+        OUTPUT ${DASHIO_LAYOUT_OUTPUT}
+        COMMAND ${PYTHON_EXECUTABLE} ${DASHIO_LAYOUT_GEN} ${DASHIO_LAYOUT_OUTPUT} ${DASHIO_LAYOUTS}
+        DEPENDS ${DASHIO_LAYOUT_GEN} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_config_parser.py
+                ${DASHIO_LAYOUTS}
+        COMMENT "Generating DashIO layout table"
+        VERBATIM
+    )
+
     # Add generated files as custom targets
+    add_custom_target(generate_dashio_layout DEPENDS ${DASHIO_LAYOUT_OUTPUT})
     add_custom_target(generate_dashio_lookup DEPENDS ${DASHIO_GPERF_OUTPUT})
     add_custom_target(generate_at_response_lookup DEPENDS ${AT_RESPONSE_GPERF_OUTPUT})
 
     # Create a combined target for all generated files
-    add_custom_target(generate_all_lookups DEPENDS generate_dashio_lookup generate_at_response_lookup)
+    add_custom_target(generate_all_lookups DEPENDS generate_dashio_lookup generate_at_response_lookup
+                      generate_dashio_layout)
 
     # Make sure the generated files are built before the library
     add_dependencies(dashio generate_all_lookups)

@@ -302,6 +302,8 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		}
 		break;
 	case DASHIO_CONTROL_BUTTON:
+	case DASHIO_CONTROL_MENU:
+	case DASHIO_CONTROL_BUTTON_GROUP:
 		// Format: device_id + control + control_id
 		if (dm->token_len >= 3) {
 			rx_msg->control_id_hash =
