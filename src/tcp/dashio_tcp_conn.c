@@ -106,7 +106,7 @@ static void remove_client(int socket_fd)
 	if (client) {
 		sys_slist_remove(&active_clients, NULL, &client->node);
 		dashio_rx_message_free(&client->parser);
-		close(client->socket_fd);
+		zsock_close(client->socket_fd);
 		client->active = false;
 		LOG_INF("Removed TCP client (socket %d)", socket_fd);
 	}
@@ -181,7 +181,7 @@ int tcp_send_message_chunk(int tcp_socket_fd, const char *chunk, uint16_t chunk_
 	const int max_retries = 5;
 
 	do {
-		err = send(tcp_socket_fd, chunk, chunk_len, 0);
+		err = zsock_send(tcp_socket_fd, chunk, chunk_len, 0);
 
 		if (err < 0) {
 			err = -errno;
@@ -324,7 +324,7 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 
 	while (1) {
 		int client_fd =
-			accept(server_socket_fd, (struct sockaddr *)&client_addr, &client_addr_len);
+			zsock_accept(server_socket_fd, (struct sockaddr *)&client_addr, &client_addr_len);
 
 		if (client_fd < 0) {
 			LOG_ERR("Accept failed: %d", errno);
@@ -343,18 +343,20 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 #if defined(CONFIG_DASHIO_IPV6)
 		char addr_str[INET6_ADDRSTRLEN];
 		if (client_addr.sin6_family == AF_INET6) {
-			inet_ntop(AF_INET6, &client_addr.sin6_addr, addr_str, sizeof(addr_str));
+			zsock_inet_ntop(AF_INET6, &client_addr.sin6_addr, addr_str, sizeof(addr_str));
 			LOG_INF("New TCP client connected from [%s]:%d", addr_str,
 				ntohs(client_addr.sin6_port));
 		} else {
 			// IPv4-mapped IPv6 address
 			struct sockaddr_in *ipv4_addr = (struct sockaddr_in *)&client_addr;
-			LOG_INF("New TCP client connected from %s:%d",
-				inet_ntoa(ipv4_addr->sin_addr), ntohs(ipv4_addr->sin_port));
+			zsock_inet_ntop(AF_INET, &ipv4_addr->sin_addr, addr_str, sizeof(addr_str));
+			LOG_INF("New TCP client connected from %s:%d", addr_str,
+				ntohs(ipv4_addr->sin_port));
 		}
 #else
-		LOG_INF("New TCP client connected from %s:%d", inet_ntoa(client_addr.sin_addr),
-			ntohs(client_addr.sin_port));
+		char addr_str[INET_ADDRSTRLEN];
+		zsock_inet_ntop(AF_INET, &client_addr.sin_addr, addr_str, sizeof(addr_str));
+		LOG_INF("New TCP client connected from %s:%d", addr_str, ntohs(client_addr.sin_port));
 #endif
 
 		// Convert to sockaddr_in for compatibility with existing add_client function
@@ -376,7 +378,7 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 		struct tcp_client *client = add_client(client_fd, &client_addr_compat);
 		if (!client) {
 			LOG_ERR("Failed to add client, closing connection");
-			close(client_fd);
+			zsock_close(client_fd);
 		}
 	}
 }
@@ -418,7 +420,7 @@ void tcp_thread_function(void *p1, void *p2, void *p3)
 			for (int i = 0; i < nfds; i++) {
 				if (poll_fds[i].revents & ZSOCK_POLLIN) {
 					// Receive data from client
-					int bytes_received = recv(poll_fds[i].fd, rx_buffer,
+					int bytes_received = zsock_recv(poll_fds[i].fd, rx_buffer,
 								  sizeof(rx_buffer) - 1, 0);
 
 					if (bytes_received > 0) {
@@ -509,7 +511,7 @@ void tcp_task_cleanup(void)
 	SYS_SLIST_FOR_EACH_CONTAINER(&active_clients, client, node) {
 		if (client->active) {
 			dashio_rx_message_free(&client->parser);
-			close(client->socket_fd);
+			zsock_close(client->socket_fd);
 			client->active = false;
 		}
 	}
@@ -518,7 +520,7 @@ void tcp_task_cleanup(void)
 	k_mutex_unlock(&clients_mutex);
 
 	if (server_socket_fd >= 0) {
-		close(server_socket_fd);
+		zsock_close(server_socket_fd);
 		server_socket_fd = -1;
 	}
 }
@@ -537,7 +539,7 @@ bool tcp_conn_init(void)
 
 	// Create server socket - choose IPv6 or IPv4 based on config
 #if defined(CONFIG_DASHIO_IPV6)
-	server_socket_fd = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+	server_socket_fd = zsock_socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
 	if (server_socket_fd < 0) {
 		LOG_ERR("Failed to create IPv6 server socket: %d", errno);
 		return false;
@@ -545,17 +547,17 @@ bool tcp_conn_init(void)
 
 	// Allow IPv4 connections on IPv6 socket (dual-stack)
 	int opt = 0;
-	if (setsockopt(server_socket_fd, IPPROTO_IPV6, IPV6_V6ONLY, &opt, sizeof(opt)) < 0) {
+	if (zsock_setsockopt(server_socket_fd, IPPROTO_IPV6, IPV6_V6ONLY, &opt, sizeof(opt)) < 0) {
 		LOG_ERR("Failed to set IPV6_V6ONLY: %d", errno);
 		// Continue anyway, this is not critical
 	}
 
 	// Set socket options
 	int reuse_opt = 1;
-	if (setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
+	if (zsock_setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
 	    0) {
 		LOG_ERR("Failed to set SO_REUSEADDR: %d", errno);
-		close(server_socket_fd);
+		zsock_close(server_socket_fd);
 		return false;
 	}
 
@@ -565,10 +567,10 @@ bool tcp_conn_init(void)
 	server_addr.sin6_addr = in6addr_any;
 	server_addr.sin6_port = htons(CONFIG_DASHIO_TCP_PORT);
 
-	if (bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
+	if (zsock_bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
 		LOG_ERR("Failed to bind IPv6 server socket to port %d: %d", CONFIG_DASHIO_TCP_PORT,
 			errno);
-		close(server_socket_fd);
+		zsock_close(server_socket_fd);
 		return false;
 	}
 
@@ -576,7 +578,7 @@ bool tcp_conn_init(void)
 				    DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
 	LOG_INF("IPv6 TCP server listening on port %d (dual-stack)", CONFIG_DASHIO_TCP_PORT);
 #else
-	server_socket_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	server_socket_fd = zsock_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (server_socket_fd < 0) {
 		LOG_ERR("Failed to create IPv4 server socket: %d", errno);
 		return false;
@@ -584,10 +586,10 @@ bool tcp_conn_init(void)
 
 	// Set socket options
 	int reuse_opt = 1;
-	if (setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
+	if (zsock_setsockopt(server_socket_fd, SOL_SOCKET, SO_REUSEADDR, &reuse_opt, sizeof(reuse_opt)) <
 	    0) {
-		prLOG_ERRntk("Failed to set SO_REUSEADDR: %d", errno);
-		close(server_socket_fd);
+		LOG_ERR("Failed to set SO_REUSEADDR: %d", errno);
+		zsock_close(server_socket_fd);
 		return false;
 	}
 
@@ -597,10 +599,10 @@ bool tcp_conn_init(void)
 	server_addr.sin_addr.s_addr = INADDR_ANY;
 	server_addr.sin_port = htons(CONFIG_DASHIO_TCP_PORT);
 
-	if (bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
+	if (zsock_bind(server_socket_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
 		LOG_ERR("Failed to bind IPv4 server socket to port %d: %d", CONFIG_DASHIO_TCP_PORT,
 			errno);
-		close(server_socket_fd);
+		zsock_close(server_socket_fd);
 		return false;
 	}
 	DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
@@ -610,9 +612,9 @@ bool tcp_conn_init(void)
 #endif
 
 	// Start listening
-	if (listen(server_socket_fd, CONFIG_DASHIO_TCP_MAX_CLIENTS) < 0) {
+	if (zsock_listen(server_socket_fd, CONFIG_DASHIO_TCP_MAX_CLIENTS) < 0) {
 		LOG_ERR("Failed to listen on server socket: %d", errno);
-		close(server_socket_fd);
+		zsock_close(server_socket_fd);
 		return false;
 	}
 	// Create accept thread
@@ -622,7 +624,7 @@ bool tcp_conn_init(void)
 				tcp_accept_thread_function, NULL, NULL, NULL,
 				TCP_CONN_PRIORITY - 1, // Higher priority for accepting connections
 				0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(tcp_accept_tid, "DashIO TCP Accept");
 #endif
 	// Create main TCP thread
@@ -630,7 +632,7 @@ bool tcp_conn_init(void)
 		k_thread_create(&tcp_task_thread_data, tcp_task_stack_area,
 				K_THREAD_STACK_SIZEOF(tcp_task_stack_area), tcp_thread_function,
 				NULL, NULL, NULL, TCP_CONN_PRIORITY, 0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(tcp_task_tid, "DashIO TCP Conn");
 #endif
 	// Create ZBus subscriber thread
@@ -640,7 +642,7 @@ bool tcp_conn_init(void)
 				tcp_zbus_thread_function, NULL, NULL, NULL,
 				TCP_CONN_PRIORITY - 1, // Higher priority for outbound messages
 				0, K_NO_WAIT);
-#if IS_DEFINED(CONFIG_THREAD_NAME)
+#if IS_ENABLED(CONFIG_THREAD_NAME)
 	k_thread_name_set(tcp_zbus_tid, "DashIO TCP ZBus");
 #endif
 	LOG_INF("TCP connection init successful");
