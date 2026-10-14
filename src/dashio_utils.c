@@ -311,6 +311,19 @@ static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 	case DASHIO_CONTROL_DATA:
 		fields[0] = &msg->control_data.dashio_data.json_str;
 		return 1;
+	case DASHIO_CONTROL_CONNECT:
+		fields[0] = &msg->control_data.sec_connect.nonce;
+		fields[1] = &msg->control_data.sec_connect.public_key;
+		return 2;
+	case DASHIO_CONTROL_SECURITY:
+		fields[0] = &msg->control_data.sec.kind;
+		fields[1] = &msg->control_data.sec.value;
+		return 2;
+	case DASHIO_CONTROL_ENCRYPTED:
+		fields[0] = &msg->control_data.enc.counter;
+		fields[1] = &msg->control_data.enc.gcm_tag;
+		fields[2] = &msg->control_data.enc.cipher;
+		return 3;
 	default:
 		return 0;
 	}

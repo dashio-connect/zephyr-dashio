@@ -228,6 +228,7 @@ typedef struct {
 	bool discarding;                        // Dropping a bad message, up to its '\n'
 	dashio_rx_msg_t completed_msg;          // The parsed message, while it's handed to the DCM
 	dashio_connection_t dashio_connection;  // The connection the parser receives from
+	int (*deliver)(const dashio_rx_msg_t *msg); // Takes each message; NULL: the DCM's queue
 } dashio_rx_message_t;
 
 typedef struct {
@@ -471,6 +472,35 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 /* Send a ready-made message, e.g. from the storage manager */
 int dashio_send_message(const char *message, size_t length,
 			const dashio_connection_t *dashio_to_connection);
+
+#ifdef CONFIG_DASHIO_MQTT
+/* Send a ready-made message to the Dash server, on MQTT's announce topic */
+int dashio_send_announce(const char *message);
+#endif
+
+extern dashio_device_t dashio_device;
+
+/* The DCM's handling of a received message. Decrypted ones come from an ENC message over BLE. */
+void dashio_dcm_process(dashio_rx_msg_t *msg, bool decrypted);
+
+#ifdef CONFIG_DASHIO_BLE_SECURITY
+/* BLE security, in src/ble/dashio_ble_secure_link.c */
+
+/* The security level WHO reports: "S1", or "S2" once the Dash server has confirmed a key */
+const char *dashio_ble_sec_level(void);
+
+/*
+ * Handle a message from BLE in the DCM: the handshake (CONNECT, SEC TAG), ENC, and holding back
+ * everything else until the connection has authenticated. True if it took the message.
+ */
+bool dashio_ble_sec_handle(const dashio_rx_msg_t *msg, bool decrypted);
+
+/* True for the replies that go to BLE encrypted: NAME, WIFI, DASHIO and TCP */
+bool dashio_ble_sec_is_private(const char *message, size_t len);
+
+/* A BLE connection's security session, or NULL; in dashio_ble_peripheral.c */
+struct dash_sec_session *dashio_ble_session(uint16_t handle);
+#endif
 
 #ifdef CONFIG_DASHIO_STORAGE_MANAGER
 /* The storage manager, in src/dsm/dashio_dsm_port.c */

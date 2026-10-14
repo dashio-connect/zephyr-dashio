@@ -1,0 +1,96 @@
+# BLE session security (S1 and S2)
+
+This library implements the **device (responder) side** of the DashIO BLE security protocol, compatible with DashIO's other libraries. The protocol itself is specified in DashIO's BLE security specification: message formats, key derivation, the `ENC` format, test vectors and known weaknesses. This page covers what is specific to this library.
+
+## Enabling it
+
+In the application's `prj.conf`:
+
+```
+CONFIG_DASHIO_BLE_SECURITY=y      # S1
+CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs MQTT, and an app that supports S2
+```
+
+Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
+
+- `WHO` ends with `\tS1` (or `\tS2`) on every connection, as in DashIO's other libraries.
+- A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake: `CONNECT` with the app's nonce and public key, then `SEC TAG`. Everything else, including `CFG` and control messages, is dropped. A plain `CONNECT` (no nonce and key) is answered with `SEC TAG FAIL`.
+- `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
+- `NAME`, `WIFI`, `DASHIO` and `TCP` messages go to BLE encrypted, separately for each authenticated connection. A connection that hasn't authenticated doesn't get them. The application doesn't change.
+- TCP and MQTT are unchanged, apart from the security level in `WHO`.
+
+**After turning security on (or off) for a device the Dash app already knows, delete the device in the app and add it again.** The app keeps what it learned about the device, and won't start the handshake for a device it saved as unsecured.
+
+It selects the PSA Crypto features it needs: X25519, HKDF-SHA256, HMAC-SHA256, AES-GCM. On NCS they come from the Oberon driver, on Zephyr main from TF-PSA-Crypto. Measured on the test apps:
+
+| | Flash | RAM |
+|---|---|---|
+| nRF5340 (S1) | +17 KB | +3.6 KB |
+| ESP32-S3 (S1 and S2) | +9 KB code | +3.8 KB internal |
+
+The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults to 4096, `CONFIG_DASHIO_DCM_STACK_SIZE` to 4096, as the key exchange runs on the DCM thread), a 250-byte session per BLE client, and `CONFIG_DASHIO_RX_STRINGS_SIZE` rising to 320 so an `ENC` message fits a DCM slot. No heap is used.
+
+## S2: per-device keys from the Dash server
+
+`CONFIG_DASHIO_BLE_SECURITY_S2` replaces the built-in S1 key with a random per-device key that rotates every `CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS` (default 3). **Only enable it once the Dash app supports S2:** an app that only knows S1 can't connect over BLE to a device at S2.
+
+### How it works
+
+1. When MQTT connects, if the device has no confirmed key, or its current key is older than the rotation interval, it generates a **pending** key and saves it to settings.
+2. While a pending key exists, the device sends it to the server on every MQTT connection, on the announce topic `<username>/<deviceID>/announce`:
+   ```
+   \t<deviceID>\tSEC\tKEY\t<key>\n
+   ```
+3. When the server has stored the key, it echoes the same message back on `<username>/<deviceID>/control`. If the echoed key matches the pending one, the device promotes it: pending becomes **current**, and the old current becomes **previous**.
+4. If the echo never arrives, the same pending key is sent again on the next connection, including after a reboot. A new key is never generated while one is pending.
+
+Until the first key is confirmed (a new device, or after a factory reset), the device stays at **S1** with the built-in key, so it can still be given its Dash credentials over BLE. Once a key is confirmed, `WHO` reports **S2**.
+
+### What the device accepts at S2
+
+The BLE handshake succeeds with the **current** key, the **previous** key (so a phone that hasn't refreshed since the last rotation still connects), or the **pending** key (the server may have stored it, and the app fetched it, before the echo reaches the device). The device derives the session keys with the current key at `CONNECT`, and tries the other two at `SEC TAG` if the tag doesn't match.
+
+### Contract for the server and app
+
+- **Key format:** 32 random bytes, standard base64 with padding: a 44-character string.
+- **Password in the key derivation:** the key's **ASCII text**, exactly as sent in `SEC KEY` (44 bytes), not the decoded 32 bytes.
+- **Server:** store the key per device and echo `\t<deviceID>\tSEC\tKEY\t<key>\n` on the device's control topic once it's stored. Keep at least the two most recent keys available to the app.
+- **App:** when `WHO` reports `S2`, fetch the device's latest key from the server and use it for the handshake. On `SEC TAG FAIL`, retry from `CONNECT` with older cached keys. When `WHO` reports `S1`, use `DDK56038471`.
+
+### Clock and storage
+
+- Rotation needs the device clock, which the Dash server sets over MQTT (`CLK`). Before the clock is set, no rotation is due. If a key is confirmed while the clock isn't set, its interval starts once it is.
+- The keys are one settings item, `dashio/sec_keys`. Erasing settings returns the device to S1 after a reboot; `dash_sec_keys_clear()` does it straight away.
+- The previous key stays valid until the next rotation, so a key can be used for up to two rotation intervals.
+
+## Where the code is
+
+| File | Contents |
+|---|---|
+| `src/ble/dashio_ble_security.c`, `include/dashio_ble_security.h` | The protocol: key exchange, key derivation, tag check, `ENC` encrypt and decrypt with replay rejection. Plain C over the PSA Crypto API, as in DashIO's other libraries. |
+| `src/ble/dashio_ble_secure_link.c` | The DCM's side: the `CONNECT`/`SEC TAG` handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private. |
+| `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. The BLE thread encrypts private messages for each connection as it sends them. |
+| `src/dashio_connection_manager.c` | Passes BLE messages to the above; S2's announce on MQTT connect and the server's `SEC KEY` echo, which isn't passed to the app. |
+| `src/dashio_msg_formatters.c` | The security level in `WHO`. |
+| `src/ble/dashio_ble_keys.c`, `include/dashio_ble_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
+
+## Differences from DashIO's other libraries
+
+None change the wire protocol:
+
+- **Nothing falls back to plain text.** A private message that can't be encrypted (for example over 200 bytes) isn't sent, and a warning is logged.
+- **Secrets stay out of the log.** Decrypted messages are logged by control type only.
+- **Internal errors reply `FAIL`.** If the key exchange fails inside the device, it replies `SEC TAG FAIL`; the other libraries send nothing. The app already handles `FAIL`.
+- **PSA Crypto** instead of Mbed TLS's legacy API. Keys are imported for each operation and destroyed straight away, so no PSA key slots are held between messages.
+
+As in DashIO's other libraries, other messages from the device (control values, `STATUS`, `CFG` replies) go in plain text to every connection, and the device doesn't send a confirmation tag of its own.
+
+## Testing
+
+`tests/ble_security_host/run.sh` builds the protocol on the host and checks it against the spec's test vectors: the derived keys, both `CONNECT` messages, the confirmation tag, and `ENC` in both directions. It also checks replay, a wrong tag or password, tampering, malformed counters and the 200-byte limit, and that a tag made with an alternative (previous or pending) S2 key is accepted. A second program checks the S2 key store: the first key, re-announcing an unconfirmed key across reboots, ignoring a wrong echo, promotion, rotation timing, an unset clock, a failed settings write, a corrupt store, and clearing. Both run under AddressSanitizer and UBSan.
+
+The targets use TF-PSA-Crypto, which doesn't build on the host from a west checkout, so the tests use Mbed TLS 3.6 (the same PSA API). Set `MBEDTLS_DIR` to an Mbed TLS 3.6 source tree, or the script downloads the 3.6.4 release once into `tests/ble_security_host/build/` and checks its SHA-256.
+
+`tests/rx_host/run.sh` covers parsing `CONNECT`, `SEC` and `ENC`.
+
+On hardware (ESP32-S3 example, Dash app over BLE, S1), the handshake completes and the app works. Encrypted provisioning messages (`ENC`) and S2 against the Dash server haven't been checked on hardware yet.

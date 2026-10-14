@@ -400,6 +400,23 @@ typedef struct dashio_data_msg {
 	dashio_connection_t dash_connection;
 } dashio_data_msg_t;
 
+/* BLE security (CONFIG_DASHIO_BLE_SECURITY) */
+typedef struct {
+	char *nonce;      // The app's nonce, base64; NULL for a plain CONNECT
+	char *public_key; // The app's X25519 public key, base64
+} dashio_sec_connect_msg_t;
+
+typedef struct {
+	char *kind;  // "TAG" from the app, "KEY" from the Dash server
+	char *value; // The confirmation tag, or the S2 key
+} dashio_sec_msg_t;
+
+typedef struct {
+	char *counter;
+	char *gcm_tag;
+	char *cipher; // Base64, empty for an empty message
+} dashio_enc_msg_t;
+
 typedef struct {
 	uint64_t device_id_hash;  // Device_id hash
 	uint64_t control_id_hash; // control_id hash
@@ -414,6 +431,9 @@ typedef struct {
 		float rx_float_value;                 // KNOB, SLDR
 		char *text;                           // TEXT, CLR, NAME
 		int rx_int_value;                     // SLCTR
+		dashio_sec_connect_msg_t sec_connect; // CONNECT
+		dashio_sec_msg_t sec;                 // SEC
+		dashio_enc_msg_t enc;                 // ENC
 	} control_data;
 } dashio_rx_msg_t;
 

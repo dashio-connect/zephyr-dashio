@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <dashio_internals.h>
 #include <dashio_led.h>
+#ifdef CONFIG_DASHIO_BLE_SECURITY
+#include <dashio_ble_security.h>
+#endif
 
 LOG_MODULE_REGISTER(ble_peripheral, CONFIG_DASHIO_BLE_LOG_LEVEL);
 
@@ -20,6 +23,9 @@ struct ble_client_holder {
 	struct k_sem notify_sem;
 	atomic_t notify_pending;
 	dashio_rx_message_t parser; // Messages from this client
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+	struct dash_sec_session sec; // Its security session, reset on connect and disconnect
+#endif
 };
 
 uint8_t max_ble_clients = 1;
@@ -79,6 +85,9 @@ void initialise_client_holders()
 		atomic_set(&ble_clients[i].notify_pending, 0);
 		ble_clients[i].send_error_ctr = 0;
 		dashio_rx_message_init(&ble_clients[i].parser);
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+		dash_sec_reset(&ble_clients[i].sec);
+#endif
 	}
 }
 
@@ -125,6 +134,12 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn)
 	struct bt_conn_info info;
 	for (int i = 0; i < max_ble_clients; i++) { // Just in case it already exists
 		if (ble_clients[i].connection_handle == conn_handle) {
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+			if (ble_clients[i].conn != conn) {
+				/* Handle reused by a new connection */
+				dash_sec_reset(&ble_clients[i].sec);
+			}
+#endif
 			ble_clients[i].conn = conn;
 			success = true;
 			break;
@@ -139,6 +154,9 @@ bool setConnectionActive(uint16_t conn_handle, struct bt_conn *conn)
 				ble_clients[i].conn = conn;
 				ble_clients[i].connection_handle = conn_handle;
 				dashio_rx_message_reset(&ble_clients[i].parser);
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+				dash_sec_reset(&ble_clients[i].sec); // New connection, new session
+#endif
 				success = true;
 				break;
 			}
@@ -157,6 +175,9 @@ void set_ble_connection_inactive(struct bt_conn *conn)
 			ble_clients[i].connection_handle = -1;
 			ble_clients[i].send_error_ctr = 0;
 			dashio_rx_message_free(&ble_clients[i].parser);
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+			dash_sec_reset(&ble_clients[i].sec);
+#endif
 			per_disconnect_req_starrt_adv = true;
 			break;
 		}
@@ -668,10 +689,54 @@ static void ble_send_to_all(const char *message, uint16_t message_length)
 }
 
 /* Send an outbound message over BLE */
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+struct dash_sec_session *dashio_ble_session(uint16_t handle)
+{
+	struct ble_client_holder *client = get_connection(handle);
+
+	return (client != NULL && client->conn != NULL) ? &client->sec : NULL;
+}
+
+/* Send a private reply encrypted to each connection it's for, never in plain text */
+static void ble_send_encrypted(const struct dashio_tx_meta *meta, const char *message,
+			       uint16_t message_length)
+{
+	/* Base64 of DASH_SEC_MAX_PLAINTEXT_LEN, plus the header, counter and GCM tag */
+	static char encrypted[DASH_SEC_MAX_PLAINTEXT_LEN * 4 / 3 + 128];
+
+	for (int i = 0; i < max_ble_clients; i++) {
+		struct ble_client_holder *client = &ble_clients[i];
+
+		if (client->conn == NULL ||
+		    (meta->to.connection != DASHIO_ALL_CONN &&
+		     meta->to.connection_id.ble_connection_handle != client->connection_handle)) {
+			continue;
+		}
+		int len = dash_sec_encrypt_message(&client->sec, message, message_length, encrypted,
+						   sizeof(encrypted));
+		if (len < 0) {
+			/* -ENOTCONN: this connection hasn't done the handshake */
+			if (len != -ENOTCONN) {
+				LOG_WRN("BLE %u: encrypted reply not sent: %d",
+					client->connection_handle, len);
+			}
+			continue;
+		}
+		ble_send_chunky_message(client->connection_handle, encrypted, len);
+	}
+}
+#endif
+
 static void ble_send_tx_buf(struct net_buf *buf)
 {
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+	if (dashio_ble_sec_is_private((const char *)buf->data, buf->len)) {
+		ble_send_encrypted(meta, (const char *)buf->data, buf->len);
+		return;
+	}
+#endif
 	if (meta->to.connection == DASHIO_ALL_CONN) {
 		ble_send_to_all((const char *)buf->data, buf->len);
 	} else {

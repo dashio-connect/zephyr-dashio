@@ -107,6 +107,19 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 		print_str("cred", cred->credential);
 		print_str("pass", cred->password);
 		break;
+	case DASHIO_CONTROL_CONNECT:
+		print_str("nonce", msg->control_data.sec_connect.nonce);
+		print_str("pub", msg->control_data.sec_connect.public_key);
+		break;
+	case DASHIO_CONTROL_SECURITY:
+		print_str("kind", msg->control_data.sec.kind);
+		print_str("value", msg->control_data.sec.value);
+		break;
+	case DASHIO_CONTROL_ENCRYPTED:
+		print_str("counter", msg->control_data.enc.counter);
+		print_str("tag", msg->control_data.enc.gcm_tag);
+		print_str("cipher", msg->control_data.enc.cipher);
+		break;
 	case DASHIO_CONTROL_DATA:
 		fprintf(out, " data=%d msg=%d", msg->control_data.dashio_data.data_type,
 			msg->control_data.dashio_data.data_message_type);

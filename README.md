@@ -215,6 +215,17 @@ This enables encryption for:
 
 If you enable `APP_SET_WIFI` or `APP_SET_DASH_LOGIN`, secure storage is automatically enabled.
 
+### BLE Security
+
+BLE is open by default: anyone nearby can connect with the app. To require the app to authenticate first, and to encrypt the WiFi and Dash credentials sent over BLE, enable DashIO's BLE session security (compatible with DashIO's other libraries):
+
+```KConfig
+CONFIG_DASHIO_BLE_SECURITY=y      # S1: a key exchange with the built-in key
+CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2: per-device keys from the Dash server (needs MQTT)
+```
+
+Only enable S2 once the Dash app supports it. See [docs/ble_security.md](docs/ble_security.md) for how it works and what it costs.
+
 ### Advanced Features
 
 **Storage Manager** - Store time-series data in NVS:

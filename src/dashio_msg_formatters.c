@@ -14,8 +14,15 @@ extern dashio_device_t dashio_device;
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len)
 {
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+	/* The security level goes at the end, on every connection, as in DashIO's other libraries */
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.3s\t%s\n",
+			   dashio_device.device_id, device_type, device_name, revision,
+			   dashio_ble_sec_level());
+#else
 	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.3s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
+#endif
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
 		return ret;
 	}

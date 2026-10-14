@@ -81,9 +81,32 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_WHO:
 		// Already handled above
 		break;
-	case DASHIO_CONTROL_CONNECT:
 	case DASHIO_CONTROL_STATUS:
 		// Simple 2-token messages: device_id + control
+		break;
+	case DASHIO_CONTROL_CONNECT:
+		// Format: device_id + control [+ nonce + public_key], the BLE security handshake
+		if (dm->token_len >= 4) {
+			rx_msg->control_data.sec_connect.nonce = dm->msg_tokens[2];
+			rx_msg->control_data.sec_connect.public_key = dm->msg_tokens[3];
+		}
+		break;
+	case DASHIO_CONTROL_SECURITY:
+		// Format: device_id + control + kind + value, e.g. SEC TAG <tag>, SEC KEY <key>
+		if (dm->token_len < 4) {
+			return -EBADMSG;
+		}
+		rx_msg->control_data.sec.kind = dm->msg_tokens[2];
+		rx_msg->control_data.sec.value = dm->msg_tokens[3];
+		break;
+	case DASHIO_CONTROL_ENCRYPTED:
+		// Format: device_id + control + counter + gcm_tag + cipher
+		if (dm->token_len < 5) {
+			return -EBADMSG;
+		}
+		rx_msg->control_data.enc.counter = dm->msg_tokens[2];
+		rx_msg->control_data.enc.gcm_tag = dm->msg_tokens[3];
+		rx_msg->control_data.enc.cipher = dm->msg_tokens[4];
 		break;
 	case DASHIO_CONTROL_LOG:
 	case DASHIO_CONTROL_TIME_GRAPH:
@@ -281,7 +304,8 @@ static int end_message(dashio_rx_message_t *dm)
 		err = parse_tokens_to_rx_msg(dm);
 	}
 	if (err == 0) {
-		err = send_rx_msg_to_dcm(&dm->completed_msg);
+		err = (dm->deliver != NULL) ? dm->deliver(&dm->completed_msg)
+					    : send_rx_msg_to_dcm(&dm->completed_msg);
 	}
 	if (err < 0) {
 		LOG_WRN("Received message dropped: %d", err);

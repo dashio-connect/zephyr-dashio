@@ -24,8 +24,6 @@
 
 LOG_MODULE_REGISTER(dashio_dsm_port, CONFIG_DASHIO_LOG_LEVEL);
 
-extern dashio_device_t dashio_device;
-
 /* Read by dashio_storage_manager.c, where an application defines it */
 char device_id_str[24];
 
@@ -61,15 +59,6 @@ static void add_dash_store(const char *control_type, const char *control_id)
 	}
 }
 
-/* Send a message to the Dash server, on MQTT's announce topic */
-static void send_announce(const char *message)
-{
-	dashio_connection_t conn;
-
-	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
-	(void)dashio_send_message(message, strlen(message), &conn);
-}
-
 /* The storage manager's sender: replies go back on the connection the request came from */
 static void dsm_send(const char *message, const dashio_connection_t *dash_connection)
 {
@@ -101,11 +90,11 @@ void dashio_dsm_mqtt_connected(void)
 	for (size_t i = 0; i < dash_store_count; i++) {
 		if (make_ste_msg(dash_stores[i].control_type, dash_stores[i].control_id, msg,
 				 sizeof(msg)) > 0) {
-			send_announce(msg);
+			(void)dashio_send_announce(msg);
 		}
 	}
 	if (make_clk_request_msg(msg, sizeof(msg)) > 0) {
-		send_announce(
+		(void)dashio_send_announce(
 			msg); // The reply sets the clock, then dashio_dsm_set_time() asks for SDU
 	}
 }
@@ -124,7 +113,7 @@ void dashio_dsm_set_time(time_t epoch)
 	int len = dsm_build_timestamp_request(request, sizeof(request));
 
 	if (len > 0) {
-		send_announce(request);
+		(void)dashio_send_announce(request);
 	} else {
 		LOG_ERR("SDU REQUEST not built: %d", len);
 	}

@@ -392,6 +392,16 @@ int dashio_send_message(const char *message, size_t length,
 	return tx_send_copy(message, length, dashio_to_connection);
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+int dashio_send_announce(const char *message)
+{
+	dashio_connection_t conn;
+
+	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
+	return tx_send_copy(message, strlen(message), &conn);
+}
+#endif
+
 static struct state_slot *find_state_slot(uint64_t key)
 {
 	for (int i = 0; i < state_slot_count; i++) {

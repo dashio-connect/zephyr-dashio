@@ -59,6 +59,8 @@ typedef enum {
 	DASHIO_CONTROL_STORE_ENABLE,
 	DASHIO_CONTROL_STORE_AND_FORWARD,
 	DASHIO_CONTROL_COMMS_MODE,
+	DASHIO_CONTROL_SECURITY,  // SEC: BLE security handshake, and S2 keys from the Dash server
+	DASHIO_CONTROL_ENCRYPTED, // ENC: an encrypted message, over BLE
 	// Internal events
 	DASHIO_EVENT_MQTT,
 	DASHIO_EVENT_NET,

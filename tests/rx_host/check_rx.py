@@ -51,7 +51,7 @@ LONG_OK = "a" * (1024 - len("DEV1\tTEXT\tT1\t\n"))  # Fills the 1024-byte buffer
 # (stream, the lines the harness should print for it)
 CASES = [
     ("\tWHO\n", [msg("WHO", dev=None)]),
-    ("\tDEV1\tCONNECT\n", [msg("CONNECT")]),
+    ("\tDEV1\tCONNECT\n", [msg("CONNECT", nonce="(null)", pub="(null)")]),
     (STATUS, [msg("STATUS")]),
     ("\tDEV1\tKNOB\tKB1\t12.5\n", [msg("KNOB", "KB1", float="12.5")]),
     ("\tDEV1\tSLDR\tSL1\t-3\n", [msg("SLDR", "SL1", float="-3")]),
@@ -77,12 +77,20 @@ CASES = [
     ("\tDEV1\tDATA\tOTA\tUPDATE\t{}\tAAAA\n", ["ota AAAA", msg("DATA", data=CTRL["OTA"], msg=CTRL["UPDATE"], json="{}")]),
     (f"\tDEV1\tTEXT\tT1\t{LONG_OK}\n", [msg("TEXT", "T1", text=LONG_OK)]),
     ("\tDEV1\tTEXT\tT1" + "\tx" * 9 + "\n", [msg("TEXT", "T1", text="x")]),  # 12 tokens, the most
+    # BLE security
+    ("\tDEV1\tCONNECT\tQEFCQ0RFRkdISUpLTE1OTw==\tB6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=\n",
+     [msg("CONNECT", nonce="QEFCQ0RFRkdISUpLTE1OTw==", pub="B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=")]),
+    ("\tDEV1\tSEC\tTAG\tD7F64eNhS6fbpipod9Ku0UtkQ6NRHHRSpoyL8uvteG4=\n",
+     [msg("SEC", kind="TAG", value="D7F64eNhS6fbpipod9Ku0UtkQ6NRHHRSpoyL8uvteG4=")]),
+    ("\tDEV1\tENC\t0\tWZt/TqRSzY/PQp8Qt1Yn5g==\tdMQILxpYQyRoUqYHOvh56S+BmXMGJw==\n",
+     [msg("ENC", counter=0, tag="WZt/TqRSzY/PQp8Qt1Yn5g==", cipher="dMQILxpYQyRoUqYHOvh56S+BmXMGJw==")]),
+    ("\tDEV1\tENC\t3\tWZt/TqRSzY/PQp8Qt1Yn5g==\t\n", [msg("ENC", counter=3, tag="WZt/TqRSzY/PQp8Qt1Yn5g==", cipher="")]),
     # Framing
     ("\tDEV1\tSTATUS\r\n", [msg("STATUS")]),
     ("DEV1\tSTATUS\n", [msg("STATUS")]),
     ("\n\n\t\n\r\n", []),
     ("\tDEV1\tSTATUS", []),  # Incomplete
-    ("\tWHO\n\tDEV1\tCONNECT\n" + STATUS, [msg("WHO", dev=None), msg("CONNECT"), msg("STATUS")]),
+    ("\tWHO\n\tDEV1\tCONNECT\n" + STATUS, [msg("WHO", dev=None), msg("CONNECT", nonce="(null)", pub="(null)"), msg("STATUS")]),
 ]
 
 # Bad messages: each is dropped, and the STATUS after it is still received
@@ -101,6 +109,8 @@ BAD = [
     "\tDEV1\tWIFI\tNZ\tssid\n",
     "\tDEV1\tCLK\tsoon\n",
     "\tDEV1\tDATA\tSDU\n",
+    "\tDEV1\tSEC\tTAG\n",
+    "\tDEV1\tENC\t0\tWZt/TqRSzY/PQp8Qt1Yn5g==\n",
 ]
 CASES += [(bad + STATUS, [msg("STATUS")]) for bad in BAD]
 WHOLE = [(stream, lines) for stream, lines in CASES if stream.endswith("\n")]  # All in one stream
@@ -130,7 +140,7 @@ for stream, lines in CASES:
             print(f"FAIL splits: {stream[:60]!r}\n{result.stdout.decode()[:500]}{result.stderr.decode()[-2000:]}")
 
 # Two connections sharing one buffer
-expected = "\n".join([msg("STATUS", dev="A"), msg("CONNECT", dev="B"), "handed 2, buffer in use 0", ""])
+expected = "\n".join([msg("STATUS", dev="A"), msg("CONNECT", dev="B", nonce="(null)", pub="(null)"), "handed 2, buffer in use 0", ""])
 result = run("", "pool")
 if result.stdout.decode() != expected:
     failures += 1

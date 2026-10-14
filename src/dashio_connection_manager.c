@@ -10,6 +10,10 @@
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
+#include <dashio_ble_keys.h>
+#endif
 #include <dashio.h>
 #include <dashio_data.h>
 
@@ -380,7 +384,13 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
-	LOG_DBG("DCM RX control type: %d", rx_message->control_type);
+	dashio_dcm_process(rx_message, false);
+}
+
+void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
+{
+	LOG_DBG("DCM RX control type: %d from %d%s", rx_message->control_type,
+		rx_message->dashio_from_connection.connection, decrypted ? ", decrypted" : "");
 	if (rx_message->control_type == DASHIO_CONTROL_WHO) {
 		dashio_send_who(&rx_message->dashio_from_connection);
 		return;
@@ -390,7 +400,24 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 		LOG_WRN("Wrong device_id: %llu", rx_message->device_id_hash);
 		return;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+	if (rx_message->dashio_from_connection.connection == DASHIO_BLE_PERIPHERAL_CONN &&
+	    dashio_ble_sec_handle(rx_message, decrypted)) {
+		return;
+	}
+#endif
 	switch (rx_message->control_type) {
+	case DASHIO_CONTROL_SECURITY:
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
+		/* The Dash server echoes SEC KEY once it has stored the device's new BLE key */
+		if (rx_message->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
+		    strcmp(rx_message->control_data.sec.kind, "KEY") == 0) {
+			dash_sec_keys_on_server_key(rx_message->control_data.sec.value);
+		}
+#endif
+		break;
+	case DASHIO_CONTROL_ENCRYPTED:
+		break; // Only over BLE, with CONFIG_DASHIO_BLE_SECURITY
 	case DASHIO_CONTROL_CONNECT:
 		LOG_DBG("Rx: CONNECT");
 		dashio_send_connect(&rx_message->dashio_from_connection);
@@ -457,6 +484,9 @@ void process_dashio_message(dashio_rx_msg_t *rx_message)
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 			dashio_dsm_mqtt_connected();
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
+			dash_sec_keys_on_mqtt_connected(); // Announce a new or unconfirmed BLE key
 #endif
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:

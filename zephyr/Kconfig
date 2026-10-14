@@ -50,6 +50,7 @@ if DASHIO
 
 	config DASHIO_DCM_STACK_SIZE
 		int "DashIO Connection Manager Thread stack size"
+		default 4096 if DASHIO_BLE_SECURITY # The key exchange runs here
 		default 3072
 		help
 			Connection manager thread stack size
@@ -131,6 +132,7 @@ if DASHIO
 
 	config DASHIO_RX_STRINGS_SIZE
 		int "Space for a received message's strings (bytes)"
+		default 320 if DASHIO_BLE_SECURITY # An ENC message's counter, tag and ciphertext
 		default 256
 		help
 			Each received message waiting to be handled keeps its own copy of its
@@ -287,9 +289,58 @@ if DASHIO
 
 		config DASHIO_BLE_STACK_SIZE
 			int "DashIO BLE Thread stack size"
+			default 4096 if DASHIO_BLE_SECURITY
 			default 2048
 			help
 				BLE thread stack size.
+
+		config DASHIO_BLE_SECURITY
+			bool "BLE session security (S1)"
+			select BASE64
+			select PSA_CRYPTO
+			select PSA_WANT_ALG_ECDH
+			select PSA_WANT_ECC_MONTGOMERY_255
+			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+			select PSA_WANT_ALG_SHA_256
+			select PSA_WANT_ALG_HMAC
+			select PSA_WANT_ALG_HKDF
+			select PSA_WANT_KEY_TYPE_HMAC
+			select PSA_WANT_KEY_TYPE_DERIVE
+			select PSA_WANT_ALG_GCM
+			select PSA_WANT_KEY_TYPE_AES
+			help
+				The DashIO BLE security protocol, as in DashIO's other libraries and
+				DashIO's earlier embedded library. WHO reports security level S1, and a BLE
+				connection must complete the CONNECT / SEC TAG key exchange
+				before any other message is processed. NAME, WIFI, DASHIO and
+				TCP replies go to BLE encrypted, and the app may send any
+				message encrypted (ENC). S1 uses the built-in key, so it
+				protects against passive eavesdropping only. See
+				docs/ble_security.md.
+
+		config DASHIO_BLE_SECURITY_S2
+			bool "S2: per-device BLE keys rotated through the Dash server"
+			depends on DASHIO_BLE_SECURITY
+			depends on DASHIO_MQTT
+			help
+				The device generates a random key, sends it to the Dash server
+				(SEC KEY on the MQTT announce topic) and switches to it once the
+				server echoes it back. WHO then reports S2, and the BLE
+				handshake needs that key, which the app gets from the server.
+				Until the first key is confirmed the device stays at S1.
+				Only enable this once the Dash app supports S2: an app that only
+				knows S1 can't connect over BLE to a device at S2.
+
+		config DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS
+			int "Days between S2 key rotations"
+			depends on DASHIO_BLE_SECURITY_S2
+			default 3
+			range 1 365
+			help
+				A new key is generated on the first MQTT connection after this
+				many days. The previous key stays valid until the next rotation.
 	endif
 
 	# Base networking support
