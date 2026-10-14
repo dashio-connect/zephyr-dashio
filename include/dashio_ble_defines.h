@@ -28,7 +28,9 @@
 
 #define BT_DASH_SERVICE_UUID_VAL                                                                   \
 	BT_UUID_128_ENCODE(0x4fafc201, 0x1fb5, 0x459e, 0x8fcc, 0xc5c9c331914b)
-#define BT_DASH_CHAR_UUID_VAL BT_UUID_128_ENCODE(0xbeb5483e, 0x36e1, 0x4688, 0xb7f5, 0xea07361b26a)
+/* beb5483e-36e1-4688-b7f5-ea07361b26a8, as DashIO's other libraries */
+#define BT_DASH_CHAR_UUID_VAL                                                                      \
+	BT_UUID_128_ENCODE(0xbeb5483e, 0x36e1, 0x4688, 0xb7f5, 0xea07361b26a8)
 
 #define BT_DASH_SERVICE_UUID BT_UUID_DECLARE_128(BT_DASH_SERVICE_UUID_VAL)
 #define BT_DASH_CHAR_UUID    BT_UUID_DECLARE_128(BT_DASH_CHAR_UUID_VAL)
