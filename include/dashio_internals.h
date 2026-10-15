@@ -733,8 +733,8 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 #endif
 
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
-void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
-			   const char *password);
+int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
+			  const char *password);
 #endif
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data);

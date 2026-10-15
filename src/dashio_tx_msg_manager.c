@@ -567,14 +567,14 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
-			   const char *password)
+int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
+			  const char *password)
 {
 	LOG_INF("Setting Dash Login");
 	int err = dashio_store_dash_credentials(username, password);
 	if (err) {
 		LOG_ERR("Dash login store failed: %d", err);
-		return;
+		return err;
 	}
 	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
 
@@ -582,6 +582,7 @@ void dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, cons
 		tx_send(buf, make_dashio_msg(buf->data, net_buf_tailroom(buf)));
 	}
 	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, 0);
+	return 0;
 }
 #endif
 

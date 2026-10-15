@@ -416,20 +416,27 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 					  rx_message->control_data.credentials.credential,
 					  rx_message->control_data.credentials.password);
 		if (!err) {
-			err = dashio_wifi_connect(rx_message->control_data.credentials.credential,
-						  rx_message->control_data.credentials.password);
-			if (err) {
-				LOG_ERR("wifi connect err: %d", err);
-			}
+			(void)dashio_wifi_start(); // Connects with them, unless WiFi is turned off
 		}
 #endif
 		break;
 	case DASHIO_CONTROL_DASHIO:
 		LOG_DBG("Rx: DASHIO");
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-		dashio_set_dash_login(&rx_message->dashio_from_connection,
-				      rx_message->control_data.credentials.credential,
-				      rx_message->control_data.credentials.password);
+		if (dashio_set_dash_login(&rx_message->dashio_from_connection,
+					  rx_message->control_data.credentials.credential,
+					  rx_message->control_data.credentials.password) == 0) {
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+			/* Connect to the Dash server with the new login */
+			if (mqtt_is_initialized) {
+				(void)dashio_mqtt_set_login(
+					rx_message->control_data.credentials.credential,
+					rx_message->control_data.credentials.password);
+			} else {
+				start_mqtt();
+			}
+#endif
+		}
 #endif
 		break;
 	case DASHIO_EVENT_MQTT:
@@ -538,4 +545,73 @@ void dcm_task_function(void *p1, void *p2, void *p3)
 		}
 	}
 	return;
+}
+
+int dashio_ble_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_BLE)
+	return ble_set_enabled(enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
+int dashio_tcp_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_TCP)
+	return tcp_set_enabled(enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
+int dashio_mqtt_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	return dashio_mqtt_set_enabled(enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
+int dashio_wifi_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_WIFI)
+	return dashio_wifi_set_enabled(enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
+bool dashio_network_up(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
+	return dashio_net_is_up();
+#else
+	return false;
+#endif
+}
+
+bool dashio_connected(dashio_connection_type type)
+{
+	switch (type) {
+#if IS_ENABLED(CONFIG_DASHIO_BLE)
+	case DASHIO_BLE_PERIPHERAL_CONN:
+		return get_num_connections() > 0;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_TCP)
+	case DASHIO_TCP_CONN:
+		return tcp_num_clients() > 0;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	case DASHIO_MQTT_CONN:
+		return dashio_mqtt_is_connected();
+#endif
+	default:
+		return false;
+	}
 }

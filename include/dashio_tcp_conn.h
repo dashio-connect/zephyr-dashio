@@ -19,7 +19,12 @@ extern "C" {
 #define TCP_CONN_PRIORITY   5
 
 bool tcp_conn_init(void);
-bool tcp_has_connection(void);
+
+/* Turn the TCP server on or off: off closes the listening socket and every client */
+int tcp_set_enabled(bool enable);
+
+/* The number of apps connected over TCP */
+int tcp_num_clients(void);
 
 #ifdef __cplusplus
 }

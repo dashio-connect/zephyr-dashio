@@ -492,6 +492,57 @@ struct dashio_app_event_msg {
 ZBUS_CHAN_DECLARE(dashio_app_event_chan);
 #endif
 
+/**
+ * @brief Turn BLE on or off.
+ *
+ * Off stops advertising and disconnects every phone; on starts advertising again. BLE is on after
+ * dashio_init(). The Bluetooth stack stays enabled.
+ *
+ * @return 0, or a negative error; -ENOTSUP without CONFIG_DASHIO_BLE
+ */
+int dashio_ble_enable(bool enable);
+
+/**
+ * @brief Turn the TCP server on or off.
+ *
+ * Off closes the listening socket and every client within a second; on opens it again. TCP is
+ * on after dashio_init().
+ *
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_TCP
+ */
+int dashio_tcp_enable(bool enable);
+
+/**
+ * @brief Turn the connection to the Dash server (MQTT) on or off.
+ *
+ * Off disconnects within a second and stays disconnected; on connects again once the network is
+ * up. MQTT is on after dashio_init(). Messages sent while it's off aren't sent to the server.
+ *
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_MQTT
+ */
+int dashio_mqtt_enable(bool enable);
+
+/**
+ * @brief Turn WiFi on or off.
+ *
+ * Off disconnects and stops reconnecting; on connects with the credentials the Dash app stored,
+ * and reconnects if the connection drops. WiFi is on after dashio_init().
+ *
+ * @return 0, or a negative error; -ENOTSUP without CONFIG_DASHIO_WIFI
+ */
+int dashio_wifi_enable(bool enable);
+
+/** @brief Whether the device has a usable IP connection, on any interface */
+bool dashio_network_up(void);
+
+/**
+ * @brief Whether anything is connected over a connection type.
+ *
+ * @param type DASHIO_BLE_PERIPHERAL_CONN: a phone over BLE; DASHIO_TCP_CONN: an app over TCP;
+ *             DASHIO_MQTT_CONN: the Dash server.
+ */
+bool dashio_connected(dashio_connection_type type);
+
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
 

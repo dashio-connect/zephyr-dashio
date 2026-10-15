@@ -27,22 +27,27 @@ static void send_net_event(dashio_event_type net_event)
 	send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_NET, net_event);
 }
 
+static bool net_up;
+
+bool dashio_net_is_up(void)
+{
+	return net_up;
+}
+
 static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
 			     struct net_if *iface)
 {
 	ARG_UNUSED(cb);
 	ARG_UNUSED(iface);
 
-	static bool up;
-
 	/* Only changes: asking the connection manager for its state at startup repeats one */
-	if (mgmt_event == NET_EVENT_L4_CONNECTED && !up) {
+	if (mgmt_event == NET_EVENT_L4_CONNECTED && !net_up) {
 		LOG_INF("Network connected");
-		up = true;
+		net_up = true;
 		send_net_event(DASHIO_NET_EVT_UP);
-	} else if (mgmt_event == NET_EVENT_L4_DISCONNECTED && up) {
+	} else if (mgmt_event == NET_EVENT_L4_DISCONNECTED && net_up) {
 		LOG_INF("Network disconnected");
-		up = false;
+		net_up = false;
 		send_net_event(DASHIO_NET_EVT_DOWN);
 	}
 }
@@ -60,9 +65,13 @@ static void wifi_retry(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(wifi_retry_work, wifi_retry);
 static uint32_t wifi_retry_s = WIFI_RETRY_MIN_S;
 static bool wifi_connecting; // Our own disconnect before connecting isn't a dropped connection
+static bool wifi_enabled = true; // dashio_wifi_enable()
 
 static void wifi_schedule_retry(void)
 {
+	if (!wifi_enabled) {
+		return;
+	}
 	LOG_INF("WiFi retry in %u s", wifi_retry_s);
 	k_work_reschedule(&wifi_retry_work, K_SECONDS(wifi_retry_s));
 	wifi_retry_s = MIN(wifi_retry_s * 2, WIFI_RETRY_MAX_S);
@@ -90,12 +99,32 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 	}
 }
 
+int dashio_wifi_set_enabled(bool enable)
+{
+	struct net_if *iface = net_if_get_default();
+
+	wifi_enabled = enable;
+	if (enable) {
+		wifi_retry_s = WIFI_RETRY_MIN_S;
+		return dashio_wifi_start();
+	}
+	k_work_cancel_delayable(&wifi_retry_work);
+	if (iface == NULL) {
+		return -ENODEV;
+	}
+	return net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
+}
+
 int dashio_wifi_start(void)
 {
 	static char ssid[33];     // 32 bytes at most in WiFi
 	static char wifi_psk[65]; // 64 bytes at most in WPA2
-	int err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
+	int err;
 
+	if (!wifi_enabled) {
+		return -ECANCELED;
+	}
+	err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
 	if (err) {
 		LOG_WRN("No WiFi credentials: %d", err);
 		return err;

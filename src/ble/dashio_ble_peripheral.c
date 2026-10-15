@@ -34,6 +34,7 @@ static struct bt_gatt_exchange_params exchange_params;
 static struct ble_client_holder ble_clients[CONFIG_DASHIO_BLE_MAX_CLIENTS];
 
 static struct k_work adv_work;
+static bool ble_enabled = true; // dashio_ble_enable()
 
 uint8_t per_request_disconnect_retry_ctr = 0;
 
@@ -230,8 +231,13 @@ static void adv_start_handler(struct k_work *work)
 		BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
 		BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name))};
 
+	if (!ble_enabled) {
+		return;
+	}
 	int err = bt_le_adv_start(adv_param, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
-	if (err) {
+	if (err == -EALREADY) {
+		return; // Still advertising
+	} else if (err) {
 		LOG_ERR("Advertising failed to start (err %d)", err);
 	} else {
 		LOG_DBG("Advertising started, Request power: %d db", adv_power);
@@ -241,7 +247,7 @@ static void adv_start_handler(struct k_work *work)
 
 static void adv_start(void)
 {
-	if (get_num_connections() < max_ble_clients) {
+	if (ble_enabled && get_num_connections() < max_ble_clients) {
 		k_work_submit(&adv_work);
 	}
 }
@@ -510,6 +516,24 @@ int ble_notify_message(uint16_t handle, const char *message, uint16_t len)
 	return 0;
 }
 
+int ble_set_enabled(bool enable)
+{
+	ble_enabled = enable;
+	if (enable) {
+		adv_start();
+		return 0;
+	}
+	int err = bt_le_adv_stop();
+
+	for (int i = 0; i < max_ble_clients; i++) {
+		if (ble_clients[i].conn != NULL) {
+			(void)bt_conn_disconnect(ble_clients[i].conn,
+						 BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		}
+	}
+	return err;
+}
+
 void ble_client_begin(const char *id)
 {
 	snprintk(adv_id, sizeof(adv_id), "%s", id);
@@ -551,6 +575,11 @@ static void on_connected(struct bt_conn *conn, uint8_t err)
 			uint16_t handle;
 			bt_hci_get_conn_handle(conn, &handle);
 
+			if (!ble_enabled) {
+				/* Connected just as BLE was turned off */
+				bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+				return;
+			}
 			dashio_led_connected(DASHIO_LED_BLE);
 			ble_app_event(DASHIO_APP_EVT_BLE_CONNECTED, handle);
 			bt_security_t level = bt_conn_get_security(conn);

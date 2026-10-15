@@ -34,6 +34,7 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define MQTT_NETWORK_UP          BIT(0)
 #define MQTT_ENABLED             BIT(1)
 #define MQTT_CAN_RUN             (MQTT_NETWORK_UP | MQTT_ENABLED)
+#define MQTT_RETRY_NOW           BIT(2) // Something changed: don't wait out the backoff
 #define CA_CERT_TAG              1
 #define CA_CERT_TAG_INTERMEDIATE 2
 
@@ -53,6 +54,9 @@ static bool mqtt_connected = false;
 static bool mqtt_session_over;  // Set by the event handler when the session can't go on
 static bool mqtt_socket_closed; // Set by the event handler once the client has disconnected
 static K_EVENT_DEFINE(mqtt_state);
+static bool mqtt_wanted = true;           // dashio_mqtt_enable()
+static bool mqtt_configured;              // mqtt_conn_init() has set up the client
+static K_MUTEX_DEFINE(mqtt_session_lock); // Held while a session runs
 static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
@@ -227,6 +231,19 @@ static int dashio_mqtt_setup_tls_credentials(void)
 	return 0;
 }
 
+/* The topic the Dash server sends this device's messages on */
+static int set_subscription_topic(void)
+{
+	int ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control",
+			   (char *)mqtt_user_name.utf8, dashio_device.device_id);
+
+	if (ret < 0 || ret >= (int)sizeof(dash_sub_topic)) {
+		LOG_ERR("Subscription topic too long");
+		return -ENOMEM;
+	}
+	return 0;
+}
+
 /* Initialize MQTT client configuration */
 static int dashio_mqtt_client_configure(const char *username, const char *password)
 {
@@ -391,20 +408,65 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 	LOG_INF("MQTT thread started");
 	while (1) {
 		k_event_wait_all(&mqtt_state, MQTT_CAN_RUN, false, K_FOREVER);
-		if (mqtt_session() == 0) {
+		k_event_clear(&mqtt_state, MQTT_RETRY_NOW);
+		k_mutex_lock(&mqtt_session_lock, K_FOREVER);
+		int err = mqtt_session();
+
+		k_mutex_unlock(&mqtt_session_lock);
+		if (err == 0) {
 			retry_s = MQTT_RETRY_MIN_S; // It connected: retry soon
 			continue;
 		}
 		LOG_INF("MQTT retry in %u s", retry_s);
-		k_sleep(K_SECONDS(retry_s));
-		retry_s = MIN(retry_s * 2, MQTT_RETRY_MAX_S);
+		if (k_event_wait(&mqtt_state, MQTT_RETRY_NOW, false, K_SECONDS(retry_s))) {
+			retry_s = MQTT_RETRY_MIN_S;
+		} else {
+			retry_s = MIN(retry_s * 2, MQTT_RETRY_MAX_S);
+		}
+		k_event_clear(&mqtt_state, MQTT_RETRY_NOW);
 	}
+}
+
+int dashio_mqtt_set_enabled(bool enable)
+{
+	mqtt_wanted = enable;
+	if (enable && mqtt_configured) {
+		k_event_post(&mqtt_state, MQTT_ENABLED | MQTT_RETRY_NOW);
+	} else if (!enable) {
+		k_event_clear(&mqtt_state, MQTT_ENABLED); // The session ends within a second
+	}
+	return 0;
+}
+
+bool dashio_mqtt_is_connected(void)
+{
+	return mqtt_connected;
+}
+
+int dashio_mqtt_set_login(const char *username, const char *password)
+{
+	int err;
+
+	/* End any session, then reconfigure the client while none can start */
+	k_event_clear(&mqtt_state, MQTT_ENABLED);
+	k_mutex_lock(&mqtt_session_lock, K_FOREVER);
+	err = dashio_mqtt_client_configure(username, password);
+	if (err == 0) {
+		err = set_subscription_topic();
+	}
+	k_mutex_unlock(&mqtt_session_lock);
+	if (err) {
+		LOG_ERR("New Dash login not used: %d", err);
+		return err;
+	}
+	LOG_INF("Reconnecting with the new Dash login");
+	return dashio_mqtt_set_enabled(mqtt_wanted);
 }
 
 void dashio_mqtt_network(bool up)
 {
 	if (up) {
-		k_event_post(&mqtt_state, MQTT_NETWORK_UP);
+		k_event_post(&mqtt_state, MQTT_NETWORK_UP | MQTT_RETRY_NOW);
 	} else {
 		k_event_clear(&mqtt_state, MQTT_NETWORK_UP);
 	}
@@ -614,14 +676,12 @@ bool mqtt_conn_init(const char *username, const char *password)
 
 	mqtt_msg.device_id_hash = dashio_device.device_id_hash;
 
-	ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control",
-		       (char *)mqtt_user_name.utf8, dashio_device.device_id);
-	if (ret >= (int)sizeof(dash_sub_topic)) {
-		LOG_ERR("Subscription topic too long");
+	if (set_subscription_topic() != 0) {
 		return false;
 	}
 
-	k_event_post(&mqtt_state, MQTT_ENABLED);
+	mqtt_configured = true;
+	(void)dashio_mqtt_set_enabled(mqtt_wanted);
 
 	/* Create RX thread */
 	mqtt_rx_tid = k_thread_create(

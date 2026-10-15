@@ -24,6 +24,12 @@ void ble_set_peripheral_power(uint8_t _adv_power, uint8_t _conn_power);
 
 void ble_client_begin(const char *id);
 
+/* Turn BLE on or off: off stops advertising and disconnects every phone */
+int ble_set_enabled(bool enable);
+
+/* The number of phones connected */
+uint8_t get_num_connections(void);
+
 int ble_update_adv_data(const char *id);
 
 void set_ble_connection_inactive(struct bt_conn *conn);

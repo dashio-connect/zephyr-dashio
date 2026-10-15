@@ -64,6 +64,24 @@ With `CONFIG_DASHIO_NETWORKING`, the library follows the network with Zephyr's c
 - **WiFi** (`CONFIG_DASHIO_WIFI`): at startup the device connects with the credentials the Dash app stored. If the connection fails or drops, it tries again after 5 s, doubling up to 5 minutes.
 - **MQTT** (`CONFIG_DASHIO_MQTT`): once the network is up, the device connects to the Dash server, looking up its address each time. If that fails, or the connection drops, it tries again after 1 s, doubling up to 5 minutes; once connected, a later drop is retried straight away. When the network goes down it stops trying, and starts again when the network is back.
 
+### Turning connections on and off
+
+Everything enabled in Kconfig starts on. An application can turn each connection off and on again, for example to save power, or to keep a device off the network until it's set up:
+
+| Function | Off | On |
+|---|---|---|
+| `dashio_ble_enable(bool)` | Stops advertising and disconnects every phone. The Bluetooth stack stays enabled | Advertises again |
+| `dashio_tcp_enable(bool)` | Closes the listening socket and every client, within a second | Listens again |
+| `dashio_mqtt_enable(bool)` | Disconnects from the Dash server within a second, and stays off. Messages meant for the server are dropped | Connects again once the network is up |
+| `dashio_wifi_enable(bool)` | Disconnects from WiFi and stops reconnecting | Connects with the stored credentials, and reconnects if it drops |
+
+Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be called from any thread, including handlers and event listeners. To ask about the current state:
+
+- `dashio_network_up()`: the device has a usable IP connection.
+- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server.
+
+When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
+
 ## Events
 
 The library publishes events on the zbus channel `dashio_app_event_chan`. Each is a `struct dashio_app_event_msg`:

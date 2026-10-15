@@ -23,6 +23,14 @@ bool mqtt_conn_init(const char *username, const char *password);
 /* Tell MQTT the network has come up or gone down */
 void dashio_mqtt_network(bool up);
 
+/* Turn MQTT on or off: off disconnects from the Dash server and stays off */
+int dashio_mqtt_set_enabled(bool enable);
+
+/* Use a new Dash login: disconnects, then reconnects with it */
+int dashio_mqtt_set_login(const char *username, const char *password);
+
+bool dashio_mqtt_is_connected(void);
+
 int dashio_mqtt_subscribe_topic(const char *topic);
 
 #ifdef __cplusplus

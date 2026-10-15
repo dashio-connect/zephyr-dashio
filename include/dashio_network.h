@@ -25,12 +25,19 @@ extern "C" {
 /* Follow the network (Zephyr's connection manager) and, with WiFi, its connection */
 int dashio_net_init(void);
 
+/* Whether an interface has an IP connection */
+bool dashio_net_is_up(void);
+
 #ifdef CONFIG_DASHIO_WIFI
 /* Connect to WiFi with the stored credentials, retrying with backoff if it fails or drops */
 int dashio_wifi_start(void);
 
 /* Connect to this WiFi network now */
 int dashio_wifi_connect(const char *ssid, const char *psk);
+
+/* Turn WiFi on or off: off disconnects and stops reconnecting; on connects with the stored
+ * credentials */
+int dashio_wifi_set_enabled(bool enable);
 #endif /* CONFIG_DASHIO_WIFI */
 
 #ifdef CONFIG_DASHIO_ETHERNET
