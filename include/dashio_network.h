@@ -22,17 +22,14 @@ extern "C" {
 
 #ifdef CONFIG_DASHIO_NETWORKING
 
-typedef enum {
-	DASHIO_NET_CONNECTED,
-	DASHIO_NET_DISCONNECTED,
-	DASHIO_NET_ERROR
-} dashio_net_event_t;
-
-typedef void (*dashio_net_event_cb_t)(dashio_net_event_t event);
-
-int dashio_net_init(dashio_net_event_cb_t callback);
+/* Follow the network (Zephyr's connection manager) and, with WiFi, its connection */
+int dashio_net_init(void);
 
 #ifdef CONFIG_DASHIO_WIFI
+/* Connect to WiFi with the stored credentials, retrying with backoff if it fails or drops */
+int dashio_wifi_start(void);
+
+/* Connect to this WiFi network now */
 int dashio_wifi_connect(const char *ssid, const char *psk);
 #endif /* CONFIG_DASHIO_WIFI */
 

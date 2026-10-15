@@ -27,6 +27,13 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define MQTT_CREDENTIAL_MAX_LEN  64
 #define MQTT_KEEPALIVE           60
 #define MQTT_CONNECT_TIMEOUT_MS  30000
+#define MQTT_RETRY_MIN_S         1
+#define MQTT_RETRY_MAX_S         300
+
+/* What the MQTT thread waits for before connecting */
+#define MQTT_NETWORK_UP          BIT(0)
+#define MQTT_ENABLED             BIT(1)
+#define MQTT_CAN_RUN             (MQTT_NETWORK_UP | MQTT_ENABLED)
 #define CA_CERT_TAG              1
 #define CA_CERT_TAG_INTERMEDIATE 2
 
@@ -43,6 +50,9 @@ static struct mqtt_client mqtt_cli;
 static struct sockaddr_storage broker_addr;
 static struct zsock_pollfd mqtt_poll_fd;
 static bool mqtt_connected = false;
+static bool mqtt_session_over;  // Set by the event handler when the session can't go on
+static bool mqtt_socket_closed; // Set by the event handler once the client has disconnected
+static K_EVENT_DEFINE(mqtt_state);
 static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
@@ -110,17 +120,19 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 				LOG_ERR("Failed to subscribe to topic %s: %d", dash_sub_topic, ret);
 			}
 		} else {
-			LOG_ERR("MQTT connect failed!");
-			LOG_ERR("evt->result: %d", evt->result);
-			send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
-			mqtt_set_connected(false);
+			LOG_ERR("MQTT connection refused: %d", evt->result);
+			mqtt_session_over = true;
 		}
 		break;
 
 	case MQTT_EVT_DISCONNECT:
 		LOG_DBG("MQTT client disconnected: %d", evt->result);
-		send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
+		if (mqtt_connected) {
+			send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
+		}
 		mqtt_set_connected(false);
+		mqtt_session_over = true;
+		mqtt_socket_closed = true;
 		break;
 
 	case MQTT_EVT_PUBLISH:
@@ -218,38 +230,9 @@ static int dashio_mqtt_setup_tls_credentials(void)
 /* Initialize MQTT client configuration */
 static int dashio_mqtt_client_configure(const char *username, const char *password)
 {
-	struct sockaddr_in *broker4 = (struct sockaddr_in *)&broker_addr;
-	int ret;
-
 	/* Generate unique client ID */
 	snprintf(client_id, sizeof(client_id), "dashio_client_%08x",
 		 (unsigned int)sys_rand32_get());
-
-	/* Resolve broker address */
-	memset(&broker_addr, 0, sizeof(broker_addr));
-	broker4->sin_family = AF_INET;
-	broker4->sin_port = htons(DASHIO_SERVER_PORT);
-
-	/* Try hostname resolution */
-	struct zsock_addrinfo hints = {
-		.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_protocol = IPPROTO_TCP};
-	struct zsock_addrinfo *result;
-
-	ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
-	if (ret != 0) {
-		LOG_ERR("Failed to resolve hostname %s: %d (errno: %d)", DASHIO_SERVER_URL, ret,
-			errno);
-		return -ENOENT;
-	}
-
-	memcpy(broker4, result->ai_addr, result->ai_addrlen);
-	broker4->sin_port = htons(DASHIO_SERVER_PORT);
-
-	/* Print resolved IP address */
-	char ip_str[INET_ADDRSTRLEN];
-	zsock_inet_ntop(AF_INET, &broker4->sin_addr, ip_str, sizeof(ip_str));
-
-	zsock_freeaddrinfo(result);
 
 	/* Set MQTT connection parameters */
 	mqtt_client_init(&mqtt_cli);
@@ -292,10 +275,12 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
 	struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
 
+	/* TODO: REQUIRED fails the handshake (-ECONNABORTED) with the server's Let's Encrypt chain
+	 * (YR2, Root YR cross-signed by ISRG Root X1); find out why before requiring it */
 	tls_config->peer_verify = TLS_PEER_VERIFY_OPTIONAL;
 	tls_config->cipher_list = NULL;
 	tls_config->sec_tag_list = sec_tag_list;
-	tls_config->sec_tag_count = 2;
+	tls_config->sec_tag_count = ARRAY_SIZE(sec_tag_list);
 	tls_config->hostname = DASHIO_SERVER_URL;
 
 	/* Clean session for MQTT v5 */
@@ -308,79 +293,120 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	return 0;
 }
 
-/* Connect to MQTT broker */
-int dashio_mqtt_connect(void)
+/* Look up the Dash server's address, on each connection as it may change */
+static int resolve_broker(void)
 {
-	int ret;
+	struct sockaddr_in *broker4 = (struct sockaddr_in *)&broker_addr;
+	struct zsock_addrinfo hints = {
+		.ai_family = AF_INET, .ai_socktype = SOCK_STREAM, .ai_protocol = IPPROTO_TCP};
+	struct zsock_addrinfo *result;
+	int ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
 
-	ret = mqtt_connect(&mqtt_cli);
 	if (ret != 0) {
-		LOG_ERR("ERROR: mqtt_connect() failed!");
-		LOG_ERR("  Return code: %d", ret);
-
-		/* Check if socket was created */
-		if (mqtt_cli.transport.tls.sock < 0) {
-			LOG_ERR("  Socket was NOT created (fd=%d)", mqtt_cli.transport.tls.sock);
-		} else {
-			LOG_DBG("  Socket WAS created (fd=%d)", mqtt_cli.transport.tls.sock);
-		}
-
-		return ret;
+		LOG_WRN("Can't resolve %s: %d", DASHIO_SERVER_URL, ret);
+		return -EHOSTUNREACH;
 	}
-
-	/* Setup poll descriptor */
-	mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
-	mqtt_poll_fd.events = ZSOCK_POLLIN;
+	memset(&broker_addr, 0, sizeof(broker_addr));
+	memcpy(broker4, result->ai_addr, MIN(result->ai_addrlen, sizeof(broker_addr)));
+	broker4->sin_port = htons(DASHIO_SERVER_PORT);
+	zsock_freeaddrinfo(result);
 	return 0;
 }
 
+/*
+ * Connect to the Dash server and keep the connection alive, until it fails, the broker ends it, or
+ * the network goes down or MQTT is disabled. Returns 0 if the connection was made.
+ */
+static int mqtt_session(void)
+{
+	int64_t connect_deadline = k_uptime_get() + MQTT_CONNECT_TIMEOUT_MS;
+	bool connected = false;
+	int err = resolve_broker();
+
+	if (err) {
+		return err;
+	}
+	mqtt_session_over = false;
+	mqtt_socket_closed = false;
+	err = mqtt_connect(&mqtt_cli);
+	if (err) {
+		LOG_WRN("MQTT connect failed: %d", err);
+		return err;
+	}
+	mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
+	mqtt_poll_fd.events = ZSOCK_POLLIN;
+
+	while ((k_event_test(&mqtt_state, MQTT_CAN_RUN) == MQTT_CAN_RUN) && !mqtt_session_over) {
+		/* Wake at least each second, to notice the network going down */
+		int timeout = CLAMP(mqtt_keepalive_time_left(&mqtt_cli), 0, 1000);
+		int ret = zsock_poll(&mqtt_poll_fd, 1, timeout);
+
+		if (ret < 0) {
+			err = -errno;
+			break;
+		}
+		if (ret > 0) {
+			if (mqtt_poll_fd.revents & ZSOCK_POLLIN) {
+				ret = mqtt_input(&mqtt_cli);
+				if (ret != 0 && ret != -EAGAIN) {
+					err = ret;
+					break;
+				}
+			}
+			if (mqtt_poll_fd.revents &
+			    (ZSOCK_POLLERR | ZSOCK_POLLHUP | ZSOCK_POLLNVAL)) {
+				err = -ENOTCONN;
+				break;
+			}
+		}
+		if (mqtt_connected) {
+			connected = true;
+		} else if (k_uptime_get() > connect_deadline) {
+			err = -ETIMEDOUT;
+			break;
+		}
+		ret = mqtt_live(&mqtt_cli); // Pings when the keepalive is due
+		if (ret != 0 && ret != -EAGAIN) {
+			err = ret;
+			break;
+		}
+	}
+	if (!mqtt_socket_closed) {
+		mqtt_abort(&mqtt_cli); // Closes the socket; the handler reports the disconnect
+	}
+	if (err) {
+		LOG_WRN("MQTT connection ended: %d", err);
+	}
+	return connected ? 0 : (err ? err : -ECONNREFUSED);
+}
+
+/* The MQTT thread: connects when the network is up and MQTT enabled, and reconnects with backoff */
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
-	int ret;
-	k_timeout_t poll_timeout = K_MSEC(MQTT_KEEPALIVE * 1000 / 2);
+	uint32_t retry_s = MQTT_RETRY_MIN_S;
 
-	LOG_INF("MQTT RX thread started");
-
+	LOG_INF("MQTT thread started");
 	while (1) {
-		/* Poll for MQTT events */
-		ret = zsock_poll(&mqtt_poll_fd, 1, k_ticks_to_ms_floor32(poll_timeout.ticks));
-
-		if (ret < 0) {
-			LOG_ERR("Poll error: %d (errno: %d)", ret, errno);
-			k_msleep(1000);
+		k_event_wait_all(&mqtt_state, MQTT_CAN_RUN, false, K_FOREVER);
+		if (mqtt_session() == 0) {
+			retry_s = MQTT_RETRY_MIN_S; // It connected: retry soon
 			continue;
 		}
+		LOG_INF("MQTT retry in %u s", retry_s);
+		k_sleep(K_SECONDS(retry_s));
+		retry_s = MIN(retry_s * 2, MQTT_RETRY_MAX_S);
+	}
+}
 
-		if (ret == 0) {
-			/* Timeout - send ping only if connected */
-			if (mqtt_connected) {
-				ret = mqtt_ping(&mqtt_cli);
-				if (ret != 0) {
-					LOG_ERR("Failed to send MQTT ping: %d", ret);
-					mqtt_set_connected(false);
-				}
-			}
-			continue;
-		}
-
-		/* CRITICAL: Check if POLLIN event actually occurred */
-		if (mqtt_poll_fd.revents & ZSOCK_POLLIN) {
-			ret = mqtt_input(&mqtt_cli);
-			if (ret != 0 && ret != -EAGAIN) {
-				LOG_ERR("MQTT input error: %d", ret);
-				if (mqtt_connected) {
-					mqtt_set_connected(false);
-				}
-			}
-
-			/* Process output */
-			mqtt_live(&mqtt_cli);
-		}
-		/* CRITICAL: Reset revents */
-		mqtt_poll_fd.revents = 0;
+void dashio_mqtt_network(bool up)
+{
+	if (up) {
+		k_event_post(&mqtt_state, MQTT_NETWORK_UP);
+	} else {
+		k_event_clear(&mqtt_state, MQTT_NETWORK_UP);
 	}
 }
 
@@ -422,6 +448,7 @@ int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t 
 	const int max_retries = 5;
 
 	if (!mqtt_connected) {
+		LOG_DBG("MQTT not connected, message dropped");
 		return -ENOTCONN;
 	}
 
@@ -488,7 +515,9 @@ int mqtt_send_chunky_message(const char *mqtt_topic, const char *message, uint16
 	int ret = mqtt_send_message_chunk(mqtt_topic, message, message_length);
 
 	if (ret != 0) {
-		LOG_ERR("Failed to send MQTT err: %d", ret);
+		if (ret != -ENOTCONN) {
+			LOG_ERR("Failed to send MQTT err: %d", ret);
+		}
 		return ret;
 	}
 	LOG_INF("--> MQTT Sent Length: %d to topic %s", message_length, mqtt_topic);
@@ -519,10 +548,7 @@ static void mqtt_send_tx_buf(struct net_buf *buf)
 	}
 	if (ret > 0) {
 		dashio_led_traffic(DASHIO_LED_MQTT);
-		ret = mqtt_send_chunky_message(dash_send_topic, (const char *)buf->data, buf->len);
-		if (ret != 0) {
-			LOG_ERR("Failed to send MQTT message err: %d", ret);
-		}
+		(void)mqtt_send_chunky_message(dash_send_topic, (const char *)buf->data, buf->len);
 	}
 }
 
@@ -572,9 +598,6 @@ bool mqtt_conn_init(const char *username, const char *password)
 
 	dashio_rx_message_init(&mqtt_parser);
 
-	/* Give DNS resolver time to initialize */
-	k_sleep(K_SECONDS(2));
-
 	/* Setup TLS credentials */
 	int ret = dashio_mqtt_setup_tls_credentials();
 	if (ret != 0) {
@@ -598,12 +621,7 @@ bool mqtt_conn_init(const char *username, const char *password)
 		return false;
 	}
 
-	/* Connect to broker */
-	ret = dashio_mqtt_connect();
-	if (ret != 0) {
-		LOG_ERR("Failed to connect to MQTT broker: %d", ret);
-		return false;
-	}
+	k_event_post(&mqtt_state, MQTT_ENABLED);
 
 	/* Create RX thread */
 	mqtt_rx_tid = k_thread_create(

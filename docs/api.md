@@ -57,6 +57,13 @@ dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 - **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
 - `msg` and the strings it points to are only valid during the call. Copy what you need.
 
+## Network and the Dash server
+
+With `CONFIG_DASHIO_NETWORKING`, the library follows the network with Zephyr's connection manager (`CONFIG_NET_CONNECTION_MANAGER`, selected for you), so it works the same over WiFi, Ethernet or anything else Zephyr supports.
+
+- **WiFi** (`CONFIG_DASHIO_WIFI`): at startup the device connects with the credentials the Dash app stored. If the connection fails or drops, it tries again after 5 s, doubling up to 5 minutes.
+- **MQTT** (`CONFIG_DASHIO_MQTT`): once the network is up, the device connects to the Dash server, looking up its address each time. If that fails, or the connection drops, it tries again after 1 s, doubling up to 5 minutes; once connected, a later drop is retried straight away. When the network goes down it stops trying, and starts again when the network is back.
+
 ## Events
 
 The library publishes events on the zbus channel `dashio_app_event_chan`. Each is a `struct dashio_app_event_msg`:
@@ -72,9 +79,8 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_BLE_CONNECTED` / `_DISCONNECTED` | A phone connects or disconnects over BLE | The BLE connection |
 | `DASHIO_APP_EVT_BLE_AUTHENTICATED` | It completes the BLE security handshake (`CONFIG_DASHIO_BLE_SECURITY`) | The BLE connection |
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
-| `DASHIO_APP_EVT_NETWORK_UP` | The device gets an IP address | |
-| `DASHIO_APP_EVT_NETWORK_DOWN` | WiFi disconnects | |
-| `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down | |
+| `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
+| `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down. The library reconnects by itself | |
 | `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock (with `CONFIG_DASHIO_STORAGE_MANAGER`) | `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |

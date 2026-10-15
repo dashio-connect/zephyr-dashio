@@ -285,24 +285,13 @@ bool dashio_init(const char *device_type, const char *device_name)
 	}
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
-	err = dashio_net_init(NULL);
+	err = dashio_net_init();
 	if (err) {
 		LOG_ERR("Dashio net init err: %d", err);
 		ok = false;
 	}
 #ifdef CONFIG_DASHIO_WIFI
-	static char ssid[33];     // 32 bytes at most in WiFi
-	static char wifi_psk[65]; // 64 bytes at most in WPA2
-	err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
-	if (!err) {
-		err = dashio_wifi_connect(ssid, wifi_psk);
-		if (err) {
-			LOG_ERR("wifi connect err: %d", err);
-		}
-	} else {
-		LOG_WRN("No WiFi credentials: %d", err);
-	}
-	memset(wifi_psk, 0, sizeof(wifi_psk));
+	(void)dashio_wifi_start(); // Retries by itself
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
 	if (!tcp_conn_init()) {
@@ -459,8 +448,8 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #endif
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
+			/* The MQTT thread reconnects by itself */
 			dashio_app_event(DASHIO_APP_EVT_MQTT_DISCONNECTED, NULL, 0);
-			dashio_mqtt_connect();
 			break;
 		default:
 			break;
@@ -475,26 +464,25 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 		LOG_DBG("DASHIO_EVENT_NET: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
-		case DASHIO_NET_EVT_IPV4_DHCP_BOUND:
+		case DASHIO_NET_EVT_UP:
 			dashio_app_event(DASHIO_APP_EVT_NETWORK_UP, NULL, 0);
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 			start_mqtt();
+			dashio_mqtt_network(true);
 #endif
 			break;
-		case DASHIO_NET_EVT_IPV4_ADDR_ADD:
+		case DASHIO_NET_EVT_DOWN:
+			dashio_app_event(DASHIO_APP_EVT_NETWORK_DOWN, NULL, 0);
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+			dashio_mqtt_network(false);
+#endif
 			break;
-
 		default:
 			break;
 		}
 #endif
 		break;
 	case DASHIO_EVENT_WIFI:
-#if IS_ENABLED(CONFIG_DASHIO_WIFI)
-		if (rx_message->control_data.dashio_event == DASHIO_WIFI_EVT_DISCONNECTED) {
-			dashio_app_event(DASHIO_APP_EVT_NETWORK_DOWN, NULL, 0);
-		}
-#endif
 		break;
 	case DASHIO_CONTROL_CLOCK:
 		LOG_DBG("Rx: CLK");

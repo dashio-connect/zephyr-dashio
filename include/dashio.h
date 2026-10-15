@@ -290,8 +290,8 @@ typedef enum {
 	DASHIO_BLE_EVT_ADVERTISING_STOP,
 	DASHIO_TCP_EVT_MDNS_START,
 	DASHIO_TCP_EVT_MDNS_STOP,
-	DASHIO_NET_EVT_IPV4_ADDR_ADD,
-	DASHIO_NET_EVT_IPV4_DHCP_BOUND
+	DASHIO_NET_EVT_UP,  // Zephyr's connection manager: an interface has an IP connection
+	DASHIO_NET_EVT_DOWN // None has
 } dashio_event_type;
 
 typedef enum {

@@ -8,6 +8,7 @@
 #include <dashio.h>
 #include <string.h>
 #include <dashio_internals.h>
+#include <zephyr/net/conn_mgr_monitor.h>
 
 LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
 
@@ -15,15 +16,10 @@ LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
 #include <dashio_mqtt_conn.h>
 #endif
 
-static dashio_net_event_cb_t net_event_callback = NULL;
+/* Zephyr's connection manager reports when any interface has, or loses, a usable IP connection */
+#define DASH_L4_EVENT_MASK (NET_EVENT_L4_CONNECTED | NET_EVENT_L4_DISCONNECTED)
 
-#define DASH_NET_MASK (NET_EVENT_IPV4_DHCP_BOUND | NET_EVENT_IPV4_ADDR_ADD)
-
-#define DASH_WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
-
-extern dashio_device_t dashio_device;
-
-dashio_rx_msg_t network_msg;
+static dashio_rx_msg_t network_msg;
 
 static void send_net_event(dashio_event_type net_event)
 {
@@ -31,80 +27,107 @@ static void send_net_event(dashio_event_type net_event)
 	send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_NET, net_event);
 }
 
-static void send_wifi_event(dashio_event_type net_event)
+static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+			     struct net_if *iface)
 {
-	dashio_conn_all_init(&network_msg.dashio_from_connection);
-	send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_WIFI, net_event);
-}
-
-static void net_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info, size_t len,
-			      void *user_data)
-{
-	ARG_UNUSED(info);
-	ARG_UNUSED(len);
-	ARG_UNUSED(user_data);
-
-	LOG_DBG("DASHIO NET HANDLER CALLED");
-	LOG_DBG("Event: 0x%016llx", mgmt_event);
-
-	switch (mgmt_event) {
-	case NET_EVENT_IPV4_ADDR_ADD:
-		LOG_DBG("IPv4 address added");
-		send_net_event(DASHIO_NET_EVT_IPV4_ADDR_ADD);
-		break;
-	case NET_EVENT_IPV4_DHCP_BOUND:
-		LOG_DBG("DHCP bound");
-		if (!net_if_is_up(iface)) {
-			LOG_DBG("Interface not up, bringing it up now");
-			net_if_up(iface);
-		} else {
-			LOG_DBG("Interface is already up");
-		}
-		send_net_event(DASHIO_NET_EVT_IPV4_DHCP_BOUND);
-		break;
-	default:
-		LOG_DBG("Unknown event: 0x%016llx", mgmt_event);
-		break;
-	}
-}
-
-static void dash_wifi_event_handler(uint64_t mgmt_event, struct net_if *iface, void *info,
-				    size_t len, void *user_data)
-{
+	ARG_UNUSED(cb);
 	ARG_UNUSED(iface);
-	ARG_UNUSED(info);
-	ARG_UNUSED(len);
-	ARG_UNUSED(user_data);
-	LOG_DBG("DASHIO WIFI EVENT HANDLER");
-	LOG_DBG("Event: 0x%016llx", mgmt_event);
 
-	switch (mgmt_event) {
-	case NET_EVENT_WIFI_CONNECT_RESULT:
-		LOG_DBG("Wi-Fi connect result");
-		send_wifi_event(DASHIO_WIFI_EVT_CONNECTED);
-		break;
-	case NET_EVENT_WIFI_DISCONNECT_RESULT:
-		LOG_DBG("Wi-Fi disconnect result");
-		send_wifi_event(DASHIO_WIFI_EVT_DISCONNECTED);
-		break;
-	default:
-		LOG_DBG("Unknown Wi-Fi event: 0x%016llx", mgmt_event);
-		break;
+	static bool up;
+
+	/* Only changes: asking the connection manager for its state at startup repeats one */
+	if (mgmt_event == NET_EVENT_L4_CONNECTED && !up) {
+		LOG_INF("Network connected");
+		up = true;
+		send_net_event(DASHIO_NET_EVT_UP);
+	} else if (mgmt_event == NET_EVENT_L4_DISCONNECTED && up) {
+		LOG_INF("Network disconnected");
+		up = false;
+		send_net_event(DASHIO_NET_EVT_DOWN);
 	}
 }
 
-NET_MGMT_REGISTER_EVENT_HANDLER(ipv4_event_handler, DASH_NET_MASK, net_event_handler, NULL);
-NET_MGMT_REGISTER_EVENT_HANDLER(wifi_handler, DASH_WIFI_EVENT_MASK, dash_wifi_event_handler, NULL);
+static struct net_mgmt_event_callback l4_callback;
 
-// Set the callback pointer
-int dashio_net_init(dashio_net_event_cb_t callback)
+#ifdef CONFIG_DASHIO_WIFI
+/* WiFi reconnects with the stored credentials when it drops or fails to connect, backing off */
+#define WIFI_RETRY_MIN_S     5
+#define WIFI_RETRY_MAX_S     300
+#define DASH_WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
+
+static struct net_mgmt_event_callback wifi_callback;
+static void wifi_retry(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(wifi_retry_work, wifi_retry);
+static uint32_t wifi_retry_s = WIFI_RETRY_MIN_S;
+static bool wifi_connecting; // Our own disconnect before connecting isn't a dropped connection
+
+static void wifi_schedule_retry(void)
 {
-	LOG_DBG("=== DASHIO NET INIT (setting callback) ===");
-	net_event_callback = callback;
+	LOG_INF("WiFi retry in %u s", wifi_retry_s);
+	k_work_reschedule(&wifi_retry_work, K_SECONDS(wifi_retry_s));
+	wifi_retry_s = MIN(wifi_retry_s * 2, WIFI_RETRY_MAX_S);
+}
+
+static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+			       struct net_if *iface)
+{
+	const struct wifi_status *status = (const struct wifi_status *)cb->info;
+	int result = (status != NULL && cb->info_length >= sizeof(*status)) ? status->status : 0;
+
+	ARG_UNUSED(iface);
+	if (mgmt_event == NET_EVENT_WIFI_CONNECT_RESULT) {
+		wifi_connecting = false;
+		if (result == 0) {
+			LOG_INF("WiFi connected");
+			wifi_retry_s = WIFI_RETRY_MIN_S;
+		} else {
+			LOG_WRN("WiFi connection failed: %d", result);
+			wifi_schedule_retry();
+		}
+	} else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT && !wifi_connecting) {
+		LOG_WRN("WiFi disconnected: %d", result);
+		wifi_schedule_retry();
+	}
+}
+
+int dashio_wifi_start(void)
+{
+	static char ssid[33];     // 32 bytes at most in WiFi
+	static char wifi_psk[65]; // 64 bytes at most in WPA2
+	int err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
+
+	if (err) {
+		LOG_WRN("No WiFi credentials: %d", err);
+		return err;
+	}
+	err = dashio_wifi_connect(ssid, wifi_psk);
+	memset(wifi_psk, 0, sizeof(wifi_psk));
+	if (err) {
+		LOG_WRN("WiFi connect request failed: %d", err);
+		wifi_schedule_retry();
+	}
+	return err;
+}
+
+static void wifi_retry(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	(void)dashio_wifi_start();
+}
+#endif /* CONFIG_DASHIO_WIFI */
+
+int dashio_net_init(void)
+{
+	net_mgmt_init_event_callback(&l4_callback, l4_event_handler, DASH_L4_EVENT_MASK);
+	net_mgmt_add_event_callback(&l4_callback);
+#ifdef CONFIG_DASHIO_WIFI
+	net_mgmt_init_event_callback(&wifi_callback, wifi_event_handler, DASH_WIFI_EVENT_MASK);
+	net_mgmt_add_event_callback(&wifi_callback);
+#endif
+	conn_mgr_mon_resend_status(); // In case the network came up before this
 #ifdef CONFIG_DASHIO_ETHERNET
 	dashio_ethernet_init();
 #endif
-
 	return 0;
 }
 
@@ -128,6 +151,7 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
 	}
 
 	// Disconnect any existing connection first
+	wifi_connecting = true;
 	net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
 
 	struct wifi_connect_req_params params = {0};
@@ -142,6 +166,9 @@ int dashio_wifi_connect(const char *ssid, const char *psk)
 	LOG_DBG("Attempting WiFi connection to SSID: %s", ssid);
 	int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
 	LOG_DBG("WiFi connect returned: %d", ret);
+	if (ret) {
+		wifi_connecting = false;
+	}
 
 	return ret;
 }

@@ -17,9 +17,12 @@ extern "C" {
 
 #define MQTT_CONN_PRIORITY 5
 
+/* Configure the MQTT client and start its threads. It connects once the network is up. */
 bool mqtt_conn_init(const char *username, const char *password);
-bool mqtt_has_connection(void);
-int dashio_mqtt_connect(void);
+
+/* Tell MQTT the network has come up or gone down */
+void dashio_mqtt_network(bool up);
+
 int dashio_mqtt_subscribe_topic(const char *topic);
 
 #ifdef __cplusplus
