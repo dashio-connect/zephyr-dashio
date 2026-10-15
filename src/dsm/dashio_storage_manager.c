@@ -31,7 +31,13 @@ K_THREAD_STACK_DEFINE(dsm_task_stack_area, DSM_MANAGER_STACK_SIZE);
 struct k_thread dsm_task_thread_data;
 
 /* Entries waiting to be written to flash, held by value: no allocation */
-K_MSGQ_DEFINE(dsm_save_queue, sizeof(union dsm_entry_buf), DSM_QUEUE_SIZE, 8);
+/* K_MSGQ_DEFINE(), with its buffer in PSRAM where DASHIO_PSRAM_BSS is */
+static char DASHIO_PSRAM_BSS
+	__aligned(8) dsm_save_queue_buf[DSM_QUEUE_SIZE * sizeof(union dsm_entry_buf)];
+STRUCT_SECTION_ITERABLE(k_msgq, dsm_save_queue) = Z_MSGQ_INITIALIZER(dsm_save_queue,
+								     dsm_save_queue_buf,
+								     sizeof(union dsm_entry_buf),
+								     DSM_QUEUE_SIZE);
 
 /* Global session state — set before giving semaphore */
 static dashio_connection_t sdu_pending_connection;
@@ -47,7 +53,7 @@ K_SEM_DEFINE(dsm_sdu_sem_nack, 0, 1);
 
 /* SDU REQUEST JSON — written by ddm_data_sdu_request_handler() while
  * sdu_request_pending is clear, then owned by the DSM task until it clears it */
-static char sdu_request_json[DASHIO_MAX_JSON_DECODE_LEN];
+static char DASHIO_PSRAM_BSS sdu_request_json[DASHIO_MAX_JSON_DECODE_LEN];
 static atomic_t sdu_request_pending = ATOMIC_INIT(0);
 extern char device_id_str[24];
 
@@ -125,14 +131,14 @@ static dsm_sdu_session_t sdu_session;
 /* Semaphore — given by ACK timer expiry, taken by DSM task */
 K_SEM_DEFINE(dsm_sdu_sem_timeout, 0, 1);
 
-static dsm_registry_t dsm_registry;
+static dsm_registry_t DASHIO_PSRAM_BSS dsm_registry;
 
 /* Time series storage instance */
 static struct dsm_storage dsm_store;
 
 static const uint16_t DSM_ENTRY_BASE_ID = NVS_ID_METADATA + 1;
 
-static char tx_buf[MAX_OUT_BUFFER_SIZE];
+static char DASHIO_PSRAM_BSS tx_buf[MAX_OUT_BUFFER_SIZE];
 
 //#define MAX_NVS_ID 200  // Test value
 #define MAX_NVS_ID 0x7FFF // About 2M Bytes = ~1000hrs or 42 days before rollover
@@ -148,8 +154,8 @@ static void dsm_sdu_send_next_packet(void);
 static void dsm_sdu_send_current_packet(void);
 
 /* File level */
-static char sdu_entry_buf[512];
-static union dsm_entry_buf sdu_read_buf; /* the entry being read in the SDU walk */
+static char DASHIO_PSRAM_BSS sdu_entry_buf[512];
+static union dsm_entry_buf DASHIO_PSRAM_BSS sdu_read_buf; /* the entry being read in the SDU walk */
 static union {
 	struct TimegraphData tgd;
 	struct MapData md;

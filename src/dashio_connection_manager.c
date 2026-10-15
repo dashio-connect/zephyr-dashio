@@ -54,7 +54,7 @@ struct dcm_msg {
 	char strings[CONFIG_DASHIO_RX_STRINGS_SIZE];
 };
 
-K_MEM_SLAB_DEFINE_STATIC(dcm_msg_slab, sizeof(struct dcm_msg), DCM_RX_QUEUE_SIZE, 4);
+DASHIO_MEM_SLAB_DEFINE_STATIC(dcm_msg_slab, sizeof(struct dcm_msg), DCM_RX_QUEUE_SIZE, 4);
 
 // Queue of received messages for the DCM thread, as many as the slab holds
 K_MSGQ_DEFINE(dcm_rx_queue, sizeof(struct dcm_msg *), DCM_RX_QUEUE_SIZE, 4);

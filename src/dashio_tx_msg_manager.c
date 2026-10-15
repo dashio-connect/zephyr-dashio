@@ -116,8 +116,23 @@ extern dashio_device_t dashio_device; // Declaration from dashio_connection_mana
  * Outbound message buffers, shared by every connection. Message sizes vary from tens of bytes to a
  * data message, so the buffers come from a heap rather than fixed-size blocks.
  */
+#ifdef CONFIG_DASHIO_BUFFERS_IN_PSRAM
+/* NET_BUF_POOL_VAR_DEFINE(), with the heap the messages come from in PSRAM */
+_NET_BUF_ARRAY_DEFINE(dashio_tx_pool, CONFIG_DASHIO_TX_BUF_COUNT, sizeof(struct dashio_tx_meta));
+Z_HEAP_DEFINE_IN_SECT(net_buf_mem_pool_dashio_tx_pool, CONFIG_DASHIO_TX_POOL_SIZE,
+		      DASHIO_PSRAM_BSS);
+static const struct net_buf_data_alloc net_buf_data_alloc_dashio_tx_pool = {
+	.cb = &net_buf_var_cb,
+	.alloc_data = &net_buf_mem_pool_dashio_tx_pool,
+	.max_alloc_size = 0,
+};
+static STRUCT_SECTION_ITERABLE(net_buf_pool, dashio_tx_pool) = NET_BUF_POOL_INITIALIZER(
+	dashio_tx_pool, &net_buf_data_alloc_dashio_tx_pool, _net_buf_dashio_tx_pool,
+	CONFIG_DASHIO_TX_BUF_COUNT, sizeof(struct dashio_tx_meta), NULL);
+#else
 NET_BUF_POOL_VAR_DEFINE(dashio_tx_pool, CONFIG_DASHIO_TX_BUF_COUNT, CONFIG_DASHIO_TX_POOL_SIZE,
 			sizeof(struct dashio_tx_meta), NULL);
+#endif
 BUILD_ASSERT(
 	CONFIG_DASHIO_TX_POOL_SIZE > DASHIO_MSG_SIZE_DATA,
 	"CONFIG_DASHIO_TX_POOL_SIZE must hold a data message (CONFIG_DASHIO_TX_CHUNK_SIZE + 256)");
@@ -133,9 +148,9 @@ typedef enum {
 	MSG_POOL_COUNT
 } msg_pool_tier_t;
 
-K_MEM_SLAB_DEFINE_STATIC(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
-K_MEM_SLAB_DEFINE_STATIC(long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, DASHIO_LONG_POOL_SIZE,
-			 4);
+DASHIO_MEM_SLAB_DEFINE_STATIC(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
+DASHIO_MEM_SLAB_DEFINE_STATIC(long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH,
+			      DASHIO_LONG_POOL_SIZE, 4);
 
 static const struct {
 	struct k_mem_slab *slab;

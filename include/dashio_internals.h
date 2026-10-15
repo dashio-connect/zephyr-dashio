@@ -163,6 +163,20 @@ typedef struct {
 } config_info_t;
 
 /*
+ * The library's large data buffers go in PSRAM on an ESP32 that has it
+ * (CONFIG_DASHIO_BUFFERS_IN_PSRAM): zero-initialised data only, never kernel objects or stacks.
+ */
+#ifdef CONFIG_DASHIO_BUFFERS_IN_PSRAM
+#define DASHIO_PSRAM_BSS Z_GENERIC_SECTION(.ext_ram.bss)
+#else
+#define DASHIO_PSRAM_BSS
+#endif
+
+/* A k_mem_slab whose blocks are in PSRAM where DASHIO_PSRAM_BSS is */
+#define DASHIO_MEM_SLAB_DEFINE_STATIC(name, block_size, num_blocks, align)                         \
+	K_MEM_SLAB_DEFINE_IN_SECT_STATIC(name, DASHIO_PSRAM_BSS, block_size, num_blocks, align)
+
+/*
  * Outbound messages. Each one is a net_buf from the tx pool in dashio_tx_msg_manager.c, holding
  * the message, with where it goes in its user data. The sender publishes it on
  * dashio_outbound_chan, and each transport takes a reference in its queue (DASHIO_TX_QUEUE_DEFINE),

@@ -31,13 +31,8 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
 /* Shared by the parsers: each holds one only while a message is part way through */
 #define DASHIO_RX_MESSAGE_BUFFER_COUNT CONFIG_DASHIO_RX_BUF_COUNT
 
-#if defined(CONFIG_ESP_SPIRAM)
-K_MEM_SLAB_DEFINE_IN_SECT_STATIC(dashio_rx_message_slab, Z_GENERIC_SECTION(.ext_ram.bss),
-				 DASHIO_RX_MESSAGE_BUFFER_SIZE, DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
-#else
-K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab, DASHIO_RX_MESSAGE_BUFFER_SIZE,
-			 DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
-#endif
+DASHIO_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab, DASHIO_RX_MESSAGE_BUFFER_SIZE,
+			      DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
 
 /* The control's ID and its hash, which handlers are found by */
 static void set_control_id(dashio_rx_msg_t *rx_msg, const char *control_id)

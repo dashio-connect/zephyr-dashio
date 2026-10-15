@@ -50,7 +50,7 @@ if DASHIO
 
 	config DASHIO_DCM_STACK_SIZE
 		int "DashIO Connection Manager Thread stack size"
-		default 4096 if DASHIO_BLE_SECURITY # The key exchange runs here
+		default 4096 if DASHIO_BLE_SECURITY # The key exchange runs here: about 2.2 KB used
 		default 3072
 		help
 			Connection manager thread stack size
@@ -144,6 +144,18 @@ if DASHIO
 			Each received message waiting to be handled keeps its own copy of its
 			strings: text, credentials and request IDs. A message whose strings are
 			longer is dropped, with an error logged.
+
+	config DASHIO_BUFFERS_IN_PSRAM
+		bool "Put the library's large buffers in PSRAM"
+		default y
+		depends on ESP_SPIRAM
+		help
+			On an ESP32 with PSRAM, put the library's large data buffers in
+			it: control states, the send pool, received messages, the storage
+			manager's registry and queues, the OTA chunk buffer. About 50 KB
+			of internal RAM is left for the WiFi and Bluetooth drivers and
+			thread stacks, which must stay internal. Flash reads and writes
+			from PSRAM are copied through internal RAM by the flash driver.
 
 	config DASHIO_RX_BUF_COUNT
 		int "Messages being received at once"
@@ -301,10 +313,15 @@ if DASHIO
 
 		config DASHIO_BLE_STACK_SIZE
 			int "DashIO BLE Thread stack size"
-			default 4096 if DASHIO_BLE_SECURITY
 			default 2048
 			help
-				BLE thread stack size.
+				BLE thread stack size. It sends, and encrypts private messages
+				with CONFIG_DASHIO_BLE_SECURITY: about 1 KB used on an ESP32-S3.
+
+		# Received BLE messages are parsed on Zephyr's BT RX thread, in the GATT
+		# write callback: 1.1 KB of its 1200-byte default was used on an ESP32-S3
+		config BT_RX_STACK_SIZE
+			default 2048 if DASHIO_BLE
 
 		config DASHIO_BLE_SECURITY
 			bool "BLE session security (S1)"
@@ -560,15 +577,17 @@ if DASHIO
 
 		config DASHIO_MQTT_RX_STACK_SIZE
 			int "MQTT RX thread stack size"
-			default 4096
+			default 5120
 			help
-				Stack size for the MQTT receive thread.
+				Stack size for the MQTT thread, which connects (DNS and the TLS
+				handshake) and receives: about 3.7 KB used on an ESP32-S3.
 
 		config DASHIO_MQTT_TX_STACK_SIZE
 			int "MQTT TX thread stack size"
-			default 4096
+			default 3072
 			help
-				Stack size for the MQTT transmit thread.
+				Stack size for the MQTT transmit thread: about 2.3 KB used on an
+				ESP32-S3.
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 			int "mbedTLS heap size"
@@ -608,7 +627,7 @@ if DASHIO
 
 	config DASHIO_DSM_STACK_SIZE
 		int "Storage manager thread stack size"
-		default 4096
+		default 2560
 		help
 			Measured at about 1.3 KB on an ESP32-S3 during an SDU upload: its
 			buffers are static. DashIO's earlier embedded library uses 16384.
