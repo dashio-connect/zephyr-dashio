@@ -84,6 +84,11 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_STATUS:
 		// Simple 2-token messages: device_id + control
 		break;
+	case DASHIO_CONTROL_PROVISIONING:
+		// Format: device_id + control. Its "control ID" is PROV, the parent of the controls
+		// in the provisioning menu.
+		rx_msg->control_id_hash = fnv1a_hash("PROV", 4);
+		break;
 	case DASHIO_CONTROL_CONNECT:
 		// Format: device_id + control [+ nonce + public_key], the BLE security handshake
 		if (dm->token_len >= 4) {
@@ -306,6 +311,12 @@ static int end_message(dashio_rx_message_t *dm)
 	if (err == 0) {
 		err = (dm->deliver != NULL) ? dm->deliver(&dm->completed_msg)
 					    : send_rx_msg_to_dcm(&dm->completed_msg);
+	}
+	if (err == -ENOTSUP) {
+		/* The control's name is never secret, even in a decrypted message */
+		LOG_WRN("Received message for unknown control %s dropped",
+			dm->msg_tokens[(dm->token_len == 1) ? 0 : 1]);
+		return 0;
 	}
 	if (err < 0) {
 		LOG_WRN("Received message dropped: %d", err);

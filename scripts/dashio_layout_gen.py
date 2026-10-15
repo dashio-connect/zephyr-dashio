@@ -10,6 +10,9 @@ Run at build time by zephyr/CMakeLists.txt with the application's config_N.c64 l
 - Tapping a Menu or ButtonGroup asks the device for the states of the controls in it, and controls
   that are only ever in Menus or ButtonGroups are left out of the STATUS reply, as python-dashio does
   (Device._get_child_states() and Device._menu_only_controls()).
+- The provisioning menu works the same way. It holds Menus whose parent is PROV, and the controls go
+  in those Menus. The Dash app sends PROV when it opens the provisioning menu, and the device replies
+  with the states of the controls in all of them. Tapping one of the Menus works as for any Menu.
 """
 
 import argparse
@@ -21,12 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dashio_config_parser import decode_dashio_config  # noqa: E402
 
 CONTAINERS = ("MENU", "BTGP")
+PROVISIONING = "PROV"  # Controls whose parent is PROV are in the Dash app's provisioning menu
 
 
 def layout_children(layouts):
     """(container type, container id, control type, control id, menu_only) for every control placed
-    in a Menu or ButtonGroup, across all the layouts."""
-    containers = {}  # controlID -> MENU or BTGP
+    in a Menu or ButtonGroup, across all the layouts, and as PROV's, every control in a Menu whose
+    parent is PROV."""
+    containers = {PROVISIONING: PROVISIONING}  # controlID -> MENU, BTGP, or PROV for PROV itself
     placements = {}  # (control type, controlID) -> parentIDs, one per placement
     for layout in layouts:
         for control_type, entries in layout.items():
@@ -40,12 +45,18 @@ def layout_children(layouts):
                     containers[control_id] = control_type
                 placements.setdefault((control_type, control_id), []).append(entry.get("parentID", ""))
 
+    # The provisioning menu holds Menus, and the controls go in those: PROV's controls are theirs
+    prov_menus = {control_id for (control_type, control_id), parents in placements.items()
+                  if control_type == "MENU" and PROVISIONING in parents}
+
     rows = set()
     for (control_type, control_id), parents in placements.items():
         menu_only = all(parent in containers for parent in parents)
         for parent in parents:
             if parent in containers:
                 rows.add((containers[parent], parent, control_type, control_id, menu_only))
+            if parent in prov_menus:
+                rows.add((PROVISIONING, PROVISIONING, control_type, control_id, menu_only))
     return sorted(rows)
 
 

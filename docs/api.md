@@ -30,7 +30,13 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 - `dashio_send_*()` sets the state and sends it to every connection.
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
 
-Controls inside a Menu or ButtonGroup in the layout are handled for you: their states are sent when the app opens the Menu or ButtonGroup.
+### Menus, ButtonGroups and the provisioning menu
+
+Controls inside a Menu or ButtonGroup in the layout are handled for you: when the app opens the Menu or ButtonGroup, the device replies with their states in a PKG message. Controls that are only ever inside them are left out of the device's status reply.
+
+The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control.
+
+Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
 ## Handling messages from the Dash app
 
@@ -46,6 +52,7 @@ dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 ```
 
 - Up to 20 handlers (`DASHIO_MAX_TOTAL_MSG_HANDLERS`). Registering the same control again replaces its handler.
+- To know when the provisioning menu is opened, register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`. It's called after the device has replied. A Menu or ButtonGroup handler is likewise called after the reply.
 - `msg->control_type` and `msg->control_id_hash` say which control; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
 - **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
 - `msg` and the strings it points to are only valid during the call. Copy what you need.

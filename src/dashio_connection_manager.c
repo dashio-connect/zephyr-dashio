@@ -512,8 +512,10 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		break;
 	case DASHIO_CONTROL_MENU:
 	case DASHIO_CONTROL_BUTTON_GROUP:
-		LOG_DBG("Rx: MENU/BTGP");
-		/* Tapping a Menu or ButtonGroup asks for the states of its controls */
+	case DASHIO_CONTROL_PROVISIONING:
+		LOG_DBG("Rx: MENU/BTGP/PROV");
+		/* Tapping a Menu or ButtonGroup, or opening the provisioning menu (PROV), asks for
+		 * the states of the controls in it */
 		dashio_send_container_states(&rx_message->dashio_from_connection,
 					     rx_message->control_type, rx_message->control_id_hash);
 		__fallthrough; // Then to the application's handler, if it has one

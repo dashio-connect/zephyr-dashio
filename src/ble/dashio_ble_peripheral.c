@@ -177,8 +177,10 @@ void set_ble_connection_inactive(struct bt_conn *conn)
 {
 	for (int i = 0; i < max_ble_clients; i++) {
 		if (ble_clients[i].conn == conn) {
-			LOG_ERR("BLE Conn Disconnected and inactive for handle: %d",
-				ble_clients[i].connection_handle);
+			LOG_DBG("BLE %u disconnected", ble_clients[i].connection_handle);
+			/* The stack no longer gives the handle of a disconnected connection */
+			ble_app_event(DASHIO_APP_EVT_BLE_DISCONNECTED,
+				      ble_clients[i].connection_handle);
 			ble_clients[i].conn = NULL;
 			ble_clients[i].connection_handle = -1;
 			ble_clients[i].send_error_ctr = 0;
@@ -324,13 +326,8 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 	if (info.role == BT_CONN_ROLE_PERIPHERAL) {
 		LOG_DBG("->->->->->-> Peripheral Disconnected, reason 0x%02x %s", reason,
 			bt_hci_err_to_str(reason));
-		uint16_t handle;
-
 		set_ble_connection_inactive(conn);
 		dashio_led_disconnected(DASHIO_LED_BLE);
-		if (bt_hci_get_conn_handle(conn, &handle) == 0) {
-			ble_app_event(DASHIO_APP_EVT_BLE_DISCONNECTED, handle);
-		}
 		adv_start();
 	}
 }

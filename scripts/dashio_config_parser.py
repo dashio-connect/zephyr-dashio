@@ -28,7 +28,7 @@ def decode_cfg64(cfg):
         return {}
 
     ztmp_b = base64.b64decode(cfg)
-    tmp_b = zlib.decompress(ztmp_b, wbits=-9)  # Deal with missing header
+    tmp_b = zlib.decompress(ztmp_b, wbits=-15)  # Raw deflate, any window size
 
     try:
         cfg_dict = json.loads(tmp_b)
