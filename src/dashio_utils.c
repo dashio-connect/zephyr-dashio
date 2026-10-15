@@ -10,8 +10,19 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/sys/timeutil.h>
+#ifdef CONFIG_DASHIO_STORAGE_MANAGER
+#include <dashio_storage_manager.h>
+#endif
+
+/* Where settings are kept: the name, layouts, credentials (PSA protected storage), BLE bonds */
+#if DT_HAS_CHOSEN(zephyr_settings_partition)
+#define DASHIO_SETTINGS_PARTITION DT_PARTITION_ID(DT_CHOSEN(zephyr_settings_partition))
+#elif DT_NODE_EXISTS(DT_NODELABEL(storage_partition))
+#define DASHIO_SETTINGS_PARTITION PARTITION_ID(storage_partition)
+#endif
 
 LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -19,9 +30,6 @@ LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 #define FNV_PRIME_64        0x100000001b3ULL
 #define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
 
-#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-extern k_tid_t dsm_task_tid;
-#endif
 
 // Switch-based version that can handle up to 16 chars with length parameter
 uint64_t fnv1a_hash(const char *str, size_t len)
@@ -341,10 +349,11 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *s
 	}
 	*dst = *src;
 
-	char **fields[3];
+	char **fields[4];
 	size_t count = rx_msg_string_fields(dst, fields);
 	char *next = strings;
 
+	fields[count++] = &dst->control_id;
 	for (size_t i = 0; i < count; i++) {
 		if (*fields[i] == NULL) {
 			continue;
@@ -373,21 +382,61 @@ void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
 	send_rx_msg_to_dcm(msg);
 }
 
+/* Stop the storage manager, which writes to flash, before rebooting */
+static void stop_flash_writers(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	abort_dsm_thread();
+	k_msleep(200); // Wait for pending operations
+#endif
+}
+
+int erase_nvs_partition(int partition_id)
+{
+	const struct flash_area *fa;
+	int rc = flash_area_open(partition_id, &fa);
+
+	if (rc) {
+		LOG_ERR("Failed to open flash area: %d", rc);
+		return rc;
+	}
+	LOG_INF("Erasing %zu bytes...", fa->fa_size);
+	rc = flash_area_erase(fa, 0, fa->fa_size);
+	if (rc) {
+		LOG_ERR("Failed to erase flash area: %d", rc);
+	}
+	flash_area_close(fa);
+	return rc;
+}
+
+int dashio_factory_reset(void)
+{
+	int err = 0;
+
+	LOG_WRN("Factory reset: erasing settings, credentials and stored data");
+	dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_FACTORY_RESET);
+	stop_flash_writers();
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	err = erase_nvs_partition(NVS_DSM_PARTITION_ID);
+#endif
+#ifdef DASHIO_SETTINGS_PARTITION
+	int ret = erase_nvs_partition(DASHIO_SETTINGS_PARTITION);
+
+	err = err ? err : ret;
+#endif
+	if (err) {
+		LOG_ERR("Factory reset incomplete: %d", err);
+	}
+	sys_reboot(SYS_REBOOT_COLD);
+	return err; // Not reached
+}
+
 void safe_reset()
 {
 
 	LOG_WRN("Preparing for safe reboot...");
 	dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_APP_REQUEST);
-#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-	// 1. Stop any tasks that write to NVS
-	// Abort dsm thread
-	if (dsm_task_tid) {
-		k_thread_abort(dsm_task_tid);
-		dsm_task_tid = 0;
-	}
-	// 2. Wait for pending operations
-	k_msleep(200);
-#endif
+	stop_flash_writers();
 	LOG_WRN("Rebooting...");
 	sys_reboot(SYS_REBOOT_COLD);
 }

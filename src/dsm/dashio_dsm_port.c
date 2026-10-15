@@ -138,24 +138,6 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 	}
 }
 
-int erase_nvs_partition(int partition_id)
-{
-	const struct flash_area *fa;
-	int rc = flash_area_open(partition_id, &fa);
-
-	if (rc) {
-		LOG_ERR("Failed to open flash area: %d", rc);
-		return rc;
-	}
-	LOG_INF("Erasing %zu bytes...", fa->fa_size);
-	rc = flash_area_erase(fa, 0, fa->fa_size);
-	if (rc) {
-		LOG_ERR("Failed to erase flash area: %d", rc);
-	}
-	flash_area_close(fa);
-	return rc;
-}
-
 static bool clock_is_set(void)
 {
 	if (get_time_time_t() < DSM_VALID_TIME) {

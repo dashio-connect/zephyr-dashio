@@ -52,10 +52,18 @@ dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 ```
 
 - Up to 20 handlers (`DASHIO_MAX_TOTAL_MSG_HANDLERS`). Registering the same control again replaces its handler.
+- `dashio_register_default_handler(handler)` sets a handler for messages to controls that have no handler of their own, e.g. to handle many similar controls in one place by `msg->control_type` and `msg->control_id`. The device's own messages (WHO, STATUS, CFG and so on) are answered by the library and don't reach it.
 - To know when the provisioning menu is opened, register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`. It's called after the device has replied. A Menu or ButtonGroup handler is likewise called after the reply.
-- `msg->control_type` and `msg->control_id_hash` say which control; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
+- `msg->control_type` and `msg->control_id` (the ID string, e.g. `"SLDR"`) say which control, and `msg->control_id_hash` is its hash; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
 - **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
 - `msg` and the strings it points to are only valid during the call. Copy what you need.
+
+## Reset and factory reset
+
+- With `CONFIG_DASHIO_APP_RESET`, the Dash app can restart the device (`RST`). The device replies `RST`, publishes `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_APP_REQUEST`) and restarts.
+- With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`, as in DashIO's other libraries). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
+- `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 BLE keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
+- Both are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
 
 ## Network and the Dash server
 

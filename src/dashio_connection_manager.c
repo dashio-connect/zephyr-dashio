@@ -64,6 +64,12 @@ struct k_thread dcm_thread_data;
 
 static msg_handler_entry_t handler_table[DASHIO_MAX_TOTAL_MSG_HANDLERS];
 static uint16_t handler_count = 0;
+static dashio_handler_t default_handler; // dashio_register_default_handler()
+
+void dashio_register_default_handler(dashio_handler_t handler)
+{
+	default_handler = handler;
+}
 
 dashio_device_t dashio_device;
 
@@ -339,6 +345,21 @@ static void start_mqtt(void)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_APP_RESET) || IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
+/* Acknowledge a reset, "\t<id>\tRST[\t<action>]\n" as DashIO's other libraries do, and give it time to go */
+static void reply_reset(const dashio_connection_t *to, const char *action)
+{
+	char message[DASHIO_MAX_DEVICE_ID_LEN + 16];
+	int len = snprintk(message, sizeof(message), "\t%s\tRST%s%s\n", dashio_device.device_id,
+			   action ? "\t" : "", action ? action : "");
+
+	if (len > 0 && (size_t)len < sizeof(message)) {
+		(void)dashio_send_message(message, len, to);
+	}
+	k_msleep(500);
+}
+#endif
+
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
 	dashio_dcm_process(rx_message, false);
@@ -394,13 +415,15 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 	case DASHIO_CONTROL_RESET:
 		LOG_DBG("Rx: Reset Request");
 #if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
+		reply_reset(&rx_message->dashio_from_connection, NULL);
 		safe_reset();
 #endif
 		break;
 	case DASHIO_CONTROL_FACTORY_RESET:
 		LOG_DBG("Rx: FACTORY RESET");
 #if IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
-		//TODO: Factory Reset device
+		reply_reset(&rx_message->dashio_from_connection, "FRST");
+		(void)dashio_factory_reset();
 #endif
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
@@ -517,6 +540,9 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 	default: {
 		dashio_handler_t handler =
 			find_msg_handler(rx_message->control_type, rx_message->control_id_hash);
+		if (handler == NULL) {
+			handler = default_handler;
+		}
 		if (handler != NULL) {
 			handler(rx_message);
 		}

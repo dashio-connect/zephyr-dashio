@@ -37,7 +37,7 @@ parts += [func(utils, h) for h in (
     "uint64_t fnv1a_hash(", "time_t parse_iso8601_utc(", "int safe_parse_int(",
     "int safe_parse_float(", "int safe_parse_uint8(", "int safe_parse_time(",
     "void dashio_rx_msg_init(")]
-parts.append(parser[parser.index("// Parse tokens into dashio_rx_msg_t structure"):])
+parts.append(parser[parser.index("/* The control's ID and its hash"):])
 open(out, "w").write("\n\n".join(parts) + "\n")
 PY
 

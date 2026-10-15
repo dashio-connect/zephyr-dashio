@@ -76,6 +76,9 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 
 	fprintf(out, "type=%d dev=%016llx id=%016llx", msg->control_type,
 		(unsigned long long)msg->device_id_hash, (unsigned long long)msg->control_id_hash);
+	if (msg->control_id != NULL) {
+		fprintf(out, " cid=%s", msg->control_id);
+	}
 	switch (msg->control_type) {
 	case DASHIO_CONTROL_KNOB:
 	case DASHIO_CONTROL_SLIDER:

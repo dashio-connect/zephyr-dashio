@@ -420,6 +420,7 @@ typedef struct {
 typedef struct {
 	uint64_t device_id_hash;  // Device_id hash
 	uint64_t control_id_hash; // control_id hash
+	char *control_id;         // The control's ID, e.g. "SLDR"; NULL for messages without one
 	dashio_controls_t control_type;
 	dashio_connection_t dashio_from_connection;
 	union {
@@ -478,6 +479,8 @@ enum dashio_app_event {
 enum dashio_reboot_reason {
 	DASHIO_REBOOT_APP_REQUEST, /**< The Dash app asked for a reset (CONFIG_DASHIO_APP_RESET) */
 	DASHIO_REBOOT_OTA,         /**< To install a firmware update */
+	DASHIO_REBOOT_FACTORY_RESET, /**< After erasing everything stored (dashio_factory_reset())
+				      */
 };
 
 /** An event for the application */
@@ -532,6 +535,18 @@ int dashio_mqtt_enable(bool enable);
  */
 int dashio_wifi_enable(bool enable);
 
+/**
+ * @brief Erase everything the device has stored, and reboot.
+ *
+ * Erases the settings partition (the device name, layouts, the WiFi and Dash credentials, S2 BLE
+ * keys and Bluetooth bonds) and the storage manager's data, then reboots. The Dash app can ask for
+ * this with CONFIG_DASHIO_APP_FACTORY_RESET; an application can call it, e.g. on a long button
+ * press. DASHIO_APP_EVT_REBOOTING is published first.
+ *
+ * @return Only if the erase fails; the device still reboots
+ */
+int dashio_factory_reset(void);
+
 /** @brief Whether the device has a usable IP connection, on any interface */
 bool dashio_network_up(void);
 
@@ -574,6 +589,15 @@ bool dashio_init(const char *device_type, const char *device_name);
  */
 int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
 			    dashio_handler_t handler);
+
+/**
+ * @brief Register a handler for messages to controls that have no handler of their own.
+ *
+ * For example, to handle many similar controls in one place, by msg->control_type and
+ * msg->control_id. Only messages for controls reach it, not the device's own messages (WHO,
+ * STATUS, CFG...), which the library answers. NULL removes it.
+ */
+void dashio_register_default_handler(dashio_handler_t handler);
 
 /**
  * @brief Initialize a button control with initial state

@@ -39,6 +39,13 @@ K_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab, DASHIO_RX_MESSAGE_BUFFER_SIZE,
 			 DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
 #endif
 
+/* The control's ID and its hash, which handlers are found by */
+static void set_control_id(dashio_rx_msg_t *rx_msg, const char *control_id)
+{
+	rx_msg->control_id = (char *)control_id; // Copied with the message's other strings
+	rx_msg->control_id_hash = fnv1a_hash(control_id, strlen(control_id));
+}
+
 // Parse tokens into dashio_rx_msg_t structure
 static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 {
@@ -59,6 +66,11 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	rx_msg->control_type = parse_dashio_control(dm->msg_tokens[(dm->token_len == 1) ? 0 : 1]);
 	if (rx_msg->control_type == DASHIO_CONTROL_INVALID) {
 		return -ENOTSUP;
+	}
+	/* The Dash app asks for a factory reset with RST FRST, as in DashIO's other libraries */
+	if (rx_msg->control_type == DASHIO_CONTROL_RESET && dm->token_len >= 3 &&
+	    strcmp(dm->msg_tokens[2], "FRST") == 0) {
+		rx_msg->control_type = DASHIO_CONTROL_FACTORY_RESET;
 	}
 
 	// Handle WHO message (single token)
@@ -87,7 +99,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	case DASHIO_CONTROL_PROVISIONING:
 		// Format: device_id + control. Its "control ID" is PROV, the parent of the controls
 		// in the provisioning menu.
-		rx_msg->control_id_hash = fnv1a_hash("PROV", 4);
+		set_control_id(rx_msg, "PROV");
 		break;
 	case DASHIO_CONTROL_CONNECT:
 		// Format: device_id + control [+ nonce + public_key], the BLE security handshake
@@ -120,8 +132,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len < 5) {
 			return -EBADMSG;
 		}
-		rx_msg->control_id_hash =
-			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		set_control_id(rx_msg, dm->msg_tokens[2]);
 		rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[3];
 		rx_msg->control_data.dsm_request.from_time =
 			parse_iso8601_utc(dm->msg_tokens[4]);
@@ -180,8 +191,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len < 3) {
 			return -EBADMSG;
 		}
-		rx_msg->control_id_hash =
-			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		set_control_id(rx_msg, dm->msg_tokens[2]);
 		break;
 	case DASHIO_CONTROL_KNOB:
 	case DASHIO_CONTROL_SLIDER:
@@ -189,8 +199,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len < 4) {
 			return -EBADMSG;
 		}
-		rx_msg->control_id_hash =
-			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		set_control_id(rx_msg, dm->msg_tokens[2]);
 		if (safe_parse_float(dm->msg_tokens[3],
 				     &rx_msg->control_data.rx_float_value) < 0) {
 			return -EBADMSG;
@@ -202,8 +211,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len < 4) {
 			return -EBADMSG;
 		}
-		rx_msg->control_id_hash =
-			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		set_control_id(rx_msg, dm->msg_tokens[2]);
 		rx_msg->control_data.text = dm->msg_tokens[3];
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
@@ -218,8 +226,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len < 4) {
 			return -EBADMSG;
 		}
-		rx_msg->control_id_hash =
-			fnv1a_hash(dm->msg_tokens[2], strlen(dm->msg_tokens[2]));
+		set_control_id(rx_msg, dm->msg_tokens[2]);
 		if (safe_parse_int(dm->msg_tokens[3], &rx_msg->control_data.rx_int_value) <
 		    0) {
 			return -EBADMSG;

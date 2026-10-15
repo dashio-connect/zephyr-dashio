@@ -480,6 +480,9 @@ int dashio_send_announce(const char *message);
 
 extern dashio_device_t dashio_device;
 
+/* Erase a flash partition, e.g. PARTITION_ID(storage_partition) */
+int erase_nvs_partition(int partition_id);
+
 /* Publish an event for the application on dashio_app_event_chan; conn NULL for none */
 void dashio_app_event(enum dashio_app_event event, const dashio_connection_t *conn, int64_t value);
 

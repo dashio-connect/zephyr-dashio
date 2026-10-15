@@ -57,16 +57,22 @@ if DASHIO
 
 	config DASHIO_APP_RESET
 		bool "Allow dashio app to reset device"
-		default false
+		default n
 		help
-			Allow the App to reset the device.
+			Allow the App to reset the device (RST). Over TCP anyone on the
+			local network can ask; over BLE only an authenticated connection
+			can, with CONFIG_DASHIO_BLE_SECURITY.
 
 	config DASHIO_APP_FACTORY_RESET
 		bool "Allow dashio app to factory reset device"
-		default false
+		default n
 		help
-			Allow the App to factory reset the device.
-			This will erase flash and reset settings to factory defaults.
+			Allow the App to factory reset the device (RST FRST): erase the
+			settings partition (name, layouts, WiFi and Dash credentials, S2
+			BLE keys, Bluetooth bonds) and the storage manager's data, then
+			reboot. Over TCP anyone on the local network can ask; over BLE
+			only an authenticated connection can, with
+			CONFIG_DASHIO_BLE_SECURITY.
 
 	config DASHIO_MAX_TX_MESSAGE_LENGTH
 		int "Max message transmit length"
