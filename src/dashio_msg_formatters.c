@@ -18,11 +18,11 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 {
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 	/* The security level goes at the end, on every connection */
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.11s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.11s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision,
 			   dashio_ble_sec_level());
 #else
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.11s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.11s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
 #endif
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {

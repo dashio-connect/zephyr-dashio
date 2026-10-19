@@ -28,6 +28,9 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #endif
 #define DASHIO_MSG_SIZE_DATA  (CONFIG_DASHIO_TX_CHUNK_SIZE + 256)
 #define DASHIO_MSG_SIZE_SMALL 100 // Most common
+/* WHO: the ID, type and name, the revision (11), the security level (2), the tabs and newline */
+#define DASHIO_MSG_SIZE_WHO                                                                        \
+	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN + 24)
 
 /* Buffers for the controls' state. Most fit a small one. */
 #define DASHIO_SMALL_POOL_SIZE 22
@@ -530,7 +533,7 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
 
 	if (buf != NULL) {
 		tx_send(buf, make_who_msg(dashio_device.device_type, dashio_device.device_name,
@@ -557,7 +560,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
 
 	if (buf == NULL) {
 		return;
