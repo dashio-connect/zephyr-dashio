@@ -91,6 +91,8 @@ west build -b <board> my_device
 west flash
 ```
 
+On the nRF5340, Bluetooth runs on the network core, as a separate image built alongside: add `-- -DSB_CONFIG_NETCORE_IPC_RADIO=y -DSB_CONFIG_NETCORE_IPC_RADIO_BT_HCI_IPC=y` to `west build`, and copy `sysbuild/ipc_radio.conf` from `samples/ble_controls`, which lets its controller handle the library's longer packets and two phones.
+
 On the console you'll see the device start. To see what the library is doing, add `CONFIG_DASHIO_LOG_LEVEL=3` (and `CONFIG_DASHIO_BLE_LOG_LEVEL=3`, `CONFIG_DASHIO_MQTT_LOG_LEVEL=3` and so on) to `prj.conf`.
 
 ## 4. Connect from the Dash app

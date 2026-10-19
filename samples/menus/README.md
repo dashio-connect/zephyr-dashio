@@ -22,7 +22,14 @@ west build -b <board> modules/lib/dashio/samples/menus
 west flash
 ```
 
-It needs a board with Bluetooth LE and a settings partition, e.g. `nrf52840dk/nrf52840` or an ESP32-S3. In the Dash app, add the device: it advertises over Bluetooth as `DashIO_Lamp`, and is named `Menu Lamp`. Tap Light or Mode on the view; the settings are in the device's menu, under Lamp setup.
+It needs a board with Bluetooth LE and a settings partition, e.g. `nrf52840dk/nrf52840`, `nrf5340dk/nrf5340/cpuapp` or an ESP32-S3. In the Dash app, add the device: it advertises over Bluetooth as `DashIO_Lamp`, and is named `Menu Lamp`. Tap Light or Mode on the view; the settings are in the device's menu, under Lamp setup.
+
+On the nRF5340, the network core runs the Bluetooth controller, a separate image that nRF Connect SDK builds alongside. Ask for it when building; `sysbuild/ipc_radio.conf` configures it for the library (longer packets, two phones):
+
+```sh
+west build -b nrf5340dk/nrf5340/cpuapp modules/lib/dashio/samples/menus -- \
+  -DSB_CONFIG_NETCORE_IPC_RADIO=y -DSB_CONFIG_NETCORE_IPC_RADIO_BT_HCI_IPC=y
+```
 
 ## Change the layout
 
