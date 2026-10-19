@@ -560,8 +560,16 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
+	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
 
+	if (buf != NULL) {
+		dashio_tx_meta(buf)->target_mask = DASHIO_MQTT_CONN_BIT;
+		dashio_tx_meta(buf)->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
+		tx_send(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tONLINE\n",
+				      dashio_device.device_id));
+	}
+	buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
 	if (buf == NULL) {
 		return;
 	}

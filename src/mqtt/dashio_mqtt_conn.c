@@ -67,7 +67,15 @@ static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 static char dash_sub_topic[128];  /* Buffer for subscription topic */
 static char dash_send_topic[128]; /* Buffer for data topic */
 
+/* OFFLINE on the data topic: the will, and sent when the device disconnects on purpose */
+static char offline_topic[128];
+static char offline_msg[DASHIO_MAX_DEVICE_ID_LEN + 10];
+static struct mqtt_topic will_topic;
+static struct mqtt_utf8 will_message;
+
 void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
+static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t payload_len,
+			    uint8_t qos);
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
 
 static k_tid_t mqtt_tx_zbus_tid = 0;
@@ -275,6 +283,24 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	mqtt_cli.client_id.size = strlen(client_id);
 	mqtt_cli.user_name = &mqtt_user_name;
 	mqtt_cli.password = &mqtt_password;
+
+	/* If the connection is lost, the Dash server publishes OFFLINE for the device */
+	int len = snprintk(offline_topic, sizeof(offline_topic), "%s/%s/data", username,
+			   dashio_device.device_id);
+
+	if (len < 0 || len >= (int)sizeof(offline_topic)) {
+		LOG_ERR("MQTT username too long for its topics");
+		return -EINVAL;
+	}
+	snprintk(offline_msg, sizeof(offline_msg), "\t%s\tOFFLINE\n", dashio_device.device_id);
+	will_topic.topic.utf8 = (uint8_t *)offline_topic;
+	will_topic.topic.size = strlen(offline_topic);
+	will_topic.qos = MQTT_QOS_1_AT_LEAST_ONCE;
+	will_message.utf8 = (uint8_t *)offline_msg;
+	will_message.size = strlen(offline_msg);
+	mqtt_cli.will_topic = &will_topic;
+	mqtt_cli.will_message = &will_message;
+	mqtt_cli.will_retain = 0;
 	// mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 	mqtt_cli.protocol_version = MQTT_VERSION_3_1_1;
 
@@ -387,6 +413,14 @@ static int mqtt_session(void)
 			err = ret;
 			break;
 		}
+	}
+	if (mqtt_connected && !err && !mqtt_session_over &&
+	    k_event_test(&mqtt_state, MQTT_NETWORK_UP)) {
+		/* Ended on purpose (MQTT turned off, or a new login): say so, then disconnect
+		 * cleanly, so the server doesn't also publish the will */
+		(void)dashio_mqtt_send(offline_topic, offline_msg, strlen(offline_msg),
+				       MQTT_QOS_0_AT_MOST_ONCE);
+		(void)mqtt_disconnect(&mqtt_cli, NULL);
 	}
 	if (!mqtt_socket_closed) {
 		mqtt_abort(&mqtt_cli); // Closes the socket; the handler reports the disconnect
