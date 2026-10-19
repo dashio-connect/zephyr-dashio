@@ -145,7 +145,7 @@ dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
 ```
 
 - Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). Without it, set the clock yourself with `sys_clock_settime()`, e.g. from an RTC.
-- Only connected apps see a live point. For the app to show the line's history, the values must be stored, by the Dash server or on the device: see [storage.md](storage.md).
+- Only connected apps see a live point. For the app to show the line's history, the Dash server must keep them (`dashio_storage_enable()`), or the device must store them and upload them (the storage manager): see [storage.md](storage.md).
 
 ## Event logs
 
@@ -170,7 +170,7 @@ dashio_send_map_waypoint("MAP1", "TRK1", -43.519748, 172.542164);
 ```
 
 - Each call adds a point to the track, `""` for the map's default track. Latitude and longitude are in degrees, sent to 6 decimal places.
-- Only connected apps see a live point. Keeping a track's history, on the device or the Dash server, isn't supported yet.
+- Only connected apps see a live point. For the app to show a track's history, ask the Dash server to keep it with `dashio_storage_enable(DASHIO_CONTROL_MAP, "MAP1")`: see [storage.md](storage.md#without-the-storage-manager). The storage manager doesn't store maps yet.
 
 ## Audio visual displays
 

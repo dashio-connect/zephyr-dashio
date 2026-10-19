@@ -363,6 +363,88 @@ static void reply_reset(const dashio_connection_t *to, const char *action)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+/* The controls whose history the Dash server keeps, announced with STE each time MQTT connects */
+struct server_store {
+	dashio_controls_t type;
+	char control_id[DASHIO_MAX_CONTROL_ID_LEN + 1];
+};
+
+static struct server_store server_stores[CONFIG_DASHIO_SERVER_STORE_COUNT];
+static size_t server_store_count;
+static K_MUTEX_DEFINE(server_store_lock);
+
+static const char *stored_type_str(dashio_controls_t type)
+{
+	switch (type) {
+	case DASHIO_CONTROL_TIME_GRAPH:
+		return "TGRPH";
+	case DASHIO_CONTROL_LOG:
+		return "LOG";
+	case DASHIO_CONTROL_MAP:
+		return "MAP";
+	default:
+		return NULL;
+	}
+}
+
+static void send_ste(const struct server_store *store)
+{
+	char message[DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_CONTROL_ID_LEN + 16];
+
+	if (make_ste_msg(stored_type_str(store->type), store->control_id, message,
+			 sizeof(message)) > 0) {
+		(void)dashio_send_announce(message);
+	}
+}
+
+int dashio_storage_enable(dashio_controls_t control_type, const char *control_id)
+{
+	struct server_store store = {.type = control_type};
+
+	if (stored_type_str(control_type) == NULL || control_id == NULL ||
+	    strlen(control_id) > DASHIO_MAX_CONTROL_ID_LEN) {
+		return -EINVAL;
+	}
+	strcpy(store.control_id, control_id);
+	k_mutex_lock(&server_store_lock, K_FOREVER);
+	for (size_t i = 0; i < server_store_count; i++) {
+		if (server_stores[i].type == control_type &&
+		    strcmp(server_stores[i].control_id, control_id) == 0) {
+			k_mutex_unlock(&server_store_lock);
+			return 0;
+		}
+	}
+	if (server_store_count == ARRAY_SIZE(server_stores)) {
+		k_mutex_unlock(&server_store_lock);
+		LOG_ERR("No room for %s: CONFIG_DASHIO_SERVER_STORE_COUNT", control_id);
+		return -ENOMEM;
+	}
+	server_stores[server_store_count++] = store;
+	k_mutex_unlock(&server_store_lock);
+	if (dashio_mqtt_is_connected()) {
+		send_ste(&store);
+	}
+	return 0;
+}
+
+static void send_server_stores(void)
+{
+	k_mutex_lock(&server_store_lock, K_FOREVER);
+	for (size_t i = 0; i < server_store_count; i++) {
+		send_ste(&server_stores[i]);
+	}
+	k_mutex_unlock(&server_store_lock);
+}
+#else
+int dashio_storage_enable(dashio_controls_t control_type, const char *control_id)
+{
+	ARG_UNUSED(control_type);
+	ARG_UNUSED(control_id);
+	return -ENOTSUP;
+}
+#endif
+
 #if IS_ENABLED(CONFIG_DASHIO_MQTT) && !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 /* Ask the Dash server for the time: it replies with CLK, which set_clock() takes */
 static void request_clock(void)
@@ -560,8 +642,9 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 			dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, NULL, 0);
 			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
+			send_server_stores(); // STE for the controls the server keeps
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-			/* Announces what it stores, and asks for the time */
+			/* Asks for the time, then uploads what it stored */
 			dashio_dsm_mqtt_connected();
 #else
 			request_clock();

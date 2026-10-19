@@ -4,6 +4,18 @@ A time graph in the Dash app shows the history of its lines, not only the points
 
 It needs `CONFIG_DASHIO_MQTT` (the Dash server) and a flash partition for the data.
 
+## Without the storage manager
+
+The Dash server can also keep a control's history from the live values the device sends while it's connected: a time graph's points, an event log's entries or a map's waypoints. Ask it to with `dashio_storage_enable()`, once at startup:
+
+```c
+dashio_storage_enable(DASHIO_CONTROL_TIME_GRAPH, "TG1");
+dashio_storage_enable(DASHIO_CONTROL_LOG, "LOG1");
+dashio_storage_enable(DASHIO_CONTROL_MAP, "MAP1");
+```
+
+The device sends the server an `STE` message for each one every time MQTT connects. There are gaps in the history while the device is offline; the storage manager fills them. Up to `CONFIG_DASHIO_SERVER_STORE_COUNT` (16) controls, the storage manager's included.
+
 ## Enabling it
 
 ```KConfig

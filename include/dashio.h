@@ -1357,6 +1357,21 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 int dashio_send_alarm(const char *control_id, const char *header, const char *body);
 
 /**
+ * @brief Ask the Dash server to keep a Time Graph's, Event Log's or Map's history
+ *
+ * Sends STE on the announce topic, now if MQTT is connected and each time it connects. The
+ * server then keeps the points, entries or waypoints the device sends, and the Dash app gets the
+ * history from it. The storage manager does this itself for the controls it stores.
+ *
+ * @param control_type DASHIO_CONTROL_TIME_GRAPH, DASHIO_CONTROL_LOG or DASHIO_CONTROL_MAP
+ * @param control_id The control's ID
+ *
+ * @return 0, -EINVAL for another type, -ENOMEM with CONFIG_DASHIO_SERVER_STORE_COUNT controls
+ *         already, or -ENOTSUP without CONFIG_DASHIO_MQTT
+ */
+int dashio_storage_enable(dashio_controls_t control_type, const char *control_id);
+
+/**
  * @brief Send an Event Log entry
  *
  * Sent to every connection, and to the Dash server whether or not an app is watching, as it can

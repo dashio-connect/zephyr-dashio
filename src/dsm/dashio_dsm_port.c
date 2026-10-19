@@ -9,8 +9,8 @@
  * DashIO's earlier embedded library, so its fixes can be applied as diffs. This file supplies what the earlier library's
  * application and data manager supply there, and the dashio_store_* API:
  *
- * - When MQTT connects, the device announces the controls the Dash server stores (STE) and asks
- *   for the time (CLK). The server's CLK reply sets the clock, then the device sends the SDU
+ * - When MQTT connects, the device announces the controls the Dash server stores (STE, through
+ *   dashio_storage_enable()) and asks for the time (CLK). The server's CLK reply sets the clock, then the device sends the SDU
  *   REQUEST, and the server asks for the entries it hasn't got.
  * - Values are only stored once the clock is set, as entries are stamped with UTC time.
  * - SDU messages go to the Dash server on MQTT's announce topic.
@@ -28,34 +28,15 @@ LOG_MODULE_REGISTER(dashio_dsm_port, CONFIG_DASHIO_LOG_LEVEL);
 char device_id_str[24];
 
 
+BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >= DASHIO_MAX_TGRPH_CONTROLS + DASHIO_MAX_LOG_CONTROLS,
+	     "CONFIG_DASHIO_SERVER_STORE_COUNT must cover the storage manager's controls");
+
+static bool stores_controls; // A time graph line or log has been added
+
 /* An SDU UPDATE packet is up to 4 KB, sent as one message */
 BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > 4096 + 256,
 	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet (4 KB)");
 
-/* The controls the Dash server stores, announced with STE when MQTT connects */
-struct dash_store {
-	const char *control_type; // "TGRPH" or "LOG"
-	char control_id[DASHIO_MAX_CONTROL_ID_LEN + 1];
-};
-
-static struct dash_store dash_stores[DASHIO_MAX_TGRPH_CONTROLS + DASHIO_MAX_LOG_CONTROLS];
-static size_t dash_store_count;
-
-static void add_dash_store(const char *control_type, const char *control_id)
-{
-	for (size_t i = 0; i < dash_store_count; i++) {
-		if (strcmp(dash_stores[i].control_type, control_type) == 0 &&
-		    strcmp(dash_stores[i].control_id, control_id) == 0) {
-			return;
-		}
-	}
-	if (dash_store_count < ARRAY_SIZE(dash_stores)) {
-		dash_stores[dash_store_count].control_type = control_type;
-		strncpy(dash_stores[dash_store_count].control_id, control_id,
-			sizeof(dash_stores[0].control_id) - 1);
-		dash_store_count++;
-	}
-}
 
 /* The storage manager's sender: replies go back on the connection the request came from */
 static void dsm_send(const char *message, const dashio_connection_t *dash_connection)
@@ -85,12 +66,7 @@ void dashio_dsm_mqtt_connected(void)
 {
 	char msg[64];
 
-	for (size_t i = 0; i < dash_store_count; i++) {
-		if (make_ste_msg(dash_stores[i].control_type, dash_stores[i].control_id, msg,
-				 sizeof(msg)) > 0) {
-			(void)dashio_send_announce(msg);
-		}
-	}
+	/* The connection manager has sent STE for the controls the server stores */
 	if (make_clk_request_msg(msg, sizeof(msg)) > 0) {
 		(void)dashio_send_announce(
 			msg); // The reply sets the clock, then dashio_dsm_set_time() asks for SDU
@@ -106,8 +82,8 @@ void dashio_dsm_set_time(time_t epoch)
 		return;
 	}
 	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
-	if (dash_store_count == 0) {
-		return;
+	if (!stores_controls) {
+		return; // Nothing to upload
 	}
 	int len = dsm_build_timestamp_request(request, sizeof(request));
 
@@ -148,14 +124,16 @@ static bool clock_is_set(void)
 int dashio_store_add_time_graph_line(const char *control_id, const char *line_id, const char *name,
 				     const char *line_type, const char *color, char axis)
 {
-	add_dash_store("TGRPH", control_id);
+	(void)dashio_storage_enable(DASHIO_CONTROL_TIME_GRAPH, control_id); // The server keeps it
+	stores_controls = true;
 	return dsm_add_timegraph_line(dashio_device.device_id, control_id, line_id, name, line_type,
 				      color, axis);
 }
 
 int dashio_store_add_log(const char *control_id)
 {
-	add_dash_store("LOG", control_id);
+	(void)dashio_storage_enable(DASHIO_CONTROL_LOG, control_id);
+	stores_controls = true;
 	return dsm_add_log_id(dashio_device.device_id, control_id);
 }
 

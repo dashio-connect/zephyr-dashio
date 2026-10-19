@@ -688,6 +688,14 @@ if DASHIO
 				handshake with the Dash server allocates from it. In PSRAM on an
 				ESP32 with CONFIG_DASHIO_BUFFERS_IN_PSRAM.
 
+		config DASHIO_SERVER_STORE_COUNT
+			int "Controls whose history the Dash server keeps"
+			default 16
+			help
+				The Time Graphs, Event Logs and Maps dashio_storage_enable() (and
+				the storage manager) can ask the Dash server to keep, each with an
+				STE message when MQTT connects. 9 bytes each.
+
 		config DASHIO_MQTT_APP_TIMEOUT
 			int "Seconds a Dash app counts as watching over MQTT"
 			default 120
