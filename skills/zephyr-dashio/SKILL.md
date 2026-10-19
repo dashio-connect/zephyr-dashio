@@ -65,7 +65,7 @@ int main(void)
 - **Raise `cfgRev` (LAYOUT_REVISION in the samples) whenever the layout changes**, or the app keeps the old one.
 - `deviceSetup` must match Kconfig: `BLE`/`TCP`/`MQTT` for the connections, `NAME` (`CONFIG_DASHIO_APP_SET_NAME`), `WIFI` (`_APP_SET_WIFI`), `DASH` (`_APP_SET_DASH_LOGIN`), `RST`, `FRST`, `OTA`. Without `WIFI`/`DASH` the app won't offer those settings.
 - `config_2.c64` / `config_3.c64` (wider screens) need `CONFIG_DASHIO_CFG_FILE_COLUMN_2/3=y`.
-- Menus and ButtonGroups: in python-dashio, `menu.add_control(c)` (TextBox, Button, Slider, Selector only), `button_group.add_button(b)`. The provisioning menu (device settings in the app) holds Menus with `menu.parent_id = "PROV"`. The library replies with their children's states itself, worked out from the layout at build time; the app just `dashio_init_*()`s them and handles changes. See `samples/menus`.
+- Menus and ButtonGroups: in python-dashio, `menu.add_control(c)` (TextBox, Button, Slider, Selector only), `button_group.add_button(b)`. The provisioning menu (device settings in the app) holds Menus with `menu.parent_id = "PROV"` and a `control_position`. The app only shows it when `deviceSetup` also offers `NAME`, `WIFI` or `DASH`: with `BLE` alone it never appears and PROV is never sent. The library replies with their children's states itself, worked out from the layout at build time; the app just `dashio_init_*()`s them and handles changes. See `samples/menus`.
 
 ## Common configurations
 

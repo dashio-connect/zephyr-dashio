@@ -13,7 +13,7 @@ When the app opens a Menu, a ButtonGroup or the provisioning menu, the library r
 | `src/main.c` | The firmware: the controls' states and handlers |
 | `config_1.c64` | The layout |
 | `layout.py` | Makes `config_1.c64` with python-dashio, and can run the same controls on your computer |
-| `prj.conf` | `CONFIG_DASHIO` and `CONFIG_DASHIO_BLE` |
+| `prj.conf` | BLE, and `CONFIG_DASHIO_APP_SET_NAME` so the app can rename the device |
 
 ## Build and run
 
@@ -32,4 +32,4 @@ python layout.py --serve    # The same controls on this computer, over TCP
 python layout.py            # Write config_1.c64
 ```
 
-In python-dashio, a Menu's controls are added with `menu.add_control()` (TextBox, Button, Slider or Selector only), a ButtonGroup's with `add_button()`, and a Menu goes in the provisioning menu with `menu.parent_id = "PROV"`. Raise `LAYOUT_REVISION` when you change the layout. See [docs/layouts.md](../../docs/layouts.md).
+In python-dashio, a Menu's controls are added with `menu.add_control()` (TextBox, Button, Slider or Selector only), a ButtonGroup's with `add_button()`, and a Menu goes in the provisioning menu with `menu.parent_id = "PROV"` and a `control_position`. The Dash app only shows the provisioning menu when the layout's `deviceSetup` offers one of the device's own settings, so this sample offers `NAME` (renaming the device) as well as `BLE`. Raise `LAYOUT_REVISION` when you change the layout. See [docs/layouts.md](../../docs/layouts.md).

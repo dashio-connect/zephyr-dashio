@@ -34,7 +34,7 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 
 Controls inside a Menu or ButtonGroup in the layout are handled for you: when the app opens the Menu or ButtonGroup, the device replies with their states in a PKG message. Controls that are only ever inside them are left out of the device's status reply.
 
-The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control.
+The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control. The app only shows the provisioning menu when the layout offers one of the device's own settings, such as `NAME` (see [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
 Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 

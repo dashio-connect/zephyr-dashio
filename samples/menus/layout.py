@@ -10,8 +10,8 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 1
-DEVICE_SETUP = "BLE"  # What the firmware offers the Dash app: see docs/layouts.md
+LAYOUT_REVISION = 3
+DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 MODES = ("ON", "OFF", "AUTO")
 COLOURS = ["Warm", "Neutral", "Cool"]
 
@@ -36,8 +36,10 @@ def make_controls():
     for button in buttons:
         modes.add_button(button)
 
-    # A Menu in the Dash app's provisioning menu (the device's settings), not on a view
-    setup = dashio.Menu("PSETUP", "Lamp setup", text="Room and maximum level")
+    # A Menu in the Dash app's provisioning menu (the device's settings), not on a view. It still
+    # needs a position, or the app doesn't show it
+    setup = dashio.Menu("PSETUP", "Lamp setup", text="Room and maximum level",
+                        control_position=dashio.ControlPosition(0.0, 0.0, 1.0, 0.2))
     setup.parent_id = "PROV"
     room = dashio.TextBox("ROOM", "Room")
     max_level = dashio.Slider("MAXLVL", "Maximum level", bar_max=100.0, red_value=100)

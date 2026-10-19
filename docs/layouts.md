@@ -127,7 +127,9 @@ In python-dashio, `deviceSetup` comes from the connections and callbacks you set
 
 **Menus and ButtonGroups** hold controls in the layout (each child's `parentID` is the Menu or ButtonGroup). When the app opens one, it asks the device for its controls' values, and the library replies with them. Controls that are only ever inside Menus or ButtonGroups are left out of the device's status reply, as the app only needs them when one is opened.
 
-**The provisioning menu** is the device's settings screen in the Dash app. It holds Menus whose `parentID` is `PROV`, and the settings controls go inside those Menus. When the app opens it, the device replies with the values of all those controls. In python-dashio, create the Menu with `menu.parent_id = "PROV"`.
+**The provisioning menu** is the device's settings screen in the Dash app. It holds Menus whose `parentID` is `PROV`, and the settings controls go inside those Menus. When the app opens it, the device replies with the values of all those controls. In python-dashio, create the Menu with `menu.parent_id = "PROV"`, and give it a `control_position` as for a Menu on a view.
+
+The Dash app currently only shows the provisioning menu when `deviceSetup` also offers one of the device's own settings, such as `NAME`, `WIFI` or `DASH`. With `BLE` alone, the menu never appears and the device never receives `PROV`. [samples/menus](../samples/menus) offers `NAME` for this reason.
 
 For both, give each control a value with `dashio_init_*()` and handle changes as usual; the library works out the rest from the layout at build time. Only controls with a value are sent: tables, charts and time graphs inside a Menu aren't.
 
@@ -135,6 +137,6 @@ For both, give each control a value with `dashio_init_*()` and handle changes as
 
 - [ ] The layout files are in the application directory, and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
 - [ ] Every control in the layout has the same type and ID in the firmware.
-- [ ] `deviceSetup` matches the Kconfig options.
+- [ ] `deviceSetup` matches the Kconfig options, and offers a setting such as `NAME` if you use the provisioning menu.
 - [ ] `cfgRev` went up when the layout changed (or the app keeps showing the old one).
 - [ ] After changing BLE security or the layout a lot, delete the device in the app and add it again if it doesn't pick up the change.
