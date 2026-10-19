@@ -520,6 +520,12 @@ if DASHIO
 		help
 			Store credentials for wifi and dash login securely
 
+	# Don't hold up startup waiting for the network: WiFi only connects once dashio_init() has
+	# started it, and the library waits for the network itself (conn_mgr). With Zephyr's default
+	# of 30 s, every boot waited that long before main().
+	config NET_CONFIG_INIT_TIMEOUT
+		default 0 if DASHIO_NETWORKING
+
 	# The TLS connection to the Dash server needs a heap for Mbed TLS, and 4 KB records for the
 	# server's certificate chain. Zephyr's defaults (no heap, 1500-byte records) fail to connect.
 	config MBEDTLS_HEAP_SIZE
@@ -547,7 +553,6 @@ if DASHIO
 		# TLS is mandatory for DashIO MQTT connections
 		select TLS_CREDENTIALS
 		select NET_SOCKETS_SOCKOPT_TLS
-		select NET_CONFIG_NEED_IPV4
 		select MBEDTLS
 		# Mbed TLS 4 / TF-PSA-Crypto: select the TLS version and ciphersuites, and each
 		# ciphersuite selects what it needs.
