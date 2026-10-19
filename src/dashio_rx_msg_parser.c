@@ -92,9 +92,17 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		// Simple 2-token messages: device_id + control
 		break;
 	case DASHIO_CONTROL_PROVISIONING:
-		// Format: device_id + control. Its "control ID" is PROV, the parent of the controls
-		// in the provisioning menu.
+		// Format: device_id + control when the app opens the provisioning menu. Its "control
+		// ID" is PROV, the parent of the controls in the menu. A setting from the menu adds
+		// setting + value [+ value2], e.g. PROV GNSS ONE 30.
 		set_control_id(rx_msg, "PROV");
+		if (dm->token_len >= 4) {
+			rx_msg->control_data.prov.setting = dm->msg_tokens[2];
+			rx_msg->control_data.prov.value = dm->msg_tokens[3];
+			if (dm->token_len >= 5) {
+				rx_msg->control_data.prov.value2 = dm->msg_tokens[4];
+			}
+		}
 		break;
 	case DASHIO_CONTROL_CONNECT:
 		// Format: device_id + control [+ nonce + public_key], the BLE security handshake

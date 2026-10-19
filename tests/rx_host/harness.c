@@ -118,6 +118,11 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 		print_str("kind", msg->control_data.sec.kind);
 		print_str("value", msg->control_data.sec.value);
 		break;
+	case DASHIO_CONTROL_PROVISIONING:
+		print_str("setting", msg->control_data.prov.setting);
+		print_str("value", msg->control_data.prov.value);
+		print_str("value2", msg->control_data.prov.value2);
+		break;
 	case DASHIO_CONTROL_ENCRYPTED:
 		print_str("counter", msg->control_data.enc.counter);
 		print_str("tag", msg->control_data.enc.gcm_tag);

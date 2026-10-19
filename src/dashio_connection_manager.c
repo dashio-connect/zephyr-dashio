@@ -271,6 +271,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 		snprintk(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN, "%s", device_name);
 		(void)dashio_save_device_name(device_name, strlen(device_name));
 	}
+	dashio_prov_load();
 
 	dashio_message_system_init();
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
@@ -623,9 +624,16 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		// TODO: dsm request
 #endif
 		break;
+	case DASHIO_CONTROL_PROVISIONING:
+		if (rx_message->control_data.prov.setting != NULL) {
+			dashio_prov_handle(rx_message); // A setting: BBE, PLMN, APN, GNSS, FLMD
+			break;
+		}
+		/* The app opened the provisioning menu: the settings' values first */
+		dashio_prov_send_values(&rx_message->dashio_from_connection);
+		__fallthrough;
 	case DASHIO_CONTROL_MENU:
 	case DASHIO_CONTROL_BUTTON_GROUP:
-	case DASHIO_CONTROL_PROVISIONING:
 		LOG_DBG("Rx: MENU/BTGP/PROV");
 		/* Tapping a Menu or ButtonGroup, or opening the provisioning menu (PROV), asks for
 		 * the states of the controls in it */

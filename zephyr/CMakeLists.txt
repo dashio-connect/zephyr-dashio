@@ -92,6 +92,7 @@ if(CONFIG_DASHIO)
         ../src/dashio_utils.c
         ../src/dashio_app_events.c
         ../src/dashio_settings.c
+        ../src/dashio_prov.c
         ../src/dashio_rx_msg_parser.c
         ../src/dashio_tx_msg_manager.c
         ../src/dashio_msg_formatters.c

@@ -14,6 +14,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2) |
 | MQTT (the Dash server) | `CONFIG_DASHIO_MQTT` | TLS to the Dash server. Reconnects by itself |
 | Settings from the app | `CONFIG_DASHIO_APP_SET_NAME`, `_APP_SET_WIFI`, `_APP_SET_DASH_LOGIN` | The device name, WiFi network and Dash server login. Credentials are kept in secure storage (`CONFIG_DASHIO_SECURE_STORAGE`) |
+| More settings from the app | `CONFIG_DASHIO_APP_SET_BLE_BUTTON`, `_APP_SET_LTE`, `_APP_SET_GNSS`, `_APP_SET_FLIGHT_MODE` | BLE Button Enable, LTE PLMN and APN, GNSS, flight mode: stored for your application ([api.md](api.md#settings-in-the-provisioning-menu)) |
 | A built-in Dash login | `CONFIG_DASHIO_DASH_USERNAME`, `CONFIG_DASHIO_DASH_PASSWORD` | Instead of setting it from the app |
 | Reset from the app | `CONFIG_DASHIO_APP_RESET`, `CONFIG_DASHIO_APP_FACTORY_RESET` | [api.md](api.md#reset-and-factory-reset) |
 | Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT and a `dsm_data_partition`. [storage.md](storage.md) |

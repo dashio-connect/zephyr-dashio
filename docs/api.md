@@ -36,6 +36,19 @@ Controls inside a Menu or ButtonGroup in the layout are handled for you: when th
 
 The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control. The app only shows the provisioning menu when the layout offers one of the device's own settings, such as `NAME` (see [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
+### Settings in the provisioning menu
+
+The app also has built-in settings in its provisioning menu, beyond the name and logins. Each is offered by the layout's `deviceSetup` and turned on in Kconfig:
+
+| Setting | deviceSetup | Kconfig | Read it with |
+|---|---|---|---|
+| BLE Button Enable | `BBE` | `CONFIG_DASHIO_APP_SET_BLE_BUTTON` | `dashio_prov_ble_button()` |
+| LTE PLMN and APN | `PLMN`, `APN` | `CONFIG_DASHIO_APP_SET_LTE` | `dashio_prov_lte(plmn, size, apn, size)` |
+| GNSS mode and interval | `GNSS` | `CONFIG_DASHIO_APP_SET_GNSS` | `dashio_prov_gnss(&mode, &interval_s)` |
+| Flight mode | `FLMD` | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` | `dashio_flight_mode()` |
+
+The device saves each one (factory reset erases them), shows the saved values when the menu opens, and publishes `DASHIO_APP_EVT_PROV_SET` when the app changes one, with the `enum dashio_prov_setting` in `value`. For now the library only stores them: your application acts on them, e.g. by configuring a modem with the PLMN and APN.
+
 Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
 ## Handling messages from the Dash app
@@ -115,6 +128,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_MQTT_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching over MQTT, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or MQTT disconnected. Not sent with the timeout 0 | |
 | `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock: the device asks for the time each time MQTT connects | `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
+| `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |
 | `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |
 | `DASHIO_APP_EVT_OTA_STARTED` | A firmware update started downloading | The connection it came from |

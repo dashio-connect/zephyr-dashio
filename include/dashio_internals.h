@@ -716,6 +716,11 @@ ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
+/* Provisioning settings from the Dash app (dashio_prov.c) */
+void dashio_prov_load(void);
+void dashio_prov_handle(const dashio_rx_msg_t *msg);
+void dashio_prov_send_values(const dashio_connection_t *to);
+
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value
  * Format: "YYYY-MM-DDTHH:MM:SSZ"

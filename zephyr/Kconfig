@@ -48,6 +48,37 @@ if DASHIO
 		help
 			Allow the App to set the device Name
 
+	config DASHIO_APP_SET_BLE_BUTTON
+		bool "Allow the app to set BLE Button Enable (BBE)"
+		depends on DASHIO_BLE
+		help
+			The Dash app's BLE Button Enable setting, offered with BBE in the
+			layout's deviceSetup. The library stores it and publishes
+			DASHIO_APP_EVT_PROV_SET; read it with dashio_prov_ble_button().
+
+	config DASHIO_APP_SET_LTE
+		bool "Allow the app to set the LTE PLMN and APN"
+		help
+			The Dash app's LTE PLMN Entry and LTE APN Entry settings, offered
+			with PLMN and APN in the layout's deviceSetup. The library stores
+			them and publishes DASHIO_APP_EVT_PROV_SET; read them with
+			dashio_prov_lte().
+
+	config DASHIO_APP_SET_GNSS
+		bool "Allow the app to set the GNSS mode and interval"
+		help
+			The Dash app's GNSS Setup setting, offered with GNSS in the
+			layout's deviceSetup: off, one shot or continuous, and an interval
+			in seconds. The library stores it and publishes
+			DASHIO_APP_EVT_PROV_SET; read it with dashio_prov_gnss().
+
+	config DASHIO_APP_SET_FLIGHT_MODE
+		bool "Allow the app to set flight mode"
+		help
+			The Dash app's Flight Mode setting, offered with FLMD in the
+			layout's deviceSetup. The library stores it and publishes
+			DASHIO_APP_EVT_PROV_SET; read it with dashio_flight_mode().
+
 	config DASHIO_DCM_STACK_SIZE
 		int "DashIO Connection Manager Thread stack size"
 		default 4096 if DASHIO_BLE_SECURITY # The key exchange runs here: about 2.2 KB used

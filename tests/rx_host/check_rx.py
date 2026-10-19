@@ -64,7 +64,13 @@ CASES = [
     ("\tDEV1\tBTTN\tB1\n", [msg("BTTN", "B1")]),
     ("\tDEV1\tMENU\tM1\n", [msg("MENU", "M1")]),
     ("\tDEV1\tBTGP\tG1\n", [msg("BTGP", "G1")]),
-    ("\tDEV1\tPROV\n", [msg("PROV", "PROV")]),  # Provisioning menu opened: its "control ID" is PROV
+    # Provisioning menu opened: its "control ID" is PROV
+    ("\tDEV1\tPROV\n", [msg("PROV", "PROV", setting="(null)", value="(null)", value2="(null)")]),
+    # Settings from the menu, as the Dash app sends them
+    ("\tDEV1\tPROV\tBBE\tON\n", [msg("PROV", "PROV", setting="BBE", value="ON", value2="(null)")]),
+    ("\tDEV1\tPROV\tAPN\tinternet\n", [msg("PROV", "PROV", setting="APN", value="internet", value2="(null)")]),
+    ("\tDEV1\tPROV\tPLMN\t\n", [msg("PROV", "PROV", setting="PLMN", value="", value2="(null)")]),  # Cleared
+    ("\tDEV1\tPROV\tGNSS\tONE\t30\n", [msg("PROV", "PROV", setting="GNSS", value="ONE", value2="30")]),
     ("\tDEV1\tRST\n", [msg("RST")]),
     ("\tDEV1\tRST\tFRST\n", [msg("FRST")]),  # A factory reset, as the Dash app asks for it
     ("\tDEV1\tC64\tR1\t8\n", [msg("C64", req="R1", width=8)]),

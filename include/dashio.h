@@ -439,6 +439,13 @@ typedef struct {
 	char *cipher; // Base64, empty for an empty message
 } dashio_enc_msg_t;
 
+/* A provisioning setting from the Dash app, e.g. PROV GNSS ONE 30; all NULL when it opens the menu */
+typedef struct {
+	char *setting; // BBE, PLMN, APN, GNSS or FLMD
+	char *value;
+	char *value2; // GNSS's interval; NULL otherwise
+} dashio_prov_msg_t;
+
 typedef struct {
 	uint64_t device_id_hash;  // Device_id hash
 	uint64_t control_id_hash; // control_id hash
@@ -457,6 +464,7 @@ typedef struct {
 		dashio_sec_connect_msg_t sec_connect; // CONNECT
 		dashio_sec_msg_t sec;                 // SEC
 		dashio_enc_msg_t enc;                 // ENC
+		dashio_prov_msg_t prov;               // PROV
 	} control_data;
 } dashio_rx_msg_t;
 
@@ -494,6 +502,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
+	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
@@ -590,6 +599,38 @@ bool dashio_connected(dashio_connection_type type);
  * aren't published to MQTT. With the timeout 0, true whenever connected to the Dash server.
  */
 bool dashio_mqtt_app_active(void);
+
+/** A setting the Dash app changes in its provisioning menu, in DASHIO_APP_EVT_PROV_SET's value */
+enum dashio_prov_setting {
+	DASHIO_PROV_BLE_BUTTON,  /**< BLE Button Enable (CONFIG_DASHIO_APP_SET_BLE_BUTTON) */
+	DASHIO_PROV_LTE_PLMN,    /**< LTE PLMN (CONFIG_DASHIO_APP_SET_LTE) */
+	DASHIO_PROV_LTE_APN,     /**< LTE APN (CONFIG_DASHIO_APP_SET_LTE) */
+	DASHIO_PROV_GNSS,        /**< GNSS mode and interval (CONFIG_DASHIO_APP_SET_GNSS) */
+	DASHIO_PROV_FLIGHT_MODE, /**< Flight mode (CONFIG_DASHIO_APP_SET_FLIGHT_MODE) */
+};
+
+/** The GNSS mode set in the Dash app */
+enum dashio_gnss_mode {
+	DASHIO_GNSS_OFF,
+	DASHIO_GNSS_ONE_SHOT,
+	DASHIO_GNSS_CONTINUOUS,
+};
+
+/** @brief Whether BLE Button Enable is on: BLE only runs after the BLE button is pressed */
+bool dashio_prov_ble_button(void);
+
+/**
+ * @brief The LTE PLMN and APN set in the Dash app; "" if not set
+ *
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_APP_SET_LTE
+ */
+int dashio_prov_lte(char *plmn, size_t plmn_size, char *apn, size_t apn_size);
+
+/** @brief The GNSS mode and interval (seconds) set in the Dash app; off and 0 if not set */
+void dashio_prov_gnss(enum dashio_gnss_mode *mode, uint32_t *interval_s);
+
+/** @brief Whether flight mode is on */
+bool dashio_flight_mode(void);
 
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);

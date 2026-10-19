@@ -115,11 +115,16 @@ A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename
 | `NAME` | The app can rename the device | `CONFIG_DASHIO_APP_SET_NAME` |
 | `WIFI` | The app can set the WiFi credentials | `CONFIG_DASHIO_APP_SET_WIFI` |
 | `DASH` | The app can set the Dash server login | `CONFIG_DASHIO_APP_SET_DASH_LOGIN` |
+| `BBE` | BLE Button Enable: BLE only runs after the board's BLE button is pressed | `CONFIG_DASHIO_APP_SET_BLE_BUTTON` |
+| `PLMN`, `APN` | The LTE network (PLMN) and access point name | `CONFIG_DASHIO_APP_SET_LTE` |
+| `GNSS` | GNSS mode (off, one shot, continuous) and interval | `CONFIG_DASHIO_APP_SET_GNSS` |
+| `FLMD` | Flight mode | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` |
 | `RST` | The app can restart the device | `CONFIG_DASHIO_APP_RESET` |
 | `FRST` | The app can factory reset it | `CONFIG_DASHIO_APP_FACTORY_RESET` |
 | `OTA` | Firmware updates through the Dash server | `CONFIG_DASHIO_DATA_OTA` |
 | `C64DU` | The device sends its layout in parts | Always, in this library: keep it |
-| `CLK`, `SAF` | Clock from, and store and forward on, the Dash server | Keep them as python-dashio or the app sets them |
+| `CLK` | The clock is set from the Dash server | Keep it as python-dashio or the app sets it |
+| `SAF` | Store and forward: for a device that only connects now and then, the Dash server keeps the app's messages until it connects, and asks for its status then | Nothing on the device: the app and the server do it |
 
 In python-dashio, `deviceSetup` comes from the connections and callbacks you set up, e.g. `device.set_wifi_callback()` adds `WIFI`. So set up the prototype with the same features as the firmware.
 
