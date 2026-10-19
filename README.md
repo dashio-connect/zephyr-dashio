@@ -17,7 +17,7 @@ It's the Zephyr counterpart of [python-dashio](https://github.com/dashio-connect
 | :---: | :---: |
 | [<img src=https://raw.githubusercontent.com/dashio-connect/python-dashio/master/Documents/download-on-the-app-store.svg width=200>](https://apps.apple.com/us/app/dash-iot/id1574116689) | [<img src=https://raw.githubusercontent.com/dashio-connect/python-dashio/master/Documents/Google_Play_Store_badge_EN.svg width=223>](https://play.google.com/store/apps/details?id=com.dashio.dashiodashboard) |
 
-BLE and TCP are free. To reach your device from anywhere (MQTT), create an account on [dash.dashio.io](https://dashio.io/account-create/). More at [dashio.io](https://dashio.io), and on [Discord](https://discord.gg/fqvhNV3GQB).
+BLE and TCP are free. To reach your device from anywhere (MQTT), create an account on [www.dashio.io](https://dashio.io/account-create/). More at [dashio.io](https://dashio.io), and on [Discord](https://discord.gg/fqvhNV3GQB).
 
 ## Requirements
 

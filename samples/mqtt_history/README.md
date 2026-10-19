@@ -21,7 +21,7 @@ west flash
 Then, in the Dash app:
 
 1. Add the device over Bluetooth. It advertises as `DashIO_TempLog`, and is named `Temperature`.
-2. In its settings, enter your WiFi network, then your Dash server login (create an account at [dash.dashio.io](https://dashio.io/account-create/)).
+2. In its settings, enter your WiFi network, then your Dash server login (create an account at [www.dashio.io](https://dashio.io/account-create/)).
 3. The device joins WiFi, connects to the Dash server, and the server sets its clock. From then on you can see it from anywhere.
 
 On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.

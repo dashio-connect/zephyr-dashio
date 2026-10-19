@@ -113,7 +113,7 @@ python layout.py            # Or write config_1.c64 straight from the Python
 
 ## 6. Reach it from anywhere
 
-To use the device away from Bluetooth range, connect it to the Dash server over WiFi and MQTT. Create an account at [dash.dashio.io](https://dashio.io/account-create/), then add to `prj.conf`:
+To use the device away from Bluetooth range, connect it to the Dash server over WiFi and MQTT. Create an account at [www.dashio.io](https://dashio.io/account-create/), then add to `prj.conf`:
 
 ```KConfig
 CONFIG_DASHIO_WIFI=y
