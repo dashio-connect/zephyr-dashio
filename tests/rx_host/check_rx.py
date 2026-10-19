@@ -82,6 +82,7 @@ CASES = [
     ("\tDEV1\tCLK\tR2\t1760529600\n", [msg("CLK", req="R2", time=1760529600)]),
     ("\tDEV1\tWIFI\tNZ\tssid\tpass\n", [msg("WIFI", country="NZ", cred="ssid", **{"pass": "pass"})]),
     ("\tDEV1\tDASHIO\tuser\tpw\n", [msg("DASHIO", country="(null)", cred="user", **{"pass": "pw"})]),
+    ("\tDEV1\tDATA\tOTA\tCANCEL\n", [msg("DATA", data=CTRL["OTA"], msg=CTRL["CANCEL"], json="(null)")]),
     ("\tDEV1\tDATA\tSDU\tACK\n", [msg("DATA", data=CTRL["SDU"], msg=CTRL["ACK"], json="(null)")]),
     ('\tDEV1\tDATA\tSDU\tREQUEST\t{"a":1}\n', [msg("DATA", data=CTRL["SDU"], msg=CTRL["REQUEST"], json='{"a":1}')]),
     ("\tDEV1\tDATA\tOTA\tUPDATE\t{}\tAAAA\n", ["ota AAAA", msg("DATA", data=CTRL["OTA"], msg=CTRL["UPDATE"], json="{}")]),

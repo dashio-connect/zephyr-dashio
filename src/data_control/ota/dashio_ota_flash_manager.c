@@ -1071,9 +1071,18 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 
 dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
 {
+	if (json_str == NULL) {
+		json_str = ""; // e.g. CANCEL has none
+	}
 	safe_string_copy(json_to_decode, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (data_message_type) {
+	case DASHIO_DATA_MSG_CANCEL:
+		/* The app stopped the update: forget it; the next REQUEST starts again */
+		LOG_INF("Rx: CANCEL, firmware update stopped");
+		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_IDLE);
+		err = DASHIO_DATA_FINISHED;
+		break;
 	case DASHIO_DATA_MSG_SVR_INFO:
 		LOG_DBG("Rx: SVR_INFO");
 		err = dashio_data_ota_svr_info_handler(dash_connection);

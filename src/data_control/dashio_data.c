@@ -268,6 +268,9 @@ dashio_data_error_code_t dashio_data_cfg_get_handler(const dashio_connection_t *
 
 dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
 {
+	if (json_str == NULL) {
+		json_str = "";
+	}
 	safe_string_copy(json_to_decode, DASHIO_MAX_JSON_DECODE_LEN, json_str, strlen(json_str));
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (data_message_type) {
