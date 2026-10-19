@@ -87,6 +87,11 @@ Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be
 
 - `dashio_network_up()`: the device has a usable IP connection.
 - `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server.
+- `dashio_mqtt_app_active()`: a Dash app is watching the device through the Dash server (see below).
+
+### Updates over MQTT only while an app is watching
+
+A Dash app open on the device sends CONNECT through the Dash server about once a minute. A CONNECT or WHO over MQTT marks an app as watching for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds (default 120). While none is, control updates sent to all connections (`dashio_send_dial()` and the like, tables, charts, the device name) aren't published to MQTT, which saves data and load on the server. The app asks for the controls' states with STATUS when it opens, so it sees the latest values. Still sent at any time: replies to the app's requests, time graph points, alarms and the storage manager's messages. After MQTT reconnects, no app counts as watching until the next CONNECT. Set the timeout to 0 to always publish updates. BLE and TCP aren't affected.
 
 When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
 
@@ -107,6 +112,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down. The library reconnects by itself | |
+| `DASHIO_APP_EVT_MQTT_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching over MQTT, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or MQTT disconnected. Not sent with the timeout 0 | |
 | `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock: the device asks for the time each time MQTT connects | `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |

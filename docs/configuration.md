@@ -40,6 +40,7 @@ The library logs nothing by default. Each part has a level, from 0 (off) to 4 (d
 | `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 24576 | The TLS heap for the Dash server connection |
+| `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT that control updates are still published to MQTT; 0 always publishes them (see `docs/api.md`) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 
 **Handlers run on the connection manager thread**, so if yours use a lot of stack (large local buffers, `printf` of floats), raise `CONFIG_DASHIO_DCM_STACK_SIZE`.

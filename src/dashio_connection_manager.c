@@ -384,6 +384,68 @@ static void set_clock(time_t epoch)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_MQTT) && CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
+/*
+ * Whether a Dash app is watching over MQTT: the app sends CONNECT about once a minute while it's
+ * open. Until one does, broadcast control updates aren't published to MQTT (see tx_address()).
+ */
+static atomic_t mqtt_app_active;
+
+static void mqtt_app_set_active(bool active)
+{
+	if (atomic_set(&mqtt_app_active, active) == active) {
+		return;
+	}
+	LOG_INF("Dash app %s over MQTT", active ? "active" : "inactive");
+	dashio_app_event(active ? DASHIO_APP_EVT_MQTT_APP_ACTIVE : DASHIO_APP_EVT_MQTT_APP_INACTIVE,
+			 NULL, 0);
+}
+
+static void mqtt_app_timeout(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	mqtt_app_set_active(false);
+}
+
+static K_WORK_DELAYABLE_DEFINE(mqtt_app_timeout_work, mqtt_app_timeout);
+
+/* A CONNECT or WHO came from a connection: over MQTT, an app is watching */
+static void mqtt_app_seen(const dashio_connection_t *from)
+{
+	if (from->connection != DASHIO_MQTT_CONN) {
+		return;
+	}
+	k_work_reschedule(&mqtt_app_timeout_work, K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
+	mqtt_app_set_active(true);
+}
+
+/* MQTT disconnected: no app is watching until the next CONNECT */
+static void mqtt_app_reset(void)
+{
+	(void)k_work_cancel_delayable(&mqtt_app_timeout_work);
+	mqtt_app_set_active(false);
+}
+
+bool dashio_mqtt_app_active(void)
+{
+	return atomic_get(&mqtt_app_active);
+}
+#else
+static inline void mqtt_app_seen(const dashio_connection_t *from)
+{
+	ARG_UNUSED(from);
+}
+
+static inline void mqtt_app_reset(void)
+{
+}
+
+bool dashio_mqtt_app_active(void)
+{
+	return dashio_connected(DASHIO_MQTT_CONN);
+}
+#endif
+
 void process_dashio_message(dashio_rx_msg_t *rx_message)
 {
 	dashio_dcm_process(rx_message, false);
@@ -394,6 +456,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 	LOG_DBG("DCM RX control type: %d from %d%s", rx_message->control_type,
 		rx_message->dashio_from_connection.connection, decrypted ? ", decrypted" : "");
 	if (rx_message->control_type == DASHIO_CONTROL_WHO) {
+		mqtt_app_seen(&rx_message->dashio_from_connection);
 		dashio_send_who(&rx_message->dashio_from_connection);
 		return;
 	}
@@ -422,6 +485,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		break; // Only over BLE, with CONFIG_DASHIO_BLE_SECURITY
 	case DASHIO_CONTROL_CONNECT:
 		LOG_DBG("Rx: CONNECT");
+		mqtt_app_seen(&rx_message->dashio_from_connection);
 		dashio_send_connect(&rx_message->dashio_from_connection);
 		break;
 	case DASHIO_CONTROL_CONFIG:
@@ -506,6 +570,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
 			/* The MQTT thread reconnects by itself */
+			mqtt_app_reset();
 			dashio_app_event(DASHIO_APP_EVT_MQTT_DISCONNECTED, NULL, 0);
 			break;
 		default:

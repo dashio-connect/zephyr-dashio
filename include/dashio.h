@@ -488,6 +488,8 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_NETWORK_DOWN,      /**< It lost its network connection */
 	DASHIO_APP_EVT_MQTT_CONNECTED,    /**< Connected to the Dash server */
 	DASHIO_APP_EVT_MQTT_DISCONNECTED, /**< Disconnected from it */
+	DASHIO_APP_EVT_MQTT_APP_ACTIVE,   /**< A Dash app is watching over MQTT */
+	DASHIO_APP_EVT_MQTT_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The Dash server set the clock; value: UTC seconds */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
@@ -579,6 +581,15 @@ bool dashio_network_up(void);
  *             DASHIO_MQTT_CONN: the Dash server.
  */
 bool dashio_connected(dashio_connection_type type);
+
+/**
+ * @brief Whether a Dash app is watching the device over MQTT.
+ *
+ * True from a CONNECT or WHO received over MQTT until CONFIG_DASHIO_MQTT_APP_TIMEOUT seconds pass
+ * without another, or MQTT disconnects. While it's false, control updates sent to all connections
+ * aren't published to MQTT. With the timeout 0, true whenever connected to the Dash server.
+ */
+bool dashio_mqtt_app_active(void);
 
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);

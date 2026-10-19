@@ -56,6 +56,7 @@ int main(void)
 - Two-part controls have separate states under one ID: Knob (`dashio_send_knob` + `dashio_send_knob_dial`), Slider (`dashio_send_slider` + `dashio_send_single_bar`), TextBox (`dashio_send_text_box` + `dashio_send_text_box_caption`). Each part uses a state slot (`CONFIG_DASHIO_MAX_NUMBER_CONTROLS`, default 30).
 - Text box functions take `char *`, not `const char *`: pass a buffer.
 - Sends return a negative error rather than blocking for long (they wait up to 500 ms for a buffer). Don't call them in a tight loop.
+- Over MQTT, control updates are only published while a Dash app is watching (its CONNECT within `CONFIG_DASHIO_MQTT_APP_TIMEOUT`, 120 s); time graphs, alarms and replies always go. `dashio_mqtt_app_active()` and the `DASHIO_APP_EVT_MQTT_APP_ACTIVE`/`_INACTIVE` events tell the application, e.g. to skip slow readings nobody sees. So a device that "stops publishing" with the app closed is working as designed.
 - Time graph points (`dashio_send_time_graph_line()` etc.) are only sent once the clock is set: the Dash server sets it over MQTT (`DASHIO_APP_EVT_CLOCK_SET`), or set it with `sys_clock_settime()`.
 - Tables and charts are structures the app declares (`static dashio_table_control_t t;`), set up with `dashio_table_*()` / `dashio_chart_*()`, and sent with `dashio_send_table()` / `dashio_send_chart()`. They need `CONFIG_DASHIO_TABLE` / `CONFIG_DASHIO_CHART`.
 
@@ -93,7 +94,7 @@ WiFi + MQTT costs about 150 KB of RAM on an ESP32-S3 (mostly the WiFi driver, ne
 
 ## Events
 
-The library publishes `struct dashio_app_event_msg` on the zbus channel `dashio_app_event_chan`: BLE/TCP connect and disconnect, network up/down, MQTT connected/disconnected, clock set, settings changed from the app, OTA, rebooting. Observe it with a `ZBUS_LISTENER_DEFINE` (quick, non-blocking work only: it runs in the publisher's thread) or a `ZBUS_MSG_SUBSCRIBER_DEFINE` with a thread of its own. Details in `docs/api.md`.
+The library publishes `struct dashio_app_event_msg` on the zbus channel `dashio_app_event_chan`: BLE/TCP connect and disconnect, network up/down, MQTT connected/disconnected, a Dash app watching over MQTT or not, clock set, settings changed from the app, OTA, rebooting. Observe it with a `ZBUS_LISTENER_DEFINE` (quick, non-blocking work only: it runs in the publisher's thread) or a `ZBUS_MSG_SUBSCRIBER_DEFINE` with a thread of its own. Details in `docs/api.md`.
 
 ## When something doesn't work
 

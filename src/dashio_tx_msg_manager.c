@@ -336,11 +336,23 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
 	return (k_msgq_get(queue->msgq, &buf, timeout) == 0) ? buf : NULL;
 }
 
-/* Address a message to dashio_to_connection, or to all connections when it's NULL */
+/*
+ * Address a message to dashio_to_connection, or to all connections when it's NULL. A message to all
+ * connections leaves out MQTT while no Dash app is watching there (CONFIG_DASHIO_MQTT_APP_TIMEOUT),
+ * unless tx_alloc_all() allocated it.
+ */
+static uint32_t tx_all_mask(void)
+{
+	if (IS_ENABLED(CONFIG_DASHIO_MQTT) && !dashio_mqtt_app_active()) {
+		return DASHIO_ALL_CONN_BIT & ~DASHIO_MQTT_CONN_BIT;
+	}
+	return DASHIO_ALL_CONN_BIT;
+}
+
 static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *dashio_to_connection)
 {
 	if (dashio_to_connection == NULL) {
-		meta->target_mask = DASHIO_ALL_CONN_BIT;
+		meta->target_mask = tx_all_mask();
 		dashio_conn_all_init(&meta->to);
 	} else {
 		meta->target_mask = BIT(dashio_to_connection->connection);
@@ -361,6 +373,20 @@ static struct net_buf *tx_alloc(size_t size, const dashio_connection_t *dashio_t
 		return NULL;
 	}
 	tx_address(dashio_tx_meta(buf), dashio_to_connection);
+	return buf;
+}
+
+/*
+ * A tx buffer for all connections, MQTT included even while no Dash app is watching: for messages
+ * the Dash server keeps or acts on, such as time graph points and alarms.
+ */
+static struct net_buf *tx_alloc_all(size_t size)
+{
+	struct net_buf *buf = tx_alloc(size, NULL);
+
+	if (buf != NULL) {
+		dashio_tx_meta(buf)->target_mask = DASHIO_ALL_CONN_BIT;
+	}
 	return buf;
 }
 
@@ -392,6 +418,9 @@ static int tx_send(struct net_buf *buf, int len)
 static int tx_send_copy(const char *message, size_t length,
 			const dashio_connection_t *dashio_to_connection)
 {
+	if (dashio_to_connection == NULL && tx_all_mask() == 0) {
+		return 0; // Only MQTT in the build, and no Dash app watching
+	}
 	struct net_buf *buf = tx_alloc(length, dashio_to_connection);
 
 	if (buf == NULL) {
@@ -1389,7 +1418,7 @@ int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
 			       dashio_color_t text_color, char axis_side, float value)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
 		return -ENOMEM;
@@ -1402,7 +1431,7 @@ int dashio_send_time_graph_bar(const char *control_id, const char *line_id, cons
 int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, bool value)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
 		return -ENOMEM;
@@ -1415,7 +1444,7 @@ int dashio_send_time_graph_bool(const char *control_id, const char *line_id, con
 int dashio_send_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, float value)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
 		return -ENOMEM;
@@ -1428,7 +1457,7 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 				  const char *line_name)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
 		return -ENOMEM;
@@ -1440,7 +1469,7 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 int dashio_send_alarm(const char *control_id, const char *header, const char *body)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
 		return -ENOMEM;

@@ -614,6 +614,18 @@ if DASHIO
 				handshake with the Dash server allocates from it. In PSRAM on an
 				ESP32 with CONFIG_DASHIO_BUFFERS_IN_PSRAM.
 
+		config DASHIO_MQTT_APP_TIMEOUT
+			int "Seconds a Dash app counts as watching over MQTT"
+			default 120
+			range 0 86400
+			help
+				A Dash app open on the device sends CONNECT through the Dash
+				server about once a minute. A CONNECT or WHO over MQTT marks an
+				app as watching for this many seconds. While none is, control
+				updates sent to all connections aren't published to MQTT;
+				replies, time graphs, alarms and the storage manager's messages
+				still are. 0 always publishes them.
+
 		config DASHIO_DASH_USERNAME
 			string "Dash server username"
 			default ""
