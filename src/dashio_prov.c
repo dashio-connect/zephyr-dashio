@@ -55,6 +55,54 @@ static const char *const gnss_modes[] = {
 	[DASHIO_GNSS_CONTINUOUS] = "CONT",
 };
 
+/*
+ * Flight mode with CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF: WiFi (and so MQTT and TCP) and BLE off.
+ * Off again, they're back on, except BLE with BLE Button Enable on: the button turns it on.
+ */
+static void wifi_off(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (dashio_flight_mode()) {
+		(void)dashio_wifi_enable(false);
+	}
+}
+
+/* WiFi goes off a little after MQTT, which says OFFLINE and disconnects cleanly first */
+static K_WORK_DELAYABLE_DEFINE(wifi_off_work, wifi_off);
+#define MQTT_SIGN_OFF_TIME K_SECONDS(2)
+
+static bool radios_off; // Flight mode has turned them off
+
+static void apply_flight_mode(bool on)
+{
+	if (!IS_ENABLED(CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF) || on == radios_off) {
+		return; // Only on a change: turning on what's on would drop its connection
+	}
+	radios_off = on;
+	LOG_INF("Flight mode %s: radios %s", on ? "on" : "off", on ? "off" : "on");
+	(void)dashio_mqtt_enable(!on);
+	(void)dashio_tcp_enable(!on);
+	if (on || !dashio_prov_ble_button()) {
+		(void)dashio_ble_enable(!on);
+	}
+	if (on) {
+		(void)k_work_reschedule(&wifi_off_work, MQTT_SIGN_OFF_TIME);
+	} else {
+		(void)k_work_cancel_delayable(&wifi_off_work);
+		(void)dashio_wifi_enable(true);
+	}
+}
+
+static void flight_mode_changed(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	apply_flight_mode(dashio_flight_mode());
+}
+
+/* After the reply to the app has gone, as it may go over a radio this turns off */
+static K_WORK_DELAYABLE_DEFINE(flight_mode_work, flight_mode_changed);
+#define FLIGHT_MODE_REPLY_TIME K_SECONDS(1)
+
 static void load_string(const char *key, char *value, size_t size)
 {
 	ssize_t len = settings_load_one(key, value, size - 1);
@@ -84,6 +132,15 @@ void dashio_prov_load(void)
 		(void)settings_load_one(FLMD_KEY, &prov.flight_mode, sizeof(prov.flight_mode));
 	}
 	k_mutex_unlock(&prov_lock);
+	if (IS_ENABLED(CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF) && dashio_flight_mode()) {
+		/* Before the connections start, so none does: nothing to sign off from */
+		LOG_INF("Flight mode on: radios off");
+		radios_off = true;
+		(void)dashio_wifi_enable(false);
+		(void)dashio_mqtt_enable(false);
+		(void)dashio_tcp_enable(false);
+		(void)dashio_ble_enable(false);
+	}
 }
 
 static int parse_on_off(const char *value, bool *on)
@@ -206,6 +263,24 @@ void dashio_prov_handle(const dashio_rx_msg_t *msg)
 	LOG_INF("Provisioning setting %s set", p->setting);
 	send_prov(&msg->dashio_from_connection, p->setting, NULL, NULL);
 	dashio_app_event(DASHIO_APP_EVT_PROV_SET, &msg->dashio_from_connection, setting);
+	if (setting == DASHIO_PROV_FLIGHT_MODE) {
+		(void)k_work_reschedule(&flight_mode_work, FLIGHT_MODE_REPLY_TIME);
+	}
+}
+
+int dashio_set_flight_mode(bool on)
+{
+	if (!IS_ENABLED(CONFIG_DASHIO_APP_SET_FLIGHT_MODE)) {
+		return -ENOTSUP;
+	}
+	k_mutex_lock(&prov_lock, K_FOREVER);
+	prov.flight_mode = on;
+	int err = settings_save_one(FLMD_KEY, &prov.flight_mode, sizeof(prov.flight_mode));
+
+	k_mutex_unlock(&prov_lock);
+	dashio_app_event(DASHIO_APP_EVT_PROV_SET, NULL, DASHIO_PROV_FLIGHT_MODE);
+	(void)k_work_reschedule(&flight_mode_work, K_NO_WAIT);
+	return err;
 }
 
 void dashio_prov_send_values(const dashio_connection_t *to)

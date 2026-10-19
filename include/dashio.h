@@ -632,6 +632,17 @@ void dashio_prov_gnss(enum dashio_gnss_mode *mode, uint32_t *interval_s);
 /** @brief Whether flight mode is on */
 bool dashio_flight_mode(void);
 
+/**
+ * @brief Turn flight mode on or off, and save it
+ *
+ * With CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF, flight mode turns WiFi (and so MQTT and TCP) and BLE
+ * off; off again, they're back on (BLE only once the BLE button is pressed, with BLE Button Enable
+ * on). Publishes DASHIO_APP_EVT_PROV_SET. The application's way out of flight mode, e.g. a switch.
+ *
+ * @return 0, -ENOTSUP without CONFIG_DASHIO_APP_SET_FLIGHT_MODE, or a settings error
+ */
+int dashio_set_flight_mode(bool on);
+
 // message handler function definition
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
 

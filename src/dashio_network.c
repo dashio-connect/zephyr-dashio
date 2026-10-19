@@ -103,6 +103,9 @@ int dashio_wifi_set_enabled(bool enable)
 {
 	struct net_if *iface = net_if_get_default();
 
+	if (enable && wifi_enabled) {
+		return 0; // Already on: don't restart a connection
+	}
 	wifi_enabled = enable;
 	if (enable) {
 		wifi_retry_s = WIFI_RETRY_MIN_S;

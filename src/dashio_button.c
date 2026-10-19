@@ -70,6 +70,15 @@ static K_WORK_DELAYABLE_DEFINE(ble_time_up_work, ble_time_up);
 static void short_press(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	if (IS_ENABLED(CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF) && dashio_flight_mode()) {
+		LOG_INF("Flight mode off: button");
+		(void)dashio_set_flight_mode(false);
+		if (ble_button_mode()) { // BLE on for a while, to connect
+			(void)dashio_ble_enable(true);
+			(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
+		}
+		return;
+	}
 	if (!ble_button_mode()) {
 		return;
 	}

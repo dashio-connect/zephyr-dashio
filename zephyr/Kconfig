@@ -77,7 +77,19 @@ if DASHIO
 		help
 			The Dash app's Flight Mode setting, offered with FLMD in the
 			layout's deviceSetup. The library stores it and publishes
-			DASHIO_APP_EVT_PROV_SET; read it with dashio_flight_mode().
+			DASHIO_APP_EVT_PROV_SET; read it with dashio_flight_mode(), set it
+			with dashio_set_flight_mode().
+
+	config DASHIO_FLIGHT_MODE_RADIOS_OFF
+		bool "Flight mode turns the radios off"
+		depends on DASHIO_APP_SET_FLIGHT_MODE
+		help
+			In flight mode the library turns WiFi (and so MQTT and TCP) and BLE
+			off, including at boot, until flight mode is turned off. The device
+			can then no longer be reached, so the application must provide a
+			way out that calls dashio_set_flight_mode(false), e.g. a switch or
+			magnet sensor. A press of the board's ble-sw button
+			(CONFIG_DASHIO_BUTTON) is one.
 
 	config DASHIO_DCM_STACK_SIZE
 		int "DashIO Connection Manager Thread stack size"

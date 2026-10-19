@@ -35,6 +35,8 @@ static K_SEM_DEFINE(client_added, 0, 1); // Wakes the receive thread for a new c
 static int server_socket_fd = -1;
 
 #define TCP_ENABLED BIT(0)
+
+static bool tcp_wanted = true; // tcp_set_enabled(), which may come before tcp_conn_init()
 static K_EVENT_DEFINE(tcp_state); // dashio_tcp_enable()
 
 DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
@@ -366,6 +368,7 @@ static void tcp_close_all(void)
 
 int tcp_set_enabled(bool enable)
 {
+	tcp_wanted = enable;
 	if (enable) {
 		k_event_post(&tcp_state, TCP_ENABLED);
 	} else {
@@ -634,7 +637,9 @@ bool tcp_conn_init(void)
 		tcp_clients[i].socket_fd = -1;
 	}
 
-	k_event_post(&tcp_state, TCP_ENABLED); // The accept thread opens the listening socket
+	if (tcp_wanted) {
+		k_event_post(&tcp_state, TCP_ENABLED); // The accept thread opens the listening socket
+	}
 
 	// Create accept thread
 	tcp_accept_tid =
