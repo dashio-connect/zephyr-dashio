@@ -721,6 +721,15 @@ void dashio_prov_load(void);
 void dashio_prov_handle(const dashio_rx_msg_t *msg);
 void dashio_prov_send_values(const dashio_connection_t *to);
 
+/* The board's ble-sw button (dashio_button.c): before BLE starts, BLE Button Enable keeps it off */
+#if IS_ENABLED(CONFIG_DASHIO_BUTTON)
+void dashio_button_init(void);
+#else
+static inline void dashio_button_init(void)
+{
+}
+#endif
+
 /**
  * Parse an ISO 8601 UTC timestamp string into a time_t value
  * Format: "YYYY-MM-DDTHH:MM:SSZ"

@@ -272,6 +272,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 		(void)dashio_save_device_name(device_name, strlen(device_name));
 	}
 	dashio_prov_load();
+	dashio_button_init();
 
 	dashio_message_system_init();
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)

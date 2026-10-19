@@ -47,7 +47,7 @@ The app also has built-in settings in its provisioning menu, beyond the name and
 | GNSS mode and interval | `GNSS` | `CONFIG_DASHIO_APP_SET_GNSS` | `dashio_prov_gnss(&mode, &interval_s)` |
 | Flight mode | `FLMD` | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` | `dashio_flight_mode()` |
 
-The device saves each one (factory reset erases them), shows the saved values when the menu opens, and publishes `DASHIO_APP_EVT_PROV_SET` when the app changes one, with the `enum dashio_prov_setting` in `value`. For now the library only stores them: your application acts on them, e.g. by configuring a modem with the PLMN and APN.
+The device saves each one (factory reset erases them), shows the saved values when the menu opens, and publishes `DASHIO_APP_EVT_PROV_SET` when the app changes one, with the `enum dashio_prov_setting` in `value`. The library acts on BLE Button Enable when the board's devicetree has a `ble-sw` button (a `gpio-keys` node, `CONFIG_DASHIO_BUTTON`): while it's on, BLE is off until the button is pressed, then on for `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT` seconds (30), and for that long after the last phone disconnects; a press while it's on turns it off. Turned on from the app over BLE, it takes effect once the phone disconnects. Without the button it's only stored. The other settings are only stored: your application acts on them, e.g. by configuring a modem with the PLMN and APN.
 
 Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
@@ -76,6 +76,7 @@ dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 - With `CONFIG_DASHIO_APP_RESET`, the Dash app can restart the device (`RST`). The device replies `RST`, publishes `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_APP_REQUEST`) and restarts.
 - With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
 - `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 BLE keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
+- With `CONFIG_DASHIO_BUTTON_FACTORY_RESET` (on by default when the board has a `ble-sw` button), holding that button for 10 seconds factory resets the device.
 - Both are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
 
 ## Network and the Dash server

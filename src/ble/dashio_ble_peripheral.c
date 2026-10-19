@@ -523,6 +523,9 @@ int ble_set_enabled(bool enable)
 		adv_start();
 		return 0;
 	}
+	if (!bt_is_ready()) {
+		return 0; // Before Bluetooth starts: it won't advertise
+	}
 	int err = bt_le_adv_stop();
 
 	for (int i = 0; i < max_ble_clients; i++) {
@@ -532,6 +535,11 @@ int ble_set_enabled(bool enable)
 		}
 	}
 	return err;
+}
+
+bool ble_is_enabled(void)
+{
+	return ble_enabled;
 }
 
 void ble_client_begin(const char *id)

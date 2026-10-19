@@ -26,6 +26,7 @@ void ble_client_begin(const char *id);
 
 /* Turn BLE on or off: off stops advertising and disconnects every phone */
 int ble_set_enabled(bool enable);
+bool ble_is_enabled(void);
 
 /* The number of phones connected */
 uint8_t get_num_connections(void);

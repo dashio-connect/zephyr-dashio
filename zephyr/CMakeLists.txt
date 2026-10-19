@@ -86,6 +86,7 @@ if(CONFIG_DASHIO)
     )
 
     zephyr_library_sources_ifdef(CONFIG_DASHIO_LEDS ../src/dashio_led.c)
+    zephyr_library_sources_ifdef(CONFIG_DASHIO_BUTTON ../src/dashio_button.c)
 
     # Source files
     zephyr_library_sources(
