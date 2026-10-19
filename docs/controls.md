@@ -28,11 +28,14 @@ Every control the library supports: the functions that set its state, and what i
 | TimeGraph (`TimeGraph`) | `dashio_send_time_graph_line()`, `_bar()`, `_bool()`, `_delete()` | | |
 | Chart (`Chart`) | `dashio_chart_*()`, `dashio_send_chart()` | | |
 | Table (`Table`) | `dashio_table_*()`, `dashio_send_table()` | | |
+| EventLog (`EventLog`) | `dashio_send_event_log()` | | |
+| Map (`Map`) | `dashio_send_map_waypoint()` | | |
+| AudioVisualDisplay (`AudioVisualDisplay`) | `dashio_send_audio_visual()` | | |
 | Alarm (`Alarm`) | `dashio_send_alarm()` | | |
 | Menu, ButtonGroup | Nothing: from the layout | `DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP` | Opened |
 | Label, DeviceView | Nothing: layout only | | |
 
-Not supported yet: Map, AudioVisualDisplay, and sending an EventLog's entries live. Event log entries can be stored for the Dash server ([storage.md](storage.md)).
+Not supported yet: a Map's whole track at once, and a Direction's text.
 
 ## Input controls
 
@@ -143,6 +146,42 @@ dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
 
 - Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). Without it, set the clock yourself with `sys_clock_settime()`, e.g. from an RTC.
 - Only connected apps see a live point. For the app to show the line's history, the values must be stored, by the Dash server or on the device: see [storage.md](storage.md).
+
+## Event logs
+
+An event log shows a list of timestamped entries, each with a colour and one or more lines of text:
+
+```c
+const char *lines[] = {"Pump started", "Tank at 35%"};
+
+dashio_send_event_log("LOG1", DASHIO_COLOR_GREEN, lines, ARRAY_SIZE(lines));
+```
+
+- An entry has the device's time once the clock is set (see Time graphs), and is sent without one before that.
+- Tabs and newlines in the lines are removed. An entry must fit in `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH`.
+- As with time graphs, only connected apps see a live entry. For the app to show the log's history, store the entries: see [storage.md](storage.md).
+
+## Maps
+
+A map shows tracks of positions:
+
+```c
+dashio_send_map_waypoint("MAP1", "TRK1", -43.519748, 172.542164);
+```
+
+- Each call adds a point to the track, `""` for the map's default track. Latitude and longitude are in degrees, sent to 6 decimal places.
+- Only connected apps see a live point. Keeping a track's history, on the device or the Dash server, isn't supported yet.
+
+## Audio visual displays
+
+An audio visual display plays the image, video or sound at a URL:
+
+```c
+dashio_init_audio_visual("AVD1", "https://example.com/camera.jpg");
+dashio_send_audio_visual("AVD1", "https://example.com/camera.jpg"); /* Change it */
+```
+
+The URL is the control's state, sent with the status like other controls.
 
 ## Charts
 

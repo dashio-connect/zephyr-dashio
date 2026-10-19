@@ -347,6 +347,10 @@ int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_ms
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len);
 
+int make_event_log_msg(const char *control_id, dashio_color_t color, const char *const *lines,
+		       size_t line_count, char *result_msg, ssize_t result_msg_len);
+int make_map_waypoint_msg(const char *control_id, const char *track_id, double latitude,
+			  double longitude, char *result_msg, ssize_t result_msg_len);
 int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
 				  ssize_t result_msg_len);
 

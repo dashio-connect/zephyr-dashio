@@ -381,7 +381,7 @@ static struct net_buf *tx_alloc(size_t size, const dashio_connection_t *dashio_t
 
 /*
  * A tx buffer for all connections, MQTT included even while no Dash app is watching: for messages
- * the Dash server keeps or acts on, such as time graph points and alarms.
+ * the Dash server keeps or acts on: time graph points, event log entries, map points and alarms.
  */
 static struct net_buf *tx_alloc_all(size_t size)
 {
@@ -1490,6 +1490,54 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 		       make_alarm_msg(control_id, header, body, buf->data, net_buf_tailroom(buf)));
 }
 #endif
+
+int dashio_send_event_log(const char *control_id, dashio_color_t color, const char *const *lines,
+			  size_t line_count)
+{
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+	return tx_send(buf, make_event_log_msg(control_id, color, lines, line_count, buf->data,
+					       net_buf_tailroom(buf)));
+}
+
+int dashio_send_map_waypoint(const char *control_id, const char *track_id, double latitude,
+			     double longitude)
+{
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+	return tx_send(buf, make_map_waypoint_msg(control_id, track_id, latitude, longitude,
+						  buf->data, net_buf_tailroom(buf)));
+}
+
+int dashio_init_audio_visual(const char *control_id, const char *url)
+{
+	struct state_slot *s;
+	int err = state_slot_get(DASHIO_CONTROL_AUDIO_VIDEO, control_id, MSG_POOL_LONG, &s);
+	if (err) {
+		return err;
+	}
+	return state_slot_set(
+		s, make_audio_visual_display_msg(control_id, url, s->message, slot_capacity(s)),
+		false);
+}
+
+int dashio_send_audio_visual(const char *control_id, const char *url)
+{
+	struct state_slot *s;
+	int err = state_slot_get(DASHIO_CONTROL_AUDIO_VIDEO, control_id, MSG_POOL_LONG, &s);
+	if (err) {
+		return err;
+	}
+	return state_slot_set(
+		s, make_audio_visual_display_msg(control_id, url, s->message, slot_capacity(s)),
+		true);
+}
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 /* Send a table to dashio_to_connection, or to all connections when it's NULL */

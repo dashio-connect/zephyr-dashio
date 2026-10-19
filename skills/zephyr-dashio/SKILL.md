@@ -1,6 +1,6 @@
 ---
 name: zephyr-dashio
-description: Write Zephyr firmware that uses the zephyr-dashio library to connect a device to the Dash IoT app over BLE, TCP or MQTT. Use when adding DashIO controls (knobs, sliders, buttons, dials, text boxes, time graphs, charts, tables, alarms), handlers, layouts (config_N.c64), Menus or the provisioning menu, WiFi/MQTT provisioning, the storage manager, or DashIO Kconfig options to a Zephyr application, or when debugging why the Dash app doesn't show or control a device.
+description: Write Zephyr firmware that uses the zephyr-dashio library to connect a device to the Dash IoT app over BLE, TCP or MQTT. Use when adding DashIO controls (knobs, sliders, buttons, dials, text boxes, time graphs, charts, tables, event logs, maps, audio visual displays, alarms), handlers, layouts (config_N.c64), Menus or the provisioning menu, WiFi/MQTT provisioning, the storage manager, or DashIO Kconfig options to a Zephyr application, or when debugging why the Dash app doesn't show or control a device.
 ---
 
 # Using zephyr-dashio
@@ -56,9 +56,10 @@ int main(void)
 - Two-part controls have separate states under one ID: Knob (`dashio_send_knob` + `dashio_send_knob_dial`), Slider (`dashio_send_slider` + `dashio_send_single_bar`), TextBox (`dashio_send_text_box` + `dashio_send_text_box_caption`). Each part uses a state slot (`CONFIG_DASHIO_MAX_NUMBER_CONTROLS`, default 30).
 - Text box functions take `char *`, not `const char *`: pass a buffer.
 - Sends return a negative error rather than blocking for long (they wait up to 500 ms for a buffer). Don't call them in a tight loop.
-- Over MQTT, control updates are only published while a Dash app is watching (its CONNECT within `CONFIG_DASHIO_MQTT_APP_TIMEOUT`, 120 s); time graphs, alarms and replies always go. `dashio_mqtt_app_active()` and the `DASHIO_APP_EVT_MQTT_APP_ACTIVE`/`_INACTIVE` events tell the application, e.g. to skip slow readings nobody sees. So a device that "stops publishing" with the app closed is working as designed.
+- Over MQTT, control updates are only published while a Dash app is watching (its CONNECT within `CONFIG_DASHIO_MQTT_APP_TIMEOUT`, 120 s); time graphs, event logs, map points, alarms and replies always go. `dashio_mqtt_app_active()` and the `DASHIO_APP_EVT_MQTT_APP_ACTIVE`/`_INACTIVE` events tell the application, e.g. to skip slow readings nobody sees. So a device that "stops publishing" with the app closed is working as designed.
 - Time graph points (`dashio_send_time_graph_line()` etc.) are only sent once the clock is set: the Dash server sets it over MQTT (`DASHIO_APP_EVT_CLOCK_SET`), or set it with `sys_clock_settime()`.
 - Tables and charts are structures the app declares (`static dashio_table_control_t t;`), set up with `dashio_table_*()` / `dashio_chart_*()`, and sent with `dashio_send_table()` / `dashio_send_chart()`. They need `CONFIG_DASHIO_TABLE` / `CONFIG_DASHIO_CHART`.
+- Event log entries, map points and audio visual URLs: `dashio_send_event_log(id, color, lines, count)`, `dashio_send_map_waypoint(id, track, lat, lon)`, `dashio_init/send_audio_visual(id, url)`. Only the URL is a state sent with STATUS; log entries and map points are only seen live (store event log entries for history).
 
 ## Layouts
 

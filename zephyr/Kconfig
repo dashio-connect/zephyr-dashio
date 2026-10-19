@@ -623,8 +623,8 @@ if DASHIO
 				server about once a minute. A CONNECT or WHO over MQTT marks an
 				app as watching for this many seconds. While none is, control
 				updates sent to all connections aren't published to MQTT;
-				replies, time graphs, alarms and the storage manager's messages
-				still are. 0 always publishes them.
+				replies, time graphs, event logs, map points, alarms and the
+				storage manager's messages still are. 0 always publishes them.
 
 		config DASHIO_DASH_USERNAME
 			string "Dash server username"

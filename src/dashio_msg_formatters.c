@@ -10,8 +10,23 @@
 #include <zephyr/sys/clock.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f
+#define DASHIO_UTC_TIME_LEN  sizeof("2026-10-20T01:02:03Z")
 
 extern dashio_device_t dashio_device;
+
+/* The time now as "2026-10-20T01:02:03Z". False, and "", until the Dash server has set the clock. */
+static bool format_utc_now(char *buf, size_t len)
+{
+	struct timespec now;
+	struct tm utc;
+
+	buf[0] = '\0';
+	if (sys_clock_gettime(SYS_CLOCK_REALTIME, &now) != 0 || now.tv_sec < DASHIO_VALID_TIME ||
+	    gmtime_r(&now.tv_sec, &utc) == NULL) {
+		return false;
+	}
+	return strftime(buf, len, "%Y-%m-%dT%H:%M:%SZ", &utc) > 0;
+}
 
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len)
@@ -198,6 +213,53 @@ int make_alarm_msg(const char *alarm_id, const char *header, const char *body, c
 	ptr += ret;
 
 	return ptr - result_msg;
+}
+
+/*
+ * An event log entry: "\t<id>\tLOG\t<control>\t<time>\t<color>\t<line>...\n". The time is empty
+ * until the Dash server has set the clock.
+ */
+int make_event_log_msg(const char *control_id, dashio_color_t color, const char *const *lines,
+		       size_t line_count, char *result_msg, ssize_t result_msg_len)
+{
+	char time[DASHIO_UTC_TIME_LEN] = "";
+	ssize_t remaining = result_msg_len;
+	char *ptr = result_msg;
+
+	(void)format_utc_now(time, sizeof(time));
+	int ret = snprintk(ptr, remaining, "\t%.12s\tLOG\t%.8s\t%s\t%s", dashio_device.device_id,
+			   control_id, time, dashio_color_to_str(color));
+	if (ret < 0 || ret >= remaining) {
+		return -ENOMEM;
+	}
+	ptr += ret;
+	remaining -= ret;
+	for (size_t i = 0; i < line_count; i++) {
+		if (remaining < 2) {
+			return -ENOMEM;
+		}
+		*ptr++ = '\t';
+		remaining--;
+		ret = sanitize_string(ptr, lines[i], remaining);
+		ptr += ret;
+		remaining -= ret;
+	}
+	if (remaining < 2) { // The newline and the terminator
+		return -ENOMEM;
+	}
+	*ptr++ = '\n';
+	*ptr = '\0';
+	return ptr - result_msg;
+}
+
+/* A map waypoint: "\t<id>\tMAP\t<control>\t<track>\t<latitude>,<longitude>\n" */
+int make_map_waypoint_msg(const char *control_id, const char *track_id, double latitude,
+			  double longitude, char *result_msg, ssize_t result_msg_len)
+{
+	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tMAP\t%.8s\t%.48s\t%.6f,%.6f\n",
+			   dashio_device.device_id, control_id, track_id, latitude, longitude);
+
+	return (ret > 0 && ret < result_msg_len) ? ret : -ENOMEM;
 }
 
 int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
@@ -726,18 +788,14 @@ int make_time_graph_base_ssv_msg(const char *control_id, const char *line_id, co
 				 const char *value, char *result_msg, ssize_t result_msg_len)
 {
 	const char *axis = time_graph_axis(axis_side);
-	struct timespec now;
-	struct tm utc;
+	char time[DASHIO_UTC_TIME_LEN];
 	char point[40] = "";
 
 	if (axis == NULL) {
 		return -EINVAL;
 	}
-	if (sys_clock_gettime(SYS_CLOCK_REALTIME, &now) == 0 && now.tv_sec >= DASHIO_VALID_TIME &&
-	    gmtime_r(&now.tv_sec, &utc) != NULL) {
-		snprintf(point, sizeof(point), "\t%04d-%02d-%02dT%02d:%02d:%02dZ,%s",
-			 utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min,
-			 utc.tm_sec, value);
+	if (format_utc_now(time, sizeof(time))) {
+		snprintf(point, sizeof(point), "\t%s,%s", time, value);
 	}
 	int written = snprintf(result_msg, result_msg_len,
 			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\t%s\t%s\t%s%s\n",

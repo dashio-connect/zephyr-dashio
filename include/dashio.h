@@ -1304,6 +1304,60 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
  */
 int dashio_send_alarm(const char *control_id, const char *header, const char *body);
 
+/**
+ * @brief Send an Event Log entry
+ *
+ * Sent to every connection, and to the Dash server whether or not an app is watching, as it can
+ * keep the log's history (see dashio_store_event_log() for history kept on the device). The entry
+ * has the time once the Dash server has set the clock, and is sent without one until then.
+ *
+ * @param control_id The Event Log's ID
+ * @param color The entry's color
+ * @param lines The entry's lines. Tabs and newlines are removed.
+ * @param line_count How many lines
+ *
+ * @return 0 on success, -ENOMEM if it doesn't fit in CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH or no
+ *         buffer is free
+ */
+int dashio_send_event_log(const char *control_id, dashio_color_t color, const char *const *lines,
+			  size_t line_count);
+
+/**
+ * @brief Send a Map waypoint
+ *
+ * Adds a point to a track on a Map. Sent to every connection, and to the Dash server whether or
+ * not an app is watching.
+ *
+ * @param control_id The Map's ID
+ * @param track_id The track's ID; "" for the Map's default track
+ * @param latitude Latitude in degrees, sent with 6 decimal places (about 0.1 m)
+ * @param longitude Longitude in degrees
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_map_waypoint(const char *control_id, const char *track_id, double latitude,
+			     double longitude);
+
+/**
+ * @brief Set an Audio Visual Display's URL, sent in reply to STATUS
+ *
+ * @param control_id The Audio Visual Display's ID
+ * @param url The URL of the image, video or sound to play
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_audio_visual(const char *control_id, const char *url);
+
+/**
+ * @brief Set an Audio Visual Display's URL and send it to all connections
+ *
+ * @param control_id The Audio Visual Display's ID
+ * @param url The URL of the image, video or sound to play
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_audio_visual(const char *control_id, const char *url);
+
 #ifdef CONFIG_DASHIO_STORAGE_MANAGER
 /*
  * Data the Dash server stores (CONFIG_DASHIO_STORAGE_MANAGER). Time graph and event log values are
