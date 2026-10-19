@@ -1,0 +1,100 @@
+---
+name: zephyr-dashio
+description: Write Zephyr firmware that uses the zephyr-dashio library to connect a device to the Dash IoT app over BLE, TCP or MQTT. Use when adding DashIO controls (knobs, sliders, buttons, dials, text boxes, time graphs, charts, tables, alarms), handlers, layouts (config_N.c64), Menus or the provisioning menu, WiFi/MQTT provisioning, the storage manager, or DashIO Kconfig options to a Zephyr application, or when debugging why the Dash app doesn't show or control a device.
+---
+
+# Using zephyr-dashio
+
+zephyr-dashio is a Zephyr module (usually at `modules/lib/dashio` in the west workspace; `west list zephyr-dashio` finds it). The app creates controls in C, gives them values and handles what the Dash app sends. A separate **layout** file tells the app where to show them. Its full documentation is in the module's `docs/` directory, and working examples are in `samples/`. Read the relevant doc before writing unfamiliar code:
+
+| Doc | For |
+|---|---|
+| `docs/getting-started.md` | A new application, step by step; troubleshooting table |
+| `docs/controls.md` | Every control's functions and handler values |
+| `docs/api.md` | `dashio_init()`, handlers, events (zbus), connections on/off, reset |
+| `docs/layouts.md` | Making `config_N.c64` with python-dashio; `deviceSetup`; Menus and PROV |
+| `docs/configuration.md` | Kconfig by feature, sizing, RAM costs |
+| `docs/storage.md` | Time graph and event log history on the Dash server |
+| `docs/ble_security.md` | BLE security S1/S2 |
+
+The public header is `include/dashio.h`, the ground truth for signatures.
+
+## The shape of an application
+
+```c
+#include <zephyr/kernel.h>
+#include <dashio.h>
+
+static void knob_handler(const dashio_rx_msg_t *msg)
+{
+	float value = msg->control_data.rx_float_value;
+
+	dashio_send_knob("KNB", value); /* Echo the new state back */
+	dashio_send_dial("DIAL", value);
+}
+
+int main(void)
+{
+	dashio_init("MyDevice", "My Device"); /* Device type (same for every unit), and name */
+
+	dashio_init_knob("KNB", 0);           /* Every control gets an initial state */
+	dashio_init_dial("DIAL", 0);
+	dashio_register_handler(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
+	return 0;
+}
+```
+
+`prj.conf` needs at least `CONFIG_DASHIO=y` and `CONFIG_DASHIO_BLE=y`. `config_1.c64` goes next to `prj.conf`.
+
+## Rules that matter
+
+- **IDs and types must match the layout exactly.** A control is `(type, ID)`; IDs are case sensitive, up to 8 characters. `dashio_send_knob("KNB", ...)` is the Knob `KNB` in `config_1.c64`. If a control does nothing in the app, check this first.
+- **`dashio_init_*()` every control at startup.** The library keeps each control's state and replies to the app's STATUS with them all; a control without a state shows nothing. `dashio_send_*()` sets the state and sends it to every connection.
+- **Echo changes back from handlers** with `dashio_send_*()`, so every connected app shows the new state.
+- **Handlers run on the library's connection manager thread.** Don't block or sleep in them; hand long work to a work queue or thread. `msg` and its strings (`msg->control_data.text`, `msg->control_id`) are only valid during the call: copy them.
+- Handler values: `rx_float_value` for Knob and Slider; `rx_int_value` for Selector (position from 0, check its range); `text` for TextBox and ColorPicker (`#rrggbb`); a Button has none. `msg->control_id` says which control, so one handler can serve several (register it for each ID, or use `dashio_register_default_handler()`). At most 20 handlers.
+- Two-part controls have separate states under one ID: Knob (`dashio_send_knob` + `dashio_send_knob_dial`), Slider (`dashio_send_slider` + `dashio_send_single_bar`), TextBox (`dashio_send_text_box` + `dashio_send_text_box_caption`). Each part uses a state slot (`CONFIG_DASHIO_MAX_NUMBER_CONTROLS`, default 30).
+- Text box functions take `char *`, not `const char *`: pass a buffer.
+- Sends return a negative error rather than blocking for long (they wait up to 500 ms for a buffer). Don't call them in a tight loop.
+- Time graph points (`dashio_send_time_graph_line()` etc.) are only sent once the clock is set: the Dash server sets it over MQTT (`DASHIO_APP_EVT_CLOCK_SET`), or set it with `sys_clock_settime()`.
+- Tables and charts are structures the app declares (`static dashio_table_control_t t;`), set up with `dashio_table_*()` / `dashio_chart_*()`, and sent with `dashio_send_table()` / `dashio_send_chart()`. They need `CONFIG_DASHIO_TABLE` / `CONFIG_DASHIO_CHART`.
+
+## Layouts
+
+- Layouts are made with python-dashio (`pip install dashio`), not by hand. Write a `layout.py` like the samples' (`samples/*/layout.py`): it builds the controls with the same IDs, calls `dashio.generate_cfg64(...)`, sets `cfg["CFG"]["deviceSetup"]` and writes `config_1.c64` as a quoted C string. `python layout.py --serve` runs the same controls over TCP so the user can arrange them in the Dash app and export the layout.
+- **Raise `cfgRev` (LAYOUT_REVISION in the samples) whenever the layout changes**, or the app keeps the old one.
+- `deviceSetup` must match Kconfig: `BLE`/`TCP`/`MQTT` for the connections, `NAME` (`CONFIG_DASHIO_APP_SET_NAME`), `WIFI` (`_APP_SET_WIFI`), `DASH` (`_APP_SET_DASH_LOGIN`), `RST`, `FRST`, `OTA`. Without `WIFI`/`DASH` the app won't offer those settings.
+- `config_2.c64` / `config_3.c64` (wider screens) need `CONFIG_DASHIO_CFG_FILE_COLUMN_2/3=y`.
+- Menus and ButtonGroups: in python-dashio, `menu.add_control(c)` (TextBox, Button, Slider, Selector only), `button_group.add_button(b)`. The provisioning menu (device settings in the app) holds Menus with `menu.parent_id = "PROV"`. The library replies with their children's states itself, worked out from the layout at build time; the app just `dashio_init_*()`s them and handles changes. See `samples/menus`.
+
+## Common configurations
+
+```KConfig
+# BLE only
+CONFIG_DASHIO=y
+CONFIG_DASHIO_BLE=y
+
+# Reach it from anywhere: WiFi + the Dash server, provisioned from the app over BLE
+CONFIG_DASHIO_WIFI=y
+CONFIG_DASHIO_MQTT=y
+CONFIG_DASHIO_APP_SET_WIFI=y
+CONFIG_DASHIO_APP_SET_DASH_LOGIN=y
+CONFIG_DASHIO_APP_SET_NAME=y
+CONFIG_DASHIO_BLE_SECURITY=y          # Encrypts the credentials over BLE
+
+# History on the Dash server (needs MQTT and a dsm_data_partition in the devicetree)
+CONFIG_DASHIO_STORAGE_MANAGER=y
+
+# Local network
+CONFIG_DASHIO_TCP=y
+```
+
+WiFi + MQTT costs about 150 KB of RAM on an ESP32-S3 (mostly the WiFi driver, network stack and TLS); on an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` so the library's buffers move there. See `docs/configuration.md` before cutting sizes. Logging is off by default: `CONFIG_DASHIO_LOG_LEVEL=3`, `CONFIG_DASHIO_BLE_LOG_LEVEL=3`, `CONFIG_DASHIO_MQTT_LOG_LEVEL=3`, `CONFIG_DASHIO_NETWORK_LOG_LEVEL=3` to see what it does.
+
+## Events
+
+The library publishes `struct dashio_app_event_msg` on the zbus channel `dashio_app_event_chan`: BLE/TCP connect and disconnect, network up/down, MQTT connected/disconnected, clock set, settings changed from the app, OTA, rebooting. Observe it with a `ZBUS_LISTENER_DEFINE` (quick, non-blocking work only: it runs in the publisher's thread) or a `ZBUS_MSG_SUBSCRIBER_DEFINE` with a thread of its own. Details in `docs/api.md`.
+
+## When something doesn't work
+
+Check, in order: the layout file is present and `cfgRev` was raised; types and IDs match; every control has an initial state; `deviceSetup` matches Kconfig; the log with the levels above. The troubleshooting table in `docs/getting-started.md` covers more.

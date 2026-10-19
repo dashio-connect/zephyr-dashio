@@ -340,8 +340,7 @@ if DASHIO
 			select PSA_WANT_ALG_GCM
 			select PSA_WANT_KEY_TYPE_AES
 			help
-				The DashIO BLE security protocol, as in DashIO's other libraries and
-				DashIO's earlier embedded library. WHO reports security level S1, and a BLE
+				The DashIO BLE security protocol, as the Dash app uses it. WHO reports security level S1, and a BLE
 				connection must complete the CONNECT / SEC TAG key exchange
 				before any other message is processed. NAME, WIFI, DASHIO and
 				TCP replies go to BLE encrypted, and the app may send any
@@ -359,8 +358,8 @@ if DASHIO
 				server echoes it back. WHO then reports S2, and the BLE
 				handshake needs that key, which the app gets from the server.
 				Until the first key is confirmed the device stays at S1.
-				Only enable this once the Dash app supports S2: an app that only
-				knows S1 can't connect over BLE to a device at S2.
+				Only enable this with a DashIO account so that the  Dash app can retrieve S2:
+				an app that only knows S1 can't connect over BLE to a device at S2.
 
 		config DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS
 			int "Days between S2 key rotations"
@@ -451,22 +450,22 @@ if DASHIO
 				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
 		config DASHIO_TCP_RX_STACK_SIZE
-			int "TCP Connection Thread stack size"
+			int "TCP receive thread stack size"
 			default 2048
 			help
-				TCP Connection Thread stack size.
+				TCP receive thread stack size.
 
 		config DASHIO_TCP_TX_STACK_SIZE
-			int "TCP Connection Thread stack size"
+			int "TCP send thread stack size"
 			default 2048
 			help
-				TCP Connection Thread stack size.
+				TCP send thread stack size.
 
 		config DASHIO_TCP_CONNECT_STACK_SIZE
-			int "TCP Connection Thread stack size"
+			int "TCP accept thread stack size"
 			default 2048
 			help
-				TCP Connection Thread stack size.
+				TCP accept thread stack size.
 
 		config DASHIO_TCP_MAX_CLIENTS
 			int "Max number of TCP clients"
@@ -521,8 +520,20 @@ if DASHIO
 		help
 			Store credentials for wifi and dash login securely
 
+	# The TLS connection to the Dash server needs a heap for Mbed TLS, and 4 KB records for the
+	# server's certificate chain. Zephyr's defaults (no heap, 1500-byte records) fail to connect.
 	config MBEDTLS_HEAP_SIZE
+		default DASHIO_MQTT_MBEDTLS_HEAP_SIZE if DASHIO_MQTT
 		default 1024 if DASHIO_SECURE_STORAGE
+
+	config MBEDTLS_HEAP_CUSTOM_SECTION
+		default y if DASHIO_MQTT && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
+
+	config MBEDTLS_SSL_IN_CONTENT_LEN
+		default 4096 if DASHIO_MQTT
+
+	config MBEDTLS_SSL_OUT_CONTENT_LEN
+		default 4096 if DASHIO_MQTT
 
 	config DASHIO_MQTT
 		bool "Enable MQTT connection to the Dash Server"
@@ -547,6 +558,7 @@ if DASHIO
 		select MBEDTLS_CIPHERSUITE_TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
 		select MBEDTLS_CIPHERSUITE_TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
 		select MBEDTLS_PSA_CRYPTO_C
+		select MBEDTLS_ENABLE_HEAP # Sized by DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 		select PSA_WANT_ALG_RSA_PKCS1V15_SIGN
 		select PSA_WANT_ECC_SECP_R1_256
 		select PSA_WANT_ALG_SHA_256
@@ -590,11 +602,12 @@ if DASHIO
 				ESP32-S3.
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
-			int "mbedTLS heap size"
-			default 15360
-			depends on MBEDTLS_ENABLE_HEAP
+			int "Mbed TLS heap size for the Dash server connection"
+			default 24576
 			help
-				Heap size for mbedTLS operations. Adjust based on your needs.
+				The default for CONFIG_MBEDTLS_HEAP_SIZE with MQTT. The TLS
+				handshake with the Dash server allocates from it. In PSRAM on an
+				ESP32 with CONFIG_DASHIO_BUFFERS_IN_PSRAM.
 
 		config DASHIO_DASH_USERNAME
 			string "Dash server username"
@@ -695,16 +708,16 @@ if DASHIO
 				Number of table controls that are used.
 
 		config DASHIO_MAX_NUMBER_TABLE_ROWS
-			int "Maximum number of chart lines"
+			int "Maximum number of rows in a table"
 			default 10
 			help
-				The maximum number of lines a chart can have.
+				The maximum number of rows a table can have.
 
 		config DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS
-			int "Maximum number of data points in a chart line"
+			int "Maximum number of columns in a table row"
 			default 3
 			help
-				The maximum number of points in a chart line.
+				The maximum number of items (columns) in a table row.
 	endif
 
 endif # DASHIO

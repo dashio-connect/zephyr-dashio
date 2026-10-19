@@ -1,0 +1,29 @@
+# BLE controls
+
+A knob, a dial and a button in the Dash app, over Bluetooth LE. Turning the knob moves the dial; the button sets both back to zero.
+
+| File | |
+|---|---|
+| `src/main.c` | The firmware: the controls, their values and handlers |
+| `config_1.c64` | The layout: where the app shows the controls |
+| `layout.py` | Makes `config_1.c64` with python-dashio, and can run the same controls on your computer |
+| `prj.conf` | `CONFIG_DASHIO` and `CONFIG_DASHIO_BLE`: that's all it needs |
+
+## Build and run
+
+```sh
+west build -b <board> modules/lib/dashio/samples/ble_controls
+west flash
+```
+
+It needs a board with Bluetooth LE and a settings partition (`storage_partition`), e.g. `nrf52840dk/nrf52840` or an ESP32-S3. In the Dash app, add a device: it advertises over Bluetooth as `DashIO_BLECtrl` (`DashIO_` and the device type), and is named `BLE Controls`.
+
+## Change the layout
+
+```sh
+pip install dashio
+python layout.py --serve    # The same controls on this computer, over TCP: try them in the app
+python layout.py            # Write config_1.c64
+```
+
+Edit `make_controls()` in `layout.py`, raise `LAYOUT_REVISION`, write the layout and rebuild. Or arrange the controls in the Dash app while `--serve` runs, export the layout, and save it as `config_1.c64`. See [docs/layouts.md](../../docs/layouts.md).

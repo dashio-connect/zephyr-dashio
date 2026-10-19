@@ -1,0 +1,200 @@
+# Controls
+
+Every control the library supports: the functions that set its state, and what its handler receives when the Dash app changes it. The functions are declared in `include/dashio.h`. How the controls look (size, colours, ranges, titles) is set in the layout, not in C: see [layouts.md](layouts.md). python-dashio's [documentation](https://github.com/dashio-connect/python-dashio/blob/master/Documents/Documentation.md) has pictures of each control and describes its layout settings.
+
+## How controls work
+
+- A control is identified by its **ID**, up to 8 characters, the same in the layout and in C. The type comes from the function you call: `dashio_send_knob("KNB", ...)` is the Knob `KNB` in the layout.
+- `dashio_init_<control>()` sets the control's state without sending it. `dashio_send_<control>()` sets it and sends it to every connection (BLE, TCP and the Dash server). Both return 0 or a negative error.
+- The library keeps every control's latest state and sends them all when an app connects and asks for the device's status, so call `dashio_init_*()` for every control at startup. A control without a state shows nothing until it's first sent.
+- **`_na` variants** send "not available": the app shows the control greyed out, for example when a sensor has failed.
+- Some controls in the layout have two parts with separate states, set by separate functions under the same ID: a Knob's knob and its dial (`dashio_send_knob()`, `dashio_send_knob_dial()`), a Slider's slider and its bar (`dashio_send_slider()`, `dashio_send_single_bar()`), a TextBox's text and its caption.
+- When the app changes a control, the handler registered for its type and ID is called (see [api.md](api.md#handling-messages-from-the-dash-app)). **Send the new state back from the handler**, as the examples do: that tells the app the device took the change, and shows it in every other app connected to the device.
+- Controls inside Menus, ButtonGroups and the provisioning menu work the same way. The library sends their states when one is opened ([layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
+
+## Summary
+
+| Control (python-dashio class) | Set its state | Handler type | The app sends |
+|---|---|---|---|
+| Button (`Button`) | `dashio_send_button()`, `_icon()`, `_icon_text()` | `DASHIO_CONTROL_BUTTON` | A tap, no value |
+| Knob (`Knob`) | `dashio_send_knob()`, `dashio_send_knob_dial()` | `DASHIO_CONTROL_KNOB` | `rx_float_value` |
+| Slider (`Slider`) | `dashio_send_slider()`, `dashio_send_single_bar()` | `DASHIO_CONTROL_SLIDER` | `rx_float_value` |
+| Selector (`Selector`) | `dashio_send_selector()`, `_position()` | `DASHIO_CONTROL_SELECTOR` | `rx_int_value`: the position, from 0 |
+| TextBox (`TextBox`) | `dashio_send_text_box()`, `_caption()` | `DASHIO_CONTROL_TEXT` | `text` |
+| ColorPicker (`ColorPicker`) | `dashio_send_color_picker()` | `DASHIO_CONTROL_COLOR` | `text`, e.g. `#ff8000` |
+| Dial (`Dial`) | `dashio_send_dial()` | | |
+| Direction (`Direction`) | `dashio_send_direction()` | | |
+| Bar (`Slider` without a knob) | `dashio_send_single_bar()`, `dashio_send_double_bar()` | | |
+| TimeGraph (`TimeGraph`) | `dashio_send_time_graph_line()`, `_bar()`, `_bool()`, `_delete()` | | |
+| Chart (`Chart`) | `dashio_chart_*()`, `dashio_send_chart()` | | |
+| Table (`Table`) | `dashio_table_*()`, `dashio_send_table()` | | |
+| Alarm (`Alarm`) | `dashio_send_alarm()` | | |
+| Menu, ButtonGroup | Nothing: from the layout | `DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP` | Opened |
+| Label, DeviceView | Nothing: layout only | | |
+
+Not supported yet: Map, AudioVisualDisplay, and sending an EventLog's entries live. Event log entries can be stored for the Dash server ([storage.md](storage.md)).
+
+## Input controls
+
+### Button
+
+```c
+dashio_init_button("PUMP", DASHIO_BUTTON_OFF);
+
+static void pump_handler(const dashio_rx_msg_t *msg)
+{
+	pump_on = !pump_on;
+	dashio_send_button("PUMP", pump_on ? DASHIO_BUTTON_ON : DASHIO_BUTTON_OFF);
+}
+dashio_register_handler(DASHIO_CONTROL_BUTTON, "PUMP", pump_handler);
+```
+
+- States: `DASHIO_BUTTON_ON`, `DASHIO_BUTTON_OFF` and `DASHIO_BUTTON_FLASH`. The on and off colours are in the layout.
+- `dashio_send_button_icon(id, state, icon)` also changes its icon (`DASHIO_ICON_*`, e.g. `DASHIO_ICON_PLAY`). `dashio_send_button_icon_text(id, state, icon, text)` also changes its text (up to 48 characters).
+- A tap has no value. Whether a button toggles, or acts once, is up to your handler.
+
+### Knob
+
+```c
+dashio_init_knob("VOL", 20);       /* Where the knob points */
+dashio_init_knob_dial("VOL", 20);  /* The dial around it, e.g. the value actually reached */
+
+static void vol_handler(const dashio_rx_msg_t *msg)
+{
+	volume = msg->control_data.rx_float_value;
+	dashio_send_knob("VOL", volume);
+	dashio_send_knob_dial("VOL", volume);
+}
+dashio_register_handler(DASHIO_CONTROL_KNOB, "VOL", vol_handler);
+```
+
+The range is in the layout. `dashio_send_knob_na()` and `dashio_send_knob_dial_na()` show it as not available.
+
+### Slider
+
+```c
+dashio_init_slider("SPEED", 50);      /* The slider's knob */
+dashio_init_single_bar("SPEED", 42);  /* Its bar, e.g. the measured speed */
+```
+
+The handler gets `rx_float_value`. Whether the app sends while the slider is dragged, or only on release, is in the layout (`send_only_on_release` in python-dashio).
+
+### Selector
+
+```c
+static const char *modes[] = {"Off", "Heat", "Cool"};
+
+dashio_init_selector("MODE", 0, modes, ARRAY_SIZE(modes));
+
+static void mode_handler(const dashio_rx_msg_t *msg)
+{
+	mode = msg->control_data.rx_int_value;
+	dashio_send_selector_position("MODE", mode);
+}
+```
+
+- `dashio_send_selector()` sends the position and the list of options (up to 48 characters each). `dashio_send_selector_position()` sends only the position, after the list has been sent once.
+- The handler gets the chosen position, from 0. Check it's in range before using it.
+
+### TextBox
+
+```c
+static char label[32] = "Kitchen";
+
+dashio_init_text_box("LABEL", label, DASHIO_COLOR_WHITE);
+
+static void label_handler(const dashio_rx_msg_t *msg)
+{
+	snprintf(label, sizeof(label), "%s", msg->control_data.text);
+	dashio_send_text_box("LABEL", label, DASHIO_COLOR_WHITE);
+}
+dashio_register_handler(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
+```
+
+- The colour is one of the named colours in `include/dashio_color.h` (`DASHIO_COLOR_*`).
+- `dashio_send_text_box_caption()` sets the caption, shown with the text, as the layout's caption mode decides.
+- A TextBox is editable in the app unless the layout sets its keyboard to none (`Keyboard.NONE`), which makes it a display. The keyboard type (text, numbers, date, time...) is in the layout. The handler always gets text: parse numbers yourself.
+- `msg->control_data.text` is only valid during the handler: copy it.
+
+### ColorPicker
+
+`dashio_send_color_picker("LED", red, green, blue)` sets it from 0 to 255 components. The handler gets the colour as text, `#rrggbb`.
+
+## Display controls
+
+| Control | Functions |
+|---|---|
+| Dial | `dashio_send_dial(id, value)`, `dashio_send_dial_na(id)` |
+| Direction | `dashio_send_direction(id, degrees)`, `dashio_send_direction_na(id)` |
+| Bar | `dashio_send_single_bar(id, value)`, `dashio_send_double_bar(id, value1, value2)`, and `_na()` |
+
+Each has an `init` function too. Ranges, units, colours and styles are in the layout.
+
+## Time graphs
+
+A time graph shows lines of values over time. Each line has an ID, a name, a colour and an axis (`'L'` or `'R'`), and is sent with each value:
+
+```c
+dashio_send_time_graph_line("TG1", "TEMP", "Temperature", DASHIO_COLOR_RED, 'L', 21.5f);
+dashio_send_time_graph_bar("TG1", "RAIN", "Rain", DASHIO_COLOR_BLUE, 'R', 1.2f);
+dashio_send_time_graph_bool("TG1", "PUMP", "Pump", DASHIO_COLOR_GREEN, 'R', true);
+dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
+```
+
+- Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). Without it, set the clock yourself with `sys_clock_settime()`, e.g. from an RTC.
+- Only connected apps see a live point. For the app to show the line's history, the values must be stored, by the Dash server or on the device: see [storage.md](storage.md).
+
+## Charts
+
+A chart shows lines of values against an x axis that isn't time. It needs `CONFIG_DASHIO_CHART`. The chart's data is kept in a structure you provide:
+
+```c
+static dashio_chart_control_t chart;
+
+dashio_chart_init(&chart, "CHT1");
+dashio_chart_add_line(&chart, "L1", "Sales", DASHIO_CHART_LINE_TYPE_BAR, DASHIO_COLOR_BLUE, 'L');
+
+static const float sales[] = {3.1f, 4.2f, 2.7f};
+
+dashio_chart_add_data(&chart, "L1", sales, ARRAY_SIZE(sales));
+dashio_send_chart(&chart); /* For apps already connected; it's also sent with the status */
+```
+
+- Line types: `DASHIO_CHART_LINE_TYPE_LINE`, `_BAR`, `_SEGBAR`, `_PEAKBAR`.
+- `dashio_chart_clear_line_data()` empties a line.
+- Sizes: `CONFIG_DASHIO_CHART_COUNT` charts, `CONFIG_DASHIO_MAX_NUMBER_CHART_LINES` lines each, `CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS` points per line. Line names are up to 11 characters.
+
+## Tables
+
+A table shows rows of text. It needs `CONFIG_DASHIO_TABLE`:
+
+```c
+static dashio_table_control_t table;
+
+dashio_table_init(&table, "TBL1", 2);                  /* 2 data columns */
+int row = dashio_table_add_row(&table, "Tank", "L");   /* Label and units; returns the row */
+
+dashio_table_add_data_float(&table, row, 0, 120.5f);
+dashio_table_add_data(&table, row, 1, "Full");
+dashio_send_table(&table); /* For apps already connected; it's also sent with the status */
+```
+
+- `dashio_table_add_data_int()` adds an integer. Cells hold up to 15 characters, and labels and units up to 11.
+- `dashio_table_clear_row_data()` empties a row's cells. `dashio_table_clear_all_data()` removes every row (its second argument is unused).
+- Sizes: `CONFIG_DASHIO_TABLE_COUNT` tables, `CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS` rows, `CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS` columns.
+
+## Alarms
+
+```c
+dashio_send_alarm("ALM1", "Tank low", "Below 10% at the north tank");
+```
+
+An alarm is a notification on the phone, sent through the Dash server, so it needs `CONFIG_DASHIO_MQTT` and a connection to the server. The phone gets it even when the app isn't open. Alarms aren't part of the layout.
+
+## Containers and views
+
+- **Menu** and **ButtonGroup**: their contents come from the layout. Their handlers (`DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP`) are optional, and are called after the library has replied to the app opening one.
+- **The provisioning menu**: register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`, to know when the app opens it.
+- **Label** and **DeviceView** are layout only.
+
+See [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu) and [samples/menus](../samples/menus).

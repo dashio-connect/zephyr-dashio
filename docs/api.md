@@ -1,6 +1,6 @@
 # zephyr-dashio application API
 
-How application code uses the library: starting it, controls, handling what the Dash app sends, and following connections and other events. The public header is `include/dashio.h`. For enabling features with Kconfig, see the [README](../README.md); for BLE security, [ble_security.md](ble_security.md).
+How application code uses the library: starting it, controls, handling what the Dash app sends, and following connections and other events. The public header is `include/dashio.h`. Each control's functions are in [controls.md](controls.md), enabling features with Kconfig in [configuration.md](configuration.md), and BLE security in [ble_security.md](ble_security.md).
 
 ## Starting
 
@@ -61,7 +61,7 @@ dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 ## Reset and factory reset
 
 - With `CONFIG_DASHIO_APP_RESET`, the Dash app can restart the device (`RST`). The device replies `RST`, publishes `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_APP_REQUEST`) and restarts.
-- With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`, as in DashIO's other libraries). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
+- With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
 - `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 BLE keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
 - Both are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
 
@@ -107,7 +107,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down. The library reconnects by itself | |
-| `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock (with `CONFIG_DASHIO_STORAGE_MANAGER`) | `value`: UTC seconds |
+| `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock: the device asks for the time each time MQTT connects | `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |
 | `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |

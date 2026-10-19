@@ -140,72 +140,29 @@ time_t parse_iso8601_utc(const char *timestamp)
 	return timeutil_timegm(&tm);
 }
 
-// // get the 12 character device_id from hwinfo
-// int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len)
-// {
-// 	uint8_t dev_id[8];
-// 	ssize_t length;
-
-// 	// Ensure buffer is large enough for 12 hex chars + null terminator
-// 	if (dashio_device_id_len < 13) {
-// 		return -ENOMEM; // Buffer too small
-// 	}
-
-// 	length = hwinfo_get_device_id(dev_id, sizeof(dev_id));
-// 	if (length > 0) {
-// 		// Convert to hex string, take first 16 characters
-// 		int bytes_to_convert =
-// 			(length < 6) ? length : 6; // Use actual length or 8, whichever is smaller
-// 		for (int i = 0; i < bytes_to_convert; i++) {
-// 			snprintf(&dashio_device_id[i * 2], dashio_device_id_len - (i * 2), "%02x",
-// 				 dev_id[i]);
-// 		}
-
-// 		// If we got less than 8 bytes, pad with zeros to reach 16 hex chars
-// 		for (int i = bytes_to_convert; i < 6; i++) {
-// 			snprintf(&dashio_device_id[i * 2], dashio_device_id_len - (i * 2), "00");
-// 		}
-
-// 		dashio_device_id[dashio_device_id_len - 1] = '\0';
-// 		return 0;
-// 	}
-// 	return -ENODEV;
-// }
 int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len)
 {
-    uint8_t dev_id[8];
-    ssize_t length;
+	uint8_t dev_id[8];
+	ssize_t length;
 
-    if (dashio_device_id_len < DASHIO_MAX_DEVICE_ID_LEN) {
-        printk("Device ID buffer too small: %d\n", dashio_device_id_len);
-        return -ENOMEM;
-    }
+	if (dashio_device_id_len < DASHIO_MAX_DEVICE_ID_LEN) {
+		LOG_ERR("Device ID buffer too small: %d", (int)dashio_device_id_len);
+		return -ENOMEM;
+	}
 
-    length = hwinfo_get_device_id(dev_id, sizeof(dev_id));
-    printk("hwinfo_get_device_id returned length: %d\n", length);
-
-    if (length > 0) {
-        printk("Raw device ID bytes: ");
-        for (int i = 0; i < length; i++) {
-            printk("%02x ", dev_id[i]);
-        }
-        printk("\n");
-
-        int bytes_to_convert = (length < 6) ? length : 6;
-        for (int i = 0; i < bytes_to_convert; i++) {
-            snprintf(&dashio_device_id[i * 2], dashio_device_id_len - (i * 2), "%02x",
-                     dev_id[i]);
-        }
-        for (int i = bytes_to_convert; i < 6; i++) {
-            snprintf(&dashio_device_id[i * 2], dashio_device_id_len - (i * 2), "00");
-        }
-        dashio_device_id[12] = '\0';
-        printk("Final device ID: %s\n", dashio_device_id);
-        return 0;
-    }
-
-    printk("ERROR: hwinfo_get_device_id failed with code: %d\n", length);
-    return -ENODEV;
+	/* The first 6 bytes of the hardware ID, as 12 hex digits */
+	length = hwinfo_get_device_id(dev_id, sizeof(dev_id));
+	if (length <= 0) {
+		LOG_ERR("hwinfo_get_device_id failed: %d", (int)length);
+		return -ENODEV;
+	}
+	for (int i = 0; i < 6; i++) {
+		snprintf(&dashio_device_id[i * 2], dashio_device_id_len - (i * 2), "%02x",
+			 (i < length) ? dev_id[i] : 0);
+	}
+	dashio_device_id[12] = '\0';
+	LOG_DBG("Device ID: %s", dashio_device_id);
+	return 0;
 }
 
 // Helper function to safely copy string data with null termination

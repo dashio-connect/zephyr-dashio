@@ -23,7 +23,7 @@
 extern "C" {
 #endif
 
-#define DASHIO_CONTROL_ID_LEN 8
+#define DASHIO_CONTROL_ID_LEN 8 /* The longest control ID, in characters */
 
 #ifdef CONFIG_DASHIO_CHART
 
@@ -39,7 +39,7 @@ typedef enum {
 
 typedef struct {
 	char name[DASHIO_CHART_MAX_LINE_NAME_LEN];
-	char line_id[DASHIO_CONTROL_ID_LEN];
+	char line_id[DASHIO_CONTROL_ID_LEN + 1];
 	dashio_chart_line_type_t line_type;
 	dashio_color_t color;
 	float data[CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS];
@@ -48,7 +48,7 @@ typedef struct {
 } dashio_chart_line_t;
 
 typedef struct {
-	char control_id[DASHIO_CONTROL_ID_LEN];
+	char control_id[DASHIO_CONTROL_ID_LEN + 1];
 	dashio_chart_line_t lines[CONFIG_DASHIO_MAX_NUMBER_CHART_LINES];
 	uint8_t line_count;
 } dashio_chart_control_t;
@@ -101,6 +101,17 @@ int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, co
  */
 int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
 
+/**
+ * @brief Send a chart's lines to every connection
+ *
+ * A chart is also sent whenever a Dash app asks for the device's status, so call this after
+ * changing its data, for the apps that are already showing it.
+ *
+ * @param chart Pointer to chart control structure
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_send_chart(dashio_chart_control_t *chart);
+
 #endif
 
 #ifdef CONFIG_DASHIO_TABLE
@@ -119,7 +130,7 @@ typedef struct {
 } dashio_table_row_t;
 
 typedef struct {
-	char control_id[DASHIO_CONTROL_ID_LEN];
+	char control_id[DASHIO_CONTROL_ID_LEN + 1];
 	dashio_table_row_t rows[CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS];
 	uint8_t row_count;
 	uint8_t number_data_columns;
@@ -257,6 +268,17 @@ int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx)
  * @warning The row_indx parameter is not used and should likely be removed
  */
 int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx);
+
+/**
+ * @brief Send a table's rows to every connection
+ *
+ * A table is also sent whenever a Dash app asks for the device's status, so call this after
+ * changing its data, for the apps that are already showing it.
+ *
+ * @param table Pointer to the table control
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_send_table(dashio_table_control_t *table);
 
 #endif
 

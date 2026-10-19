@@ -1,6 +1,6 @@
 /*
  * Host test for src/dashio_ble_security.c against the test vectors in
- * the BLE security specification (section 9). Run with ./run.sh.
+ * the DashIO BLE security protocol's spec (section 9). Run with ./run.sh.
  *
  * The device (responder) side is driven with the spec's fixed private key
  * and nonce, and the app (initiator) messages come straight from the spec.

@@ -27,8 +27,6 @@ LOG_MODULE_REGISTER(dashio_dsm_port, CONFIG_DASHIO_LOG_LEVEL);
 /* Read by dashio_storage_manager.c, where an application defines it */
 char device_id_str[24];
 
-/* Earlier clock readings mean the clock hasn't been set: 2023-11-14 */
-#define DSM_VALID_TIME 1700000000
 
 /* An SDU UPDATE packet is up to 4 KB, sent as one message */
 BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > 4096 + 256,
@@ -103,7 +101,7 @@ void dashio_dsm_set_time(time_t epoch)
 {
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
 
-	if (epoch < DSM_VALID_TIME || !set_utc_unix_time(epoch)) {
+	if (epoch < DASHIO_VALID_TIME || !set_utc_unix_time(epoch)) {
 		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
 		return;
 	}
@@ -140,7 +138,7 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 
 static bool clock_is_set(void)
 {
-	if (get_time_time_t() < DSM_VALID_TIME) {
+	if (get_time_time_t() < DASHIO_VALID_TIME) {
 		LOG_WRN_ONCE("Not storing data until the Dash server sets the time");
 		return false;
 	}

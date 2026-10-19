@@ -62,7 +62,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	if (rx_msg->control_type == DASHIO_CONTROL_INVALID) {
 		return -ENOTSUP;
 	}
-	/* The Dash app asks for a factory reset with RST FRST, as in DashIO's other libraries */
+	/* The Dash app asks for a factory reset with RST FRST */
 	if (rx_msg->control_type == DASHIO_CONTROL_RESET && dm->token_len >= 3 &&
 	    strcmp(dm->msg_tokens[2], "FRST") == 0) {
 		rx_msg->control_type = DASHIO_CONTROL_FACTORY_RESET;

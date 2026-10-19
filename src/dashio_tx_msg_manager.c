@@ -1452,7 +1452,7 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-int dashio_send_table_data(dashio_table_control_t *table)
+int dashio_send_table(dashio_table_control_t *table)
 {
 	for (uint8_t i = 0; i < table->row_count; i++) {
 		struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
@@ -1473,14 +1473,14 @@ void dashio_send_table_status(void)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
 		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
-			dashio_send_table_data(dashio_tables.tables[i]);
+			dashio_send_table(dashio_tables.tables[i]);
 		}
 	}
 }
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-int dashio_send_chart_data(dashio_chart_control_t *chart)
+int dashio_send_chart(dashio_chart_control_t *chart)
 {
 	for (uint8_t i = 0; i < chart->line_count; i++) {
 		struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
@@ -1501,7 +1501,7 @@ void dashio_send_chart_status(void)
 {
 	for (uint8_t i = 0; i < dashio_charts.count; i++) {
 		if (dashio_charts.count && dashio_charts.charts[i]->line_count) {
-			dashio_send_chart_data(dashio_charts.charts[i]);
+			dashio_send_chart(dashio_charts.charts[i]);
 		}
 	}
 }

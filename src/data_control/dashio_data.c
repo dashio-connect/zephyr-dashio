@@ -21,7 +21,14 @@ char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
 dashio_data_process_state_t data_control_process_state;
 
-char DASHIO_PSRAM_BSS data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
+/* Data that arrives with a DATA message: an OTA chunk, the only kind this library takes so far */
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+#define DATA_CONTROL_BUFFER_SIZE CONFIG_DASHIO_OTA_CHUNK_SIZE
+#else
+#define DATA_CONTROL_BUFFER_SIZE DDM_MESSAGE_BUFFER
+#endif
+
+char DASHIO_PSRAM_BSS data_control_buffer[DATA_CONTROL_BUFFER_SIZE];
 char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE+1];
 
 
@@ -111,7 +118,7 @@ int add_to_data_control_buffer(const char *data, size_t length)
 	}
 
 	// Check if data will fit in buffer
-	if (data_control_buffer_offset + length > CONFIG_DASHIO_OTA_CHUNK_SIZE) {
+	if (data_control_buffer_offset + length > DATA_CONTROL_BUFFER_SIZE) {
 		return -ENOMEM;
 	}
 
@@ -162,7 +169,7 @@ ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
 		bytes_decoded = 3 - padding_count;
 
 		// Check if we have enough space in buffer
-		if (data_control_buffer_offset + bytes_decoded > CONFIG_DASHIO_OTA_CHUNK_SIZE) {
+		if (data_control_buffer_offset + bytes_decoded > DATA_CONTROL_BUFFER_SIZE) {
 			// Return bytes added so far if any, otherwise error
 			return total_bytes_added > 0 ? (ssize_t)total_bytes_added : -ENOMEM;
 		}
@@ -309,7 +316,8 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		if (data_msg->control_data.dashio_data.data_message_type == DASHIO_DATA_MSG_GET) {
 			err = parse_cfg(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
 			if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
-				dashio_send_ota_error(&data_msg->dashio_from_connection, err);
+				/* Not an OTA error to send */
+				LOG_WRN("Layout download error: %d", err);
 			}
 		}
 	} break;

@@ -34,7 +34,7 @@ int dashio_register_chart(dashio_chart_control_t *chart)
 void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 {
 	chart->line_count = 0;
-	sanitize_string(chart->control_id, control_id, DASHIO_CONTROL_ID_LEN);
+	sanitize_string(chart->control_id, control_id, sizeof(chart->control_id));
 	dashio_register_chart(chart);
 }
 
@@ -52,7 +52,7 @@ int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, co
 	}
 	uint8_t idx = chart->line_count;
 
-	sanitize_string(chart->lines[idx].line_id, line_id, DASHIO_CONTROL_ID_LEN);
+	sanitize_string(chart->lines[idx].line_id, line_id, sizeof(chart->lines[idx].line_id));
 	sanitize_string(chart->lines[idx].name, name, DASHIO_CHART_MAX_LINE_NAME_LEN);
 
 	chart->lines[idx].line_type = line_type;

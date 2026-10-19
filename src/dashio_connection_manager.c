@@ -8,6 +8,7 @@
 #include "dashio_layout.h" // Generated from the application's config_N.c64 layouts
 #include <dashio_rx_msg_parser.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/clock.h>
 #include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
 #include <stdio.h>
 #include <stdlib.h>
@@ -346,7 +347,7 @@ static void start_mqtt(void)
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_RESET) || IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
-/* Acknowledge a reset, "\t<id>\tRST[\t<action>]\n" as DashIO's other libraries do, and give it time to go */
+/* Acknowledge a reset, "\t<id>\tRST[\t<action>]\n", and give it time to go */
 static void reply_reset(const dashio_connection_t *to, const char *action)
 {
 	char message[DASHIO_MAX_DEVICE_ID_LEN + 16];
@@ -357,6 +358,29 @@ static void reply_reset(const dashio_connection_t *to, const char *action)
 		(void)dashio_send_message(message, len, to);
 	}
 	k_msleep(500);
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_MQTT) && !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+/* Ask the Dash server for the time: it replies with CLK, which set_clock() takes */
+static void request_clock(void)
+{
+	char message[DASHIO_MAX_DEVICE_ID_LEN + 8];
+
+	if (make_clk_request_msg(message, sizeof(message)) > 0) {
+		(void)dashio_send_announce(message);
+	}
+}
+
+static void set_clock(time_t epoch)
+{
+	struct timespec now = {.tv_sec = epoch};
+
+	if (epoch < DASHIO_VALID_TIME || sys_clock_settime(SYS_CLOCK_REALTIME, &now) != 0) {
+		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
+		return;
+	}
+	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
 }
 #endif
 
@@ -471,7 +495,10 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+			/* Announces what it stores, and asks for the time */
 			dashio_dsm_mqtt_connected();
+#else
+			request_clock();
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
 			dash_sec_keys_on_mqtt_connected(); // Announce a new or unconfirmed BLE key
@@ -517,7 +544,10 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 	case DASHIO_CONTROL_CLOCK:
 		LOG_DBG("Rx: CLK");
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+		/* Sets the clock, then asks the Dash server which stored values it wants */
 		dashio_dsm_set_time(rx_message->control_data.dsm_request.from_time);
+#elif IS_ENABLED(CONFIG_DASHIO_MQTT)
+		set_clock(rx_message->control_data.dsm_request.from_time);
 #endif
 		break;
 	case DASHIO_CONTROL_LOG:

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Check the BLE security protocol (src/ble/dashio_ble_security.c) against the test vectors in
-# the BLE security specification, and the S2 key store (src/ble/dashio_ble_keys.c), on the host, with
+# the protocol's spec, and the S2 key store (src/ble/dashio_ble_keys.c), on the host, with
 # the address and undefined behaviour sanitizers.
 #
 # Needs a C compiler and a PSA Crypto library. The targets use TF-PSA-Crypto, but the PSA API is

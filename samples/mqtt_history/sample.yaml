@@ -1,0 +1,11 @@
+sample:
+  name: DashIO MQTT with history
+  description: A temperature on a dial and a time graph, through the Dash server, with its history stored
+common:
+  tags: dashio mqtt wifi
+  depends_on: wifi ble
+  harness: console
+tests:
+  sample.dashio.mqtt_history:
+    platform_allow:
+      - esp32s3_devkitc/esp32s3/procpu

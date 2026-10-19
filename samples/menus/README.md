@@ -1,0 +1,35 @@
+# Menus
+
+A lamp, to show the controls that hold other controls:
+
+- A **Menu** (`LIGHT`): a button on the view that opens a list, here the lamp's level (a Slider) and colour (a Selector).
+- A **ButtonGroup** (`MODES`): a button on the view that opens a set of buttons, here On, Off and Auto. One handler serves all three, using `msg->control_id`.
+- The **provisioning menu**: the device's settings screen in the Dash app. It holds Menus whose parent is `PROV`, here `PSETUP` with the room's name (a TextBox) and a maximum level (a Slider).
+
+When the app opens a Menu, a ButtonGroup or the provisioning menu, the library replies with the states of the controls inside it, so the application only keeps them up to date with `dashio_init_*()` and `dashio_send_*()`, as for controls on the view. Controls that are only inside them are left out of the device's status reply. Which control is in which container comes from the layout, at build time.
+
+| File | |
+|---|---|
+| `src/main.c` | The firmware: the controls' states and handlers |
+| `config_1.c64` | The layout |
+| `layout.py` | Makes `config_1.c64` with python-dashio, and can run the same controls on your computer |
+| `prj.conf` | `CONFIG_DASHIO` and `CONFIG_DASHIO_BLE` |
+
+## Build and run
+
+```sh
+west build -b <board> modules/lib/dashio/samples/menus
+west flash
+```
+
+It needs a board with Bluetooth LE and a settings partition, e.g. `nrf52840dk/nrf52840` or an ESP32-S3. In the Dash app, add the device: it advertises over Bluetooth as `DashIO_Lamp`, and is named `Menu Lamp`. Tap Light or Mode on the view; the settings are in the device's menu, under Lamp setup.
+
+## Change the layout
+
+```sh
+pip install dashio
+python layout.py --serve    # The same controls on this computer, over TCP
+python layout.py            # Write config_1.c64
+```
+
+In python-dashio, a Menu's controls are added with `menu.add_control()` (TextBox, Button, Slider or Selector only), a ButtonGroup's with `add_button()`, and a Menu goes in the provisioning menu with `menu.parent_id = "PROV"`. Raise `LAYOUT_REVISION` when you change the layout. See [docs/layouts.md](../../docs/layouts.md).

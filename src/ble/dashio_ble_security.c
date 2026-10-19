@@ -8,7 +8,7 @@
  * @file dashio_ble_security.c
  * @brief DashIO BLE session security (responder side), using the PSA Crypto API.
  *
- * Wire compatible with DashIO's other libraries.
+ * Wire compatible with the DashIO BLE security protocol the Dash app uses.
  */
 #include <dashio_ble_security.h>
 

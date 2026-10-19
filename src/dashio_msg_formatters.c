@@ -6,6 +6,8 @@
 #include <math.h>
 #include <dashio_defines.h>
 #include <dashio_internals.h>
+#include <time.h>
+#include <zephyr/sys/clock.h>
 
 #define SMALLEST_FLOAT_VALUE 1.0e-10f
 
@@ -15,7 +17,7 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 		 char *result_msg, ssize_t result_msg_len)
 {
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
-	/* The security level goes at the end, on every connection, as in DashIO's other libraries */
+	/* The security level goes at the end, on every connection */
 	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%.8s\t%.48s\t%.11s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision,
 			   dashio_ble_sec_level());
@@ -682,34 +684,66 @@ int make_text_box_caption_msg(const char *control_id, const char *caption,
 	return ptr - result_msg;
 }
 
+/* A time graph line's axis, as the Dash app reads it */
+static const char *time_graph_axis(char axis_side)
+{
+	switch (axis_side) {
+	case 'l':
+	case 'L':
+		return "LEFT";
+	case 'r':
+	case 'R':
+		return "RIGHT";
+	default:
+		return NULL;
+	}
+}
+
 int make_time_graph_base_request_msg(const char *control_id, const char *app_id,
 				     const char *line_id, const char *line_name,
 				     const char *line_type, dashio_color_t text_color,
 				     char axis_side, char *result_msg, ssize_t result_msg_len)
 {
-	if (axis_side != 'l' || axis_side != 'L' || axis_side != 'r' || axis_side != 'R') {
+	const char *axis = time_graph_axis(axis_side);
+
+	if (axis == NULL) {
 		return -EINVAL;
 	}
 	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.48s\t%.48s\t%s\t%s\t%d",
+			       "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.48s\t%.48s\t%s\t%s\t%s",
 			       dashio_device.device_id, control_id, app_id, line_id, line_name,
-			       line_type, dashio_color_to_str(text_color), axis_side);
-	return written;
+			       line_type, dashio_color_to_str(text_color), axis);
+	return (written > 0 && written < result_msg_len) ? written : -ENOMEM;
 }
 
-// make send single value time graph base
+/*
+ * A time graph line with one new point:
+ * "\t<id>\tTGRPH\t<control>\tBRDCST\t<line>\t<name>\t<type>\t<color>\t<axis>\t<time>,<value>\n".
+ * A point needs the time, so until the Dash server has set the clock only the line is sent.
+ */
 int make_time_graph_base_ssv_msg(const char *control_id, const char *line_id, const char *line_name,
 				 const char *line_type, dashio_color_t text_color, char axis_side,
 				 const char *value, char *result_msg, ssize_t result_msg_len)
 {
-	if (axis_side != 'l' || axis_side != 'L' || axis_side != 'r' || axis_side != 'R') {
+	const char *axis = time_graph_axis(axis_side);
+	struct timespec now;
+	struct tm utc;
+	char point[40] = "";
+
+	if (axis == NULL) {
 		return -EINVAL;
 	}
+	if (sys_clock_gettime(SYS_CLOCK_REALTIME, &now) == 0 && now.tv_sec >= DASHIO_VALID_TIME &&
+	    gmtime_r(&now.tv_sec, &utc) != NULL) {
+		snprintf(point, sizeof(point), "\t%04d-%02d-%02dT%02d:%02d:%02dZ,%s",
+			 utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min,
+			 utc.tm_sec, value);
+	}
 	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\ttBRDCST\t%.48s\t%.48s\t%s\t%s\t%d\t%s\n",
+			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\t%s\t%s\t%s%s\n",
 			       dashio_device.device_id, control_id, line_id, line_name, line_type,
-			       dashio_color_to_str(text_color), axis_side, value);
-	return written;
+			       dashio_color_to_str(text_color), axis, point);
+	return (written > 0 && written < result_msg_len) ? written : -ENOMEM;
 }
 
 int make_time_graph_bar_request_msg(const char *control_id, const char *app_id, const char *line_id,

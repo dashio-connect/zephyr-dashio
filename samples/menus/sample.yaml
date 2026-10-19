@@ -1,0 +1,14 @@
+sample:
+  name: DashIO Menus
+  description: Menus, a ButtonGroup and the provisioning menu, over Bluetooth LE
+common:
+  tags: dashio bluetooth
+  depends_on: ble
+  harness: console
+tests:
+  sample.dashio.menus:
+    integration_platforms:
+      - nrf52840dk/nrf52840
+    platform_allow:
+      - nrf52840dk/nrf52840
+      - esp32s3_devkitc/esp32s3/procpu

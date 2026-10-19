@@ -1,0 +1,14 @@
+sample:
+  name: DashIO BLE controls
+  description: A knob, a dial and a button in the Dash app, over Bluetooth LE
+common:
+  tags: dashio bluetooth
+  depends_on: ble
+  harness: console
+tests:
+  sample.dashio.ble_controls:
+    integration_platforms:
+      - nrf52840dk/nrf52840
+    platform_allow:
+      - nrf52840dk/nrf52840
+      - esp32s3_devkitc/esp32s3/procpu

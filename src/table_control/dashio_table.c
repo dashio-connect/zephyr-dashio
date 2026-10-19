@@ -36,7 +36,7 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id,
 {
 	table->row_count = 0;
 	table->number_data_columns = number_data_columns;
-	sanitize_string(table->control_id, control_id, DASHIO_CONTROL_ID_LEN);
+	sanitize_string(table->control_id, control_id, sizeof(table->control_id));
 	dashio_register_table(table);
 }
 

@@ -1,0 +1,90 @@
+# Configuration
+
+The library is configured with Kconfig, in your application's `prj.conf`. Everything is off by default except BLE. This page lists the options by feature, then what each feature costs in RAM, and how to cut it.
+
+## Features
+
+| Feature | Kconfig | Notes |
+|---|---|---|
+| The library | `CONFIG_DASHIO` | Selects settings, NVS, zbus, net_buf, hwinfo, the JSON library and float printf |
+| Bluetooth LE | `CONFIG_DASHIO_BLE` | On by default. `CONFIG_DASHIO_BLE_MAX_CLIENTS` phones at once (2) |
+| BLE security | `CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_BLE_SECURITY_S2` | [ble_security.md](ble_security.md) |
+| WiFi | `CONFIG_DASHIO_WIFI` | Selects networking. Reconnects by itself |
+| Ethernet | `CONFIG_DASHIO_ETHERNET` | Selects networking |
+| TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2) |
+| MQTT (the Dash server) | `CONFIG_DASHIO_MQTT` | TLS to the Dash server. Reconnects by itself |
+| Settings from the app | `CONFIG_DASHIO_APP_SET_NAME`, `_APP_SET_WIFI`, `_APP_SET_DASH_LOGIN` | The device name, WiFi network and Dash server login. Credentials are kept in secure storage (`CONFIG_DASHIO_SECURE_STORAGE`) |
+| A built-in Dash login | `CONFIG_DASHIO_DASH_USERNAME`, `CONFIG_DASHIO_DASH_PASSWORD` | Instead of setting it from the app |
+| Reset from the app | `CONFIG_DASHIO_APP_RESET`, `CONFIG_DASHIO_APP_FACTORY_RESET` | [api.md](api.md#reset-and-factory-reset) |
+| Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT and a `dsm_data_partition`. [storage.md](storage.md) |
+| Firmware updates | `CONFIG_DASHIO_DATA_OTA` | Through the Dash server, with MCUboot: build with `--sysbuild`. `CONFIG_DASHIO_OTA_MODEL_ID` names the hardware the firmware is for |
+| Tables, charts | `CONFIG_DASHIO_TABLE`, `CONFIG_DASHIO_CHART` | [controls.md](controls.md#tables) |
+| Status LEDs | `CONFIG_DASHIO_BLE_LED`, `_TCP_LED`, `_MQTT_LED` | On by default when the board's devicetree has the `ble-led`, `tcp-led` or `mqtt-led` alias: lit while connected, flicking with traffic |
+| Layouts | `CONFIG_DASHIO_CFG_FILE_COLUMN_1` (on), `_2`, `_3` | [layouts.md](layouts.md) |
+
+The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware).
+
+### Logging
+
+The library logs nothing by default. Each part has a level, from 0 (off) to 4 (debug): `CONFIG_DASHIO_LOG_LEVEL` (the core), `_BLE_LOG_LEVEL`, `_NETWORK_LOG_LEVEL`, `_TCP_LOG_LEVEL`, `_MQTT_LOG_LEVEL`, `_DATA_LOG_LEVEL` (OTA and layouts) and `_RX_MSG_PARSER_LOG_LEVEL`. Level 2 shows warnings, which is a good setting to ship with; 3 shows connections and what the device is doing.
+
+## Sizing
+
+| Kconfig | Default | What it sizes |
+|---|---|---|
+| `CONFIG_DASHIO_MAX_NUMBER_CONTROLS` | 30 | Control states the library keeps. A Knob, Slider or TextBox with both its parts set uses two |
+| `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | 1024 | The longest message sent |
+| `CONFIG_DASHIO_TX_POOL_SIZE`, `CONFIG_DASHIO_TX_BUF_COUNT` | 8192, 16 | Messages waiting to be sent. When it's full, a send waits up to 500 ms, then fails |
+| `CONFIG_DASHIO_RX_BUF_COUNT` | 2 | Messages being received at once, 1 KB each (more with OTA) |
+| `CONFIG_DASHIO_RX_STRINGS_SIZE` | 256 (320 with BLE security) | Text in each received message waiting for the connection manager |
+| `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
+| `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
+| `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 24576 | The TLS heap for the Dash server connection |
+| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
+
+**Handlers run on the connection manager thread**, so if yours use a lot of stack (large local buffers, `printf` of floats), raise `CONFIG_DASHIO_DCM_STACK_SIZE`.
+
+## What it costs
+
+Measured by building `samples/ble_controls` with each feature added, on Zephyr `main` (ESP32-S3) and nRF Connect SDK v3.4.1 (nRF52840), with the default sizes. "Total" is the change in the whole image's RAM, including the Zephyr subsystems the feature brings in. "Library" is the library's own share.
+
+**ESP32-S3**, internal RAM (`dram0_0_seg`), without PSRAM:
+
+| Build | Total | Change | Library |
+|---|---|---|---|
+| BLE | 191 KB | | 37 KB |
+| BLE + BLE security (S1) | 194 KB | +3 KB | +2.5 KB |
+| BLE + WiFi + TCP | 319 KB | +128 KB | +8.5 KB |
+| BLE + WiFi + MQTT, settings from the app | 341 KB | +150 KB | +12 KB |
+| ... + BLE security S1 and S2 | 344 KB | +3 KB | +2.7 KB |
+| ... + TCP | 356 KB | +15 KB | +8 KB |
+| ... + storage manager | 372 KB | +31 KB | +31 KB |
+| Tables and charts | | +0 | +0, plus each table or chart you declare |
+
+The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the 24 KB TLS heap. On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
+
+**With PSRAM** (`CONFIG_ESP_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
+
+### Where the library's RAM goes
+
+In the BLE build, the library's 37 KB is:
+
+| | Size | Kconfig |
+|---|---|---|
+| Control states | 13 KB | Fixed for now: 22 states of up to 100 bytes, 11 of up to `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` |
+| Messages waiting to be sent | 8 KB | `CONFIG_DASHIO_TX_POOL_SIZE` |
+| Connection manager stack, and its queue of received messages | 5.5 KB | `CONFIG_DASHIO_DCM_STACK_SIZE`, `CONFIG_DASHIO_RX_STRINGS_SIZE` |
+| Messages being received | 2 KB | `CONFIG_DASHIO_RX_BUF_COUNT` |
+| BLE thread stack | 2 KB | `CONFIG_DASHIO_BLE_STACK_SIZE` |
+| Layout and data transfer buffers | 2.5 KB | `CONFIG_DASHIO_TX_CHUNK_SIZE`, the rest fixed |
+
+With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storage manager's line registry is 17 KB with the default 6 time graphs of 6 lines.
+
+### Cutting RAM
+
+- Leave out what you don't use: TCP alongside MQTT, the storage manager, BLE security.
+- On an ESP32 with PSRAM, turn on `CONFIG_ESP_SPIRAM`.
+- Size the storage manager's registry to your time graphs: `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` and `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH`.
+- Lower `CONFIG_DASHIO_TX_POOL_SIZE` if you send few messages at once (keep it above `CONFIG_DASHIO_TX_CHUNK_SIZE` + 256, and above 4352 with the storage manager; the build checks).
+- Lower `CONFIG_DASHIO_MAX_NUMBER_CONTROLS` to the controls you have.
+- Measure the stacks before cutting them: `CONFIG_THREAD_ANALYZER` reports each thread's use. The defaults were measured on an ESP32-S3, with a margin.

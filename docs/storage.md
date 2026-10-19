@@ -1,0 +1,81 @@
+# Storing history
+
+A time graph in the Dash app shows the history of its lines, not only the points sent while the app was open. The history comes from the Dash server. With the **storage manager**, the device keeps its time graph values and event log entries in flash and uploads them to the Dash server, so the history has no gaps, even across times when the device was offline.
+
+It needs `CONFIG_DASHIO_MQTT` (the Dash server) and a flash partition for the data.
+
+## Enabling it
+
+```KConfig
+CONFIG_DASHIO_STORAGE_MANAGER=y
+```
+
+The board's devicetree must have a partition labelled `dsm_data_partition`. Most boards don't, so add one in an overlay, from free flash or by shrinking another partition. For example, 700 KB on an ESP32-S3 with 4 MB of flash, on Zephyr `main`:
+
+```dts
+&flash0 {
+	partitions {
+		dsm_data_partition: partition@309000 {
+			compatible = "zephyr,mapped-partition";
+			label = "DSM_DATA";
+			reg = <0x00309000 0x000AF000>;
+		};
+	};
+};
+```
+
+(On nRF Connect SDK v3.4 the partitions are still `fixed-partitions`, without the per-partition `compatible`.) The data is a ring: when it's full, the oldest entries make way for new ones. Each stored value takes roughly 64 bytes of flash, so 700 KB holds about 11,000 values: for one line stored every 30 s, about 4 days. Up to 32,767 entries are kept, whatever the partition's size. Once uploaded, the history is kept by the Dash server, so the partition only needs to cover the time the device might be offline.
+
+## Using it
+
+Register what's stored at startup, after `dashio_init()`, then store each value as you send it:
+
+```c
+dashio_init("TempLog", "Temperature");
+dashio_store_add_time_graph_line("TG1", "TEMP", "Temperature", "LINE", "red", 'L');
+dashio_store_add_log("LOG1");
+
+/* Each reading */
+dashio_send_time_graph_line("TG1", "TEMP", "Temperature", DASHIO_COLOR_RED, 'L', t); /* Live */
+dashio_store_time_graph_float("TG1", "TEMP", t);                                    /* History */
+
+/* An event */
+char *lines[] = {"Pump started", "Tank at 40%"};
+
+dashio_store_event_log("LOG1", "green", lines, ARRAY_SIZE(lines));
+```
+
+| Function | |
+|---|---|
+| `dashio_store_add_time_graph_line(control_id, line_id, name, type, color, axis)` | Registers a time graph line. `type` is the line type as text (`"LINE"`, `"BAR"`, `"BOOL"`...), `color` a colour name (`"red"`) or `""`, `axis` `'L'` or `'R'` |
+| `dashio_store_add_log(control_id)` | Registers an event log |
+| `dashio_store_time_graph_float(control_id, line_id, value)` | Stores a value, stamped with the current time |
+| `dashio_store_time_graph_bool(control_id, line_id, value)` | Stores a value for a `BOOL` line |
+| `dashio_store_time_graph_array(control_id, line_id, values)` | Stores several values at once, as text, e.g. `"[1,2,3]"` |
+| `dashio_store_event_log(control_id, color, lines, num_lines)` | Stores an event log entry of up to 3 lines of text |
+
+The `dashio_store_*()` functions return false if the value wasn't stored, most often because the clock isn't set yet. Entries are queued for the storage manager's thread, which writes them to flash; a call waits up to 2 s if the queue is full.
+
+## How it works
+
+1. When MQTT connects, the device tells the Dash server which time graphs and event logs it stores (`STE`), and asks it for the time (`CLK`).
+2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a reboot, nothing is stored until the device has connected to the server again.
+3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored.
+4. The Dash app gets the history from the server.
+
+If the connection drops, values are still stored, and the device uploads what the server is missing when it reconnects.
+
+## Sizing and cost
+
+| Kconfig | Default | |
+|---|---|---|
+| `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` | 6 | Time graphs with stored lines |
+| `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH` | 6 | Stored lines in each |
+| `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored entry, in bytes (an array, or an event log entry) |
+| `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
+
+One event log can be stored. The RAM it uses is mostly the line registry, which grows with the two maximums: lower them to what your application needs. See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
+
+`dashio_factory_reset()` erases the stored data along with the settings.
+
+[samples/mqtt_history](../samples/mqtt_history) stores a temperature with `storage.conf`.

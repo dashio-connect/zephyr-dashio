@@ -28,7 +28,7 @@
 
 #define BT_DASH_SERVICE_UUID_VAL                                                                   \
 	BT_UUID_128_ENCODE(0x4fafc201, 0x1fb5, 0x459e, 0x8fcc, 0xc5c9c331914b)
-/* beb5483e-36e1-4688-b7f5-ea07361b26a8, as DashIO's other libraries */
+/* beb5483e-36e1-4688-b7f5-ea07361b26a8, as the other DashIO libraries, e.g. arduino-dashioESP */
 #define BT_DASH_CHAR_UUID_VAL                                                                      \
 	BT_UUID_128_ENCODE(0xbeb5483e, 0x36e1, 0x4688, 0xb7f5, 0xea07361b26a8)
 

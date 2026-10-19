@@ -66,7 +66,7 @@ CASES = [
     ("\tDEV1\tBTGP\tG1\n", [msg("BTGP", "G1")]),
     ("\tDEV1\tPROV\n", [msg("PROV", "PROV")]),  # Provisioning menu opened: its "control ID" is PROV
     ("\tDEV1\tRST\n", [msg("RST")]),
-    ("\tDEV1\tRST\tFRST\n", [msg("FRST")]),  # A factory reset, as the app asks for it
+    ("\tDEV1\tRST\tFRST\n", [msg("FRST")]),  # A factory reset, as the Dash app asks for it
     ("\tDEV1\tC64\tR1\t8\n", [msg("C64", req="R1", width=8)]),
     ("\tDEV1\tCFG\tR1\n", [msg("CFG", req="R1", width=0)]),
     (f"\tDEV1\tTGRPH\tTG1\tR1\t{T}Z\n", [msg("TGRPH", "TG1", req="R1", time=epoch(T))]),

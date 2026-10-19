@@ -1,0 +1,140 @@
+# Layouts
+
+A **layout** tells the Dash app how to show your device: its DeviceViews (screens), where each control goes, and how each looks. Your code creates the controls and their values (see [api.md](api.md)); the layout arranges them. Without a layout the app has nothing to show.
+
+## How layouts work
+
+- A layout is JSON, compressed and base64 encoded into a string called **CFG64**.
+- The Dash app reports its screen size in **columns**: 1 for phones, 2 for fold out phones, 3 for tablets. A device can have one layout for each.
+- The app is sent the layout for its column count. If there isn't one, it gets the largest layout with fewer columns, or failing that the smallest. A device with only a 1 column layout shows it everywhere, which is fine for most products.
+- Each layout has a revision, **cfgRev**. The device reports it in WHO, and the app downloads the layout again only when it changes. **Increase cfgRev every time you change a layout.**
+- Layouts are built into the firmware. The device can't receive a layout from the app, so changing one means rebuilding and reflashing.
+
+## Adding layouts to an application
+
+Put each layout in your application directory (next to `prj.conf`) as `config_1.c64`, `config_2.c64` and `config_3.c64`, and turn on the ones you have:
+
+```KConfig
+CONFIG_DASHIO_CFG_FILE_COLUMN_1=y   # config_1.c64, on by default
+CONFIG_DASHIO_CFG_FILE_COLUMN_2=y   # config_2.c64
+CONFIG_DASHIO_CFG_FILE_COLUMN_3=y   # config_3.c64
+```
+
+Each file holds the CFG64 string as a C string literal, the form python-dashio's `c64_encode -f C` writes:
+
+```c
+"5VnbbqNIEP0VxLM3C9g4yb4ZYztRsPECuUhRNMJ2224F0xbgibOj+fftai5uoPFFM6ORdhUpwkVfqs6p"
+"qq5qvsnmvSP/Jb1+kxOcBIg+yj3JxBGaJ5iE0pyESUQCuSXJWyrDMRXSMRr9vQtxEsP4cAOv4+QznW4O"
+...
+```
+
+At build time the library reads each layout's cfgRev for WHO, and works out which controls are in Menus, ButtonGroups and the provisioning menu (see below). You don't set the revision anywhere else: the old `CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION` options are ignored, and the build warns if one is set and differs from its layout.
+
+## Making a layout
+
+### 1. Prototype with python-dashio on your computer
+
+The quickest way to design a layout is to run a stand-in for your device on your computer with [python-dashio](https://github.com/dashio-connect/python-dashio), arrange its controls in the Dash app, and export the result. You can try ideas in seconds without flashing anything, and the layout you export works unchanged on the Zephyr device, as long as the controls have the same types and IDs.
+
+```sh
+pip install dashio
+```
+
+```python
+# prototype.py: the same controls, with the same IDs, as the Zephyr app
+import time
+import dashio
+
+device = dashio.Device("ESPDev", "proto1", "Prototype")
+dashio.TCPConnection().add_device(device)   # The Dash app finds it on the local network
+
+view = dashio.DeviceView("main", "Main")
+knob = dashio.Knob("KNB", "Knob", control_position=dashio.ControlPosition(0.2, 0.1, 0.6, 0.3))
+dial = dashio.Dial("DIAL1", "Dial", control_position=dashio.ControlPosition(0.2, 0.5, 0.6, 0.3))
+for control in (view, knob, dial):
+    device.add_control(control)
+view.add_control(knob)
+view.add_control(dial)
+
+knob.add_receive_message_callback(lambda msg: setattr(dial, "dial_value", float(msg[3])))
+
+while True:
+    time.sleep(1)
+```
+
+Then:
+
+1. Run it, and add the device in the Dash app (it appears over TCP on your local network).
+2. Arrange and style the controls in the app.
+3. Export the layout from the app. You get the CFG64 string.
+4. Save it as `config_1.c64` in your Zephyr application, as a C string (`c64_encode -f C`, below, or quote it by hand), and rebuild.
+
+The prototype can also connect through the Dash server (`dashio.DashConnection`). Python-dashio's BLE connection only works on Linux.
+
+### 2. Generate the layout in Python
+
+To keep layouts in version control as code, build them with python-dashio's `generate_cfg64()` from controls with positions, and write the files directly:
+
+```python
+import dashio
+
+view = dashio.DeviceView("main", "Main")
+knob = dashio.Knob("KNB", "Knob", control_position=dashio.ControlPosition(0.2, 0.1, 0.6, 0.3))
+view.add_control(knob)
+
+cfg = dashio.decode_cfg64(dashio.generate_cfg64(view, knob, cfg_rev=2))
+cfg["CFG"]["deviceSetup"] = "BLE,MQTT,NAME,WIFI,DASH"  # What the firmware offers: see below
+with open("config_1.c64", "w") as f:
+    f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+```
+
+`generate_cfg64()` leaves `deviceSetup` empty, so set it as above, or the app offers none of the device's settings.
+
+Make a layout for each column count by creating the controls again with that layout's positions and the same IDs. See python-dashio's [layout documentation](https://github.com/dashio-connect/python-dashio/blob/master/Documents/Documentation.md#layouts).
+
+### 3. Inspect and edit with the command line utilities
+
+python-dashio installs:
+
+| Command | What it does |
+|---|---|
+| `c64_decode -p config_1.c64` | Decode a layout to JSON and print it (without `-p` it writes `config_1.json`) |
+| `c64_encode layout.json -f C -o config_1.c64` | Encode JSON back into a layout, as a C string |
+
+A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename a control, or change `deviceSetup`), and encoded again.
+
+## What a layout must agree on with your firmware
+
+**Control types and IDs.** The app sends a control's messages using the type and ID in the layout, and your handlers are registered by type and ID, so they must match exactly (`"KNB"` is not `"Knb"`). Control IDs are at most 8 characters.
+
+**The settings the app offers.** The layout's `CFG.deviceSetup` lists the device's connections and the settings the Dash app may change, e.g. `BLE,MQTT,NAME,WIFI,DASH,RST`. The device sends the layout as it is, so turn on the matching options in Kconfig, or remove them from `deviceSetup`:
+
+| deviceSetup | Means | Kconfig |
+|---|---|---|
+| `BLE`, `TCP`, `MQTT` | The device's connections | `CONFIG_DASHIO_BLE`, `CONFIG_DASHIO_TCP`, `CONFIG_DASHIO_MQTT` |
+| `NAME` | The app can rename the device | `CONFIG_DASHIO_APP_SET_NAME` |
+| `WIFI` | The app can set the WiFi credentials | `CONFIG_DASHIO_APP_SET_WIFI` |
+| `DASH` | The app can set the Dash server login | `CONFIG_DASHIO_APP_SET_DASH_LOGIN` |
+| `RST` | The app can restart the device | `CONFIG_DASHIO_APP_RESET` |
+| `FRST` | The app can factory reset it | `CONFIG_DASHIO_APP_FACTORY_RESET` |
+| `OTA` | Firmware updates through the Dash server | `CONFIG_DASHIO_DATA_OTA` |
+| `C64DU` | The device sends its layout in parts | Always, in this library: keep it |
+| `CLK`, `SAF` | Clock from, and store and forward on, the Dash server | Keep them as python-dashio or the app sets them |
+
+In python-dashio, `deviceSetup` comes from the connections and callbacks you set up, e.g. `device.set_wifi_callback()` adds `WIFI`. So set up the prototype with the same features as the firmware.
+
+## Menus, ButtonGroups and the provisioning menu
+
+**Menus and ButtonGroups** hold controls in the layout (each child's `parentID` is the Menu or ButtonGroup). When the app opens one, it asks the device for its controls' values, and the library replies with them. Controls that are only ever inside Menus or ButtonGroups are left out of the device's status reply, as the app only needs them when one is opened.
+
+**The provisioning menu** is the device's settings screen in the Dash app. It holds Menus whose `parentID` is `PROV`, and the settings controls go inside those Menus. When the app opens it, the device replies with the values of all those controls. In python-dashio, create the Menu with `menu.parent_id = "PROV"`.
+
+For both, give each control a value with `dashio_init_*()` and handle changes as usual; the library works out the rest from the layout at build time. Only controls with a value are sent: tables, charts and time graphs inside a Menu aren't.
+
+## Checklist
+
+- [ ] The layout files are in the application directory, and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
+- [ ] Every control in the layout has the same type and ID in the firmware.
+- [ ] `deviceSetup` matches the Kconfig options.
+- [ ] `cfgRev` went up when the layout changed (or the app keeps showing the old one).
+- [ ] After changing BLE security or the layout a lot, delete the device in the app and add it again if it doesn't pick up the change.

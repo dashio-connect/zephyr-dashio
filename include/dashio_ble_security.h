@@ -6,7 +6,7 @@
 
 /**
  * @file dashio_ble_security.h
- * @brief DashIO BLE session security (responder side), compatible with DashIO's other libraries.
+ * @brief DashIO BLE session security (responder side), compatible with the Dash app.
  *
  * Handshake (app = initiator, device = responder):
  *   app -> \t<id>\tCONNECT\t<nonceI_b64>\t<pubI_b64>\n

@@ -494,6 +494,9 @@ int dashio_send_announce(const char *message);
 
 extern dashio_device_t dashio_device;
 
+/* Earlier clock readings mean the clock hasn't been set: 2023-11-14 */
+#define DASHIO_VALID_TIME 1700000000
+
 /* Erase a flash partition, e.g. PARTITION_ID(storage_partition) */
 int erase_nvs_partition(int partition_id);
 

@@ -1,6 +1,6 @@
 # BLE session security (S1 and S2)
 
-This library implements the **device (responder) side** of the DashIO BLE security protocol, compatible with DashIO's other libraries. The protocol itself is specified in DashIO's BLE security specification: message formats, key derivation, the `ENC` format, test vectors and known weaknesses. This page covers what is specific to this library.
+This library implements the **device (responder) side** of the DashIO BLE security protocol that the Dash app uses: a key exchange when a phone connects, then encrypted messages. This page covers how to enable it, how it behaves, and how S2 keys work.
 
 ## Enabling it
 
@@ -13,7 +13,7 @@ CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs MQTT, and an app that supp
 
 Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
 
-- `WHO` ends with `\tS1` (or `\tS2`) on every connection, as in DashIO's other libraries.
+- `WHO` ends with `\tS1` (or `\tS2`) on every connection.
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake: `CONNECT` with the app's nonce and public key, then `SEC TAG`. Everything else, including `CFG` and control messages, is dropped. A plain `CONNECT` (no nonce and key) is answered with `SEC TAG FAIL`.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
 - `NAME`, `WIFI`, `DASHIO` and `TCP` messages go to BLE encrypted, separately for each authenticated connection. A connection that hasn't authenticated doesn't get them. The application doesn't change.
@@ -74,16 +74,16 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 | `src/dashio_msg_formatters.c` | The security level in `WHO`. |
 | `src/ble/dashio_ble_keys.c`, `include/dashio_ble_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
 
-## Differences from DashIO's other libraries
+## Behaviour details
 
-None change the wire protocol:
+None of these change the protocol:
 
 - **Nothing falls back to plain text.** A private message that can't be encrypted (for example over 200 bytes) isn't sent, and a warning is logged.
 - **Secrets stay out of the log.** Decrypted messages are logged by control type only.
-- **Internal errors reply `FAIL`.** If the key exchange fails inside the device, it replies `SEC TAG FAIL`; the other libraries send nothing. The app already handles `FAIL`.
+- **Internal errors reply `FAIL`.** If the key exchange fails inside the device, it replies `SEC TAG FAIL`, which the app handles.
 - **PSA Crypto** instead of Mbed TLS's legacy API. Keys are imported for each operation and destroyed straight away, so no PSA key slots are held between messages.
 
-As in DashIO's other libraries, other messages from the device (control values, `STATUS`, `CFG` replies) go in plain text to every connection, and the device doesn't send a confirmation tag of its own.
+Other messages from the device (control values, `STATUS`, `CFG` replies) go in plain text to every connection, and the device doesn't send a confirmation tag of its own.
 
 ## Testing
 
