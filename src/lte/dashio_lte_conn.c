@@ -1,0 +1,282 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * The Dash server connection through an LTE modem (CONFIG_DASHIO_LTE), which runs MQTT and TLS
+ * itself (src/dashio_modem, from DashIO's earlier embedded library). It implements dashio_mqtt_conn.h, as the
+ * MQTT client does over WiFi, so the rest of the library uses the one Dash server connection
+ * either way: the same connection (DASHIO_MQTT_CONN), topics and events.
+ *
+ * The modem driver sends ONLINE and the WHO announce when it connects, and has OFFLINE as its
+ * will; the library sends the rest (STE, CLK, the storage manager's uploads).
+ */
+
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/zbus/zbus.h>
+
+#include <dashio.h>
+#include <dashio_internals.h>
+#include <dashio_led.h>
+#include <dashio_modem.h>
+#include <dashio_modem_common.h>
+#include <dashio_mqtt_conn.h>
+
+LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
+
+#define LTE_TX_STACK_SIZE 2048
+#define LTE_TX_PRIORITY   5
+
+DASHIO_TX_QUEUE_DEFINE(lte_tx_queue, DASHIO_MQTT_CONN_BIT);
+
+/* The modem driver keeps a pointer to the config, and reads it each time it starts */
+static char username[DASHIO_MODEM_USERNAME_MAX_LEN];
+static char password[DASHIO_MODEM_PASSWORD_MAX_LEN];
+static char apn[DASHIO_MODEM_APN_MAX_LEN];
+static char plmn[16];
+static dashio_modem_config_t modem_config = {
+	.username = username,
+	.password = password,
+	.apn = apn,
+	.network = plmn,
+	.gnss_mode = DASHIO_LTS_GNSS_DISABLED,
+	.auto_shutdown = false,
+	.send_on_offline = true, // ONLINE, and OFFLINE before stopping
+};
+
+static K_MUTEX_DEFINE(lte_lock);
+static bool lte_wanted = true; // dashio_mqtt_set_enabled()
+static bool lte_running;       // Started, and not yet powered down
+static bool lte_restart;       // Start again once powered down: new settings
+static atomic_t lte_connected; // MQTT connected through the modem
+static dashio_rx_msg_t lte_event;
+
+/* A message is sent whole: up to the modem's message size, e.g. a storage manager upload */
+static char DASHIO_PSRAM_BSS tx_text[DASHIO_MODEM_MSG_MAX_LEN + 1];
+
+static void load_settings(void)
+{
+	apn[0] = '\0';
+	plmn[0] = '\0';
+	(void)dashio_prov_lte(plmn, sizeof(plmn), apn, sizeof(apn));
+}
+
+/* Start the modem, with the current login and settings. Call with lte_lock held. */
+static void lte_start(void)
+{
+	load_settings();
+	int err = dashio_modem_start();
+
+	if (err) {
+		LOG_ERR("LTE modem not started: %d", err);
+		return;
+	}
+	lte_running = true;
+}
+
+/* Stop the modem; it says OFFLINE first. Call with lte_lock held. */
+static void lte_stop(void)
+{
+	if (lte_running) {
+		dashio_modem_request_stop();
+	}
+}
+
+static void on_mqtt_connect(bool connected, dashio_lte_error_t error)
+{
+	if (connected == (bool)atomic_get(&lte_connected)) {
+		return;
+	}
+	atomic_set(&lte_connected, connected);
+	if (connected) {
+		LOG_INF("Connected to the Dash server over LTE");
+		dashio_led_connected(DASHIO_LED_MQTT);
+	} else {
+		LOG_INF("Disconnected from the Dash server over LTE: %d", error);
+		dashio_led_disconnected(DASHIO_LED_MQTT);
+	}
+	dashio_conn_mqtt_init(&lte_event.dashio_from_connection, DASHIO_MQTT_MSG_NONE);
+	send_event(&lte_event, dashio_device.device_id_hash, DASHIO_EVENT_MQTT,
+		   connected ? DASHIO_MQTT_EVT_CONNECTED : DASHIO_MQTT_EVT_DISCONNECTED);
+}
+
+/* Start again with new settings, once powered down: not from the driver's own callback */
+static void restart_after_powerdown(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (lte_restart && lte_wanted && !lte_running) {
+		lte_restart = false;
+		lte_start();
+	}
+	k_mutex_unlock(&lte_lock);
+}
+
+static K_WORK_DEFINE(restart_work, restart_after_powerdown);
+
+static void on_powerdown(int err)
+{
+	LOG_INF("LTE modem powered down: %d", err);
+	on_mqtt_connect(false, DASHIO_LTE_ERR_NONE);
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	lte_running = false;
+	k_mutex_unlock(&lte_lock);
+	k_work_submit(&restart_work);
+}
+
+static void on_imei(const char *imei)
+{
+	ARG_UNUSED(imei); // Logged by the bridge
+}
+
+static void on_publish(const char *topic, int message_id, int error)
+{
+	ARG_UNUSED(message_id);
+	if (error) {
+		LOG_WRN("LTE publish to %s failed: %d", topic, error);
+	}
+}
+
+/* Settings that need a restart: the next start uses them */
+static void restart(void)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (lte_running) {
+		lte_restart = true;
+		lte_stop();
+	} else if (lte_wanted) {
+		lte_start();
+	}
+	k_mutex_unlock(&lte_lock);
+}
+
+/* A new LTE PLMN or APN from the Dash app: start the modem again with it */
+static void app_event(const struct zbus_channel *chan)
+{
+	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
+
+	if (evt->event == DASHIO_APP_EVT_PROV_SET &&
+	    (evt->value == DASHIO_PROV_LTE_PLMN || evt->value == DASHIO_PROV_LTE_APN)) {
+		LOG_INF("New LTE settings: restarting the modem");
+		restart();
+	}
+}
+
+ZBUS_LISTENER_DEFINE(dashio_lte_listener, app_event);
+ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_lte_listener, 0);
+
+/* Send each outbound message through the modem, to the topic for its type */
+static void lte_tx_thread(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+
+	dashio_tx_queue_start(&lte_tx_queue);
+	while (1) {
+		struct net_buf *buf = dashio_tx_queue_get(&lte_tx_queue, K_FOREVER);
+
+		if (buf == NULL) {
+			continue;
+		}
+		const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
+		dashio_dash_msg_type type = (meta->to.connection == DASHIO_MQTT_CONN)
+						    ? meta->to.connection_id.dash_msg_type
+						    : DASHIO_MQTT_MSG_DATA;
+		size_t len = MIN(buf->len, sizeof(tx_text) - 1);
+
+		memcpy(tx_text, buf->data, len);
+		tx_text[len] = '\0';
+		net_buf_unref(buf);
+		if (!atomic_get(&lte_connected)) {
+			continue; // Dropped while disconnected, as over WiFi
+		}
+		int err;
+
+		switch (type) {
+		case DASHIO_MQTT_MSG_ALARM:
+			err = dashio_modem_send_alarm(tx_text);
+			break;
+		case DASHIO_MQTT_MSG_ANNOUNCE:
+			err = dashio_modem_send_announce(tx_text);
+			break;
+		default:
+			err = dashio_modem_send_message(tx_text, -1);
+			break;
+		}
+		if (err) {
+			LOG_WRN("LTE send failed: %d", err);
+		} else {
+			dashio_led_traffic(DASHIO_LED_MQTT);
+		}
+	}
+}
+
+K_THREAD_DEFINE(dashio_lte_tx, LTE_TX_STACK_SIZE, lte_tx_thread, NULL, NULL, NULL, LTE_TX_PRIORITY,
+		0, 0);
+
+bool mqtt_conn_init(const char *user, const char *pass)
+{
+	snprintk(username, sizeof(username), "%s", user);
+	snprintk(password, sizeof(password), "%s", pass);
+	dashio_modem_set_callbacks(on_mqtt_connect, NULL, NULL, on_powerdown, on_imei, on_publish,
+				   NULL);
+	load_settings();
+	int err = dashio_modem_init(&modem_config, NULL, NULL);
+
+	if (err) {
+		LOG_ERR("LTE modem init failed: %d", err);
+		return false;
+	}
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (lte_wanted) {
+		lte_start();
+	}
+	k_mutex_unlock(&lte_lock);
+	return true;
+}
+
+void dashio_mqtt_network(bool up)
+{
+	ARG_UNUSED(up); // The modem has its own network
+}
+
+int dashio_mqtt_set_enabled(bool enable)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	lte_wanted = enable;
+	if (enable && !lte_running) {
+		lte_start();
+	} else if (!enable) {
+		lte_restart = false;
+		lte_stop();
+	}
+	k_mutex_unlock(&lte_lock);
+	return 0;
+}
+
+int dashio_mqtt_set_login(const char *user, const char *pass)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	snprintk(username, sizeof(username), "%s", user);
+	snprintk(password, sizeof(password), "%s", pass);
+	k_mutex_unlock(&lte_lock);
+	LOG_INF("Reconnecting with the new Dash login");
+	restart();
+	return 0;
+}
+
+bool dashio_mqtt_is_connected(void)
+{
+	return atomic_get(&lte_connected);
+}
+
+int dashio_mqtt_subscribe_topic(const char *topic)
+{
+	ARG_UNUSED(topic);
+	return -ENOTSUP; // The modem subscribes to the device's control topic itself
+}

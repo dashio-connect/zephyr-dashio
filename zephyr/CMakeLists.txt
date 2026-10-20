@@ -34,17 +34,6 @@ if(CONFIG_DASHIO)
         VERBATIM
     )
 
-    # Generate AT response perfect hash lookup table
-    set(AT_RESPONSE_GPERF_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/../src/at_responses.gperf)
-    set(AT_RESPONSE_GPERF_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/at_responses_lookup.h)
-    add_custom_command(
-        OUTPUT ${AT_RESPONSE_GPERF_OUTPUT}
-        COMMAND ${GPERF_EXECUTABLE} --output-file=${AT_RESPONSE_GPERF_OUTPUT} ${AT_RESPONSE_GPERF_INPUT}
-        DEPENDS ${AT_RESPONSE_GPERF_INPUT}
-        COMMENT "Generating AT response lookup table"
-        VERBATIM
-    )
-
     # Generate the table of controls in each Menu and ButtonGroup from the application's layouts,
     # the same config_N.c64 files dashio_tx_msg_manager.c includes
     set(DASHIO_LAYOUTS)
@@ -71,11 +60,9 @@ if(CONFIG_DASHIO)
     # Add generated files as custom targets
     add_custom_target(generate_dashio_layout DEPENDS ${DASHIO_LAYOUT_OUTPUT})
     add_custom_target(generate_dashio_lookup DEPENDS ${DASHIO_GPERF_OUTPUT})
-    add_custom_target(generate_at_response_lookup DEPENDS ${AT_RESPONSE_GPERF_OUTPUT})
 
     # Create a combined target for all generated files
-    add_custom_target(generate_all_lookups DEPENDS generate_dashio_lookup generate_at_response_lookup
-                      generate_dashio_layout)
+    add_custom_target(generate_all_lookups DEPENDS generate_dashio_lookup generate_dashio_layout)
 
     # Make sure the generated files are built before the library
     add_dependencies(dashio generate_all_lookups)
@@ -101,11 +88,38 @@ if(CONFIG_DASHIO)
         ../src/dashio_connection.c
         ../src/dashio_connection_manager.c
         ../src/data_control/dashio_data.c
-        # ../src/dash_lte_7672/dashio_simcom_7672.c
-        # ../src/dash_lte_7672/lte_uart.c
-        # ../src/dash_lte_7672/lte_io.c
-        # ../src/dash_lte_7672/gnss_parser.c
     )
+    if(CONFIG_DASHIO_LTE)
+        # The LTE modem drivers, kept as they are in DashIO's earlier embedded library, and their bridge to
+        # this library. Read src/dashio_modem/dashio_modem.md before changing them.
+        zephyr_library_include_directories(../src/dashio_modem/include)
+        set(DASHIO_AT_TAGS_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/../src/dashio_modem/dashio_at_tags.gperf)
+        set(DASHIO_AT_TAGS_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_at_tags_lookup.c)
+        add_custom_command(
+            OUTPUT ${DASHIO_AT_TAGS_OUTPUT}
+            COMMAND ${GPERF_EXECUTABLE} -t --output-file=${DASHIO_AT_TAGS_OUTPUT} ${DASHIO_AT_TAGS_INPUT}
+            DEPENDS ${DASHIO_AT_TAGS_INPUT}
+            COMMENT "Generating the AT response lookup table"
+            VERBATIM
+        )
+        zephyr_library_sources(
+            ${DASHIO_AT_TAGS_OUTPUT}
+            ../src/dashio_modem/dashio_modem_common.c
+            ../src/dashio_modem/dashio_modem.c
+            ../src/dashio_modem/dashio_lte_io.c
+            ../src/dashio_modem/dashio_lte_uart.c
+            ../src/dashio_modem/dashio_gnss_parser.c
+            ../src/dashio_modem/dashio_modem_bridge.c
+            ../src/lte/dashio_lte_conn.c
+        )
+        zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_EG800G_SUPPORT
+            ../src/dashio_modem/dashio_eg800g.c
+            ../src/dashio_modem/dashio_gnss_lc76.c
+        )
+        if(CONFIG_DASHIO_MODEM_SIM7672 OR CONFIG_DASHIO_MODEM_AUTODETECT)
+            zephyr_library_sources(../src/dashio_modem/dashio_sim7672.c)
+        endif()
+    endif()
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
             ../src/dsm/rtc_utils.c

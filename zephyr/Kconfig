@@ -29,13 +29,6 @@ if DASHIO
 			Set log level for DashIO library.
 			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
-	config DASHIO_SIMCOM_LTE_LOG_LEVEL
-		int "DashIO SIMCOM_LTE log level"
-		default 0
-		help
-			Set log level for DashIO BLE connection library.
-			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
-
 	config DASHIO_RX_MSG_PARSER_LOG_LEVEL
 		int "DashIO rx_msg_parser log level"
 		default 0
@@ -159,14 +152,14 @@ if DASHIO
 			client is connected, and flicks it for each message sent or received.
 
 	config DASHIO_MQTT_LED
-		bool "Show the MQTT connection and traffic on the board's mqtt-led"
+		bool "Show the Dash server connection and traffic on the board's mqtt-led or dash-led"
 		default y
-		depends on DASHIO_MQTT && $(dt_alias_enabled,mqtt-led)
+		depends on DASHIO_DASH_SERVER && ($(dt_alias_enabled,mqtt-led) || $(dt_alias_enabled,dash-led))
 		select GPIO
 		help
-			Lights the LED the board's devicetree calls mqtt-led while connected
-			to the Dash MQTT server, and flicks it for each message sent or
-			received.
+			Lights the LED the board's devicetree calls mqtt-led (or dash-led)
+			while connected to the Dash server, over WiFi or LTE, and flicks it
+			for each message sent or received.
 
 	config DASHIO_LEDS
 		bool
@@ -333,15 +326,16 @@ if DASHIO
 			help
 				A model id uniquely identifies this hardware for firmware updates.
 
-		config DASHIO_OTA_CHUNK_SIZE
-			int "Chunk size for OTA data transfers"
-			default 4096
-			depends on DASHIO_DATA_OTA
-			help
-				Set the OTA transmission chunk size.
-				default 8192, set larger for faster OTA transfers,
-				set lower if memory constrained.
 	endif
+
+	config DASHIO_OTA_CHUNK_SIZE
+		int "Chunk size for OTA data transfers"
+		default 4096
+		depends on DASHIO_DATA_OTA || DASHIO_LTE # The LTE modem's receive buffer holds one
+		help
+			Set the OTA transmission chunk size.
+			default 8192, set larger for faster OTA transfers,
+			set lower if memory constrained.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"
@@ -425,7 +419,7 @@ if DASHIO
 		config DASHIO_BLE_SECURITY_S2
 			bool "S2: per-device BLE keys rotated through the Dash server"
 			depends on DASHIO_BLE_SECURITY
-			depends on DASHIO_MQTT
+			depends on DASHIO_DASH_SERVER
 			help
 				The device generates a random key, sends it to the Dash server
 				(SEC KEY on the MQTT announce topic) and switches to it once the
@@ -689,44 +683,142 @@ if DASHIO
 				handshake with the Dash server allocates from it. In PSRAM on an
 				ESP32 with CONFIG_DASHIO_BUFFERS_IN_PSRAM.
 
-		config DASHIO_SERVER_STORE_COUNT
-			int "Controls whose history the Dash server keeps"
-			default 16
-			help
-				The Time Graphs, Event Logs and Maps dashio_storage_enable() (and
-				the storage manager) can ask the Dash server to keep, each with an
-				STE message when MQTT connects. 9 bytes each.
-
-		config DASHIO_MQTT_APP_TIMEOUT
-			int "Seconds a Dash app counts as watching over MQTT"
-			default 120
-			range 0 86400
-			help
-				A Dash app open on the device sends CONNECT through the Dash
-				server about once a minute. A CONNECT or WHO over MQTT marks an
-				app as watching for this many seconds. While none is, control
-				updates sent to all connections aren't published to MQTT;
-				replies, time graphs, event logs, map points, alarms and the
-				storage manager's messages still are. 0 always publishes them.
-
-		config DASHIO_DASH_USERNAME
-			string "Dash server username"
-			default ""
-			help
-				Dash MQTT username.
-
-		config DASHIO_DASH_PASSWORD
-			string "Dash server password"
-			default ""
-			help
-				Dash MQTT password.
-
 	endif # DASHIO_MQTT
+
+	config DASHIO_LTE
+		bool "Connect to the Dash server through an LTE modem"
+		depends on !DASHIO_MQTT
+		depends on $(dt_nodelabel_enabled,uart0) && $(dt_nodelabel_enabled,lte_io)
+		select SERIAL
+		select UART_INTERRUPT_DRIVEN # dashio_lte_uart.c, for either modem
+		select GPIO
+		help
+			The Dash server connection through a SIMCom SIM7672 or Quectel
+			EG800G LTE modem, which runs MQTT and TLS itself (the drivers from
+			DashIO's earlier embedded library). Instead of CONFIG_DASHIO_MQTT: one connection
+			to the Dash server. The modem is on the uart0 node label, its power
+			and ID lines on the lte_io GPIO expander. The LTE PLMN and APN come
+			from CONFIG_DASHIO_APP_SET_LTE's settings.
+
+	if DASHIO_LTE
+
+		choice DASHIO_MODEM_MODULE
+			prompt "LTE modem module"
+			default DASHIO_MODEM_SIM7672
+			optional
+			help
+				The LTE modem fitted to the board. On PCBs with module ID pins
+				(P5/P6/P7), choose DASHIO_MODEM_AUTODETECT instead.
+
+		config DASHIO_MODEM_SIM7672
+			bool "SIMCom SIM7672"
+			help
+				MQTT via AT+CMQTT*, GNSS via AT+CGNSS*.
+
+		config DASHIO_MODEM_EG800G
+			bool "Quectel EG800G"
+			help
+				MQTT via AT+QMT*, GNSS from an LC76G on its own UART (the gnss
+				node label).
+
+		endchoice
+
+		config DASHIO_MODEM_AUTODETECT
+			bool "Runtime module autodetect via P5/P6/P7"
+			depends on !DASHIO_MODEM_SIM7672 && !DASHIO_MODEM_EG800G
+			help
+				Read the module ID from GPIO expander pins P5/P6/P7 at runtime,
+				for PCBs that hard-wire these pins per module type.
+
+		config DASHIO_MODEM_HAS_ANY_DRIVER
+			bool
+			default y if DASHIO_MODEM_SIM7672 || DASHIO_MODEM_EG800G || DASHIO_MODEM_AUTODETECT
+
+		config DASHIO_MODEM_EG800G_SUPPORT
+			bool
+			default y if DASHIO_MODEM_EG800G || DASHIO_MODEM_AUTODETECT
+			select GNSS
+			select GNSS_QUECTEL_LCX6G
+			select PM_DEVICE
+			select UART_INTERRUPT_DRIVEN
+
+		config DASHIO_MODEM_MAX_DASH_STORES
+			int
+			default 1 # The library sends STE itself (dashio_storage_enable())
+
+		config DASHIO_SIM7672_STACK_SIZE
+			int "Stack size for the SIM7672 thread"
+			default 8192
+
+		config DASHIO_EG800G_STACK_SIZE
+			int "Stack size for the EG800G thread"
+			default 8192
+
+		config DASHIO_MODEM_LOG_LEVEL
+			int "DashIO modem log level"
+			default 0
+			range 0 4
+			help
+				Log level for the modem drivers.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+	endif # DASHIO_LTE
+
+	if DASHIO_MODEM_EG800G_SUPPORT
+	config GNSS_QUECTEL_LCX6G_UART_RX_BUF_SIZE
+		default 512
+
+	config GNSS_QUECTEL_LCX6G_UART_TX_BUF_SIZE
+		default 128
+	endif
+
+	config DASHIO_DASH_SERVER
+		bool
+		default y if DASHIO_MQTT || DASHIO_LTE
+		help
+			A connection to the Dash server, over WiFi (DASHIO_MQTT) or LTE
+			(DASHIO_LTE).
+
+	if DASHIO_DASH_SERVER
+
+	config DASHIO_SERVER_STORE_COUNT
+		int "Controls whose history the Dash server keeps"
+		default 16
+		help
+			The Time Graphs, Event Logs and Maps dashio_storage_enable() (and
+			the storage manager) can ask the Dash server to keep, each with an
+			STE message when MQTT connects. 9 bytes each.
+
+	config DASHIO_MQTT_APP_TIMEOUT
+		int "Seconds a Dash app counts as watching over MQTT"
+		default 120
+		range 0 86400
+		help
+			A Dash app open on the device sends CONNECT through the Dash
+			server about once a minute. A CONNECT or WHO over MQTT marks an
+			app as watching for this many seconds. While none is, control
+			updates sent to all connections aren't published to MQTT;
+			replies, time graphs, event logs, map points, alarms and the
+			storage manager's messages still are. 0 always publishes them.
+
+	config DASHIO_DASH_USERNAME
+		string "Dash server username"
+		default ""
+		help
+			Dash MQTT username.
+
+	config DASHIO_DASH_PASSWORD
+		string "Dash server password"
+		default ""
+		help
+			Dash MQTT password.
+
+	endif # DASHIO_DASH_SERVER
 
 	config DASHIO_STORAGE_MANAGER
 		bool "Store time graph and event log data for the Dash server"
 		default n
-		depends on DASHIO_MQTT
+		depends on DASHIO_DASH_SERVER
 		select ZCBOR
 		select POLL
 		select REBOOT

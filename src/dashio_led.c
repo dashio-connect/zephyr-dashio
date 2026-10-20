@@ -42,8 +42,10 @@ static struct status_led leds[DASHIO_LED_COUNT] = {
 #if IS_ENABLED(CONFIG_DASHIO_TCP_LED)
 	[DASHIO_LED_TCP] = STATUS_LED(tcp_led),
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_MQTT_LED)
+#if IS_ENABLED(CONFIG_DASHIO_MQTT_LED) && DT_NODE_EXISTS(DT_ALIAS(mqtt_led))
 	[DASHIO_LED_MQTT] = STATUS_LED(mqtt_led),
+#elif IS_ENABLED(CONFIG_DASHIO_MQTT_LED)
+	[DASHIO_LED_MQTT] = STATUS_LED(dash_led), // Some boards call it dash-led
 #endif
 };
 

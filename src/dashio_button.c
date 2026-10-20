@@ -27,8 +27,8 @@
 
 LOG_MODULE_REGISTER(dashio_button, CONFIG_DASHIO_LOG_LEVEL);
 
-#define BLE_SW            DT_ALIAS(ble_sw)
-#define BLE_SW_CODE       DT_PROP(BLE_SW, zephyr_code)
+#define BLE_SW                DT_ALIAS(ble_sw)
+#define BLE_SW_CODE           DT_PROP(BLE_SW, zephyr_code)
 #define FACTORY_RESET_HOLD_MS 10000
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON)
@@ -140,7 +140,7 @@ static void app_event(const struct zbus_channel *chan)
 		(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 	} else if (evt->event == DASHIO_APP_EVT_PROV_SET && evt->value == DASHIO_PROV_BLE_BUTTON) {
 		if (ble_button_mode()) {
-			/* Turned on, probably over BLE: off once the time is up after disconnecting */
+			/* Probably over BLE: off once the time is up after disconnecting */
 			(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 		} else {
 			(void)k_work_cancel_delayable(&ble_time_up_work);

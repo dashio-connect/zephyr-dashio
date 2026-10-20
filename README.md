@@ -1,8 +1,8 @@
 # zephyr-dashio
 
-A [Zephyr](https://zephyrproject.org) module that connects your device to the **Dash** IoT app, over Bluetooth LE, your local network (TCP) or the Dash server (MQTT). You declare controls in C (knobs, sliders, buttons, dials, text boxes, charts, tables, time graphs...), give them values, and handle what the app sends back. The app shows them in a layout you design in the app itself. There's no app or web code to write.
+A [Zephyr](https://zephyrproject.org) module that connects your device to the **Dash** IoT app, over Bluetooth LE, your local network (TCP) or the Dash server (MQTT over WiFi, or an LTE modem). You declare controls in C (knobs, sliders, buttons, dials, text boxes, charts, tables, time graphs...), give them values, and handle what the app sends back. The app shows them in a layout you design in the app itself. There's no app or web code to write.
 
-- Bluetooth LE, TCP and MQTT, separately or together, with optional BLE session security.
+- Bluetooth LE, TCP and MQTT, separately or together, with optional BLE session security. The Dash server over WiFi, or a SIMCom SIM7672 or Quectel EG800G LTE modem.
 - Provisioning from the app: the device name, WiFi and Dash server login, and your own settings in the app's provisioning menu.
 - History for time graphs and event logs, kept in flash and uploaded to the Dash server.
 - Firmware updates through the Dash server (with MCUboot).

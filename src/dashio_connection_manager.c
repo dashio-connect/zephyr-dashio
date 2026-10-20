@@ -30,8 +30,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
 #include <dashio_tcp_conn.h>
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-#include <dashio_mqtt_conn.h>
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+#include <dashio_mqtt_conn.h> // The Dash server connection, over WiFi or LTE
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 static char dash_username[64];
@@ -39,7 +40,7 @@ static char dash_password[64];
 #endif
 
 static bool mqtt_is_initialized = false;
-#endif
+static void start_mqtt(void);
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
@@ -309,6 +310,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 	}
 #endif
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	start_mqtt(); // The modem connects by itself: there's no network to wait for
+#endif
 	dcm_tid = k_thread_create(&dcm_thread_data, dcm_stack_area,
 				  K_THREAD_STACK_SIZEOF(dcm_stack_area), dcm_task_function, NULL,
 				  NULL, NULL, DCM_PRIORITY, 0, K_NO_WAIT);
@@ -318,7 +322,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 	return ok;
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 /* Connect to the Dash server, once the network is up */
 static void start_mqtt(void)
 {
@@ -363,7 +367,7 @@ static void reply_reset(const dashio_connection_t *to, const char *action)
 }
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 /* The controls whose history the Dash server keeps, announced with STE each time MQTT connects */
 struct server_store {
 	dashio_controls_t type;
@@ -445,7 +449,7 @@ int dashio_storage_enable(dashio_controls_t control_type, const char *control_id
 }
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT) && !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 /* Ask the Dash server for the time: it replies with CLK, which set_clock() takes */
 static void request_clock(void)
 {
@@ -468,7 +472,7 @@ static void set_clock(time_t epoch)
 }
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT) && CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
 /*
  * Whether a Dash app is watching over MQTT: the app sends CONNECT about once a minute while it's
  * open. Until one does, broadcast control updates aren't published to MQTT (see tx_address()).
@@ -621,7 +625,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		if (dashio_set_dash_login(&rx_message->dashio_from_connection,
 					  rx_message->control_data.credentials.credential,
 					  rx_message->control_data.credentials.password) == 0) {
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 			/* Connect to the Dash server with the new login */
 			if (mqtt_is_initialized) {
 				(void)dashio_mqtt_set_login(
@@ -635,13 +639,15 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #endif
 		break;
 	case DASHIO_EVENT_MQTT:
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 		LOG_DBG("DASHIO MQTT EVENT: %d", rx_message->control_data.dashio_event);
 		switch (rx_message->control_data.dashio_event) {
 		case DASHIO_MQTT_EVT_CONNECTED:
 			dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, NULL, 0);
+#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver sends ONLINE and the WHO announce
 			LOG_DBG("Sending announce");
 			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
+#endif
 			send_server_stores(); // STE for the controls the server keeps
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 			/* Asks for the time, then uploads what it stored */
@@ -649,8 +655,8 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #else
 			request_clock();
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
-			dash_sec_keys_on_mqtt_connected(); // Announce a new or unconfirmed BLE key
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2) && !IS_ENABLED(CONFIG_DASHIO_LTE)
+			dash_sec_keys_on_mqtt_connected(); // Announce a new or unconfirmed BLE key (LTE: the driver)
 #endif
 			break;
 		case DASHIO_MQTT_EVT_DISCONNECTED:
@@ -696,7 +702,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 		/* Sets the clock, then asks the Dash server which stored values it wants */
 		dashio_dsm_set_time(rx_message->control_data.dsm_request.from_time);
-#elif IS_ENABLED(CONFIG_DASHIO_MQTT)
+#elif IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 		set_clock(rx_message->control_data.dsm_request.from_time);
 #endif
 		break;
@@ -782,7 +788,7 @@ int dashio_tcp_enable(bool enable)
 
 int dashio_mqtt_enable(bool enable)
 {
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 	return dashio_mqtt_set_enabled(enable);
 #else
 	ARG_UNUSED(enable);
@@ -820,7 +826,7 @@ bool dashio_connected(dashio_connection_type type)
 	case DASHIO_TCP_CONN:
 		return tcp_num_clients() > 0;
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 	case DASHIO_MQTT_CONN:
 		return dashio_mqtt_is_connected();
 #endif

@@ -8,6 +8,7 @@ A temperature (simulated) on a dial and a time graph, which you can see from any
 | `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
 | `prj.conf` | BLE, WiFi, MQTT, settings from the app, and BLE security for the credentials |
 | `storage.conf` | Adds the storage manager |
+| `lte.conf` | The Dash server over an LTE modem instead of WiFi |
 
 ## Build and run
 
@@ -25,6 +26,18 @@ Then, in the Dash app:
 3. The device joins WiFi, connects to the Dash server, and the server sets its clock. From then on you can see it from anywhere.
 
 On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.
+
+## Over LTE
+
+With `lte.conf`, the device reaches the Dash server through an LTE modem (SIMCom SIM7672 or Quectel EG800G) instead of WiFi, on a board with the modem on `uart0` and its power and ID lines on an `lte_io` GPIO expander, e.g. `modbus_gateway_din`:
+
+```sh
+west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/samples/mqtt_history -- \
+  -DSB_CONFIG_BOOTLOADER_MCUBOOT=y -Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n -DEXTRA_CONF_FILE=lte.conf
+west flash
+```
+
+(MCUboot can't use that board's GPIO expander driver, hence `CONFIG_GPIO_PI4IOE5V6408=n` for it.) `lte.conf` chooses the SIM7672: change it for the EG800G. Set the Dash login from the app over Bluetooth as above; the WiFi setting the layout offers does nothing in this build. The modem takes a minute or so to register, then connects to the Dash server itself. The LTE APN and network (PLMN) can be set from the app with `CONFIG_DASHIO_APP_SET_LTE` and `PLMN,APN` in the layout's `deviceSetup`; by default the modem chooses.
 
 ## Storing history
 

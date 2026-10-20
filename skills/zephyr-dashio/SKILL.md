@@ -84,6 +84,12 @@ CONFIG_DASHIO_APP_SET_DASH_LOGIN=y
 CONFIG_DASHIO_APP_SET_NAME=y
 CONFIG_DASHIO_BLE_SECURITY=y          # Encrypts the credentials over BLE
 
+# Or the Dash server through an LTE modem instead of WiFi + MQTT (not both): the modem runs MQTT
+# and TLS; it needs uart0 and an lte_io expander in the devicetree (see samples/mqtt_history/lte.conf)
+# CONFIG_DASHIO_LTE=y
+# CONFIG_DASHIO_MODEM_SIM7672=y       # or _EG800G, or _AUTODETECT
+# CONFIG_DASHIO_APP_SET_LTE=y         # PLMN and APN from the app
+
 # History on the Dash server (needs MQTT and a dsm_data_partition in the devicetree)
 CONFIG_DASHIO_STORAGE_MANAGER=y
 

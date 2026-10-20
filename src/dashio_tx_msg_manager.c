@@ -15,8 +15,8 @@
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
-	!IS_ENABLED(CONFIG_DASHIO_MQTT)
-#error "At least one DashIO transport (BLE, TCP, or MQTT) must be enabled"
+	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+#error "At least one DashIO transport (BLE, TCP, MQTT or LTE) must be enabled"
 #endif
 
 #ifndef CONFIG_DASHIO_MAX_NUMBER_CONTROLS
@@ -346,7 +346,7 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
  */
 static uint32_t tx_all_mask(void)
 {
-	if (IS_ENABLED(CONFIG_DASHIO_MQTT) && !dashio_mqtt_app_active()) {
+	if (IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !dashio_mqtt_app_active()) {
 		return DASHIO_ALL_CONN_BIT & ~DASHIO_MQTT_CONN_BIT;
 	}
 	return DASHIO_ALL_CONN_BIT;
@@ -439,7 +439,7 @@ int dashio_send_message(const char *message, size_t length,
 	return tx_send_copy(message, length, dashio_to_connection);
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 int dashio_send_announce(const char *message)
 {
 	dashio_connection_t conn;
@@ -554,7 +554,7 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 	}
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
 {
 	if (dashio_to_connection == NULL) {
@@ -1477,7 +1477,7 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 							    buf->data, net_buf_tailroom(buf)));
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 int dashio_send_alarm(const char *control_id, const char *header, const char *body)
 {
 	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);

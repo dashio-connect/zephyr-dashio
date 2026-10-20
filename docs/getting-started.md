@@ -126,6 +126,8 @@ CONFIG_DASHIO_BLE_SECURITY=y        # Encrypts those over BLE
 
 The layout's `deviceSetup` must offer the same settings (`BLE,MQTT,NAME,WIFI,DASH`), or the app won't show them: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware). Then, in the app, open the device's settings, enter the WiFi network and your Dash login. The device joins WiFi, connects to the Dash server, and stays connected, reconnecting by itself. [samples/mqtt_history](../samples/mqtt_history) does all of this, with a time graph.
 
+To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf` build in [samples/mqtt_history](../samples/mqtt_history/README.md#over-lte).
+
 ## Where next
 
 - [controls.md](controls.md): every control, its functions, and what its handler receives.

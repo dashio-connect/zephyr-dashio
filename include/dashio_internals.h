@@ -74,7 +74,7 @@ extern "C" {
 #define DASHIO_ALL_CONN_BIT_TCP 0
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 #define DASHIO_ALL_CONN_BIT_MQTT DASHIO_MQTT_CONN_BIT
 #else
 #define DASHIO_ALL_CONN_BIT_MQTT 0
@@ -491,7 +491,7 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 int dashio_send_message(const char *message, size_t length,
 			const dashio_connection_t *dashio_to_connection);
 
-#ifdef CONFIG_DASHIO_MQTT
+#ifdef CONFIG_DASHIO_DASH_SERVER
 /* Send a ready-made message to the Dash server, on MQTT's announce topic */
 int dashio_send_announce(const char *message);
 #endif
@@ -766,7 +766,7 @@ int dashio_store_dash_credentials(const char *username, const char *password);
 int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size);
 #endif
 
-#ifdef CONFIG_DASHIO_MQTT
+#ifdef CONFIG_DASHIO_DASH_SERVER
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection);
 #endif
 
