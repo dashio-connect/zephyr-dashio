@@ -13,7 +13,7 @@ CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs MQTT, and an app that supp
 
 Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
 
-- `WHO` ends with `\tS1` (or `\tS2`) on every connection.
+- `WHO` ends with `\tS1` (or `\tS2`) on every connection. This is how the app learns the security level before the handshake: it sends `WHO` first, and the device's `CONNECT` reply carries only the nonce and public key. Over MQTT, `WHO` also goes to the server on the announce topic; the server reads only its first four fields (device ID, `WHO`, type, name), so the extra field doesn't affect it, and it forwards the whole `WHO` to the app.
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake: `CONNECT` with the app's nonce and public key, then `SEC TAG`. Everything else, including `CFG` and control messages, is dropped. A plain `CONNECT` (no nonce and key) is answered with `SEC TAG FAIL`.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
 - `NAME`, `WIFI`, `DASHIO` and `TCP` replies are sent in **plain text** by default, because the Dash app expects them that way: it times out waiting for an encrypted provisioning reply. `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES=y` encrypts them separately for each authenticated connection, as the protocol specifies; a connection that hasn't authenticated then doesn't get them. Messages from the app can be encrypted either way, and the application doesn't change.
@@ -41,8 +41,8 @@ The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults 
    ```
    \t<deviceID>\tSEC\tKEY\t<key>\n
    ```
-3. When the server has stored the key, it echoes the same message back on `<username>/<deviceID>/control`. If the echoed key matches the pending one, the device promotes it: pending becomes **current**, and the old current becomes **previous**.
-4. If the echo never arrives, the same pending key is sent again on the next connection, including after a reboot. A new key is never generated while one is pending.
+3. The server stores the key and echoes the same message back on `<username>/<deviceID>/control`. If the echoed key matches the pending one, the device promotes it: pending becomes **current**, and the old current becomes **previous**.
+4. If the echo never arrives (for example, an LTE session ends first), the same pending key is sent again on the next connection, including after a reboot. A new key is never generated while one is pending. The server stores and echoes a re-sent key just like a new one, so a lost echo is recovered on the next connection.
 
 Until the first key is confirmed (a new device, or after a factory reset), the device stays at **S1** with the built-in key, so it can still be given its Dash credentials over BLE. Once a key is confirmed, `WHO` reports **S2**.
 
@@ -54,8 +54,8 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 
 - **Key format:** 32 random bytes, standard base64 with padding: a 44-character string.
 - **Password in the key derivation:** the key's **ASCII text**, exactly as sent in `SEC KEY` (44 bytes), not the decoded 32 bytes.
-- **Server:** store the key per device and echo `\t<deviceID>\tSEC\tKEY\t<key>\n` on the device's control topic once it's stored. Keep at least the two most recent keys available to the app.
-- **App:** when `WHO` reports `S2`, fetch the device's latest key from the server and use it for the handshake. On `SEC TAG FAIL`, retry from `CONNECT` with older cached keys. When `WHO` reports `S1`, use `DDK56038471`.
+- **Server:** store the key and echo `\t<deviceID>\tSEC\tKEY\t<key>\n` on the device's control topic once it's stored, every time, including when the same key is sent again. The server keeps only the latest key per device. That's enough, because the device also accepts its previous and pending keys (see above), which covers both a phone with an older cached key and a key the server has stored before its echo reached the device.
+- **App:** read the security level from `WHO`. When it reports `S2`, fetch the device's latest key from the server and use it for the handshake. On `SEC TAG FAIL`, retry from `CONNECT` with older cached keys. When `WHO` reports `S1`, use `DDK56038471`.
 
 ### Clock and storage
 
