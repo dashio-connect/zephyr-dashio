@@ -58,11 +58,110 @@ static dashio_rx_msg_t lte_event;
 /* A message is sent whole: up to the modem's message size, e.g. a storage manager upload */
 static char DASHIO_PSRAM_BSS tx_text[DASHIO_MODEM_MSG_MAX_LEN + 1];
 
+/* The GNSS mode: the app's setting, or else Kconfig's */
+static void load_gnss_settings(void)
+{
+	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS)) {
+		enum dashio_gnss_mode mode;
+		uint32_t interval_s;
+		static const dashio_lte_gnss_mode_t modes[] = {
+			[DASHIO_GNSS_OFF] = DASHIO_LTS_GNSS_DISABLED,
+			[DASHIO_GNSS_ONE_SHOT] = DASHIO_LTS_GNSS_ONE_SHOT,
+			[DASHIO_GNSS_CONTINUOUS] = DASHIO_LTS_GNSS_CONTINUOUS,
+		};
+
+		dashio_prov_gnss(&mode, &interval_s);
+		modem_config.gnss_mode = modes[mode];
+		modem_config.gnss_interval_s = MAX(interval_s, 1);
+	} else {
+		modem_config.gnss_mode = IS_ENABLED(CONFIG_DASHIO_GNSS_MODE_ONE_SHOT)
+						 ? DASHIO_LTS_GNSS_ONE_SHOT
+					 : IS_ENABLED(CONFIG_DASHIO_GNSS_MODE_CONTINUOUS)
+						 ? DASHIO_LTS_GNSS_CONTINUOUS
+						 : DASHIO_LTS_GNSS_DISABLED;
+		modem_config.gnss_interval_s = CONFIG_DASHIO_GNSS_INTERVAL;
+	}
+}
+
 static void load_settings(void)
 {
 	apn[0] = '\0';
 	plmn[0] = '\0';
 	(void)dashio_prov_lte(plmn, sizeof(plmn), apn, sizeof(apn));
+	load_gnss_settings();
+}
+
+/*
+ * Start or stop GNSS for the current mode. The drivers read the mode and interval from the config
+ * as they go, so a new interval needs no restart; a SIM7672 can't be stopped and started at once.
+ */
+static bool gnss_started; // Since the modem started
+
+static void apply_gnss(void)
+{
+	if (modem_config.gnss_mode == DASHIO_LTS_GNSS_DISABLED) {
+		if (gnss_started) { // Never started: nothing to stop (an LC76G fails to suspend)
+			dashio_modem_gnss_stop();
+			gnss_started = false;
+		}
+	} else {
+		dashio_modem_gnss_start();
+		gnss_started = true;
+	}
+}
+
+/* The last fix, for dashio_gnss_last_fix() */
+static K_MUTEX_DEFINE(gnss_lock);
+static struct dashio_gnss_fix last_fix;
+static bool have_fix;
+
+static void gnss_fix_work_fn(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	dashio_app_event(DASHIO_APP_EVT_GNSS_FIX, NULL, 0);
+#ifdef CONFIG_DASHIO_GNSS_TRACK_ID
+	struct dashio_gnss_fix fix;
+
+	(void)dashio_gnss_last_fix(&fix);
+	(void)dashio_send_map_waypoint(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
+				       fix.latitude, fix.longitude);
+#endif
+}
+
+static K_WORK_DEFINE(gnss_fix_work, gnss_fix_work_fn);
+
+/* From the driver's thread: keep it, and tell the application from the system work queue */
+static void on_gnss(const dashio_gnss_info_t *info)
+{
+	if (info == NULL || !info->ok) {
+		return;
+	}
+	k_mutex_lock(&gnss_lock, K_FOREVER);
+	last_fix = (struct dashio_gnss_fix){
+		.latitude = dashio_gnss_get_corrected_latitude(info),
+		.longitude = dashio_gnss_get_corrected_longitude(info),
+		.altitude = info->altitude,
+		.speed = info->speed,
+		.course = info->course,
+		.hdop = info->hdop,
+		.uptime_ms = k_uptime_get(),
+	};
+	have_fix = true;
+	k_mutex_unlock(&gnss_lock);
+	k_work_submit(&gnss_fix_work);
+}
+
+int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
+{
+	int err = -ENODATA;
+
+	k_mutex_lock(&gnss_lock, K_FOREVER);
+	if (have_fix) {
+		*fix = last_fix;
+		err = 0;
+	}
+	k_mutex_unlock(&gnss_lock);
+	return err;
 }
 
 /* Start the modem, with the current login and settings. Call with lte_lock held. */
@@ -76,6 +175,7 @@ static void lte_start(void)
 		return;
 	}
 	lte_running = true;
+	apply_gnss();
 }
 
 /* Stop the modem; it says OFFLINE first. Call with lte_lock held. */
@@ -124,6 +224,7 @@ static void on_powerdown(int err)
 	on_mqtt_connect(false, DASHIO_LTE_ERR_NONE);
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	lte_running = false;
+	gnss_started = false; // Powered down with the modem
 	k_mutex_unlock(&lte_lock);
 	k_work_submit(&restart_work);
 }
@@ -159,10 +260,19 @@ static void app_event(const struct zbus_channel *chan)
 {
 	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
 
-	if (evt->event == DASHIO_APP_EVT_PROV_SET &&
-	    (evt->value == DASHIO_PROV_LTE_PLMN || evt->value == DASHIO_PROV_LTE_APN)) {
+	if (evt->event != DASHIO_APP_EVT_PROV_SET) {
+		return;
+	}
+	if (evt->value == DASHIO_PROV_LTE_PLMN || evt->value == DASHIO_PROV_LTE_APN) {
 		LOG_INF("New LTE settings: restarting the modem");
 		restart();
+	} else if (evt->value == DASHIO_PROV_GNSS) {
+		k_mutex_lock(&lte_lock, K_FOREVER);
+		load_gnss_settings();
+		if (lte_running) {
+			apply_gnss();
+		}
+		k_mutex_unlock(&lte_lock);
 	}
 }
 
@@ -223,8 +333,8 @@ bool mqtt_conn_init(const char *user, const char *pass)
 {
 	snprintk(username, sizeof(username), "%s", user);
 	snprintk(password, sizeof(password), "%s", pass);
-	dashio_modem_set_callbacks(on_mqtt_connect, NULL, NULL, on_powerdown, on_imei, on_publish,
-				   NULL);
+	dashio_modem_set_callbacks(on_mqtt_connect, NULL, on_gnss, on_powerdown, on_imei,
+				   on_publish, NULL);
 	load_settings();
 	int err = dashio_modem_init(&modem_config, NULL, NULL);
 

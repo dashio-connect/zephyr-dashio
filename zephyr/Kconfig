@@ -754,6 +754,44 @@ if DASHIO
 			int "Stack size for the EG800G thread"
 			default 8192
 
+		choice DASHIO_GNSS_MODE
+			prompt "GNSS mode, unless the app sets it"
+			default DASHIO_GNSS_MODE_OFF
+			help
+				The GNSS mode at start-up. With CONFIG_DASHIO_APP_SET_GNSS, the
+				Dash app's GNSS setting is used instead. The SIM7672's own GNSS
+				is used, or the LC76G (the gnss node label) with the EG800G.
+
+		config DASHIO_GNSS_MODE_OFF
+			bool "Off"
+
+		config DASHIO_GNSS_MODE_ONE_SHOT
+			bool "One fix after the modem starts"
+
+		config DASHIO_GNSS_MODE_CONTINUOUS
+			bool "A fix every CONFIG_DASHIO_GNSS_INTERVAL seconds"
+
+		endchoice
+
+		config DASHIO_GNSS_INTERVAL
+			int "Seconds between GNSS fixes, unless the app sets it"
+			default 60
+			range 1 86400
+
+		config DASHIO_GNSS_MAP_ID
+			string "Map control that each GNSS fix is sent to"
+			default ""
+			help
+				Each fix goes to this Map as a waypoint, on the
+				CONFIG_DASHIO_GNSS_TRACK_ID track. "" sends none: the
+				application gets DASHIO_APP_EVT_GNSS_FIX and
+				dashio_gnss_last_fix() either way.
+
+		config DASHIO_GNSS_TRACK_ID
+			string "Track for the GNSS waypoints"
+			default "Position"
+			depends on DASHIO_GNSS_MAP_ID != ""
+
 		config DASHIO_MODEM_LOG_LEVEL
 			int "DashIO modem log level"
 			default 0

@@ -13,6 +13,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Ethernet | `CONFIG_DASHIO_ETHERNET` | Selects networking |
 | TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2) |
 | MQTT (the Dash server) | `CONFIG_DASHIO_MQTT` | TLS to the Dash server over WiFi or Ethernet. Reconnects by itself |
+| GNSS (with LTE) | `CONFIG_DASHIO_GNSS_MODE_*`, `_INTERVAL`, `_MAP_ID`, `_TRACK_ID` | The modem's GNSS: its mode unless the app sets it, and a Map for each fix ([api.md](api.md#gnss)) |
 | LTE (the Dash server) | `CONFIG_DASHIO_LTE`, `CONFIG_DASHIO_MODEM_SIM7672` / `_EG800G` / `_AUTODETECT` | The Dash server through an LTE modem, which runs MQTT and TLS itself, so no IP stack or TLS on the device. Instead of `CONFIG_DASHIO_MQTT`: one connection to the Dash server. Needs the modem on `uart0` and an `lte_io` GPIO expander in the devicetree (see `samples/mqtt_history`) |
 | Settings from the app | `CONFIG_DASHIO_APP_SET_NAME`, `_APP_SET_WIFI`, `_APP_SET_DASH_LOGIN` | The device name, WiFi network and Dash server login. Credentials are kept in secure storage (`CONFIG_DASHIO_SECURE_STORAGE`) |
 | More settings from the app | `CONFIG_DASHIO_APP_SET_BLE_BUTTON`, `_APP_SET_LTE`, `_APP_SET_GNSS`, `_APP_SET_FLIGHT_MODE` | BLE Button Enable, LTE PLMN and APN, GNSS, flight mode: stored for your application ([api.md](api.md#settings-in-the-provisioning-menu)) |

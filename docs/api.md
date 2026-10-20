@@ -51,7 +51,11 @@ The device saves each one (factory reset erases them), shows the saved values wh
 
 With `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF`, the library acts on flight mode too: on, it turns MQTT, TCP and BLE off, then WiFi 2 seconds later (so MQTT can say OFFLINE first); off, it turns them back on (BLE only once the button is pressed, with BLE Button Enable on). It applies at boot too, before anything connects. Set from the app, it waits a second so the reply reaches the phone. **The device can then no longer be reached, so it needs a way out:** a press of the board's `ble-sw` button ends flight mode, and `dashio_set_flight_mode(false)` does for your own mechanism, e.g. a switch or magnet sensor. Without the option, flight mode is only stored.
 
-The LTE and GNSS settings are only stored: your application acts on them, e.g. by configuring a modem with the PLMN and APN.
+With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a new PLMN or APN restarts the modem with it, and the GNSS setting starts, stops or changes the modem's GNSS straight away. Without LTE they're only stored, for your application.
+
+### GNSS
+
+With `CONFIG_DASHIO_LTE`, the modem's GNSS (the SIM7672's own, or an LC76G with the EG800G) runs in the mode the app sets (`CONFIG_DASHIO_APP_SET_GNSS`), or else the Kconfig default (`CONFIG_DASHIO_GNSS_MODE_OFF`, `_ONE_SHOT` or `_CONTINUOUS`, every `CONFIG_DASHIO_GNSS_INTERVAL` seconds). Each fix publishes `DASHIO_APP_EVT_GNSS_FIX`; read it with `dashio_gnss_last_fix(&fix)` (latitude and longitude in degrees, negative south and west, altitude, speed, course, HDOP). With `CONFIG_DASHIO_GNSS_MAP_ID` set, each fix is also sent to that Map as a waypoint on the `CONFIG_DASHIO_GNSS_TRACK_ID` track (`Position`).
 
 Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
@@ -133,6 +137,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_MQTT_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching over MQTT, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or MQTT disconnected. Not sent with the timeout 0 | |
 | `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock: the device asks for the time each time MQTT connects | `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
+| `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |
 | `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |

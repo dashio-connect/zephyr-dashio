@@ -815,6 +815,14 @@ bool dashio_network_up(void)
 #endif
 }
 
+#if !IS_ENABLED(CONFIG_DASHIO_LTE)
+int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
+{
+	ARG_UNUSED(fix);
+	return -ENOTSUP; // GNSS comes with the LTE modem
+}
+#endif
+
 bool dashio_connected(dashio_connection_type type)
 {
 	switch (type) {

@@ -503,6 +503,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
 	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
+	DASHIO_APP_EVT_GNSS_FIX,          /**< A GNSS fix (CONFIG_DASHIO_LTE): see dashio_gnss_last_fix() */
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
@@ -628,6 +629,24 @@ int dashio_prov_lte(char *plmn, size_t plmn_size, char *apn, size_t apn_size);
 
 /** @brief The GNSS mode and interval (seconds) set in the Dash app; off and 0 if not set */
 void dashio_prov_gnss(enum dashio_gnss_mode *mode, uint32_t *interval_s);
+
+/** A GNSS fix, from the LTE modem's GNSS (CONFIG_DASHIO_LTE) */
+struct dashio_gnss_fix {
+	double latitude;   /**< Degrees, negative south */
+	double longitude;  /**< Degrees, negative west */
+	double altitude;   /**< Metres above mean sea level */
+	double speed;      /**< Knots, over ground */
+	double course;     /**< Degrees */
+	double hdop;       /**< Horizontal dilution of precision */
+	int64_t uptime_ms; /**< k_uptime_get() when it arrived */
+};
+
+/**
+ * @brief The last GNSS fix
+ *
+ * @return 0, -ENODATA before the first fix, or -ENOTSUP without CONFIG_DASHIO_LTE
+ */
+int dashio_gnss_last_fix(struct dashio_gnss_fix *fix);
 
 /** @brief Whether flight mode is on */
 bool dashio_flight_mode(void);
