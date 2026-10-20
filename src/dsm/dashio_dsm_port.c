@@ -10,8 +10,8 @@
  * application and data manager supply there, and the dashio_store_* API:
  *
  * - When MQTT connects, the device announces the controls the Dash server stores (STE, through
- *   dashio_storage_enable()) and asks for the time (CLK). The server's CLK reply sets the clock, then the device sends the SDU
- *   REQUEST, and the server asks for the entries it hasn't got.
+ *   dashio_storage_enable()) and asks for the time (CLK). The server's CLK reply sets the clock,
+ *   then the device sends the SDU REQUEST, and the server asks for the entries it hasn't got.
  * - Values are only stored once the clock is set, as entries are stamped with UTC time.
  * - SDU messages go to the Dash server on MQTT's announce topic.
  */
@@ -27,8 +27,8 @@ LOG_MODULE_REGISTER(dashio_dsm_port, CONFIG_DASHIO_LOG_LEVEL);
 /* Read by dashio_storage_manager.c, where an application defines it */
 char device_id_str[24];
 
-
-BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >= DASHIO_MAX_TGRPH_CONTROLS + DASHIO_MAX_LOG_CONTROLS,
+BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >=
+		     DASHIO_MAX_TGRPH_CONTROLS + DASHIO_MAX_LOG_CONTROLS + DASHIO_MAX_MAP_CONTROLS,
 	     "CONFIG_DASHIO_SERVER_STORE_COUNT must cover the storage manager's controls");
 
 static bool stores_controls; // A time graph line or log has been added
@@ -36,7 +36,6 @@ static bool stores_controls; // A time graph line or log has been added
 /* An SDU UPDATE packet is up to 4 KB, sent as one message */
 BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > 4096 + 256,
 	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet (4 KB)");
-
 
 /* The storage manager's sender: replies go back on the connection the request came from */
 static void dsm_send(const char *message, const dashio_connection_t *dash_connection)
@@ -135,6 +134,21 @@ int dashio_store_add_log(const char *control_id)
 	(void)dashio_storage_enable(DASHIO_CONTROL_LOG, control_id);
 	stores_controls = true;
 	return dsm_add_log_id(dashio_device.device_id, control_id);
+}
+
+int dashio_store_add_map_track(const char *control_id, const char *track_id, const char *name,
+			       const char *color)
+{
+	(void)dashio_storage_enable(DASHIO_CONTROL_MAP, control_id);
+	stores_controls = true;
+	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color);
+}
+
+bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,
+			    double longitude)
+{
+	return clock_is_set() && dsm_store_map_point(dashio_device.device_id, control_id, track_id,
+						     latitude, longitude);
 }
 
 bool dashio_store_time_graph_float(const char *control_id, const char *line_id, float value)

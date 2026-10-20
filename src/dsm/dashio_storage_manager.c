@@ -1664,6 +1664,43 @@ bool dsm_store_event_log_entry(const char *device_id, const char *control_id, co
 }
 
 /**
+ * @brief Stores a map point into the storage queue.
+ *
+ * Encodes a latitude/longitude into a MapData structure and enqueues it for deferred flash storage,
+ * under the data ID dsm_add_map_track() registered (as the earlier embedded library).
+ *
+ * @param device_id  Unique device identifier string.
+ * @param control_id Map control identifier string.
+ * @param track_id   Track identifier string within the map control.
+ * @param latitude   Signed latitude in degrees (negative is south).
+ * @param longitude  Signed longitude in degrees (negative is west).
+ *
+ * @return true if the data was successfully enqueued; false otherwise.
+ */
+bool dsm_store_map_point(const char *device_id, const char *control_id, const char *track_id, double latitude, double longitude)
+{
+	struct MapData map_data = {0}; // Optional fields are left absent
+	map_data.lat.Float = latitude;
+	map_data.lat.number_choice = number_float_c;
+	map_data.lon.Float = longitude;
+	map_data.lon.number_choice = number_float_c;
+
+	// Encode the data to CBOR
+	size_t cbor_size = 0;
+	union dsm_entry_buf buf;
+	if (cbor_encode_MapData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &map_data, &cbor_size) != ZCBOR_SUCCESS) {
+		LOG_ERR("Failed to encode map point into CBOR");
+		return false;
+	}
+
+	// Must match the data_id dsm_add_map_track() registered, or the upload skips it
+	uint64_t data_id = generate_data_id_64(device_id, control_id, track_id);
+
+	// Enqueue the encoded data for storage
+	return dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_MAP, cbor_size) == 0;
+}
+
+/**
  * Initialize the NVS backend
  *
  * @return 0 on success, negative error code otherwise

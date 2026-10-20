@@ -1478,6 +1478,23 @@ int dashio_store_add_time_graph_line(const char *control_id, const char *line_id
  */
 int dashio_store_add_log(const char *control_id);
 
+/**
+ * @brief Register a map track whose waypoints the Dash server stores
+ *
+ * @param control_id Map control ID
+ * @param track_id The track's ID
+ * @param name The track's name
+ * @param color A colour name, e.g. "red", or ""
+ *
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_store_add_map_track(const char *control_id, const char *track_id, const char *name,
+				const char *color);
+
+/** @brief Store a waypoint for a map track. False if not stored, e.g. the clock isn't set. */
+bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,
+			    double longitude);
+
 /** @brief Store a value for a time graph line. False if not stored, e.g. the clock isn't set. */
 bool dashio_store_time_graph_float(const char *control_id, const char *line_id, float value);
 

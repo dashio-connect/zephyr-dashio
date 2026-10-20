@@ -170,7 +170,7 @@ dashio_send_map_waypoint("MAP1", "TRK1", -43.519748, 172.542164);
 ```
 
 - Each call adds a point to the track, `""` for the map's default track. Latitude and longitude are in degrees, sent to 6 decimal places.
-- Only connected apps see a live point. For the app to show a track's history, ask the Dash server to keep it with `dashio_storage_enable(DASHIO_CONTROL_MAP, "MAP1")`: see [storage.md](storage.md#without-the-storage-manager). The storage manager doesn't store maps yet.
+- Only connected apps see a live point. For the app to show a track's history, ask the Dash server to keep it with `dashio_storage_enable(DASHIO_CONTROL_MAP, "MAP1")`: see [storage.md](storage.md#without-the-storage-manager). Or store the waypoints on the device, so the history has no gaps while it's offline: `dashio_store_map_point()` with the storage manager.
 
 ## Audio visual displays
 

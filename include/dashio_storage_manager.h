@@ -300,6 +300,21 @@ bool dsm_store_time_graph_array_data(const char *device_id, const char *control_
  */
 bool dsm_store_event_log_entry(const char *device_id, const char *control_id, const char *color_str, char **line_strings, size_t num_lines);
 
+/**
+ * @brief Stores a map point into the storage queue.
+ *
+ * The track must be registered with dsm_add_map_track().
+ *
+ * @param device_id  Unique device identifier string.
+ * @param control_id Map control identifier string.
+ * @param track_id   Track identifier string within the map control.
+ * @param latitude   Signed latitude in degrees (negative is south).
+ * @param longitude  Signed longitude in degrees (negative is west).
+ *
+ * @return true if the data was successfully enqueued; false otherwise.
+ */
+bool dsm_store_map_point(const char *device_id, const char *control_id, const char *track_id, double latitude, double longitude);
+
 int retrieve_from_timestamp(time_t from_timestamp, uint64_t data_id, const dashio_connection_t *dash_connection,
 			    void (*callback)(const dashio_connection_t *dash_connection, const struct dsm_entry *entry, uint32_t count, char *dash_header), char *dash_header);
 

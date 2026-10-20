@@ -1,6 +1,6 @@
 # Storing history
 
-A time graph in the Dash app shows the history of its lines, not only the points sent while the app was open. The history comes from the Dash server. With the **storage manager**, the device keeps its time graph values and event log entries in flash and uploads them to the Dash server, so the history has no gaps, even across times when the device was offline.
+A time graph in the Dash app shows the history of its lines, not only the points sent while the app was open. The history comes from the Dash server. With the **storage manager**, the device keeps its time graph values, event log entries and map waypoints in flash and uploads them to the Dash server, so the history has no gaps, even across times when the device was offline.
 
 It needs `CONFIG_DASHIO_MQTT` (the Dash server) and a flash partition for the data.
 
@@ -61,16 +61,20 @@ dashio_store_event_log("LOG1", "green", lines, ARRAY_SIZE(lines));
 |---|---|
 | `dashio_store_add_time_graph_line(control_id, line_id, name, type, color, axis)` | Registers a time graph line. `type` is the line type as text (`"LINE"`, `"BAR"`, `"BOOL"`...), `color` a colour name (`"red"`) or `""`, `axis` `'L'` or `'R'` |
 | `dashio_store_add_log(control_id)` | Registers an event log |
+| `dashio_store_add_map_track(control_id, track_id, name, color)` | Registers a map track (one) |
 | `dashio_store_time_graph_float(control_id, line_id, value)` | Stores a value, stamped with the current time |
 | `dashio_store_time_graph_bool(control_id, line_id, value)` | Stores a value for a `BOOL` line |
 | `dashio_store_time_graph_array(control_id, line_id, values)` | Stores several values at once, as text, e.g. `"[1,2,3]"` |
 | `dashio_store_event_log(control_id, color, lines, num_lines)` | Stores an event log entry of up to 3 lines of text |
+| `dashio_store_map_point(control_id, track_id, latitude, longitude)` | Stores a waypoint, in degrees |
+
+With LTE and `CONFIG_DASHIO_GNSS_MAP_ID`, the library registers the GNSS track and stores each fix itself.
 
 The `dashio_store_*()` functions return false if the value wasn't stored, most often because the clock isn't set yet. Entries are queued for the storage manager's thread, which writes them to flash; a call waits up to 2 s if the queue is full.
 
 ## How it works
 
-1. When MQTT connects, the device tells the Dash server which time graphs and event logs it stores (`STE`), and asks it for the time (`CLK`).
+1. When MQTT connects, the device tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a reboot, nothing is stored until the device has connected to the server again.
 3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored.
 4. The Dash app gets the history from the server.

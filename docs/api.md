@@ -55,7 +55,7 @@ With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a n
 
 ### GNSS
 
-With `CONFIG_DASHIO_LTE`, the modem's GNSS (the SIM7672's own, or an LC76G with the EG800G) runs in the mode the app sets (`CONFIG_DASHIO_APP_SET_GNSS`), or else the Kconfig default (`CONFIG_DASHIO_GNSS_MODE_OFF`, `_ONE_SHOT` or `_CONTINUOUS`, every `CONFIG_DASHIO_GNSS_INTERVAL` seconds). Each fix publishes `DASHIO_APP_EVT_GNSS_FIX`; read it with `dashio_gnss_last_fix(&fix)` (latitude and longitude in degrees, negative south and west, altitude, speed, course, HDOP). With `CONFIG_DASHIO_GNSS_MAP_ID` set, each fix is also sent to that Map as a waypoint on the `CONFIG_DASHIO_GNSS_TRACK_ID` track (`Position`).
+With `CONFIG_DASHIO_LTE`, the modem's GNSS (the SIM7672's own, or an LC76G with the EG800G) runs in the mode the app sets (`CONFIG_DASHIO_APP_SET_GNSS`), or else the Kconfig default (`CONFIG_DASHIO_GNSS_MODE_OFF`, `_ONE_SHOT` or `_CONTINUOUS`, every `CONFIG_DASHIO_GNSS_INTERVAL` seconds). Each fix publishes `DASHIO_APP_EVT_GNSS_FIX`; read it with `dashio_gnss_last_fix(&fix)` (latitude and longitude in degrees, negative south and west, altitude, speed, course, HDOP). With `CONFIG_DASHIO_GNSS_MAP_ID` set, each fix is also sent to that Map as a waypoint on the `CONFIG_DASHIO_GNSS_TRACK_ID` track (`Position`), and with the storage manager, stored for the track's history.
 
 Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 

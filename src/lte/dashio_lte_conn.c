@@ -125,6 +125,11 @@ static void gnss_fix_work_fn(struct k_work *work)
 	(void)dashio_gnss_last_fix(&fix);
 	(void)dashio_send_map_waypoint(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 				       fix.latitude, fix.longitude);
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	/* The track's history, for the Dash server */
+	(void)dashio_store_map_point(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
+				     fix.latitude, fix.longitude);
+#endif
 #endif
 }
 
@@ -335,6 +340,10 @@ bool mqtt_conn_init(const char *user, const char *pass)
 	snprintk(password, sizeof(password), "%s", pass);
 	dashio_modem_set_callbacks(on_mqtt_connect, NULL, on_gnss, on_powerdown, on_imei,
 				   on_publish, NULL);
+#if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
+					 CONFIG_DASHIO_GNSS_TRACK_ID, "");
+#endif
 	load_settings();
 	int err = dashio_modem_init(&modem_config, NULL, NULL);
 
