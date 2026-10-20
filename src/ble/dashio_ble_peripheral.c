@@ -745,6 +745,7 @@ struct dash_sec_session *dashio_ble_session(uint16_t handle)
 	return (client != NULL && client->conn != NULL) ? &client->sec : NULL;
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
 /* Send a private reply encrypted to each connection it's for, never in plain text */
 static void ble_send_encrypted(const struct dashio_tx_meta *meta, const char *message,
 			       uint16_t message_length)
@@ -773,13 +774,14 @@ static void ble_send_encrypted(const struct dashio_tx_meta *meta, const char *me
 		ble_send_chunky_message(client->connection_handle, encrypted, len);
 	}
 }
+#endif // CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES
 #endif
 
 static void ble_send_tx_buf(struct net_buf *buf)
 {
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
 	if (dashio_ble_sec_is_private((const char *)buf->data, buf->len)) {
 		ble_send_encrypted(meta, (const char *)buf->data, buf->len);
 		return;

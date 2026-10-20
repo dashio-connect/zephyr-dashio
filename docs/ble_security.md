@@ -16,7 +16,7 @@ Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
 - `WHO` ends with `\tS1` (or `\tS2`) on every connection.
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake: `CONNECT` with the app's nonce and public key, then `SEC TAG`. Everything else, including `CFG` and control messages, is dropped. A plain `CONNECT` (no nonce and key) is answered with `SEC TAG FAIL`.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
-- `NAME`, `WIFI`, `DASHIO` and `TCP` messages go to BLE encrypted, separately for each authenticated connection. A connection that hasn't authenticated doesn't get them. The application doesn't change.
+- `NAME`, `WIFI`, `DASHIO` and `TCP` replies are sent in **plain text** by default, because the Dash app expects them that way: it times out waiting for an encrypted provisioning reply. `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES=y` encrypts them separately for each authenticated connection, as the protocol specifies; a connection that hasn't authenticated then doesn't get them. Messages from the app can be encrypted either way, and the application doesn't change.
 - TCP and MQTT are unchanged, apart from the security level in `WHO`.
 
 **After turning security on (or off) for a device the Dash app already knows, delete the device in the app and add it again.** The app keeps what it learned about the device, and won't start the handshake for a device it saved as unsecured.
@@ -69,7 +69,7 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 |---|---|
 | `src/ble/dashio_ble_security.c`, `include/dashio_ble_security.h` | The protocol: key exchange, key derivation, tag check, `ENC` encrypt and decrypt with replay rejection. Plain C over the PSA Crypto API, as in DashIO's other libraries. |
 | `src/ble/dashio_ble_secure_link.c` | The DCM's side: the `CONNECT`/`SEC TAG` handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private. |
-| `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. The BLE thread encrypts private messages for each connection as it sends them. |
+| `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. With `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES`, the BLE thread encrypts private replies for each connection as it sends them. |
 | `src/dashio_connection_manager.c` | Passes BLE messages to the above; S2's announce on MQTT connect and the server's `SEC KEY` echo, which isn't passed to the app. |
 | `src/dashio_msg_formatters.c` | The security level in `WHO`. |
 | `src/ble/dashio_ble_keys.c`, `include/dashio_ble_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
@@ -78,7 +78,7 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 
 None of these change the protocol:
 
-- **Nothing falls back to plain text.** A private message that can't be encrypted (for example over 200 bytes) isn't sent, and a warning is logged.
+- **With encrypted replies, nothing falls back to plain text.** A private reply that can't be encrypted (for example over 200 bytes) isn't sent, and a warning is logged.
 - **Secrets stay out of the log.** Decrypted messages are logged by control type only.
 - **Internal errors reply `FAIL`.** If the key exchange fails inside the device, it replies `SEC TAG FAIL`, which the app handles.
 - **PSA Crypto** instead of Mbed TLS's legacy API. Keys are imported for each operation and destroyed straight away, so no PSA key slots are held between messages.

@@ -410,11 +410,21 @@ if DASHIO
 			help
 				The DashIO BLE security protocol, as the Dash app uses it. WHO reports security level S1, and a BLE
 				connection must complete the CONNECT / SEC TAG key exchange
-				before any other message is processed. NAME, WIFI, DASHIO and
-				TCP replies go to BLE encrypted, and the app may send any
-				message encrypted (ENC). S1 uses the built-in key, so it
+				before any other message is processed. The app may send any
+				message encrypted (ENC); the device's replies are plain text
+				unless CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES. S1 uses the
+				built-in key, so it
 				protects against passive eavesdropping only. See
 				docs/ble_security.md.
+
+		config DASHIO_BLE_SECURITY_ENCRYPT_REPLIES
+			bool "Encrypt provisioning replies"
+			depends on DASHIO_BLE_SECURITY
+			help
+				Send NAME, WIFI, DASHIO and TCP replies to an authenticated BLE
+				connection as ENC messages, as the security spec does. Off by
+				default because the Dash app expects these replies in plain
+				text, and times out waiting for an encrypted one.
 
 		config DASHIO_BLE_SECURITY_S2
 			bool "S2: per-device BLE keys rotated through the Dash server"
