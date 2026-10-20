@@ -604,10 +604,11 @@ if DASHIO
 	# server's certificate chain. Zephyr's defaults (no heap, 1500-byte records) fail to connect.
 	config MBEDTLS_HEAP_SIZE
 		default DASHIO_MQTT_MBEDTLS_HEAP_SIZE if DASHIO_MQTT
+		default 8192 if DASHIO_BLE_SECURITY # The X25519 key exchange fails with 1 KB (-141)
 		default 1024 if DASHIO_SECURE_STORAGE
 
 	config MBEDTLS_HEAP_CUSTOM_SECTION
-		default y if DASHIO_MQTT && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
+		default y if (DASHIO_MQTT || DASHIO_BLE_SECURITY) && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
 
 	config MBEDTLS_SSL_IN_CONTENT_LEN
 		default 4096 if DASHIO_MQTT
