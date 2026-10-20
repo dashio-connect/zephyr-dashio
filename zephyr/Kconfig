@@ -741,6 +741,10 @@ if DASHIO
 			select GNSS_QUECTEL_LCX6G
 			select PM_DEVICE
 			select UART_INTERRUPT_DRIVEN
+			# The LC76G driver's PM actions block on modem_chat scripts. Without its own
+			# workqueue modem_chat runs on the system workqueue, so powering the GNSS off
+			# from a work item there (one-shot fix, fix timeout) deadlocks it.
+			select MODEM_DEDICATED_WORKQUEUE
 
 		config DASHIO_MODEM_MAX_DASH_STORES
 			int
@@ -805,6 +809,10 @@ if DASHIO
 	if DASHIO_MODEM_EG800G_SUPPORT
 	config GNSS_QUECTEL_LCX6G_UART_RX_BUF_SIZE
 		default 512
+
+	# Runs the LC76G NMEA parsing and the GNSS data callbacks
+	config MODEM_DEDICATED_WORKQUEUE_STACK_SIZE
+		default 4096
 
 	config GNSS_QUECTEL_LCX6G_UART_TX_BUF_SIZE
 		default 128
