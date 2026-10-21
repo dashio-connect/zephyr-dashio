@@ -126,6 +126,10 @@ A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename
 | `CLK` | The clock is set from the Dash server | Keep it as python-dashio or the app sets it |
 | `SAF` | Store and forward: for a device that only connects now and then, the Dash server keeps the app's messages until it connects, and asks for its status then | Nothing on the device: the app and the server do it |
 
+The settings appear in the device's provisioning menu in the app. Here a device offers flight mode, its name, the Dash login, restart, the clock, firmware updates and factory reset, and has three Menus of its own below them (see [the provisioning menu](#menus-buttongroups-and-the-provisioning-menu)):
+
+<img src="images/prov-options.png" width="250" alt="The provisioning menu with Flight Mode, Device Name, Dash Username, Restart Device, Set Time to Now, Request Firmware Update and Factory Reset, then Installation, Advanced and Temperature Alarm menus">
+
 In python-dashio, `deviceSetup` comes from the connections and callbacks you set up, e.g. `device.set_wifi_callback()` adds `WIFI`. So set up the prototype with the same features as the firmware.
 
 ## Menus, ButtonGroups and the provisioning menu
