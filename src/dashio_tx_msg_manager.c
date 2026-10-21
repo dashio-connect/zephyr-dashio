@@ -19,10 +19,6 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #error "At least one DashIO transport (BLE, TCP, MQTT or LTE) must be enabled"
 #endif
 
-#ifndef CONFIG_DASHIO_MAX_NUMBER_CONTROLS
-#define CONFIG_DASHIO_MAX_NUMBER_CONTROLS 30
-#endif
-
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
 #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
 #endif
@@ -32,9 +28,14 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #define DASHIO_MSG_SIZE_WHO                                                                        \
 	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN + 24)
 
-/* Buffers for the controls' state. Most fit a small one. */
-#define DASHIO_SMALL_POOL_SIZE 22
-#define DASHIO_LONG_POOL_SIZE  11
+/* The controls placed in Menus and ButtonGroups, and the state buffers the controls need,
+ * generated from the application's layouts */
+#include "dashio_layout.h"
+
+/* Buffers for the controls' states: Selectors, TextBoxes and AudioVisuals take a long one */
+#define DASHIO_SMALL_POOL_SIZE (DASHIO_LAYOUT_SMALL_STATES + CONFIG_DASHIO_EXTRA_STATES)
+#define DASHIO_LONG_POOL_SIZE  (DASHIO_LAYOUT_LONG_STATES + CONFIG_DASHIO_EXTRA_LONG_STATES)
+#define DASHIO_MSG_SIZE_LONG   ROUND_UP(CONFIG_DASHIO_MAX_STATE_LENGTH, 4)
 
 /* STATUS replies package the controls' states into PKG messages of up to this size */
 #define DASHIO_PKG_SIZE CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
@@ -152,15 +153,14 @@ typedef enum {
 } msg_pool_tier_t;
 
 DASHIO_MEM_SLAB_DEFINE_STATIC(small_msg_pool, DASHIO_MSG_SIZE_SMALL, DASHIO_SMALL_POOL_SIZE, 4);
-DASHIO_MEM_SLAB_DEFINE_STATIC(long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH,
-			      DASHIO_LONG_POOL_SIZE, 4);
+DASHIO_MEM_SLAB_DEFINE_STATIC(long_msg_pool, DASHIO_MSG_SIZE_LONG, DASHIO_LONG_POOL_SIZE, 4);
 
 static const struct {
 	struct k_mem_slab *slab;
 	size_t size;
 } msg_pools[MSG_POOL_COUNT] = {
 	[MSG_POOL_SMALL] = {&small_msg_pool, DASHIO_MSG_SIZE_SMALL},
-	[MSG_POOL_LONG] = {&long_msg_pool, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH},
+	[MSG_POOL_LONG] = {&long_msg_pool, DASHIO_MSG_SIZE_LONG},
 };
 
 /*
@@ -174,14 +174,12 @@ struct state_slot {
 	msg_pool_tier_t tier;
 };
 
-static struct state_slot state_slots[CONFIG_DASHIO_MAX_NUMBER_CONTROLS];
+static struct state_slot DASHIO_PSRAM_BSS
+	state_slots[MAX(DASHIO_SMALL_POOL_SIZE + DASHIO_LONG_POOL_SIZE, 1)];
 static uint16_t state_slot_count;
 
 /* Guards the state slots, from formatting a control's state until it has been copied to send */
 static K_MUTEX_DEFINE(pool_lock);
-
-/* The controls placed in Menus and ButtonGroups, generated from the application's layouts */
-#include "dashio_layout.h"
 
 struct layout_child {
 	const char *container_type; // MENU or BTGP
@@ -231,50 +229,7 @@ static bool is_menu_only(uint64_t key)
 	return false;
 }
 
-// Determine which pool tier to use based on message length
-static msg_pool_tier_t get_pool_tier(size_t length)
-{
-	if (length <= DASHIO_MSG_SIZE_SMALL) {
-		return MSG_POOL_SMALL;
-	}
-	if (length <= CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) {
-		return MSG_POOL_LONG;
-	}
-	return MSG_POOL_COUNT; // Invalid
-}
-
-// Allocate message buffer from appropriate tier
-static char *alloc_message_buffer(size_t length, msg_pool_tier_t *tier)
-{
-	*tier = get_pool_tier(length);
-	if (*tier >= MSG_POOL_COUNT) {
-		return NULL;
-	}
-
-	char *buffer;
-	if (k_mem_slab_alloc(msg_pools[*tier].slab, (void **)&buffer, K_NO_WAIT) == 0) {
-		return buffer;
-	}
-
-	// Try next larger tier if current is full
-	for (int t = *tier + 1; t < MSG_POOL_COUNT; t++) {
-		if (k_mem_slab_alloc(msg_pools[t].slab, (void **)&buffer, K_NO_WAIT) == 0) {
-			*tier = t;
-			return buffer;
-		}
-	}
-	return NULL;
-}
-
-// Free message buffer back to appropriate tier
-static void free_message_buffer(char *buffer, msg_pool_tier_t tier)
-{
-	if (tier < MSG_POOL_COUNT && buffer) {
-		k_mem_slab_free(msg_pools[tier].slab, buffer);
-	}
-}
-
-// Size of a slot's buffer, which can be from a larger tier than was asked for
+// Size of a slot's buffer
 static size_t slot_capacity(const struct state_slot *slot)
 {
 	return msg_pools[slot->tier].size;
@@ -471,33 +426,20 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 	k_mutex_lock(&pool_lock, K_FOREVER);
 	struct state_slot *s = find_state_slot(key);
 
-	if (s != NULL) {
-		if (slot_capacity(s) < msg_pools[tier].size) {
-			// A longer message than the slot was made for, e.g. a selector's list after
-			// its position.
-			msg_pool_tier_t new_tier;
-			char *buffer = alloc_message_buffer(msg_pools[tier].size, &new_tier);
+	if (s == NULL) {
+		char *buffer;
 
-			if (buffer == NULL) {
-				k_mutex_unlock(&pool_lock);
-				return -ENOMEM;
-			}
-			free_message_buffer(s->message, s->tier);
-			s->message = buffer;
-			s->tier = new_tier;
-			s->length = 0;
-		}
-	} else {
-		if (state_slot_count >= ARRAY_SIZE(state_slots)) {
+		if (state_slot_count >= ARRAY_SIZE(state_slots) ||
+		    k_mem_slab_alloc(msg_pools[tier].slab, (void **)&buffer, K_NO_WAIT) != 0) {
 			k_mutex_unlock(&pool_lock);
+			LOG_ERR("No room for %s's state: it isn't in a layout? See "
+				"CONFIG_DASHIO_EXTRA_%sSTATES",
+				control_id, tier == MSG_POOL_LONG ? "LONG_" : "");
 			return -ENOMEM;
 		}
 		s = &state_slots[state_slot_count];
-		s->message = alloc_message_buffer(msg_pools[tier].size, &s->tier);
-		if (s->message == NULL) {
-			k_mutex_unlock(&pool_lock);
-			return -ENOMEM;
-		}
+		s->message = buffer;
+		s->tier = tier;
 		s->key = key;
 		s->length = 0;
 		state_slot_count++;
@@ -1215,7 +1157,7 @@ int dashio_send_selector(const char *control_id, uint8_t position, const char **
 int dashio_init_selector_position(const char *control_id, uint8_t position)
 {
 	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_SMALL, &s);
+	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
 	if (err) {
 		return err;
 	}
@@ -1227,7 +1169,7 @@ int dashio_init_selector_position(const char *control_id, uint8_t position)
 int dashio_send_selector_position(const char *control_id, uint8_t position)
 {
 	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_SMALL, &s);
+	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
 	if (err) {
 		return err;
 	}

@@ -28,6 +28,7 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 
 - `dashio_init_*()` sets the control's state without sending it. The library keeps each control's latest state, and sends them all when a Dash app asks for the device's status, so the app always shows current values.
 - `dashio_send_*()` sets the state and sends it to every connection.
+- The library makes room for the states of the controls in the layouts, and no others. To send to a control that isn't in a layout, add room with `CONFIG_DASHIO_EXTRA_STATES` (or `_EXTRA_LONG_STATES` for a Selector, TextBox or AudioVisual).
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
 
 ### Menus, ButtonGroups and the provisioning menu

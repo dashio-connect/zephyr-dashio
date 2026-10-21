@@ -234,11 +234,31 @@ if DASHIO
 			its end. Each is 1 KB, plus a base64 OTA chunk with DASHIO_DATA_OTA. A
 			message that finds none free is dropped, with an error logged.
 
-	config DASHIO_MAX_NUMBER_CONTROLS
-		int "Max number of controls"
-		default 30
+	config DASHIO_EXTRA_STATES
+		int "Control states kept beyond the layouts' controls"
+		default 0
 		help
-			Max number of controls. Can be reduced to the number of controls you have if you require the memory.
+			The library keeps each control's state to reply to STATUS, and makes
+			room for exactly the controls in the config_N.c64 layouts: 100 bytes
+			each, and one more for a Knob's dial, a Slider's bar and a TextBox's
+			caption. Add room here for controls the application sends that aren't
+			in a layout (Buttons, Dials, Knobs, Sliders, Colours, Directions).
+
+	config DASHIO_EXTRA_LONG_STATES
+		int "Long control states kept beyond the layouts' controls"
+		default 0
+		help
+			As DASHIO_EXTRA_STATES, for Selectors, TextBoxes and AudioVisuals that
+			aren't in a layout. Each is DASHIO_MAX_STATE_LENGTH bytes.
+
+	config DASHIO_MAX_STATE_LENGTH
+		int "Longest Selector, TextBox or AudioVisual state (bytes)"
+		default DASHIO_MAX_TX_MESSAGE_LENGTH
+		range 100 DASHIO_MAX_TX_MESSAGE_LENGTH
+		help
+			The room kept for each Selector's list, TextBox's text and AudioVisual's
+			URL, as the message that sends it. A longer one fails to send (an error
+			is logged). Lower it to save RAM when they're short.
 
 	config DASHIO_CFG_FILE_COLUMN_1
 		bool "Use configuration file config_1.c64 for 1 column devices"

@@ -37,7 +37,8 @@ The library logs nothing by default. Each part has a level, from 0 (off) to 4 (d
 
 | Kconfig | Default | What it sizes |
 |---|---|---|
-| `CONFIG_DASHIO_MAX_NUMBER_CONTROLS` | 30 | Control states the library keeps. A Knob, Slider or TextBox with both its parts set uses two |
+| `CONFIG_DASHIO_EXTRA_STATES`, `CONFIG_DASHIO_EXTRA_LONG_STATES` | 0, 0 | Control states kept for controls that aren't in a layout. The library makes room for exactly the controls in the `config_N.c64` layouts; a send to any other fails with `-ENOMEM` and an error logged. Long ones are Selectors, TextBoxes and AudioVisuals |
+| `CONFIG_DASHIO_MAX_STATE_LENGTH` | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | The room for each Selector's list, TextBox's text and AudioVisual's URL |
 | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | 1024 | The longest message sent |
 | `CONFIG_DASHIO_TX_POOL_SIZE`, `CONFIG_DASHIO_TX_BUF_COUNT` | 8192, 16 | Messages waiting to be sent. When it's full, a send waits up to 500 ms, then fails |
 | `CONFIG_DASHIO_RX_BUF_COUNT` | 2 | Messages being received at once, 1 KB each (more with OTA) |
@@ -67,17 +68,19 @@ Measured by building `samples/ble_controls` with each feature added, on Zephyr `
 | ... + storage manager | 372 KB | +31 KB | +31 KB |
 | Tables and charts | | +0 | +0, plus each table or chart you declare |
 
+These were measured when the control states were a fixed 13 KB. They're now sized from the layout, which took 13.4 KB off `samples/ble_controls` (4 small states), so every row above is about 13 KB lower.
+
 The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the 24 KB TLS heap. On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
 
 **With PSRAM** (`CONFIG_ESP_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
 
 ### Where the library's RAM goes
 
-In the BLE build, the library's 37 KB is:
+In the BLE build, the library's 24 KB or so is:
 
 | | Size | Kconfig |
 |---|---|---|
-| Control states | 13 KB | Fixed for now: 22 states of up to 100 bytes, 11 of up to `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` |
+| Control states | 0.5 KB | From the layout: 100 bytes for each control's state (two for a Knob, Slider or TextBox), and `CONFIG_DASHIO_MAX_STATE_LENGTH` for each Selector, TextBox and AudioVisual |
 | Messages waiting to be sent | 8 KB | `CONFIG_DASHIO_TX_POOL_SIZE` |
 | Connection manager stack, and its queue of received messages | 5.5 KB | `CONFIG_DASHIO_DCM_STACK_SIZE`, `CONFIG_DASHIO_RX_STRINGS_SIZE` |
 | Messages being received | 2 KB | `CONFIG_DASHIO_RX_BUF_COUNT` |
@@ -92,5 +95,5 @@ With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storag
 - On an ESP32 with PSRAM, turn on `CONFIG_ESP_SPIRAM`.
 - Size the storage manager's registry to your time graphs: `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` and `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH`.
 - Lower `CONFIG_DASHIO_TX_POOL_SIZE` if you send few messages at once (keep it above `CONFIG_DASHIO_TX_CHUNK_SIZE` + 256, and above 4352 with the storage manager; the build checks).
-- Lower `CONFIG_DASHIO_MAX_NUMBER_CONTROLS` to the controls you have.
+- Lower `CONFIG_DASHIO_MAX_STATE_LENGTH` if your Selectors' lists, TextBoxes' text and AudioVisuals' URLs are short: each one keeps that much.
 - Measure the stacks before cutting them: `CONFIG_THREAD_ANALYZER` reports each thread's use. The defaults were measured on an ESP32-S3, with a margin.
