@@ -41,6 +41,8 @@ Not supported yet: a Map's whole track at once, and a Direction's text.
 
 ### Button
 
+<img src="images/control-button.png" width="180" alt="A Button showing a bell icon">
+
 ```c
 dashio_init_button("PUMP", DASHIO_BUTTON_OFF);
 
@@ -57,6 +59,8 @@ dashio_register_handler(DASHIO_CONTROL_BUTTON, "PUMP", pump_handler);
 - A tap has no value. Whether a button toggles, or acts once, is up to your handler.
 
 ### Knob
+
+<img src="images/control-knob.png" width="180" alt="A Knob at 6.5 of 10, with its dial filled to the same value in blue">
 
 ```c
 dashio_init_knob("VOL", 20);       /* Where the knob points */
@@ -75,6 +79,8 @@ The range is in the layout. `dashio_send_knob_na()` and `dashio_send_knob_dial_n
 
 ### Slider
 
+<img src="images/control-slider.png" height="300" alt="A vertical Slider with its knob at 6.5 of 10">
+
 ```c
 dashio_init_slider("SPEED", 50);      /* The slider's knob */
 dashio_init_single_bar("SPEED", 42);  /* Its bar, e.g. the measured speed */
@@ -83,6 +89,8 @@ dashio_init_single_bar("SPEED", 42);  /* Its bar, e.g. the measured speed */
 The handler gets `rx_float_value`. Whether the app sends while the slider is dragged, or only on release, is in the layout (`send_only_on_release` in python-dashio).
 
 ### Selector
+
+<img src="images/control-selector.png" width="300" alt="A Selector showing Medium">
 
 ```c
 static const char *modes[] = {"Off", "Heat", "Cool"};
@@ -121,9 +129,13 @@ dashio_register_handler(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 
 ### ColorPicker
 
+<img src="images/control-color-picker.png" width="300" alt="A ColorPicker: a colour wheel and a brightness slider, on a blue background showing the chosen colour">
+
 `dashio_send_color_picker("LED", red, green, blue)` sets it from 0 to 255 components. The handler gets the colour as text, `#rrggbb`.
 
 ## Display controls
+
+<img src="images/control-dial.png" width="180" alt="A Dial reading 6.5 m/s"> <img src="images/control-direction.png" width="180" alt="A Direction control, a compass-style pointer">
 
 | Control | Functions |
 |---|---|
@@ -144,12 +156,18 @@ dashio_send_time_graph_bool("TG1", "PUMP", "Pump", DASHIO_COLOR_GREEN, 'R', true
 dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
 ```
 
+<img src="images/timegraph-battery.png" width="340" alt="A Battery time graph over 48 hours: voltage lines on the left axis, current lines on the right axis, and charging shown as shaded bands"> <img src="images/timegraph-temperature.png" width="340" alt="A Temperature time graph showing four weeks of a PCB's temperature">
+
+Left: lines on both axes, and bool lines (`dashio_send_time_graph_bool()`, here charging) as shaded bands. Right: four weeks of history from the Dash server.
+
 - Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). Without it, set the clock yourself with `sys_clock_settime()`, e.g. from an RTC.
 - Only connected apps see a live point. For the app to show the line's history, the Dash server must keep them (`dashio_storage_enable()`), or the device must store them and upload them (the storage manager): see [storage.md](storage.md).
 
 ## Event logs
 
 An event log shows a list of timestamped entries, each with a colour and one or more lines of text:
+
+<img src="images/control-event-log.png" width="300" alt="An Event Log entry: its time, the device's name, and the text Door opened">
 
 ```c
 const char *lines[] = {"Pump started", "Tank at 35%"};
@@ -187,6 +205,8 @@ The URL is the control's state, sent with the status like other controls.
 
 A chart shows lines of values against an x axis that isn't time. It needs `CONFIG_DASHIO_CHART`. The chart's data is kept in a structure you provide:
 
+<img src="images/control-chart.png" width="340" alt="A Chart with a red line and blue bars">
+
 ```c
 static dashio_chart_control_t chart;
 
@@ -206,6 +226,8 @@ dashio_send_chart(&chart); /* For apps already connected; it's also sent with th
 ## Tables
 
 A table shows rows of text. It needs `CONFIG_DASHIO_TABLE`:
+
+<img src="images/control-table.png" width="340" alt="A Table with a label column and four data columns, and rows for Kitchen, Lounge and Garage">
 
 ```c
 static dashio_table_control_t table;
@@ -231,6 +253,8 @@ dashio_send_alarm("ALM1", "Tank low", "Below 10% at the north tank");
 An alarm is a notification on the phone, sent through the Dash server, so it needs `CONFIG_DASHIO_MQTT` and a connection to the server. The phone gets it even when the app isn't open. Alarms aren't part of the layout.
 
 ## Containers and views
+
+<img src="images/control-menu.png" width="300" alt="A Menu on a view: a button with a menu icon and its text"> <img src="images/control-button-group.png" width="300" alt="A ButtonGroup on a view: a button with a menu icon and its text">
 
 - **Menu** and **ButtonGroup**: their contents come from the layout. Their handlers (`DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP`) are optional, and are called after the library has replied to the app opening one.
 - **The provisioning menu**: register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`, to know when the app opens it.
