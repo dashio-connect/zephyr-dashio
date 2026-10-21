@@ -11,6 +11,8 @@ A [Zephyr](https://zephyrproject.org) module that connects your device to the **
 
 It's the Zephyr counterpart of [python-dashio](https://github.com/dashio-connect/python-dashio) and the Arduino DashIO libraries, and speaks the same protocol.
 
+![A knob turned in the Dash app: the message goes through the library to the application's handler, and the dial update goes back out over BLE and through the Dash server](docs/images/how-it-works.gif)
+
 ## The Dash app
 
 | Apple | Android |
