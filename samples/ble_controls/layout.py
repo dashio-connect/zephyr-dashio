@@ -10,7 +10,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 1
+LAYOUT_REVISION = 2
 DEVICE_SETUP = "BLE"  # What the firmware offers the Dash app: see docs/layouts.md
 
 
@@ -18,7 +18,10 @@ def make_controls():
     view = dashio.DeviceView("main", "Controls")
     knob = dashio.Knob("KNB", "Knob", control_position=dashio.ControlPosition(0.1, 0.05, 0.8, 0.35))
     dial = dashio.Dial("DIAL", "Dial", control_position=dashio.ControlPosition(0.1, 0.42, 0.8, 0.3))
-    button = dashio.Button("RESET", "Zero", control_position=dashio.ControlPosition(0.3, 0.78, 0.4, 0.15))
+    button = dashio.Button(
+        "RESET", "Zero", icon_name=dashio.Icon.ATTENTION_1,
+        control_position=dashio.ControlPosition(0.3, 0.78, 0.4, 0.15),
+    )
     for control in (knob, dial, button):
         view.add_control(control)
     return view, knob, dial, button

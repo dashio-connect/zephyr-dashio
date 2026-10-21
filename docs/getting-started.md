@@ -99,6 +99,10 @@ On the console you'll see the device start. To see what the library is doing, ad
 
 In the Dash app, tap **+** to add a device and choose Bluetooth. Your board advertises as `DashIO_MyDevice` (`DashIO_` and the device type). Add it: the app downloads the layout and shows the knob and the dial. Turn the knob, and the dial follows.
 
+| Adding a device over Bluetooth | The [ble_controls](../samples/ble_controls) sample |
+|:---:|:---:|
+| <img src="images/app-add-device.png" width="300" alt="The Dash app's BLE Devices list while scanning, showing BLE Controls - BLECtrl"> | <img src="images/ble_controls.png" width="250" alt="A knob, a dial showing 42, and a Zero button"> |
+
 ## 5. Design your own layout
 
 The layout is a separate file because it's designed in the Dash app, not in C. The quickest way is to run a stand-in for your device on your computer with python-dashio, with the same controls and IDs as your firmware. Then arrange the controls in the app and export the layout. Each sample's `layout.py` does this:
@@ -108,6 +112,8 @@ cd modules/lib/dashio/samples/ble_controls
 python layout.py --serve    # A stand-in on this computer, over TCP: add it in the Dash app
 python layout.py            # Or write config_1.c64 straight from the Python
 ```
+
+<img src="images/layout-edit.png" width="250" alt="The Dash app in edit mode, with a dial and a time graph, and Edit Device View and Add Control in the toolbar">
 
 **Raise the layout's revision (`cfgRev`) every time you change it**, or the app keeps the one it has. [layouts.md](layouts.md) has the details: the prototype, generating layouts in Python, larger screens, and what the layout must agree on with your Kconfig.
 
@@ -125,6 +131,8 @@ CONFIG_DASHIO_BLE_SECURITY=y        # Encrypts those over BLE
 ```
 
 The layout's `deviceSetup` must offer the same settings (`BLE,MQTT,NAME,WIFI,DASH`), or the app won't show them: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware). Then, in the app, open the device's settings, enter the WiFi network and your Dash login. The device joins WiFi, connects to the Dash server, and stays connected, reconnecting by itself. [samples/mqtt_history](../samples/mqtt_history) does all of this, with a time graph.
+
+<img src="images/wifi-login.png" width="250" alt="The device's provisioning screen in the Dash app: device name, WiFi network and password, and Dash username">
 
 To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf` build in [samples/mqtt_history](../samples/mqtt_history/README.md#over-lte).
 

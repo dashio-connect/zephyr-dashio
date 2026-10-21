@@ -6,6 +6,10 @@ A lamp, to show the controls that hold other controls:
 - A **ButtonGroup** (`MODES`): a button on the view that opens a set of buttons, here On, Off and Auto. One handler serves all three, using `msg->control_id`.
 - The **provisioning menu**: the device's settings screen in the Dash app. It holds Menus whose parent is `PROV`, here `PSETUP` with the room's name (a TextBox) and a maximum level (a Slider).
 
+| The view | Light (a Menu) | Mode (a ButtonGroup) | Lamp setup (provisioning) |
+|:---:|:---:|:---:|:---:|
+| <img src="../../docs/images/menus-view.png" width="180" alt="A view with a text box and two buttons: Light and Mode"> | <img src="../../docs/images/menus-open.png" width="180" alt="The Light menu open, with a Colour selector and a Level slider"> | <img src="../../docs/images/menus-open-2.png" width="180" alt="The Mode button group open, with Auto, Off and On buttons"> | <img src="../../docs/images/prov-menu.png" width="180" alt="The provisioning menu with Device Name, and Lamp setup open with a Maximum level slider and a Room text box"> |
+
 When the app opens a Menu, a ButtonGroup or the provisioning menu, the library replies with the states of the controls inside it, so the application only keeps them up to date with `dashio_init_*()` and `dashio_send_*()`, as for controls on the view. Controls that are only inside them are left out of the device's status reply. Which control is in which container comes from the layout, at build time.
 
 | File | |

@@ -10,7 +10,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 3
+LAYOUT_REVISION = 4
 DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 MODES = ("ON", "OFF", "AUTO")
 COLOURS = ["Warm", "Neutral", "Cool"]
@@ -19,6 +19,7 @@ COLOURS = ["Warm", "Neutral", "Cool"]
 def make_controls():
     view = dashio.DeviceView("main", "Lamp")
     state = dashio.TextBox("STATE", "Lamp", keyboard_type=dashio.Keyboard.NONE,
+                           text_align=dashio.TextAlignment.CENTER,
                            control_position=dashio.ControlPosition(0.05, 0.05, 0.9, 0.2))
 
     # A Menu: a button on the view that opens a list of controls

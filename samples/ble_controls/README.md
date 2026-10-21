@@ -2,6 +2,8 @@
 
 A knob, a dial and a button in the Dash app, over Bluetooth LE. Turning the knob moves the dial; the button sets both back to zero.
 
+<img src="../../docs/images/ble_controls.png" width="250" alt="A knob, a dial showing 42, and a Zero button">
+
 | File | |
 |---|---|
 | `src/main.c` | The firmware: the controls, their values and handlers |

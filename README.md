@@ -81,6 +81,8 @@ And a layout, `config_1.c64`, next to `prj.conf`, which tells the app where to s
 
 Build and flash, then add the device in the Dash app: it advertises over Bluetooth as `DashIO_BLECtrl`.
 
+<img src="docs/images/ble_controls.png" width="250" alt="The ble_controls sample in the Dash app: a knob, a dial showing the knob's value, and a Zero button">
+
 ## How you develop with it
 
 1. **Prototype** the device on your computer with python-dashio: the same controls and IDs, running over TCP. Nothing to flash yet.

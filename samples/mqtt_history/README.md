@@ -25,6 +25,10 @@ Then, in the Dash app:
 2. In its settings, enter your WiFi network, then your Dash server login (create an account at [www.dashio.io](https://dashio.io/account-create/)).
 3. The device joins WiFi, connects to the Dash server, and the server sets its clock. From then on you can see it from anywhere.
 
+| The device's settings (step 2) | The temperature and its history |
+|:---:|:---:|
+| <img src="../../docs/images/wifi-login.png" width="250" alt="The provisioning screen: device name, WiFi network and password, and Dash username"> | <img src="../../docs/images/timegraph-history.png" width="250" alt="A temperature dial, and a time graph with the last half hour of readings"> |
+
 On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.
 
 ## Over LTE
