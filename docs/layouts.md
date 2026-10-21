@@ -142,9 +142,9 @@ The Dash app currently only shows the provisioning menu when `deviceSetup` also 
 
 From [samples/menus](../samples/menus):
 
-| The view | A Menu | A ButtonGroup | A Menu in the provisioning menu |
-|:---:|:---:|:---:|:---:|
-| <img src="images/menus-view.png" width="180" alt="A view with a text box and two buttons: Light and Mode"> | <img src="images/menus-open.png" width="180" alt="The Light menu open, with a Colour selector and a Level slider"> | <img src="images/menus-open-2.png" width="180" alt="The Mode button group open, with Auto, Off and On buttons"> | <img src="images/prov-menu.png" width="180" alt="The provisioning menu with Device Name, and Lamp setup open with a Maximum level slider and a Room text box"> |
+<img src="images/menus-view.png" width="160" alt="A view with a text box and two buttons: Light and Mode"> <img src="images/menus-open.png" width="160" alt="The Light menu open, with a Colour selector and a Level slider"> <img src="images/menus-open-2.png" width="160" alt="The Mode button group open, with Auto, Off and On buttons"> <img src="images/prov-menu.png" width="160" alt="The provisioning menu with Device Name, and Lamp setup open with a Maximum level slider and a Room text box">
+
+Left to right: the view; a Menu (Light); a ButtonGroup (Mode); a Menu in the provisioning menu (Lamp setup).
 
 For both, give each control a value with `dashio_init_*()` and handle changes as usual; the library works out the rest from the layout at build time. Only controls with a value are sent: tables, charts and time graphs inside a Menu aren't.
 
