@@ -260,6 +260,15 @@ if DASHIO
 			URL, as the message that sends it. A longer one fails to send (an error
 			is logged). Lower it to save RAM when they're short.
 
+	config DASHIO_SKIP_UNCHANGED_STATES
+		bool "Don't send a control's state again when it hasn't changed"
+		default y
+		help
+			dashio_send_* sends nothing when the control's state is the one last
+			sent: every connected app has it, and an app that connects asks for
+			all the states. A control the app has just changed is always sent, so
+			a handler can set the app's control back.
+
 	config DASHIO_CFG_FILE_COLUMN_1
 		bool "Use configuration file config_1.c64 for 1 column devices"
 		default y

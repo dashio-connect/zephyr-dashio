@@ -48,6 +48,7 @@ The library logs nothing by default. Each part has a level, from 0 (off) to 4 (d
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 24576 | The TLS heap for the Dash server connection |
 | `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT that control updates are still published to MQTT; 0 always publishes them (see `docs/api.md`) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
+| `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |
 
 **Handlers run on the connection manager thread**, so if yours use a lot of stack (large local buffers, `printf` of floats), raise `CONFIG_DASHIO_DCM_STACK_SIZE`.
 

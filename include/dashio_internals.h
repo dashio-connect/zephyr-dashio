@@ -210,6 +210,9 @@ void dashio_tx_queue_start(struct dashio_tx_queue *queue);
 /* The next message for a transport, or NULL on timeout. net_buf_unref() it once sent. */
 struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t timeout);
 
+/* The message dashio_tx_queue_get() would return next, left in the queue; NULL if there's none */
+struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue);
+
 /*
  * Define a transport's queue, and a zbus listener that fills it from dashio_outbound_chan. A queue
  * holds as many messages as the tx pool has buffers, so it never overflows.
@@ -538,6 +541,9 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 						const char *json_str,
 						dashio_connection_t *dash_connection);
 #endif
+
+/* The app has set a control: send its state next time even if it hasn't changed, to set it right */
+void dashio_state_set_by_app(dashio_controls_t control_type, uint64_t control_id_hash);
 
 /* Reply to a Menu or ButtonGroup tap with the states of the controls in it */
 void dashio_send_container_states(const dashio_connection_t *dashio_to_connection,

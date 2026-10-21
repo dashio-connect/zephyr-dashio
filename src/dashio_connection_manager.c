@@ -731,6 +731,7 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 					     rx_message->control_type, rx_message->control_id_hash);
 		__fallthrough; // Then to the application's handler, if it has one
 	default: {
+		dashio_state_set_by_app(rx_message->control_type, rx_message->control_id_hash);
 		dashio_handler_t handler =
 			find_msg_handler(rx_message->control_type, rx_message->control_id_hash);
 		if (handler == NULL) {

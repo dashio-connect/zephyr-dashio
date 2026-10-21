@@ -5,7 +5,7 @@ Every control the library supports: the functions that set its state, and what i
 ## How controls work
 
 - A control is identified by its **ID**, up to 8 characters, the same in the layout and in C. The type comes from the function you call: `dashio_send_knob("KNB", ...)` is the Knob `KNB` in the layout.
-- `dashio_init_<control>()` sets the control's state without sending it. `dashio_send_<control>()` sets it and sends it to every connection (BLE, TCP and the Dash server). Both return 0 or a negative error.
+- `dashio_init_<control>()` sets the control's state without sending it. `dashio_send_<control>()` sets it and sends it to every connection (BLE, TCP and the Dash server), unless it's unchanged ([api.md](api.md#controls)). Both return 0 or a negative error.
 - The library keeps every control's latest state and sends them all when an app connects and asks for the device's status, so call `dashio_init_*()` for every control at startup. A control without a state shows nothing until it's first sent.
 - **`_na` variants** send "not available": the app shows the control greyed out, for example when a sensor has failed.
 - Some controls in the layout have two parts with separate states, set by separate functions under the same ID: a Knob's knob and its dial (`dashio_send_knob()`, `dashio_send_knob_dial()`), a Slider's slider and its bar (`dashio_send_slider()`, `dashio_send_single_bar()`), a TextBox's text and its caption.

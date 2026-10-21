@@ -777,22 +777,103 @@ static void ble_send_encrypted(const struct dashio_tx_meta *meta, const char *me
 #endif // CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES
 #endif
 
+/* Send a message, or several in one, to the connections meta says */
+static void ble_send(const struct dashio_tx_meta *meta, const char *message, uint16_t length)
+{
+	if (meta->to.connection == DASHIO_ALL_CONN) {
+		ble_send_to_all(message, length);
+	} else {
+		ble_send_chunky_message(meta->to.connection_id.ble_connection_handle, message,
+					length);
+	}
+}
+
+/* A private reply, encrypted for each connection, so not sent in a batch */
+static bool ble_is_private(struct net_buf *buf)
+{
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
+	return dashio_ble_sec_is_private((const char *)buf->data, buf->len);
+#else
+	ARG_UNUSED(buf);
+	return false;
+#endif
+}
+
+/*
+ * Consecutive messages for the same connections are sent together, in as few notifications as
+ * they fit: each waits a connection event for the one before. The Dash app takes the messages
+ * from the stream at their newlines, wherever the notifications split them.
+ */
+static char DASHIO_PSRAM_BSS ble_batch[CONFIG_BT_L2CAP_TX_MTU - 3];
+
+/* The most a notification can carry to every connection meta says; 0 if none is connected */
+static uint16_t ble_batch_limit(const struct dashio_tx_meta *meta)
+{
+	uint16_t limit = 0;
+
+	for (int i = 0; i < max_ble_clients; i++) {
+		struct ble_client_holder *client = &ble_clients[i];
+
+		if (client->conn == NULL ||
+		    (meta->to.connection != DASHIO_ALL_CONN &&
+		     meta->to.connection_id.ble_connection_handle != client->connection_handle)) {
+			continue;
+		}
+		uint16_t mtu = bt_gatt_get_mtu(client->conn);
+
+		if (mtu > 3) {
+			limit = (limit == 0) ? mtu - 3 : MIN(limit, mtu - 3);
+		}
+	}
+	return MIN(limit, sizeof(ble_batch));
+}
+
+static bool ble_same_target(const struct dashio_tx_meta *a, const struct dashio_tx_meta *b)
+{
+	if (a->to.connection == DASHIO_ALL_CONN || b->to.connection == DASHIO_ALL_CONN) {
+		return a->to.connection == b->to.connection;
+	}
+	return a->to.connection_id.ble_connection_handle ==
+	       b->to.connection_id.ble_connection_handle;
+}
+
+/* Send a message, with the messages queued after it for the same connections that fit with it */
 static void ble_send_tx_buf(struct net_buf *buf)
 {
-	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
+	const struct dashio_tx_meta meta = *dashio_tx_meta(buf);
+	uint16_t limit = ble_batch_limit(&meta);
 
+	if (ble_is_private(buf)) {
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
-	if (dashio_ble_sec_is_private((const char *)buf->data, buf->len)) {
-		ble_send_encrypted(meta, (const char *)buf->data, buf->len);
+		ble_send_encrypted(&meta, (const char *)buf->data, buf->len);
+#endif
+		net_buf_unref(buf);
 		return;
 	}
-#endif
-	if (meta->to.connection == DASHIO_ALL_CONN) {
-		ble_send_to_all((const char *)buf->data, buf->len);
-	} else {
-		ble_send_chunky_message(meta->to.connection_id.ble_connection_handle,
-					(const char *)buf->data, buf->len);
+	if (buf->len > limit) {
+		ble_send(&meta, (const char *)buf->data, buf->len); // Sent in chunks if it's long
+		net_buf_unref(buf);
+		return;
 	}
+
+	uint16_t length = 0;
+	int count = 0;
+
+	while (true) {
+		memcpy(&ble_batch[length], buf->data, buf->len);
+		length += buf->len;
+		count++;
+		net_buf_unref(buf);
+
+		buf = dashio_tx_queue_peek(&ble_tx_queue);
+		if (buf == NULL || ble_is_private(buf) || length + buf->len > limit ||
+		    !ble_same_target(&meta, dashio_tx_meta(buf))) {
+			break;
+		}
+		buf = dashio_tx_queue_get(&ble_tx_queue, K_NO_WAIT);
+	}
+	LOG_DBG("BLE batch: %d messages, %u bytes", count, length);
+	ble_send(&meta, ble_batch, length);
 }
 
 /* BLE thread function - sends the outbound messages */
@@ -808,7 +889,6 @@ void ble_thread_function(void *p1, void *p2, void *p3)
 
 		if (buf != NULL) {
 			ble_send_tx_buf(buf);
-			net_buf_unref(buf);
 		}
 	}
 }

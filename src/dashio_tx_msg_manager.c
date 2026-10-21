@@ -168,7 +168,8 @@ static const struct {
  * STATUS. Slots are only ever added, in the order controls are first used.
  */
 struct state_slot {
-	uint64_t key; // Control type and control_id hash
+	uint64_t key;       // Control type and control_id hash
+	uint64_t sent_hash; // The message last sent's hash; 0 until sent, or to send it again
 	char *message;
 	size_t length; // 0 until set, or after the last update failed to format
 	msg_pool_tier_t tier;
@@ -292,6 +293,13 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
 	struct net_buf *buf;
 
 	return (k_msgq_get(queue->msgq, &buf, timeout) == 0) ? buf : NULL;
+}
+
+struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue)
+{
+	struct net_buf *buf;
+
+	return (k_msgq_peek(queue->msgq, &buf) == 0) ? buf : NULL;
 }
 
 /*
@@ -441,6 +449,7 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 		s->message = buffer;
 		s->tier = tier;
 		s->key = key;
+		s->sent_hash = 0;
 		s->length = 0;
 		state_slot_count++;
 	}
@@ -450,7 +459,8 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 
 /*
  * Store a control's state from its formatter's result, send it to all connections when send is
- * true, and unlock the slots.
+ * true, and unlock the slots. A state the same as the one last sent isn't sent again
+ * (CONFIG_DASHIO_SKIP_UNCHANGED_STATES).
  */
 static int state_slot_set(struct state_slot *slot, int len, bool send)
 {
@@ -459,15 +469,33 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 	if (len < 0) {
 		LOG_ERR("Message format err: %d", len);
 		slot->length = 0;
+		slot->sent_hash = 0;
 		err = len;
-	} else {
+	} else if (!send) {
 		slot->length = len;
-		if (send) {
+		slot->sent_hash = 0;
+	} else {
+		uint64_t hash = fnv1a_hash(slot->message, len);
+
+		slot->length = len;
+		if (!IS_ENABLED(CONFIG_DASHIO_SKIP_UNCHANGED_STATES) || hash != slot->sent_hash) {
 			err = tx_send_copy(slot->message, slot->length, NULL);
+			slot->sent_hash = (err == 0) ? hash : 0;
 		}
 	}
 	k_mutex_unlock(&pool_lock);
 	return err;
+}
+
+void dashio_state_set_by_app(dashio_controls_t control_type, uint64_t control_id_hash)
+{
+	k_mutex_lock(&pool_lock, K_FOREVER);
+	struct state_slot *s = find_state_slot(make_combined_key(control_type, control_id_hash));
+
+	if (s != NULL) {
+		s->sent_hash = 0;
+	}
+	k_mutex_unlock(&pool_lock);
 }
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection)

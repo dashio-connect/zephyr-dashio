@@ -27,7 +27,7 @@ int main(void)
 Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` function, for example `dashio_init_slider("SLDR", 0)` and `dashio_send_slider("SLDR", value)`. Control IDs are up to 8 characters, and must match the IDs in the layout (`config_N.c64`).
 
 - `dashio_init_*()` sets the control's state without sending it. The library keeps each control's latest state, and sends them all when a Dash app asks for the device's status, so the app always shows current values.
-- `dashio_send_*()` sets the state and sends it to every connection.
+- `dashio_send_*()` sets the state and sends it to every connection. If the state is the one last sent, it sends nothing: every connected app already shows it. So it's fine to send every control from a timer, and only the changes go out. The exception is a control the app has just changed: its next send always goes, so a handler can put the app's control back (e.g. refuse a slider move by sending the old value). `CONFIG_DASHIO_SKIP_UNCHANGED_STATES=n` sends every time.
 - The library makes room for the states of the controls in the layouts, and no others. To send to a control that isn't in a layout, add room with `CONFIG_DASHIO_EXTRA_STATES` (or `_EXTRA_LONG_STATES` for a Selector, TextBox or AudioVisual).
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
 
