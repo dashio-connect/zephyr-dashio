@@ -65,6 +65,7 @@ static void knob_handler(const dashio_rx_msg_t *msg)
 	dashio_send_knob("KNB", value); /* Echo it, so every connected app shows it */
 	dashio_send_dial("DIAL", value);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 
 int main(void)
 {
@@ -72,7 +73,6 @@ int main(void)
 
 	dashio_init_knob("KNB", 0);
 	dashio_init_dial("DIAL", 0);
-	dashio_register_handler(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 	return 0;
 }
 ```
@@ -87,7 +87,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 
 1. **Prototype** the device on your computer with python-dashio: the same controls and IDs, running over TCP. Nothing to flash yet.
 2. **Design the layout** in the Dash app against the prototype, and export it. Or generate it in Python.
-3. **Write the firmware**: create the controls with the same types and IDs, give them values, and register handlers.
+3. **Write the firmware**: create the controls with the same types and IDs, give them values, and define their handlers.
 4. **Add the layout** as `config_1.c64` (and `config_2`, `config_3` for larger screens), build and flash.
 5. **Change the layout** later by raising its `cfgRev`, so the app fetches the new one.
 

@@ -251,7 +251,8 @@ static void send_prov(const dashio_connection_t *to, const char *setting, const 
 	}
 }
 
-void dashio_prov_handle(const dashio_rx_msg_t *msg)
+/* A setting changed in the app: store it and reply */
+static void prov_set(const dashio_rx_msg_t *msg)
 {
 	const dashio_prov_msg_t *p = &msg->control_data.prov;
 	int setting = set_setting(p);
@@ -283,7 +284,8 @@ int dashio_set_flight_mode(bool on)
 	return err;
 }
 
-void dashio_prov_send_values(const dashio_connection_t *to)
+/* The settings' values, for the app's provisioning menu */
+static void prov_send_values(const dashio_connection_t *to)
 {
 	struct prov_settings now;
 	char interval[12];
@@ -307,6 +309,24 @@ void dashio_prov_send_values(const dashio_connection_t *to)
 		send_prov(to, "FLMD", now.flight_mode ? "ON" : "OFF", NULL);
 	}
 }
+
+/*
+ * PROV: a setting (BBE, PLMN, APN, GNSS, FLMD), or, with none, the app opening its provisioning
+ * menu. That asks for the settings' values, and the states of the controls in the menu's Menus,
+ * then goes to the application's handler.
+ */
+static enum dashio_msg_result prov_msg(dashio_rx_msg_t *msg)
+{
+	if (msg->control_data.prov.setting != NULL) {
+		prov_set(msg);
+		return DASHIO_MSG_DONE;
+	}
+	prov_send_values(&msg->dashio_from_connection);
+	dashio_send_container_states(&msg->dashio_from_connection, msg->control_type,
+				     msg->control_id_hash);
+	return DASHIO_MSG_TO_APP;
+}
+DASHIO_MSG_HANDLER_DEFINE(prov, DASHIO_CONTROL_PROVISIONING, prov_msg);
 
 bool dashio_prov_ble_button(void)
 {

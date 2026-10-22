@@ -29,12 +29,14 @@ static void knob_handler(const dashio_rx_msg_t *msg)
 {
 	show(msg->control_data.rx_float_value);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 
 static void button_handler(const dashio_rx_msg_t *msg)
 {
 	ARG_UNUSED(msg);
 	show(0.0f);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "RESET", button_handler);
 
 int main(void)
 {
@@ -46,9 +48,6 @@ int main(void)
 	dashio_init_knob_dial("KNB", value);
 	dashio_init_dial("DIAL", value);
 	dashio_init_button("RESET", DASHIO_BUTTON_OFF);
-
-	dashio_register_handler(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
-	dashio_register_handler(DASHIO_CONTROL_BUTTON, "RESET", button_handler);
 
 	return 0;
 }

@@ -291,7 +291,8 @@ dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const ch
 }
 
 
-void process_data_message(dashio_rx_msg_t *data_msg)
+/* DATA: OTA, a layout download, or the storage manager's upload to the Dash server */
+static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 {
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
 	switch (data_msg->control_data.dashio_data.data_type) {
@@ -328,4 +329,6 @@ void process_data_message(dashio_rx_msg_t *data_msg)
 		LOG_DBG("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);
 		break;
 	}
+	return DASHIO_MSG_DONE;
 }
+DASHIO_MSG_HANDLER_DEFINE(data, DASHIO_CONTROL_DATA, process_data_message);

@@ -12,7 +12,7 @@ int main(void)
 	if (!dashio_init("WeatherStn", "Garden Station")) {
 		/* Something didn't start; the log says what. The rest is still running. */
 	}
-	/* Then create the controls and register handlers */
+	/* Then create the controls; their handlers are defined with DASHIO_HANDLER_DEFINE() */
 }
 ```
 
@@ -70,12 +70,13 @@ static void slider_handler(const dashio_rx_msg_t *msg)
 	dashio_send_slider("SLDR", value); /* Echo it, so every app shows it */
 }
 
-dashio_register_handler(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 ```
 
-- Up to 20 handlers (`DASHIO_MAX_TOTAL_MSG_HANDLERS`). Registering the same control again replaces its handler.
-- `dashio_register_default_handler(handler)` sets a handler for messages to controls that have no handler of their own, e.g. to handle many similar controls in one place by `msg->control_type` and `msg->control_id`. The device's own messages (WHO, STATUS, CFG and so on) are answered by the library and don't reach it.
-- To know when the provisioning menu is opened, register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`. It's called after the device has replied. A Menu or ButtonGroup handler is likewise called after the reply.
+- `DASHIO_HANDLER_DEFINE(type, id, handler)` goes at file scope, after the handler: there's nothing to register at startup, and no limit on how many. One handler can serve several controls, with a `DASHIO_HANDLER_DEFINE` for each.
+- An ID of `NULL` handles every control of that type that has no handler of its own.
+- `DASHIO_DEFAULT_HANDLER_DEFINE(handler)` handles messages to controls that have no handler of their own, e.g. to handle many similar controls in one place by `msg->control_type` and `msg->control_id`. The device's own messages (WHO, STATUS, CFG and so on) are answered by the library and don't reach it.
+- To know when the provisioning menu is opened, define a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`. It's called after the device has replied. A Menu or ButtonGroup handler is likewise called after the reply.
 - `msg->control_type` and `msg->control_id` (the ID string, e.g. `"SLDR"`) say which control, and `msg->control_id_hash` is its hash; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
 - **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
 - `msg` and the strings it points to are only valid during the call. Copy what you need.

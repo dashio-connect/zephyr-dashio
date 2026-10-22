@@ -53,7 +53,6 @@ static bool lte_wanted = true; // dashio_mqtt_set_enabled()
 static bool lte_running;       // Started, and not yet powered down
 static bool lte_restart;       // Start again once powered down: new settings
 static atomic_t lte_connected; // MQTT connected through the modem
-static dashio_rx_msg_t lte_event;
 
 /* A message is sent whole: up to the modem's message size, e.g. a storage manager upload */
 static char DASHIO_PSRAM_BSS tx_text[DASHIO_MODEM_MSG_MAX_LEN + 1];
@@ -204,9 +203,11 @@ static void on_mqtt_connect(bool connected, dashio_lte_error_t error)
 		LOG_INF("Disconnected from the Dash server over LTE: %d", error);
 		dashio_led_disconnected(DASHIO_LED_MQTT);
 	}
-	dashio_conn_mqtt_init(&lte_event.dashio_from_connection, DASHIO_MQTT_MSG_NONE);
-	send_event(&lte_event, dashio_device.device_id_hash, DASHIO_EVENT_MQTT,
-		   connected ? DASHIO_MQTT_EVT_CONNECTED : DASHIO_MQTT_EVT_DISCONNECTED);
+	dashio_connection_t conn;
+
+	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_NONE);
+	dashio_app_event(connected ? DASHIO_APP_EVT_MQTT_CONNECTED : DASHIO_APP_EVT_MQTT_DISCONNECTED,
+			 &conn, 0);
 }
 
 /* Start again with new settings, once powered down: not from the driver's own callback */

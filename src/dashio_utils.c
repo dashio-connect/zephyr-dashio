@@ -334,16 +334,6 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *s
 	return 0;
 }
 
-// Assumes destination is properly setup by caller
-void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
-		const dashio_controls_t event_control, const dashio_event_type event)
-{
-	msg->device_id_hash = device_id_hash;
-	msg->control_type = event_control;
-	msg->control_data.dashio_event = event;
-	send_rx_msg_to_dcm(msg);
-}
-
 /* Stop the storage manager, which writes to flash, before rebooting */
 static void stop_flash_writers(void)
 {
@@ -402,6 +392,41 @@ void safe_reset()
 	LOG_WRN("Rebooting...");
 	sys_reboot(SYS_REBOOT_COLD);
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_RESET) || IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
+/* Acknowledge a reset from the app, "\t<id>\tRST[\t<action>]\n", and give it time to go */
+static void reply_reset(const dashio_connection_t *to, const char *action)
+{
+	char message[DASHIO_MAX_DEVICE_ID_LEN + 16];
+	int len = snprintk(message, sizeof(message), "\t%s\tRST%s%s\n", dashio_device.device_id,
+			   action ? "\t" : "", action ? action : "");
+
+	if (len > 0 && (size_t)len < sizeof(message)) {
+		(void)dashio_send_message(message, len, to);
+	}
+	k_msleep(500);
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
+static enum dashio_msg_result reset_msg(dashio_rx_msg_t *msg)
+{
+	reply_reset(&msg->dashio_from_connection, NULL);
+	safe_reset();
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(reset, DASHIO_CONTROL_RESET, reset_msg);
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
+static enum dashio_msg_result factory_reset_msg(dashio_rx_msg_t *msg)
+{
+	reply_reset(&msg->dashio_from_connection, "FRST");
+	(void)dashio_factory_reset();
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(factory_reset, DASHIO_CONTROL_FACTORY_RESET, factory_reset_msg);
+#endif
 
 const char *dashio_color_to_str(dashio_color_t color)
 {

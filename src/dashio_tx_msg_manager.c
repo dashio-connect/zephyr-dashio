@@ -569,6 +569,13 @@ void dashio_set_device_name(const char *device_name)
 	}
 	dashio_app_event(DASHIO_APP_EVT_DEVICE_NAME_SET, NULL, 0);
 }
+
+static enum dashio_msg_result name_msg(dashio_rx_msg_t *msg)
+{
+	dashio_set_device_name(msg->control_data.text);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(name, DASHIO_CONTROL_DEVICE_NAME, name_msg);
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
@@ -589,6 +596,16 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 	dashio_app_event(DASHIO_APP_EVT_WIFI_LOGIN_SET, dashio_to_connection, 0);
 	return 0;
 }
+
+/* WiFi connects with the new login (dashio_network.c) */
+static enum dashio_msg_result wifi_msg(dashio_rx_msg_t *msg)
+{
+	(void)dashio_set_wifi(&msg->dashio_from_connection,
+			      msg->control_data.credentials.credential,
+			      msg->control_data.credentials.password);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(wifi, DASHIO_CONTROL_WIFI, wifi_msg);
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
@@ -609,6 +626,16 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, 0);
 	return 0;
 }
+
+/* The Dash server connection reconnects with the new login (dashio_server.c) */
+static enum dashio_msg_result dash_login_msg(dashio_rx_msg_t *msg)
+{
+	(void)dashio_set_dash_login(&msg->dashio_from_connection,
+				    msg->control_data.credentials.credential,
+				    msg->control_data.credentials.password);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(dash_login, DASHIO_CONTROL_DASHIO, dash_login_msg);
 #endif
 
 /*

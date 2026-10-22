@@ -62,7 +62,6 @@ dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_
 void set_data_transfer_state(dashio_data_transfer_state_t state);
 void dashio_init_data_control_process_state(dashio_data_transfer_state_t state);
 
-void process_data_message(dashio_rx_msg_t *data_msg);
 #ifdef __cplusplus
 }
 #endif

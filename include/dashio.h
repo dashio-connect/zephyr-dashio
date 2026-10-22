@@ -18,6 +18,10 @@
 #include <zephyr/posix/sys/time.h>
 #include <stdint.h>
 #include <stddef.h>
+#ifdef __ZEPHYR__
+#include <zephyr/sys/iterable_sections.h>
+#include <zephyr/sys/util.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -300,23 +304,6 @@ typedef enum {
 } dashio_dash_msg_type;
 
 typedef enum {
-	DASHIO_MQTT_EVT_CONNECTED,
-	DASHIO_MQTT_EVT_DISCONNECTED,
-	DASHIO_MQTT_EVT_MESSAGE_RECEIVED,
-	DASHIO_MQTT_EVT_PUBLISH_ACK,
-	DASHIO_MQTT_EVT_TLS_ERROR,
-	DASHIO_MQTT_EVT_ERROR,
-	DASHIO_WIFI_EVT_CONNECTED,
-	DASHIO_WIFI_EVT_DISCONNECTED,
-	DASHIO_BLE_EVT_ADVERTISING_START,
-	DASHIO_BLE_EVT_ADVERTISING_STOP,
-	DASHIO_TCP_EVT_MDNS_START,
-	DASHIO_TCP_EVT_MDNS_STOP,
-	DASHIO_NET_EVT_UP,  // Zephyr's connection manager: an interface has an IP connection
-	DASHIO_NET_EVT_DOWN // None has
-} dashio_event_type;
-
-typedef enum {
 	DASHIO_BUTTON_ON,
 	DASHIO_BUTTON_OFF,
 	DASHIO_BUTTON_FLASH
@@ -456,7 +443,6 @@ typedef struct {
 		dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
 		dashio_cfg_request_msg_t cfg_request; // CFG
 		dashio_credentials_t credentials;     // DASHIO, WIFI
-		dashio_event_type dashio_event;       // MQTT, WIFI, NET, BLE EVENTs
 		dashio_data_msg_t dashio_data;        // DATA
 		float rx_float_value;                 // KNOB, SLDR
 		char *text;                           // TEXT, CLR, NAME
@@ -662,8 +648,51 @@ bool dashio_flight_mode(void);
  */
 int dashio_set_flight_mode(bool on);
 
-// message handler function definition
+/* Handles a message from the Dash app to a control: see DASHIO_HANDLER_DEFINE() */
 typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
+
+/* A handler, defined with DASHIO_HANDLER_DEFINE() or DASHIO_DEFAULT_HANDLER_DEFINE() */
+struct dashio_handler {
+	dashio_controls_t control_type; // DASHIO_CONTROL_INVALID: the default handler
+	const char *control_id;         // NULL: any control of the type
+	dashio_handler_t handler;
+};
+
+/**
+ * @brief Handle messages from the Dash app to a control.
+ *
+ * Defined at file scope, so there's nothing to register at startup:
+ * @code
+ * static void knob_handler(const dashio_rx_msg_t *msg)
+ * {
+ *	dashio_send_knob("KNB", msg->control_data.rx_float_value);
+ * }
+ * DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
+ * @endcode
+ * A control_id of NULL handles every control of the type that has no handler of its own. One
+ * handler can serve several controls, by msg->control_id. Handlers run on the library's
+ * connection manager thread, one at a time.
+ *
+ * @param _type The control's type, e.g. DASHIO_CONTROL_KNOB
+ * @param _id The control's ID as in the layout, e.g. "KNB", or NULL
+ * @param _handler A dashio_handler_t
+ */
+#define DASHIO_HANDLER_DEFINE(_type, _id, _handler)                                                \
+	Z_DASHIO_HANDLER_DEFINE(UTIL_CAT(z_dashio_handler_, __COUNTER__), _type, _id, _handler)
+
+/**
+ * @brief Handle messages to controls that have no handler of their own.
+ *
+ * For example, to handle many similar controls in one place, by msg->control_type and
+ * msg->control_id. Only messages for controls reach it, not the device's own messages (WHO,
+ * STATUS, CFG...), which the library answers. Define one at most.
+ */
+#define DASHIO_DEFAULT_HANDLER_DEFINE(_handler)                                                    \
+	DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_INVALID, NULL, _handler)
+
+#define Z_DASHIO_HANDLER_DEFINE(_name, _type, _id, _handler)                                       \
+	static const STRUCT_SECTION_ITERABLE(dashio_handler, _name) = {                            \
+		.control_type = (_type), .control_id = (_id), .handler = (_handler)}
 
 /**
  * @brief Initialize the DashIO system with device configuration
@@ -678,30 +707,6 @@ typedef void (*dashio_handler_t)(const dashio_rx_msg_t *msg);
  * @return true on successful initialization, false on failure
  */
 bool dashio_init(const char *device_type, const char *device_name);
-
-/**
- * @brief Register a callback handler for a specific control
- *
- * Associates a handler function with a control type and ID to process
- * incoming messages for that control.
- *
- * @param control_type The type of control to register the handler for
- * @param control_id String identifying the specific control instance
- * @param handler Callback function to handle messages for this control
- *
- * @return 0 on success, error code otherwise
- */
-int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
-			    dashio_handler_t handler);
-
-/**
- * @brief Register a handler for messages to controls that have no handler of their own.
- *
- * For example, to handle many similar controls in one place, by msg->control_type and
- * msg->control_id. Only messages for controls reach it, not the device's own messages (WHO,
- * STATUS, CFG...), which the library answers. NULL removes it.
- */
-void dashio_register_default_handler(dashio_handler_t handler);
 
 /**
  * @brief Initialize a button control with initial state

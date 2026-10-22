@@ -309,10 +309,7 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm);
  */
 int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
 
-extern bool dcm_start();
-
-void dcm_task_function(void *p1, void *p2, void *p3);
-
+/* Queue a received message for the DCM. -ENOMEM if DCM_RX_QUEUE_SIZE are already waiting. */
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
 
 void format_float(char *buffer, size_t buffer_len, float value);
@@ -510,8 +507,52 @@ int erase_nvs_partition(int partition_id);
 /* Publish an event for the application on dashio_app_event_chan; conn NULL for none */
 void dashio_app_event(enum dashio_app_event event, const dashio_connection_t *conn, int64_t value);
 
+/*
+ * The DCM (dashio_connection_manager.c) handles received messages and the library's reactions to
+ * events, one at a time, on its work queue. Modules add what they handle with
+ * DASHIO_MSG_HANDLER_DEFINE() and DASHIO_EVENT_HANDLER_DEFINE(), so the DCM doesn't know about them.
+ */
+extern struct k_work_q dashio_dcm_work_q;
+
 /* The DCM's handling of a received message. Decrypted ones come from an ENC message over BLE. */
 void dashio_dcm_process(dashio_rx_msg_t *msg, bool decrypted);
+
+/* What a library message handler leaves for the application's handler */
+enum dashio_msg_result {
+	DASHIO_MSG_DONE,
+	DASHIO_MSG_TO_APP,
+};
+
+struct dashio_msg_handler {
+	dashio_controls_t control_type;
+	enum dashio_msg_result (*handle)(dashio_rx_msg_t *msg);
+};
+
+/*
+ * The library's handling of a type of message from the Dash app. Several handlers may take one
+ * type. The application's handler gets the message if one of them returns DASHIO_MSG_TO_APP, or
+ * if none takes the type and it's a message for a control, not for the device (WHO, STATUS...).
+ */
+#define DASHIO_MSG_HANDLER_DEFINE(_name, _type, _handle)                                           \
+	static const STRUCT_SECTION_ITERABLE(dashio_msg_handler, dashio_msg_##_name) = {           \
+		.control_type = (_type), .handle = (_handle)}
+
+struct dashio_event_handler {
+	void (*handle)(const struct dashio_app_event_msg *evt);
+};
+
+/*
+ * The library's reaction to the events on dashio_app_event_chan, run on the DCM's work queue,
+ * in order of _prio (a digit, lowest first).
+ */
+#define DASHIO_EVENT_HANDLER_DEFINE(_name, _prio, _handle)                                         \
+	static const STRUCT_SECTION_ITERABLE(dashio_event_handler,                                 \
+					     dashio_evt_##_prio##_##_name) = {.handle = (_handle)}
+
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+/* Connect to the Dash server, with the login the app set or the built-in one (dashio_server.c) */
+void dashio_server_start(void);
+#endif
 
 #ifdef CONFIG_DASHIO_BLE_SECURITY
 /* BLE security, in src/ble/dashio_ble_secure_link.c */
@@ -535,8 +576,6 @@ struct dash_sec_session *dashio_ble_session(uint16_t handle);
 #ifdef CONFIG_DASHIO_STORAGE_MANAGER
 /* The storage manager, in src/dsm/dashio_dsm_port.c */
 bool dashio_dsm_start(void);
-void dashio_dsm_mqtt_connected(void);
-void dashio_dsm_set_time(time_t epoch);
 dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_type,
 						const char *json_str,
 						dashio_connection_t *dash_connection);
@@ -724,8 +763,6 @@ ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
 /* Provisioning settings from the Dash app (dashio_prov.c) */
 void dashio_prov_load(void);
-void dashio_prov_handle(const dashio_rx_msg_t *msg);
-void dashio_prov_send_values(const dashio_connection_t *to);
 
 /* The board's ble-sw button (dashio_button.c): before BLE starts, BLE Button Enable keeps it off */
 #if IS_ENABLED(CONFIG_DASHIO_BUTTON)
@@ -746,8 +783,6 @@ static inline void dashio_button_init(void)
  * Note sscanf free version as sscanf crashes the nrf5340
  */
 time_t parse_iso8601_utc(const char *iso_str);
-void send_event(dashio_rx_msg_t *msg, const uint64_t device_id_hash,
-		const dashio_controls_t event_control, const dashio_event_type event);
 void safe_reset();
 
 /**

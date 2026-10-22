@@ -9,7 +9,7 @@ Every control the library supports: the functions that set its state, and what i
 - The library keeps every control's latest state and sends them all when an app connects and asks for the device's status, so call `dashio_init_*()` for every control at startup. A control without a state shows nothing until it's first sent.
 - **`_na` variants** send "not available": the app shows the control greyed out, for example when a sensor has failed.
 - Some controls in the layout have two parts with separate states, set by separate functions under the same ID: a Knob's knob and its dial (`dashio_send_knob()`, `dashio_send_knob_dial()`), a Slider's slider and its bar (`dashio_send_slider()`, `dashio_send_single_bar()`), a TextBox's text and its caption.
-- When the app changes a control, the handler registered for its type and ID is called (see [api.md](api.md#handling-messages-from-the-dash-app)). **Send the new state back from the handler**, as the examples do: that tells the app the device took the change, and shows it in every other app connected to the device.
+- When the app changes a control, the handler defined for its type and ID is called (see [api.md](api.md#handling-messages-from-the-dash-app)). **Send the new state back from the handler**, as the examples do: that tells the app the device took the change, and shows it in every other app connected to the device.
 - Controls inside Menus, ButtonGroups and the provisioning menu work the same way. The library sends their states when one is opened ([layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
 ## Summary
@@ -51,7 +51,7 @@ static void pump_handler(const dashio_rx_msg_t *msg)
 	pump_on = !pump_on;
 	dashio_send_button("PUMP", pump_on ? DASHIO_BUTTON_ON : DASHIO_BUTTON_OFF);
 }
-dashio_register_handler(DASHIO_CONTROL_BUTTON, "PUMP", pump_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "PUMP", pump_handler);
 ```
 
 - States: `DASHIO_BUTTON_ON`, `DASHIO_BUTTON_OFF` and `DASHIO_BUTTON_FLASH`. The on and off colours are in the layout.
@@ -72,7 +72,7 @@ static void vol_handler(const dashio_rx_msg_t *msg)
 	dashio_send_knob("VOL", volume);
 	dashio_send_knob_dial("VOL", volume);
 }
-dashio_register_handler(DASHIO_CONTROL_KNOB, "VOL", vol_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "VOL", vol_handler);
 ```
 
 The range is in the layout. `dashio_send_knob_na()` and `dashio_send_knob_dial_na()` show it as not available.
@@ -119,7 +119,7 @@ static void label_handler(const dashio_rx_msg_t *msg)
 	snprintf(label, sizeof(label), "%s", msg->control_data.text);
 	dashio_send_text_box("LABEL", label, DASHIO_COLOR_WHITE);
 }
-dashio_register_handler(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 ```
 
 - The colour is one of the named colours in `include/dashio_color.h` (`DASHIO_COLOR_*`).
@@ -257,7 +257,7 @@ An alarm is a notification on the phone, sent through the Dash server, so it nee
 <img src="images/control-menu.png" width="300" alt="A Menu on a view: a button with a menu icon and its text"> <img src="images/control-button-group.png" width="300" alt="A ButtonGroup on a view: a button with a menu icon and its text">
 
 - **Menu** and **ButtonGroup**: their contents come from the layout. Their handlers (`DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP`) are optional, and are called after the library has replied to the app opening one.
-- **The provisioning menu**: register a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`, to know when the app opens it.
+- **The provisioning menu**: define a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`, to know when the app opens it.
 - **Label** and **DeviceView** are layout only.
 
 See [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu) and [samples/menus](../samples/menus).

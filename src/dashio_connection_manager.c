@@ -4,20 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/*
+ * The DashIO connection manager (DCM): starts the library, and handles each received message and
+ * the library's reactions to events, one at a time, on its own work queue. The library's modules
+ * define what they handle (DASHIO_MSG_HANDLER_DEFINE, DASHIO_EVENT_HANDLER_DEFINE), and the
+ * application its controls' handlers (DASHIO_HANDLER_DEFINE).
+ */
+
 #include <dashio_connection_manager.h>
 #include "dashio_layout.h" // Generated from the application's config_N.c64 layouts
 #include <dashio_rx_msg_parser.h>
+#include <zephyr/init.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/clock.h>
-#include <zephyr/sys/util.h> // For __builtin_popcount, ARRAY_SIZE
+#include <zephyr/sys/iterable_sections.h>
+#include <zephyr/sys/util.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-#include <dashio_ble_keys.h>
-#endif
 #include <dashio.h>
-#include <dashio_data.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 #include <dashio_ota_flash_manager.h>
@@ -33,23 +36,30 @@
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 #include <dashio_mqtt_conn.h> // The Dash server connection, over WiFi or LTE
-
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-static char dash_username[64];
-static char dash_password[64];
-#endif
-
-static bool mqtt_is_initialized = false;
-static void start_mqtt(void);
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
+dashio_device_t dashio_device;
+
+/* The DCM's work queue, started before main() so it never misses a message or event */
 K_THREAD_STACK_DEFINE(dcm_stack_area, CONFIG_DASHIO_DCM_STACK_SIZE);
+struct k_work_q dashio_dcm_work_q;
+
+static int dcm_start(void)
+{
+	const struct k_work_queue_config config = {.name = "DashIO Connection Manager"};
+
+	k_work_queue_start(&dashio_dcm_work_q, dcm_stack_area, K_THREAD_STACK_SIZEOF(dcm_stack_area),
+			   DCM_PRIORITY, &config);
+	return 0;
+}
+SYS_INIT(dcm_start, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 
 /*
- * A received message waiting for the DCM thread, with its own copies of the strings it points to,
- * so the transport's parser can take the next message at once.
+ * A received message waiting for the DCM, with its own copies of the strings it points to, so the
+ * transport's parser can take the next message at once. The messages (in PSRAM where there is
+ * some) are queued by pointer, and one work item takes them in turn.
  */
 struct dcm_msg {
 	dashio_rx_msg_t msg;
@@ -57,74 +67,20 @@ struct dcm_msg {
 };
 
 DASHIO_MEM_SLAB_DEFINE_STATIC(dcm_msg_slab, sizeof(struct dcm_msg), DCM_RX_QUEUE_SIZE, 4);
-
-// Queue of received messages for the DCM thread, as many as the slab holds
 K_MSGQ_DEFINE(dcm_rx_queue, sizeof(struct dcm_msg *), DCM_RX_QUEUE_SIZE, 4);
 
-static k_tid_t dcm_tid = 0;
-struct k_thread dcm_thread_data;
-
-static msg_handler_entry_t handler_table[DASHIO_MAX_TOTAL_MSG_HANDLERS];
-static uint16_t handler_count = 0;
-static dashio_handler_t default_handler; // dashio_register_default_handler()
-
-void dashio_register_default_handler(dashio_handler_t handler)
+static void dcm_rx_work_handler(struct k_work *work)
 {
-	default_handler = handler;
+	struct dcm_msg *dcm_msg;
+
+	ARG_UNUSED(work);
+	while (k_msgq_get(&dcm_rx_queue, &dcm_msg, K_NO_WAIT) == 0) {
+		dashio_dcm_process(&dcm_msg->msg, false);
+		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
+	}
 }
 
-dashio_device_t dashio_device;
-
-int dashio_register_handler(dashio_controls_t control_type, const char *control_id,
-			    dashio_handler_t handler)
-{
-	uint64_t id_hash = fnv1a_hash(control_id, strlen(control_id));
-	uint64_t key = make_combined_key(control_type, id_hash);
-
-	// Find insertion position to keep array sorted
-	int insert_pos = 0;
-	while (insert_pos < handler_count && handler_table[insert_pos].combined_key < key) {
-		insert_pos++;
-	}
-
-	// Registering a control again replaces its handler
-	if (insert_pos < handler_count && handler_table[insert_pos].combined_key == key) {
-		handler_table[insert_pos].handler = handler;
-		return 0;
-	}
-
-	if (handler_count >= DASHIO_MAX_TOTAL_MSG_HANDLERS) {
-		return -ENOMEM;
-	}
-
-	// Shift elements to the right to make space
-	for (int i = handler_count; i > insert_pos; i--) {
-		handler_table[i] = handler_table[i - 1];
-	}
-
-	// Insert the new handler
-	handler_table[insert_pos] = (msg_handler_entry_t){.combined_key = key, .handler = handler};
-
-	handler_count++;
-	return 0;
-}
-
-static int handler_key_cmp(const void *key, const void *entry)
-{
-	uint64_t a = *(const uint64_t *)key;
-	uint64_t b = ((const msg_handler_entry_t *)entry)->combined_key;
-
-	return (a > b) - (a < b);
-}
-
-static dashio_handler_t find_msg_handler(dashio_controls_t control_type, uint64_t control_id_hash)
-{
-	uint64_t key = make_combined_key(control_type, control_id_hash);
-	const msg_handler_entry_t *entry = bsearch(&key, handler_table, handler_count,
-						   sizeof(handler_table[0]), handler_key_cmp);
-
-	return (entry != NULL) ? entry->handler : NULL;
-}
+static K_WORK_DEFINE(dcm_rx_work, dcm_rx_work_handler);
 
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 {
@@ -137,25 +93,48 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 				     sizeof(dcm_msg->strings));
 
 	if (err == 0) {
-		err = k_msgq_put(&dcm_rx_queue, &dcm_msg, K_MSEC(500));
+		err = k_msgq_put(&dcm_rx_queue, &dcm_msg, K_NO_WAIT); // Never full: one per slab block
 	}
 	if (err != 0) {
 		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
+		return err;
 	}
-	return err;
+	(void)k_work_submit_to_queue(&dashio_dcm_work_q, &dcm_rx_work);
+	return 0;
 }
 
-// Function to receive messages from the queue
-static int receive_rx_msg_from_dcm(dashio_rx_msg_t **msg, k_timeout_t timeout)
+/*
+ * Events on dashio_app_event_chan, for the library's event handlers. A listener runs in the
+ * publisher's thread, so it only queues the event for the DCM.
+ */
+K_MSGQ_DEFINE(dcm_event_queue, sizeof(struct dashio_app_event_msg), DCM_EVENT_QUEUE_SIZE, 8);
+
+static void dcm_event_work_handler(struct k_work *work)
 {
-	struct dcm_msg *dcm_msg;
-	int ret = k_msgq_get(&dcm_rx_queue, &dcm_msg, timeout);
+	struct dashio_app_event_msg evt;
 
-	if (ret == 0) {
-		*msg = &dcm_msg->msg;
+	ARG_UNUSED(work);
+	while (k_msgq_get(&dcm_event_queue, &evt, K_NO_WAIT) == 0) {
+		STRUCT_SECTION_FOREACH(dashio_event_handler, h) {
+			h->handle(&evt);
+		}
 	}
-	return ret;
 }
+
+static K_WORK_DEFINE(dcm_event_work, dcm_event_work_handler);
+
+static void dcm_event_listener(const struct zbus_channel *chan)
+{
+	if (k_msgq_put(&dcm_event_queue, zbus_chan_const_msg(chan), K_NO_WAIT) != 0) {
+		LOG_ERR("DCM event queue full: event %d dropped",
+			((const struct dashio_app_event_msg *)zbus_chan_const_msg(chan))->event);
+		return;
+	}
+	(void)k_work_submit_to_queue(&dashio_dcm_work_q, &dcm_event_work);
+}
+
+ZBUS_LISTENER_DEFINE(dashio_dcm_listener, dcm_event_listener);
+ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_dcm_listener, 0);
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 static void bt_ready(int err)
@@ -241,7 +220,7 @@ int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
 	return len;
 }
 
-// init dashio and start all the connections and options.
+/* Start the library and all its connections */
 bool dashio_init(const char *device_type, const char *device_name)
 {
 	bool ok = true;
@@ -311,461 +290,155 @@ bool dashio_init(const char *device_type, const char *device_name)
 #endif
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
-	start_mqtt(); // The modem connects by itself: there's no network to wait for
-#endif
-	dcm_tid = k_thread_create(&dcm_thread_data, dcm_stack_area,
-				  K_THREAD_STACK_SIZEOF(dcm_stack_area), dcm_task_function, NULL,
-				  NULL, NULL, DCM_PRIORITY, 0, K_NO_WAIT);
-#if IS_ENABLED(CONFIG_THREAD_NAME)
-	k_thread_name_set(dcm_tid, "DashIO Connection Manager");
+	dashio_server_start(); // The modem connects by itself: there's no network to wait for
 #endif
 	return ok;
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-/* Connect to the Dash server, once the network is up */
-static void start_mqtt(void)
-{
-	const char *username = CONFIG_DASHIO_DASH_USERNAME;
-	const char *password = CONFIG_DASHIO_DASH_PASSWORD;
-
-	if (mqtt_is_initialized) {
-		return;
-	}
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-	/* Credentials the app has set, or else the built-in ones */
-	if (dashio_load_dash_credentials(dash_username, sizeof(dash_username), dash_password,
-					 sizeof(dash_password)) == 0) {
-		username = dash_username;
-		password = dash_password;
-	}
-#endif
-	if (username[0] == '\0') {
-		LOG_WRN("No Dash server login: MQTT not started");
-		return;
-	}
-	if (mqtt_conn_init(username, password)) {
-		mqtt_is_initialized = true;
-	} else {
-		LOG_ERR("MQTT not started");
-	}
-}
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_APP_RESET) || IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
-/* Acknowledge a reset, "\t<id>\tRST[\t<action>]\n", and give it time to go */
-static void reply_reset(const dashio_connection_t *to, const char *action)
-{
-	char message[DASHIO_MAX_DEVICE_ID_LEN + 16];
-	int len = snprintk(message, sizeof(message), "\t%s\tRST%s%s\n", dashio_device.device_id,
-			   action ? "\t" : "", action ? action : "");
-
-	if (len > 0 && (size_t)len < sizeof(message)) {
-		(void)dashio_send_message(message, len, to);
-	}
-	k_msleep(500);
-}
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-/* The controls whose history the Dash server keeps, announced with STE each time MQTT connects */
-struct server_store {
-	dashio_controls_t type;
-	char control_id[DASHIO_MAX_CONTROL_ID_LEN + 1];
-};
-
-static struct server_store server_stores[CONFIG_DASHIO_SERVER_STORE_COUNT];
-static size_t server_store_count;
-static K_MUTEX_DEFINE(server_store_lock);
-
-static const char *stored_type_str(dashio_controls_t type)
+/* The device's own messages, which never reach the application's handlers */
+static bool is_device_message(dashio_controls_t type)
 {
 	switch (type) {
+	case DASHIO_CONTROL_WHO:
+	case DASHIO_CONTROL_CONNECT:
+	case DASHIO_CONTROL_STATUS:
+	case DASHIO_CONTROL_CONFIG:
+	case DASHIO_CONTROL_CONFIG64:
+	case DASHIO_CONTROL_CLOCK:
+	case DASHIO_CONTROL_DEVICE_NAME:
+	case DASHIO_CONTROL_WIFI:
+	case DASHIO_CONTROL_TCP:
+	case DASHIO_CONTROL_DASHIO:
+	case DASHIO_CONTROL_MQTT:
+	case DASHIO_CONTROL_RESET:
+	case DASHIO_CONTROL_FACTORY_RESET:
+	case DASHIO_CONTROL_BLE:
+	case DASHIO_CONTROL_DATA:
+	case DASHIO_CONTROL_STORE_ENABLE:
+	case DASHIO_CONTROL_STORE_AND_FORWARD:
+	case DASHIO_CONTROL_COMMS_MODE:
+	case DASHIO_CONTROL_SECURITY:
+	case DASHIO_CONTROL_ENCRYPTED:
+	case DASHIO_CONTROL_LOG: // History requests: the Dash server keeps the history
 	case DASHIO_CONTROL_TIME_GRAPH:
-		return "TGRPH";
-	case DASHIO_CONTROL_LOG:
-		return "LOG";
 	case DASHIO_CONTROL_MAP:
-		return "MAP";
+		return true;
 	default:
-		return NULL;
+		return false;
 	}
 }
 
-static void send_ste(const struct server_store *store)
+/* The application's handler for a control: its own, else its type's, else the default one */
+static dashio_handler_t find_app_handler(const dashio_rx_msg_t *msg)
 {
-	char message[DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_CONTROL_ID_LEN + 16];
+	dashio_handler_t for_type = NULL;
+	dashio_handler_t for_any = NULL;
 
-	if (make_ste_msg(stored_type_str(store->type), store->control_id, message,
-			 sizeof(message)) > 0) {
-		(void)dashio_send_announce(message);
-	}
-}
-
-int dashio_storage_enable(dashio_controls_t control_type, const char *control_id)
-{
-	struct server_store store = {.type = control_type};
-
-	if (stored_type_str(control_type) == NULL || control_id == NULL ||
-	    strlen(control_id) > DASHIO_MAX_CONTROL_ID_LEN) {
-		return -EINVAL;
-	}
-	strcpy(store.control_id, control_id);
-	k_mutex_lock(&server_store_lock, K_FOREVER);
-	for (size_t i = 0; i < server_store_count; i++) {
-		if (server_stores[i].type == control_type &&
-		    strcmp(server_stores[i].control_id, control_id) == 0) {
-			k_mutex_unlock(&server_store_lock);
-			return 0;
+	STRUCT_SECTION_FOREACH(dashio_handler, h) {
+		if (h->control_type == DASHIO_CONTROL_INVALID) {
+			for_any = for_any ? for_any : h->handler;
+		} else if (h->control_type != msg->control_type) {
+			continue;
+		} else if (h->control_id == NULL) {
+			for_type = for_type ? for_type : h->handler;
+		} else if (msg->control_id != NULL && strcmp(h->control_id, msg->control_id) == 0) {
+			return h->handler;
 		}
 	}
-	if (server_store_count == ARRAY_SIZE(server_stores)) {
-		k_mutex_unlock(&server_store_lock);
-		LOG_ERR("No room for %s: CONFIG_DASHIO_SERVER_STORE_COUNT", control_id);
-		return -ENOMEM;
-	}
-	server_stores[server_store_count++] = store;
-	k_mutex_unlock(&server_store_lock);
-	if (dashio_mqtt_is_connected()) {
-		send_ste(&store);
-	}
-	return 0;
-}
-
-static void send_server_stores(void)
-{
-	k_mutex_lock(&server_store_lock, K_FOREVER);
-	for (size_t i = 0; i < server_store_count; i++) {
-		send_ste(&server_stores[i]);
-	}
-	k_mutex_unlock(&server_store_lock);
-}
-#else
-int dashio_storage_enable(dashio_controls_t control_type, const char *control_id)
-{
-	ARG_UNUSED(control_type);
-	ARG_UNUSED(control_id);
-	return -ENOTSUP;
-}
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-/* Ask the Dash server for the time: it replies with CLK, which set_clock() takes */
-static void request_clock(void)
-{
-	char message[DASHIO_MAX_DEVICE_ID_LEN + 8];
-
-	if (make_clk_request_msg(message, sizeof(message)) > 0) {
-		(void)dashio_send_announce(message);
-	}
-}
-
-static void set_clock(time_t epoch)
-{
-	struct timespec now = {.tv_sec = epoch};
-
-	if (epoch < DASHIO_VALID_TIME || sys_clock_settime(SYS_CLOCK_REALTIME, &now) != 0) {
-		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
-		return;
-	}
-	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
-}
-#endif
-
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
-/*
- * Whether a Dash app is watching over MQTT: the app sends CONNECT about once a minute while it's
- * open. Until one does, broadcast control updates aren't published to MQTT (see tx_address()).
- */
-static atomic_t mqtt_app_active;
-
-static void mqtt_app_set_active(bool active)
-{
-	if (atomic_set(&mqtt_app_active, active) == active) {
-		return;
-	}
-	LOG_INF("Dash app %s over MQTT", active ? "active" : "inactive");
-	dashio_app_event(active ? DASHIO_APP_EVT_MQTT_APP_ACTIVE : DASHIO_APP_EVT_MQTT_APP_INACTIVE,
-			 NULL, 0);
-}
-
-static void mqtt_app_timeout(struct k_work *work)
-{
-	ARG_UNUSED(work);
-	mqtt_app_set_active(false);
-}
-
-static K_WORK_DELAYABLE_DEFINE(mqtt_app_timeout_work, mqtt_app_timeout);
-
-/* A CONNECT or WHO came from a connection: over MQTT, an app is watching */
-static void mqtt_app_seen(const dashio_connection_t *from)
-{
-	if (from->connection != DASHIO_MQTT_CONN) {
-		return;
-	}
-	k_work_reschedule(&mqtt_app_timeout_work, K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
-	mqtt_app_set_active(true);
-}
-
-/* MQTT disconnected: no app is watching until the next CONNECT */
-static void mqtt_app_reset(void)
-{
-	(void)k_work_cancel_delayable(&mqtt_app_timeout_work);
-	mqtt_app_set_active(false);
-}
-
-bool dashio_mqtt_app_active(void)
-{
-	return atomic_get(&mqtt_app_active);
-}
-#else
-static inline void mqtt_app_seen(const dashio_connection_t *from)
-{
-	ARG_UNUSED(from);
-}
-
-static inline void mqtt_app_reset(void)
-{
-}
-
-bool dashio_mqtt_app_active(void)
-{
-	return dashio_connected(DASHIO_MQTT_CONN);
-}
-#endif
-
-void process_dashio_message(dashio_rx_msg_t *rx_message)
-{
-	dashio_dcm_process(rx_message, false);
+	return for_type ? for_type : for_any;
 }
 
 void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 {
 	LOG_DBG("DCM RX control type: %d from %d%s", rx_message->control_type,
 		rx_message->dashio_from_connection.connection, decrypted ? ", decrypted" : "");
-	if (rx_message->control_type == DASHIO_CONTROL_WHO) {
-		mqtt_app_seen(&rx_message->dashio_from_connection);
-		dashio_send_who(&rx_message->dashio_from_connection);
-		return;
-	}
-	if (rx_message->device_id_hash != dashio_device.device_id_hash) {
-		// Filter out messages not for this device.
-		LOG_WRN("Wrong device_id: %llu", rx_message->device_id_hash);
-		return;
-	}
+	if (rx_message->control_type != DASHIO_CONTROL_WHO) { // WHO asks for the device's ID
+		if (rx_message->device_id_hash != dashio_device.device_id_hash) {
+			LOG_WRN("Wrong device_id: %llu", rx_message->device_id_hash);
+			return;
+		}
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
-	if (rx_message->dashio_from_connection.connection == DASHIO_BLE_PERIPHERAL_CONN &&
-	    dashio_ble_sec_handle(rx_message, decrypted)) {
+		if (rx_message->dashio_from_connection.connection == DASHIO_BLE_PERIPHERAL_CONN &&
+		    dashio_ble_sec_handle(rx_message, decrypted)) {
+			return;
+		}
+#endif
+	}
+
+	bool handled = false;
+	bool to_app = false;
+
+	STRUCT_SECTION_FOREACH(dashio_msg_handler, h) {
+		if (h->control_type == rx_message->control_type) {
+			handled = true;
+			to_app |= (h->handle(rx_message) == DASHIO_MSG_TO_APP);
+		}
+	}
+	if (handled ? !to_app : is_device_message(rx_message->control_type)) {
 		return;
 	}
-#endif
-	switch (rx_message->control_type) {
-	case DASHIO_CONTROL_SECURITY:
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
-		/* The Dash server echoes SEC KEY once it has stored the device's new BLE key */
-		if (rx_message->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
-		    strcmp(rx_message->control_data.sec.kind, "KEY") == 0) {
-			dash_sec_keys_on_server_key(rx_message->control_data.sec.value);
-		}
-#endif
-		break;
-	case DASHIO_CONTROL_ENCRYPTED:
-		break; // Only over BLE, with CONFIG_DASHIO_BLE_SECURITY
-	case DASHIO_CONTROL_CONNECT:
-		LOG_DBG("Rx: CONNECT");
-		mqtt_app_seen(&rx_message->dashio_from_connection);
-		dashio_send_connect(&rx_message->dashio_from_connection);
-		break;
-	case DASHIO_CONTROL_CONFIG:
-		LOG_DBG("Rx: CONFIG");
-		dashio_send_config_du(&rx_message->dashio_from_connection, rx_message->control_data.cfg_request.req_id);
-		break;
-	case DASHIO_CONTROL_STATUS:
-		LOG_DBG("Rx: STATUS");
-		dashio_send_status(&rx_message->dashio_from_connection);
-		break;
-	case DASHIO_CONTROL_DATA:
-		LOG_DBG("Rx: DATA");
-		process_data_message(rx_message);
-		break;
-	case DASHIO_CONTROL_RESET:
-		LOG_DBG("Rx: Reset Request");
-#if IS_ENABLED(CONFIG_DASHIO_APP_RESET)
-		reply_reset(&rx_message->dashio_from_connection, NULL);
-		safe_reset();
-#endif
-		break;
-	case DASHIO_CONTROL_FACTORY_RESET:
-		LOG_DBG("Rx: FACTORY RESET");
-#if IS_ENABLED(CONFIG_DASHIO_APP_FACTORY_RESET)
-		reply_reset(&rx_message->dashio_from_connection, "FRST");
-		(void)dashio_factory_reset();
-#endif
-		break;
-	case DASHIO_CONTROL_DEVICE_NAME:
-		LOG_DBG("Rx: NAME");
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
-		dashio_set_device_name(rx_message->control_data.text);
-#endif
-		break;
-	case DASHIO_CONTROL_WIFI:
-		LOG_DBG("Rx: WIFI");
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
-		int err = dashio_set_wifi(&rx_message->dashio_from_connection,
-					  rx_message->control_data.credentials.credential,
-					  rx_message->control_data.credentials.password);
-		if (!err) {
-			(void)dashio_wifi_start(); // Connects with them, unless WiFi is turned off
-		}
-#endif
-		break;
-	case DASHIO_CONTROL_DASHIO:
-		LOG_DBG("Rx: DASHIO");
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-		if (dashio_set_dash_login(&rx_message->dashio_from_connection,
-					  rx_message->control_data.credentials.credential,
-					  rx_message->control_data.credentials.password) == 0) {
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-			/* Connect to the Dash server with the new login */
-			if (mqtt_is_initialized) {
-				(void)dashio_mqtt_set_login(
-					rx_message->control_data.credentials.credential,
-					rx_message->control_data.credentials.password);
-			} else {
-				start_mqtt();
-			}
-#endif
-		}
-#endif
-		break;
-	case DASHIO_EVENT_MQTT:
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-		LOG_DBG("DASHIO MQTT EVENT: %d", rx_message->control_data.dashio_event);
-		switch (rx_message->control_data.dashio_event) {
-		case DASHIO_MQTT_EVT_CONNECTED:
-			dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, NULL, 0);
-#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver sends ONLINE and the WHO announce
-			LOG_DBG("Sending announce");
-			dashio_send_mqtt_on_connect_message(&rx_message->dashio_from_connection);
-#endif
-			send_server_stores(); // STE for the controls the server keeps
-#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-			/* Asks for the time, then uploads what it stored */
-			dashio_dsm_mqtt_connected();
-#else
-			request_clock();
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2) && !IS_ENABLED(CONFIG_DASHIO_LTE)
-			dash_sec_keys_on_mqtt_connected(); // Announce a new or unconfirmed BLE key (LTE: the driver)
-#endif
-			break;
-		case DASHIO_MQTT_EVT_DISCONNECTED:
-			/* The MQTT thread reconnects by itself */
-			mqtt_app_reset();
-			dashio_app_event(DASHIO_APP_EVT_MQTT_DISCONNECTED, NULL, 0);
-			break;
-		default:
-			break;
-		}
-#endif
-		break;
-	case DASHIO_EVENT_BLE:
-#if IS_ENABLED(CONFIG_DASHIO_BLE)
-#endif
-		break;
-	case DASHIO_EVENT_NET:
-#if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
-		LOG_DBG("DASHIO_EVENT_NET: %d", rx_message->control_data.dashio_event);
-		switch (rx_message->control_data.dashio_event) {
-		case DASHIO_NET_EVT_UP:
-			dashio_app_event(DASHIO_APP_EVT_NETWORK_UP, NULL, 0);
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-			start_mqtt();
-			dashio_mqtt_network(true);
-#endif
-			break;
-		case DASHIO_NET_EVT_DOWN:
-			dashio_app_event(DASHIO_APP_EVT_NETWORK_DOWN, NULL, 0);
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-			dashio_mqtt_network(false);
-#endif
-			break;
-		default:
-			break;
-		}
-#endif
-		break;
-	case DASHIO_EVENT_WIFI:
-		break;
-	case DASHIO_CONTROL_CLOCK:
-		LOG_DBG("Rx: CLK");
-#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-		/* Sets the clock, then asks the Dash server which stored values it wants */
-		dashio_dsm_set_time(rx_message->control_data.dsm_request.from_time);
-#elif IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-		set_clock(rx_message->control_data.dsm_request.from_time);
-#endif
-		break;
-	case DASHIO_CONTROL_LOG:
-	case DASHIO_CONTROL_TIME_GRAPH:
-	case DASHIO_CONTROL_MAP:
-		LOG_DBG("Rx: DSM Request");
-#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-		// TODO: dsm request
-#endif
-		break;
-	case DASHIO_CONTROL_PROVISIONING:
-		if (rx_message->control_data.prov.setting != NULL) {
-			dashio_prov_handle(rx_message); // A setting: BBE, PLMN, APN, GNSS, FLMD
-			break;
-		}
-		/* The app opened the provisioning menu: the settings' values first */
-		dashio_prov_send_values(&rx_message->dashio_from_connection);
-		__fallthrough;
-	case DASHIO_CONTROL_MENU:
-	case DASHIO_CONTROL_BUTTON_GROUP:
-		LOG_DBG("Rx: MENU/BTGP/PROV");
-		/* Tapping a Menu or ButtonGroup, or opening the provisioning menu (PROV), asks for
-		 * the states of the controls in it */
-		dashio_send_container_states(&rx_message->dashio_from_connection,
-					     rx_message->control_type, rx_message->control_id_hash);
-		__fallthrough; // Then to the application's handler, if it has one
-	default: {
-		dashio_state_set_by_app(rx_message->control_type, rx_message->control_id_hash);
-		dashio_handler_t handler =
-			find_msg_handler(rx_message->control_type, rx_message->control_id_hash);
-		if (handler == NULL) {
-			handler = default_handler;
-		}
-		if (handler != NULL) {
-			handler(rx_message);
-		}
-	} break;
+	dashio_state_set_by_app(rx_message->control_type, rx_message->control_id_hash);
+
+	dashio_handler_t handler = find_app_handler(rx_message);
+
+	if (handler != NULL) {
+		handler(rx_message);
 	}
 }
 
-// Function to free the message after processing
-static void free_received_msg(dashio_rx_msg_t *msg)
+/* The replies to the Dash app's requests for the device's details and state */
+static enum dashio_msg_result who_msg(dashio_rx_msg_t *msg)
 {
-	k_mem_slab_free(&dcm_msg_slab, CONTAINER_OF(msg, struct dcm_msg, msg));
+	dashio_send_who(&msg->dashio_from_connection);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(who, DASHIO_CONTROL_WHO, who_msg);
+
+static enum dashio_msg_result connect_msg(dashio_rx_msg_t *msg)
+{
+	dashio_send_connect(&msg->dashio_from_connection);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(connect, DASHIO_CONTROL_CONNECT, connect_msg);
+
+static enum dashio_msg_result config_msg(dashio_rx_msg_t *msg)
+{
+	dashio_send_config_du(&msg->dashio_from_connection,
+			      msg->control_data.cfg_request.req_id);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(config, DASHIO_CONTROL_CONFIG, config_msg);
+
+static enum dashio_msg_result status_msg(dashio_rx_msg_t *msg)
+{
+	dashio_send_status(&msg->dashio_from_connection);
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(status, DASHIO_CONTROL_STATUS, status_msg);
+
+/* Tapping a Menu or ButtonGroup asks for the states of the controls in it */
+static enum dashio_msg_result container_msg(dashio_rx_msg_t *msg)
+{
+	dashio_send_container_states(&msg->dashio_from_connection, msg->control_type,
+				     msg->control_id_hash);
+	return DASHIO_MSG_TO_APP;
+}
+DASHIO_MSG_HANDLER_DEFINE(menu, DASHIO_CONTROL_MENU, container_msg);
+DASHIO_MSG_HANDLER_DEFINE(button_group, DASHIO_CONTROL_BUTTON_GROUP, container_msg);
+
+#if !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) // Otherwise in dashio_server.c
+int dashio_storage_enable(dashio_controls_t control_type, const char *control_id)
+{
+	ARG_UNUSED(control_type);
+	ARG_UNUSED(control_id);
+	return -ENOTSUP;
 }
 
-void dcm_task_function(void *p1, void *p2, void *p3)
+bool dashio_mqtt_app_active(void)
 {
-	ARG_UNUSED(p1);
-	ARG_UNUSED(p2);
-	ARG_UNUSED(p3);
-
-	dashio_rx_msg_t *rx_message;
-
-	while (1) {
-		while (receive_rx_msg_from_dcm(&rx_message, K_FOREVER) == 0) {
-			process_dashio_message(rx_message); /* Process the message */
-			free_received_msg(rx_message);      /* Clean up */
-		}
-	}
-	return;
+	return false;
 }
+#endif
 
 int dashio_ble_enable(bool enable)
 {

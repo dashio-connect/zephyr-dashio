@@ -32,6 +32,7 @@ static void knob_handler(const dashio_rx_msg_t *msg)
 	dashio_send_knob("KNB", value); /* Echo the new state back */
 	dashio_send_dial("DIAL", value);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 
 int main(void)
 {
@@ -39,7 +40,6 @@ int main(void)
 
 	dashio_init_knob("KNB", 0);           /* Every control gets an initial state */
 	dashio_init_dial("DIAL", 0);
-	dashio_register_handler(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 	return 0;
 }
 ```
@@ -52,7 +52,7 @@ int main(void)
 - **`dashio_init_*()` every control at startup.** The library keeps each control's state and replies to the app's STATUS with them all; a control without a state shows nothing. `dashio_send_*()` sets the state and sends it to every connection.
 - **Echo changes back from handlers** with `dashio_send_*()`, so every connected app shows the new state.
 - **Handlers run on the library's connection manager thread.** Don't block or sleep in them; hand long work to a work queue or thread. `msg` and its strings (`msg->control_data.text`, `msg->control_id`) are only valid during the call: copy them.
-- Handler values: `rx_float_value` for Knob and Slider; `rx_int_value` for Selector (position from 0, check its range); `text` for TextBox and ColorPicker (`#rrggbb`); a Button has none. `msg->control_id` says which control, so one handler can serve several (register it for each ID, or use `dashio_register_default_handler()`). At most 20 handlers.
+- Handler values: `rx_float_value` for Knob and Slider; `rx_int_value` for Selector (position from 0, check its range); `text` for TextBox and ColorPicker (`#rrggbb`); a Button has none. `msg->control_id` says which control, so one handler can serve several (a `DASHIO_HANDLER_DEFINE()` for each ID, an ID of `NULL` for every control of a type, or `DASHIO_DEFAULT_HANDLER_DEFINE()`). Handlers are defined at file scope, not registered at runtime.
 - Two-part controls have separate states under one ID: Knob (`dashio_send_knob` + `dashio_send_knob_dial`), Slider (`dashio_send_slider` + `dashio_send_single_bar`), TextBox (`dashio_send_text_box` + `dashio_send_text_box_caption`). State slots are sized at build time from the controls in the layouts, so sending to a control that isn't in a layout fails (`-ENOMEM`, "No room for X's state") unless `CONFIG_DASHIO_EXTRA_STATES` / `_EXTRA_LONG_STATES` add room.
 - `dashio_send_*()` with an unchanged state sends nothing (`CONFIG_DASHIO_SKIP_UNCHANGED_STATES`), so sending everything from a timer is cheap. After the app changes a control, the next send always goes, so a handler can refuse a change by sending the old value.
 - Text box functions take `char *`, not `const char *`: pass a buffer.

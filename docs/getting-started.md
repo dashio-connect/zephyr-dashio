@@ -70,6 +70,7 @@ static void knob_handler(const dashio_rx_msg_t *msg)
 	dashio_send_knob("KNB", value); /* Echo it, so every connected app shows it */
 	dashio_send_dial("DIAL", value);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 
 int main(void)
 {
@@ -77,7 +78,6 @@ int main(void)
 
 	dashio_init_knob("KNB", 0);
 	dashio_init_dial("DIAL", 0);
-	dashio_register_handler(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 	return 0;
 }
 ```
@@ -150,7 +150,7 @@ To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf
 |---|---|
 | The app shows the device, but no controls | No layout: check that `config_1.c64` is next to `prj.conf` |
 | The app shows an old layout | `cfgRev` wasn't raised. Raise it, or delete the device in the app and add it again |
-| A control does nothing | Its type or ID in the firmware differs from the layout's (IDs are case sensitive), or no handler is registered for it |
+| A control does nothing | Its type or ID in the firmware differs from the layout's (IDs are case sensitive), or no handler is defined for it |
 | A control shows no value until it's touched | It has no `dashio_init_*()` call, so the device has no state to report |
 | The app doesn't offer WiFi or Dash login settings | The layout's `deviceSetup` doesn't list `WIFI` or `DASH` |
 | No connection to the Dash server | Turn on `CONFIG_DASHIO_MQTT_LOG_LEVEL=3` and `CONFIG_DASHIO_NETWORK_LOG_LEVEL=3`; check the login in the app |

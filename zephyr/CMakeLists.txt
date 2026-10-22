@@ -9,6 +9,9 @@ if(CONFIG_DASHIO)
     # Make include directory available to applications
     zephyr_include_directories(../include)
 
+    # The handlers' iterable sections
+    zephyr_linker_sources(SECTIONS dashio_sections.ld)
+
     # Add Nordic SoftDevice Controller includes
     if(CONFIG_BT_LL_SOFTDEVICE)
         zephyr_include_directories(${ZEPHYR_BASE}/../nrfxlib/softdevice_controller/include)
@@ -89,6 +92,7 @@ if(CONFIG_DASHIO)
         ../src/dashio_connection_manager.c
         ../src/data_control/dashio_data.c
     )
+    zephyr_library_sources_ifdef(CONFIG_DASHIO_DASH_SERVER ../src/dashio_server.c)
     if(CONFIG_DASHIO_LTE)
         # The LTE modem drivers, kept as they are in DashIO's earlier embedded library, and their bridge to
         # this library. Read src/dashio_modem/dashio_modem.md before changing them.

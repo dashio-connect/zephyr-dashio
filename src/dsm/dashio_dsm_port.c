@@ -61,28 +61,34 @@ bool dashio_dsm_start(void)
 	return true;
 }
 
-void dashio_dsm_mqtt_connected(void)
+/* Connected to the Dash server: ask it for the time */
+static void dsm_event(const struct dashio_app_event_msg *evt)
 {
 	char msg[64];
 
-	/* The connection manager has sent STE for the controls the server stores */
+	if (evt->event != DASHIO_APP_EVT_MQTT_CONNECTED) {
+		return;
+	}
+	/* The server event handler has sent STE for the controls the server stores */
 	if (make_clk_request_msg(msg, sizeof(msg)) > 0) {
-		(void)dashio_send_announce(
-			msg); // The reply sets the clock, then dashio_dsm_set_time() asks for SDU
+		(void)dashio_send_announce(msg); // The reply sets the clock, then asks for SDU
 	}
 }
+DASHIO_EVENT_HANDLER_DEFINE(dsm, 5, dsm_event);
 
-void dashio_dsm_set_time(time_t epoch)
+/* CLK from the Dash server: set the clock, then ask the server which stored values it wants */
+static enum dashio_msg_result dsm_clock_msg(dashio_rx_msg_t *msg)
 {
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
+	time_t epoch = msg->control_data.dsm_request.from_time;
 
 	if (epoch < DASHIO_VALID_TIME || !set_utc_unix_time(epoch)) {
 		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
-		return;
+		return DASHIO_MSG_DONE;
 	}
 	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
 	if (!stores_controls) {
-		return; // Nothing to upload
+		return DASHIO_MSG_DONE; // Nothing to upload
 	}
 	int len = dsm_build_timestamp_request(request, sizeof(request));
 
@@ -91,7 +97,9 @@ void dashio_dsm_set_time(time_t epoch)
 	} else {
 		LOG_ERR("SDU REQUEST not built: %d", len);
 	}
+	return DASHIO_MSG_DONE;
 }
+DASHIO_MSG_HANDLER_DEFINE(dsm_clock, DASHIO_CONTROL_CLOCK, dsm_clock_msg);
 
 dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_type,
 						const char *json_str,

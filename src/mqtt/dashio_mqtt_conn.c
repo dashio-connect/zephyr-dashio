@@ -94,9 +94,6 @@ static char mqtt_password_buf[MQTT_CREDENTIAL_MAX_LEN];
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
-// For Internal MQTT messages
-dashio_rx_msg_t mqtt_msg;
-
 /* Track whether the client is connected, and show it on the MQTT status LED */
 static void mqtt_set_connected(bool connected)
 {
@@ -108,10 +105,12 @@ static void mqtt_set_connected(bool connected)
 	mqtt_connected = connected;
 }
 
-static void send_mqtt_event(dashio_event_type mqtt_event)
+static void send_mqtt_event(enum dashio_app_event event)
 {
-	dashio_conn_mqtt_init(&mqtt_msg.dashio_from_connection, DASHIO_MQTT_MSG_NONE);
-	send_event(&mqtt_msg, dashio_device.device_id_hash, DASHIO_EVENT_MQTT, mqtt_event);
+	dashio_connection_t conn;
+
+	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_NONE);
+	dashio_app_event(event, &conn, 0);
 }
 
 /* MQTT event handler */
@@ -140,7 +139,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 	case MQTT_EVT_DISCONNECT:
 		LOG_DBG("MQTT client disconnected: %d", evt->result);
 		if (mqtt_connected) {
-			send_mqtt_event(DASHIO_MQTT_EVT_DISCONNECTED);
+			send_mqtt_event(DASHIO_APP_EVT_MQTT_DISCONNECTED);
 		}
 		mqtt_set_connected(false);
 		mqtt_session_over = true;
@@ -208,7 +207,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
 	case MQTT_EVT_SUBACK:
 		LOG_DBG("MQTT SUBACK received");
-		send_mqtt_event(DASHIO_MQTT_EVT_CONNECTED);
+		send_mqtt_event(DASHIO_APP_EVT_MQTT_CONNECTED);
 		break;
 
 	case MQTT_EVT_PINGRESP:
@@ -707,8 +706,6 @@ bool mqtt_conn_init(const char *username, const char *password)
 		LOG_ERR("Failed to configure MQTT client: %d", ret);
 		return false;
 	}
-
-	mqtt_msg.device_id_hash = dashio_device.device_id_hash;
 
 	if (set_subscription_topic() != 0) {
 		return false;

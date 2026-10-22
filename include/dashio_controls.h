@@ -62,11 +62,6 @@ typedef enum {
 	DASHIO_CONTROL_SECURITY,  // SEC: BLE security handshake, and S2 keys from the Dash server
 	DASHIO_CONTROL_ENCRYPTED, // ENC: an encrypted message, over BLE
 	DASHIO_CONTROL_PROVISIONING, // PROV: the Dash app opened the device's provisioning menu
-	// Internal events
-	DASHIO_EVENT_MQTT,
-	DASHIO_EVENT_NET,
-	DASHIO_EVENT_WIFI,
-	DASHIO_EVENT_BLE,
 	// Data controls,
 	DASHIO_DATA_TYPE_MDB,
 	DASHIO_DATA_TYPE_OTA,

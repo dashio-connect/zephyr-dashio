@@ -52,6 +52,7 @@ static void level_handler(const dashio_rx_msg_t *msg)
 	dashio_send_slider("LEVEL", level);
 	send_state();
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SLIDER, "LEVEL", level_handler);
 
 static void colour_handler(const dashio_rx_msg_t *msg)
 {
@@ -62,6 +63,7 @@ static void colour_handler(const dashio_rx_msg_t *msg)
 	dashio_send_selector_position("COLOUR", colour);
 	send_state();
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SELECTOR, "COLOUR", colour_handler);
 
 /* One handler for the ButtonGroup's three buttons: msg->control_id says which */
 static void mode_handler(const dashio_rx_msg_t *msg)
@@ -76,6 +78,9 @@ static void mode_handler(const dashio_rx_msg_t *msg)
 	}
 	send_state();
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "ON", mode_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "OFF", mode_handler);
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "AUTO", mode_handler);
 
 static void room_handler(const dashio_rx_msg_t *msg)
 {
@@ -83,6 +88,7 @@ static void room_handler(const dashio_rx_msg_t *msg)
 	dashio_send_text_box("ROOM", room, DASHIO_COLOR_WHITE);
 	send_state();
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "ROOM", room_handler);
 
 static void max_level_handler(const dashio_rx_msg_t *msg)
 {
@@ -94,6 +100,7 @@ static void max_level_handler(const dashio_rx_msg_t *msg)
 		send_state();
 	}
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SLIDER, "MAXLVL", max_level_handler);
 
 /* Called after the library has sent the provisioning menu's states */
 static void settings_opened(const dashio_rx_msg_t *msg)
@@ -101,6 +108,7 @@ static void settings_opened(const dashio_rx_msg_t *msg)
 	ARG_UNUSED(msg);
 	LOG_INF("Settings opened");
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_PROVISIONING, "PROV", settings_opened);
 
 int main(void)
 {
@@ -120,15 +128,6 @@ int main(void)
 	}
 	dashio_init_text_box("ROOM", room, DASHIO_COLOR_WHITE);
 	dashio_init_slider("MAXLVL", max_level);
-
-	dashio_register_handler(DASHIO_CONTROL_SLIDER, "LEVEL", level_handler);
-	dashio_register_handler(DASHIO_CONTROL_SELECTOR, "COLOUR", colour_handler);
-	for (size_t i = 0; i < ARRAY_SIZE(modes); i++) {
-		dashio_register_handler(DASHIO_CONTROL_BUTTON, modes[i], mode_handler);
-	}
-	dashio_register_handler(DASHIO_CONTROL_TEXT, "ROOM", room_handler);
-	dashio_register_handler(DASHIO_CONTROL_SLIDER, "MAXLVL", max_level_handler);
-	dashio_register_handler(DASHIO_CONTROL_PROVISIONING, "PROV", settings_opened);
 
 	return 0;
 }

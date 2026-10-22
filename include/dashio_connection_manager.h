@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
- #ifndef DASHIO_CONNECTION_MANAGER_H
+#ifndef DASHIO_CONNECTION_MANAGER_H
 #define DASHIO_CONNECTION_MANAGER_H
 
 #pragma once
@@ -16,16 +16,9 @@
 extern "C" {
 #endif
 
-#define DCM_PRIORITY                  6
-#define MAX_PENDING_OUTBOUND          2
-#define DCM_RX_QUEUE_SIZE             8
-#define DASHIO_MAX_TOTAL_MSG_HANDLERS 20
-
-// Single registry with combined key
-typedef struct {
-	uint64_t combined_key; // (control_type << 56) | (id_hash & 0x00FF FFFF FFFF FFFF)
-	dashio_handler_t handler;
-} msg_handler_entry_t;
+#define DCM_PRIORITY         6
+#define DCM_RX_QUEUE_SIZE    8 // Received messages waiting for the DCM
+#define DCM_EVENT_QUEUE_SIZE 8 // Events waiting for its event handlers
 
 #ifdef __cplusplus
 }

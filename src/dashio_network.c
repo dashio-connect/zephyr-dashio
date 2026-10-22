@@ -19,14 +19,6 @@ LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
 /* Zephyr's connection manager reports when any interface has, or loses, a usable IP connection */
 #define DASH_L4_EVENT_MASK (NET_EVENT_L4_CONNECTED | NET_EVENT_L4_DISCONNECTED)
 
-static dashio_rx_msg_t network_msg;
-
-static void send_net_event(dashio_event_type net_event)
-{
-	dashio_conn_all_init(&network_msg.dashio_from_connection);
-	send_event(&network_msg, dashio_device.device_id_hash, DASHIO_EVENT_NET, net_event);
-}
-
 static bool net_up;
 
 bool dashio_net_is_up(void)
@@ -44,11 +36,11 @@ static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_e
 	if (mgmt_event == NET_EVENT_L4_CONNECTED && !net_up) {
 		LOG_INF("Network connected");
 		net_up = true;
-		send_net_event(DASHIO_NET_EVT_UP);
+		dashio_app_event(DASHIO_APP_EVT_NETWORK_UP, NULL, 0);
 	} else if (mgmt_event == NET_EVENT_L4_DISCONNECTED && net_up) {
 		LOG_INF("Network disconnected");
 		net_up = false;
-		send_net_event(DASHIO_NET_EVT_DOWN);
+		dashio_app_event(DASHIO_APP_EVT_NETWORK_DOWN, NULL, 0);
 	}
 }
 
@@ -213,3 +205,14 @@ int dashio_ethernet_init(void)
 	return 0;
 }
 #endif /* CONFIG_DASHIO_ETHERNET */
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
+/* The app set a new WiFi login: connect with it, unless WiFi is turned off */
+static void wifi_login_event(const struct dashio_app_event_msg *evt)
+{
+	if (evt->event == DASHIO_APP_EVT_WIFI_LOGIN_SET) {
+		(void)dashio_wifi_start();
+	}
+}
+DASHIO_EVENT_HANDLER_DEFINE(wifi_login, 5, wifi_login_event);
+#endif
