@@ -86,6 +86,8 @@ CASES = [
     ("\tDEV1\tDATA\tSDU\tACK\n", [msg("DATA", data=CTRL["SDU"], msg=CTRL["ACK"], json="(null)")]),
     ('\tDEV1\tDATA\tSDU\tREQUEST\t{"a":1}\n', [msg("DATA", data=CTRL["SDU"], msg=CTRL["REQUEST"], json='{"a":1}')]),
     ("\tDEV1\tDATA\tOTA\tUPDATE\t{}\tAAAA\n", ["ota AAAA", msg("DATA", data=CTRL["OTA"], msg=CTRL["UPDATE"], json="{}")]),
+    # Only an OTA chunk is decoded: other data is ignored, not kept for the next message
+    ("\tDEV1\tDATA\tSDU\tREQUEST\t{}\tAAAA\n", [msg("DATA", data=CTRL["SDU"], msg=CTRL["REQUEST"], json="{}")]),
     (f"\tDEV1\tTEXT\tT1\t{LONG_OK}\n", [msg("TEXT", "T1", text=LONG_OK)]),
     ("\tDEV1\tTEXT\tT1" + "\tx" * 9 + "\n", [msg("TEXT", "T1", text="x")]),  # 12 tokens, the most
     # BLE security

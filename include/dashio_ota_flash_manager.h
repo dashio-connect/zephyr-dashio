@@ -265,7 +265,8 @@ ota_result_t ota_mcuboot_get_swap_state(char *buf, size_t buflen);
 
 void dashio_ota_init(void);
 void ota_check_and_confirm_boot(void);
-dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection);
+/* An OTA DATA message, with its chunk (UPDATE, SVR_UPD) */
+dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connection_t *dash_connection);
 
 #endif /* OTA_FLASH_MANAGER_H */
 

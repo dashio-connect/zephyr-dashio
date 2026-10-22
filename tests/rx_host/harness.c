@@ -140,16 +140,16 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 	return 0;
 }
 
-int add_to_data_control_buffer(const char *data, size_t length)
+int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
 {
-	fprintf(out, "data %.*s\n", (int)length, data);
+	(void)data;
+	fprintf(out, "ota %s\n", base64);
 	return 0;
 }
 
-ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
+void dashio_rx_msg_release(dashio_rx_msg_t *msg)
 {
-	fprintf(out, "ota %.*s\n", (int)len, str);
-	return 0;
+	(void)msg;
 }
 
 int dashio_conn_all_init(dashio_connection_t *conn)

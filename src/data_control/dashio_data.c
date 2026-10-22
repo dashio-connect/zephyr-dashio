@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <dashio_data.h>
 #include <dashio_internals.h>
+#include <zephyr/sys/base64.h>
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	#include <dashio_ota_flash_manager.h>
@@ -11,7 +12,6 @@
 
 LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
-#define DDM_MESSAGE_BUFFER  256
 
 
 char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
@@ -21,18 +21,60 @@ char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
 dashio_data_process_state_t data_control_process_state;
 
-/* Data that arrives with a DATA message: an OTA chunk, the only kind this library takes so far */
-#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
-#define DATA_CONTROL_BUFFER_SIZE CONFIG_DASHIO_OTA_CHUNK_SIZE
-#else
-#define DATA_CONTROL_BUFFER_SIZE DDM_MESSAGE_BUFFER
-#endif
-
-char DASHIO_PSRAM_BSS data_control_buffer[DATA_CONTROL_BUFFER_SIZE];
 char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE+1];
 
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+/*
+ * An OTA chunk, the only data a DATA message carries so far. The parser decodes it into a block
+ * that goes with the message, and it's freed once the DCM has written it to flash. One is enough:
+ * the app sends the next chunk once the device has acknowledged this one, and a chunk that comes
+ * while one is still being written is dropped, which the app's retry covers.
+ */
+BUILD_ASSERT(CONFIG_DASHIO_OTA_CHUNK_SIZE % 4 == 0, "CONFIG_DASHIO_OTA_CHUNK_SIZE: a multiple of 4");
+DASHIO_MEM_SLAB_DEFINE_STATIC(data_payload_slab, CONFIG_DASHIO_OTA_CHUNK_SIZE, 1, 4);
 
-size_t data_control_buffer_offset = 0;
+int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
+{
+	uint8_t *chunk;
+	size_t len;
+
+	if (k_mem_slab_alloc(&data_payload_slab, (void **)&chunk, K_NO_WAIT) != 0) {
+		return -ENOMEM; // A chunk is still being written
+	}
+	int err = base64_decode(chunk, CONFIG_DASHIO_OTA_CHUNK_SIZE, &len, (const uint8_t *)base64,
+				strlen(base64));
+
+	if (err != 0) {
+		k_mem_slab_free(&data_payload_slab, chunk);
+		return err; // -EINVAL not base64, -ENOMEM longer than a chunk
+	}
+	data->payload = chunk;
+	data->payload_len = len;
+	return 0;
+}
+
+void dashio_rx_msg_release(dashio_rx_msg_t *msg)
+{
+	dashio_data_msg_t *data = &msg->control_data.dashio_data;
+
+	if (msg->control_type == DASHIO_CONTROL_DATA && data->payload != NULL) {
+		k_mem_slab_free(&data_payload_slab, data->payload);
+		data->payload = NULL;
+	}
+}
+#else
+int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
+{
+	ARG_UNUSED(data);
+	ARG_UNUSED(base64);
+	return 0; // Nothing takes it
+}
+
+void dashio_rx_msg_release(dashio_rx_msg_t *msg)
+{
+	ARG_UNUSED(msg);
+}
+#endif
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
 
@@ -102,96 +144,6 @@ void dashio_init_data_control_process_state(dashio_data_transfer_state_t state)
 // Base64 lookup table: maps ASCII character to 6-bit value + 1
 // Invalid characters remain 0
 // We add 1 to all valid values so 'A' maps to 1 instead of 0
-static const uint8_t base64_lookup[256] = {
-	['A'] = 1,  ['B'] = 2,  ['C'] = 3,  ['D'] = 4,  ['E'] = 5,  ['F'] = 6,  ['G'] = 7,  ['H'] = 8,  ['I'] = 9,  ['J'] = 10, ['K'] = 11, ['L'] = 12, ['M'] = 13, ['N'] = 14, ['O'] = 15, ['P'] = 16,
-	['Q'] = 17, ['R'] = 18, ['S'] = 19, ['T'] = 20, ['U'] = 21, ['V'] = 22, ['W'] = 23, ['X'] = 24, ['Y'] = 25, ['Z'] = 26, ['a'] = 27, ['b'] = 28, ['c'] = 29, ['d'] = 30, ['e'] = 31, ['f'] = 32,
-	['g'] = 33, ['h'] = 34, ['i'] = 35, ['j'] = 36, ['k'] = 37, ['l'] = 38, ['m'] = 39, ['n'] = 40, ['o'] = 41, ['p'] = 42, ['q'] = 43, ['r'] = 44, ['s'] = 45, ['t'] = 46, ['u'] = 47, ['v'] = 48,
-	['w'] = 49, ['x'] = 50, ['y'] = 51, ['z'] = 52, ['0'] = 53, ['1'] = 54, ['2'] = 55, ['3'] = 56, ['4'] = 57, ['5'] = 58, ['6'] = 59, ['7'] = 60, ['8'] = 61, ['9'] = 62, ['+'] = 63, ['/'] = 64,
-	['='] = 65 // Special marker for padding
-};
-
-int add_to_data_control_buffer(const char *data, size_t length)
-{
-	// Check for null pointer
-	if (data == NULL) {
-		return -EINVAL;
-	}
-
-	// Check if data will fit in buffer
-	if (data_control_buffer_offset + length > DATA_CONTROL_BUFFER_SIZE) {
-		return -ENOMEM;
-	}
-
-	// Copy data into buffer
-	memcpy(&data_control_buffer[data_control_buffer_offset], data, length);
-	data_control_buffer_offset += length;
-
-	return 0;
-}
-
-ssize_t base64_add_to_data_control_buffer(const char *str, size_t len)
-{
-	size_t total_bytes_added = 0;
-
-	// Check for null pointer
-	if (str == NULL) {
-		return -EINVAL;
-	}
-
-	// Length must be a multiple of 4
-	if (len % 4 != 0) {
-		return -EINVAL;
-	}
-
-	// Process in 4-character chunks
-	for (size_t pos = 0; pos < len; pos += 4) {
-		uint8_t six_bit[4] = {0};
-		size_t padding_count = 0;
-		size_t bytes_decoded;
-
-		// Decode each Base64 character to its 6-bit value
-		for (size_t i = 0; i < 4; i++) {
-			uint8_t c = (uint8_t)str[pos + i];
-			uint8_t value = base64_lookup[c];
-
-			if (c == '=') {
-				padding_count++;
-				six_bit[i] = 0; // Padding bits are zero
-			} else if (value == 0) {
-				// Invalid character (not in base64 alphabet)
-				return -EINVAL;
-			} else {
-				six_bit[i] = value - 1; // Subtract 1 to get actual 6-bit value
-			}
-		}
-
-		// Calculate how many bytes will be decoded
-		bytes_decoded = 3 - padding_count;
-
-		// Check if we have enough space in buffer
-		if (data_control_buffer_offset + bytes_decoded > DATA_CONTROL_BUFFER_SIZE) {
-			// Return bytes added so far if any, otherwise error
-			return total_bytes_added > 0 ? (ssize_t)total_bytes_added : -ENOMEM;
-		}
-
-		// Combine the 6-bit values into bytes and add to buffer
-		data_control_buffer[data_control_buffer_offset++] = (six_bit[0] << 2) | (six_bit[1] >> 4);
-		total_bytes_added++;
-
-		if (padding_count <= 1) {
-			data_control_buffer[data_control_buffer_offset++] = (six_bit[1] << 4) | (six_bit[2] >> 2);
-			total_bytes_added++;
-		}
-
-		if (padding_count == 0) {
-			data_control_buffer[data_control_buffer_offset++] = (six_bit[2] << 6) | six_bit[3];
-			total_bytes_added++;
-		}
-	}
-	return (ssize_t)total_bytes_added;
-}
-
-
 static void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
 {
 	uint32_t high = (uint32_t)(hash >> 32);
@@ -298,8 +250,7 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 	switch (data_msg->control_data.dashio_data.data_type) {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
-		err = parse_ota(data_msg->control_data.dashio_data.data_message_type, data_msg->control_data.dashio_data.json_str, &data_msg->dashio_from_connection);
-		data_control_buffer_offset = 0; // May need to move this for other data importers.
+		err = parse_ota(&data_msg->control_data.dashio_data, &data_msg->dashio_from_connection);
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
 		}

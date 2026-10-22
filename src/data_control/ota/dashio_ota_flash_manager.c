@@ -39,8 +39,6 @@ extern dashio_device_t dashio_device; // Declaration from dashio_connection_mana
 extern dashio_data_process_state_t data_control_process_state;
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 extern char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
-extern char data_control_buffer[CONFIG_DASHIO_OTA_CHUNK_SIZE];
-extern size_t data_control_buffer_offset;
 
 static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
@@ -794,7 +792,8 @@ dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connectio
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const uint8_t *chunk, size_t chunk_len,
+						 const dashio_connection_t *dash_connection)
 {
 	bool last_chunk = false;
 	dashio_connection_t svr_conn;
@@ -819,22 +818,22 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 	uint64_t rx_hash = hex_string_to_uint64(svr_upd.hash);
 
 	// Check hash
-	uint64_t calc_hash = fnv1a_hash(data_control_buffer, data_control_buffer_offset);
+	uint64_t calc_hash = fnv1a_hash((const char *)chunk, chunk_len);
 
 	LOG_DBG("Rx Hash str: %s, chunkNum: %d, transfer state: %d", svr_upd.hash, svr_upd.chunkNum, data_control_process_state.transfer_state);
-	LOG_DBG("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
+	LOG_DBG("UPDATE: Buf len: %zu, hash: %llx, rx hash: %llx", chunk_len, calc_hash, rx_hash);
 
 	if (data_control_process_state.current_chunk_num != svr_upd.chunkNum) {
 		return DASHIO_DATA_CHUNK_ORDER_ERROR;
 	}
 	svr_upd_response.chunkNum = svr_upd.chunkNum;
 
-	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
+	if ((chunk != NULL && chunk_len > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
 
 		// Write chunk to flash(slot 1 is the secondary / update slot)
 		ota_result_t result = ota_flash_write_chunk(OTA_SLOT_1,
 							    data_control_process_state.fw_bytes_received, // Current offset
-							    data_control_buffer, data_control_buffer_offset);
+							    chunk, chunk_len);
 
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to write chunk %d to flash: %d", svr_upd.chunkNum, result);
@@ -842,11 +841,11 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const dashio_connection
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 
-		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", svr_upd.chunkNum, data_control_buffer_offset, data_control_process_state.fw_bytes_received);
+		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", svr_upd.chunkNum, chunk_len, data_control_process_state.fw_bytes_received);
 
 		svr_upd_response.chunkNum = svr_upd.chunkNum + 1;
 		data_control_process_state.current_chunk_num = svr_upd_response.chunkNum;
-		data_control_process_state.fw_bytes_received += data_control_buffer_offset;
+		data_control_process_state.fw_bytes_received += chunk_len;
 
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
@@ -983,7 +982,8 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_t *dash_connection)
+dashio_data_error_code_t dashio_data_ota_update_handler(const uint8_t *chunk, size_t chunk_len,
+						const dashio_connection_t *dash_connection)
 {
 	bool last_chunk = false;
 	dashio_data_json_update_rx_t update;
@@ -996,10 +996,10 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 
 	uint64_t rx_hash = hex_string_to_uint64(update.hash);
 	// Check hash
-	uint64_t calc_hash = fnv1a_hash(data_control_buffer, data_control_buffer_offset);
+	uint64_t calc_hash = fnv1a_hash((const char *)chunk, chunk_len);
 
 	LOG_DBG("Rx Hash str: %s, chunkNum: %d, transfer state: %d", update.hash, update.chunkNum, data_control_process_state.transfer_state);
-	LOG_DBG("UPDATE: Buf len: %d, hash: %llx, rx hash: %llx", data_control_buffer_offset, calc_hash, rx_hash);
+	LOG_DBG("UPDATE: Buf len: %zu, hash: %llx, rx hash: %llx", chunk_len, calc_hash, rx_hash);
 
 	update_response.appID = update.appID ? update.appID : "";
 	if (data_control_process_state.current_chunk_num != update.chunkNum) {
@@ -1008,7 +1008,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 
 	update_response.chunkNum = update.chunkNum;
 
-	if ((data_control_buffer_offset > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
+	if ((chunk != NULL && chunk_len > 0) && (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_ERROR) && (rx_hash == calc_hash)) {
 		data_control_process_state.chunk_retry_counter = 0;
 		update_response.chunkNum = update.chunkNum + 1;
 		data_control_process_state.current_chunk_num = update_response.chunkNum;
@@ -1016,7 +1016,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 		// Write chunk to flash (slot 1 is the secondary/update slot)
 		ota_result_t result = ota_flash_write_chunk(OTA_SLOT_1,
 							    data_control_process_state.fw_bytes_received, // Current offset
-							    data_control_buffer, data_control_buffer_offset);
+							    chunk, chunk_len);
 
 		if (result != OTA_SUCCESS) {
 			LOG_ERR("Failed to write chunk %d to flash: %d", update.chunkNum, result);
@@ -1024,9 +1024,9 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 			return DASHIO_DATA_NOT_RECEIVING_ERROR;
 		}
 
-		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", update.chunkNum, data_control_buffer_offset, data_control_process_state.fw_bytes_received);
+		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", update.chunkNum, chunk_len, data_control_process_state.fw_bytes_received);
 
-		data_control_process_state.fw_bytes_received += data_control_buffer_offset;
+		data_control_process_state.fw_bytes_received += chunk_len;
 
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
@@ -1069,8 +1069,11 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const dashio_connection_
 	return DASHIO_DATA_FINISHED;
 }
 
-dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const char *json_str, dashio_connection_t *dash_connection)
+dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connection_t *dash_connection)
 {
+	dashio_controls_t data_message_type = data->data_message_type;
+	const char *json_str = data->json_str;
+
 	if (json_str == NULL) {
 		json_str = ""; // e.g. CANCEL has none
 	}
@@ -1089,7 +1092,7 @@ dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const ch
 		break;
 	case DASHIO_DATA_MSG_SVR_UPD:
 		LOG_DBG("Rx: SVR_UPD");
-		err = dashio_data_ota_svr_upd_handler(dash_connection);
+		err = dashio_data_ota_svr_upd_handler(data->payload, data->payload_len, dash_connection);
 		break;
 	case DASHIO_DATA_MSG_REQUEST:
 		LOG_DBG("Rx: REQUEST");
@@ -1097,7 +1100,7 @@ dashio_data_error_code_t parse_ota(dashio_controls_t data_message_type, const ch
 		break;
 	case DASHIO_DATA_MSG_UPDATE:
 		LOG_DBG("Rx: UPDATE");
-		err = dashio_data_ota_update_handler(dash_connection);
+		err = dashio_data_ota_update_handler(data->payload, data->payload_len, dash_connection);
 		break;
 	default:
 		break;

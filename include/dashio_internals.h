@@ -309,8 +309,20 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm);
  */
 int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
 
-/* Queue a received message for the DCM. -ENOMEM if DCM_RX_QUEUE_SIZE are already waiting. */
+/*
+ * Queue a received message for the DCM, which then owns it. -ENOMEM if DCM_RX_QUEUE_SIZE are
+ * already waiting; the message is still the caller's.
+ */
 int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
+
+/*
+ * A DATA message's chunk (OTA), decoded from base64 into a block of its own that goes with the
+ * message. -ENOMEM while another chunk is still being written. Without OTA, the chunk is ignored.
+ */
+int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64);
+
+/* Free what a received message owns (its OTA chunk), once whoever took it is done with it */
+void dashio_rx_msg_release(dashio_rx_msg_t *msg);
 
 void format_float(char *buffer, size_t buffer_len, float value);
 
@@ -831,9 +843,7 @@ int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, cons
 
 #endif
 
-int add_to_data_control_buffer(const char *data, size_t length);
 void set_data_transfer_state(dashio_data_transfer_state_t state);
-ssize_t base64_add_to_data_control_buffer(const char *str, size_t len);
 
 #ifdef __cplusplus
 }

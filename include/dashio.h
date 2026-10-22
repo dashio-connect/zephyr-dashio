@@ -407,6 +407,8 @@ typedef struct dashio_data_msg {
 	dashio_controls_t data_message_type;
 	char *json_str;
 	dashio_connection_t dash_connection;
+	uint8_t *payload;   // OTA: the decoded chunk, owned by the message (dashio_rx_msg_release())
+	size_t payload_len; // Its length in bytes
 } dashio_data_msg_t;
 
 /* BLE security (CONFIG_DASHIO_BLE_SECURITY) */

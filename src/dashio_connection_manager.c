@@ -76,6 +76,7 @@ static void dcm_rx_work_handler(struct k_work *work)
 	ARG_UNUSED(work);
 	while (k_msgq_get(&dcm_rx_queue, &dcm_msg, K_NO_WAIT) == 0) {
 		dashio_dcm_process(&dcm_msg->msg, false);
+		dashio_rx_msg_release(&dcm_msg->msg);
 		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
 	}
 }

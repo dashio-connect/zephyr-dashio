@@ -337,6 +337,7 @@ if DASHIO
 		select MPU_ALLOW_FLASH_WRITE if ARM_MPU
 		select BOOTLOADER_MCUBOOT
 		select REBOOT
+		select BASE64 # The chunks come base64 encoded
 		help
 			Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
 			MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.

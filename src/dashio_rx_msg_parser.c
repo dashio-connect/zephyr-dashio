@@ -22,7 +22,7 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
 #define DASHIO_RX_BASE_SIZE 1024
 #if defined(CONFIG_DASHIO_DATA_OTA)
 /* Base message + base64 encoded OTA chunk, 4-byte aligned */
-#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE * 4 + 2) / 3)
+#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE + 2) / 3 * 4)
 #define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
 #else
 #define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
@@ -248,13 +248,10 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len >= 5) {
 			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
 		}
-		if (dm->token_len > 5) {
-			if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
-				base64_add_to_data_control_buffer(dm->msg_tokens[5],
-								  strlen(dm->msg_tokens[5]));
-			} else {
-				add_to_data_control_buffer(dm->msg_tokens[5], strlen(dm->msg_tokens[5]));
-			}
+		if (dm->token_len > 5 &&
+		    rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
+			return dashio_data_payload_decode(&rx_msg->control_data.dashio_data,
+							  dm->msg_tokens[5]);
 		}
 	} break;
 	default:
@@ -319,8 +316,12 @@ static int end_message(dashio_rx_message_t *dm)
 		err = parse_tokens_to_rx_msg(dm);
 	}
 	if (err == 0) {
+		/* Taking the message, the DCM or deliver() takes what it owns */
 		err = (dm->deliver != NULL) ? dm->deliver(&dm->completed_msg)
 					    : send_rx_msg_to_dcm(&dm->completed_msg);
+		if (err != 0) {
+			dashio_rx_msg_release(&dm->completed_msg);
+		}
 	}
 	if (err == -ENOTSUP) {
 		/* The control's name is never secret, even in a decrypted message */

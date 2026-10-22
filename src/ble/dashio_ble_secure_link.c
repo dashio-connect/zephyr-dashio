@@ -120,6 +120,7 @@ static int deliver_decrypted(const dashio_rx_msg_t *msg)
 {
 	/* The parser's own message, so it may be handed on as modifiable */
 	dashio_dcm_process((dashio_rx_msg_t *)msg, true);
+	dashio_rx_msg_release((dashio_rx_msg_t *)msg);
 	return 0;
 }
 
