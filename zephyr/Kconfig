@@ -340,9 +340,10 @@ if DASHIO
 		select BASE64 # The chunks come base64 encoded
 		select IMG_MANAGER # flash_img writes the update where MCUboot expects it
 		help
-			Enable Over The Air updates. You must also enable CONFIG_IMG_MANAGER,
-			MCUBOOT_IMG_MANAGER, MCUBOOT_BOOTLOADER_MODE_SINGLE_APP, and BOOTLOADER_MCUBOOT.
-			And have two equal sized partitions setup to alternate between subsequent flash updates.
+			Firmware updates from the Dash app (docs/ota.md). Build with sysbuild
+			and MCUboot in one of its swap modes, on a board with two application
+			partitions of the same size (slot0_partition, slot1_partition).
+			scripts/dashio_ota_image.py makes the file the app sends.
 
 	if DASHIO_DATA_OTA
 		config DASHIO_OTA_MANUFACTURER_ID
@@ -364,9 +365,8 @@ if DASHIO
 		default 4096
 		depends on DASHIO_DATA_OTA || DASHIO_LTE # The LTE modem's receive buffer holds one
 		help
-			Set the OTA transmission chunk size.
-			default 8192, set larger for faster OTA transfers,
-			set lower if memory constrained.
+			The firmware sent in each message. Larger is faster; it's held in RAM
+			twice (base64 while it's received, then decoded). A multiple of 4.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"

@@ -121,7 +121,7 @@ A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename
 | `FLMD` | Flight mode | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` |
 | `RST` | The app can restart the device | `CONFIG_DASHIO_APP_RESET` |
 | `FRST` | The app can factory reset it | `CONFIG_DASHIO_APP_FACTORY_RESET` |
-| `OTA` | Firmware updates through the Dash server | `CONFIG_DASHIO_DATA_OTA` |
+| `OTA` | Firmware updates from the Dash app ([ota.md](ota.md)) | `CONFIG_DASHIO_DATA_OTA` |
 | `C64DU` | The device sends its layout in parts | Always, in this library: keep it |
 | `CLK` | The clock is set from the Dash server | Keep it as python-dashio or the app sets it |
 | `SAF` | Store and forward: for a device that only connects now and then, the Dash server keeps the app's messages until it connects, and asks for its status then | Nothing on the device: the app and the server do it |

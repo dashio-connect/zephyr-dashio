@@ -1,0 +1,99 @@
+# Firmware updates (OTA)
+
+The Dash app can update a device's firmware: you give it a new firmware file, and it sends it to the device, which writes it to flash and restarts into it. The device runs [MCUboot](https://docs.mcuboot.com/), which installs the new firmware and puts the old one back if the new one fails to start.
+
+This page covers setting a device up for updates, making the file the app sends, and what happens during an update.
+
+## Setting up
+
+**MCUboot.** Build with sysbuild and MCUboot, and a signing key of your own. In the application's `sysbuild.conf`:
+
+```
+SB_CONFIG_BOOTLOADER_MCUBOOT=y
+SB_CONFIG_BOOT_SIGNATURE_TYPE_RSA=y
+SB_CONFIG_BOOT_SIGNATURE_KEY_FILE="${APPLICATION_CONFIG_DIR}/keys/mcuboot-signing-key.pem"
+```
+
+Then build with `west build --sysbuild`. MCUboot only installs firmware signed with this key, so keep it safe and use the same one for every build of the product. Make one with `imgtool keygen -k keys/mcuboot-signing-key.pem -t rsa-2048`. Don't ship MCUboot's development key: it's public.
+
+The board needs two application partitions of the same size, `slot0_partition` and `slot1_partition`, as boards with MCUboot support define. Any of MCUboot's swap modes works: the library writes the update where the mode expects it (through Zephyr's `flash_img`). Sysbuild's default on Zephyr `main` is swap using offset; the nRF5340 test app uses swap using move.
+
+**Kconfig**, in `prj.conf`:
+
+| Kconfig | What it's for |
+|---|---|
+| `CONFIG_DASHIO_DATA_OTA=y` | Firmware updates |
+| `CONFIG_DASHIO_OTA_MANUFACTURER_ID` | Who makes the device, e.g. `"Acme-Ltd"` |
+| `CONFIG_DASHIO_OTA_MODEL_ID` | The hardware the firmware is for, e.g. `"Pump-Controller-Rev2"`. A device only takes firmware made for its model |
+| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | Bytes sent per message (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded) |
+
+Both IDs go in the update's file name, so they can't contain a comma or a slash.
+
+**The layout.** The app offers firmware updates for a device whose layout lists `OTA` in `deviceSetup` (see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware)).
+
+**The version.** The firmware's version comes from the `VERSION` file next to `prj.conf`, and MCUboot writes it into the signed image:
+
+```
+VERSION_MAJOR = 1
+VERSION_MINOR = 2
+PATCHLEVEL = 0
+VERSION_TWEAK = 3
+EXTRAVERSION =
+```
+
+That's version `1.2.0+3`. A device only takes a version newer than the one it runs, so raise it for every release.
+
+## Making the update file
+
+The app reads the update's version, manufacturer and model from the file's name:
+
+```
+application_<version>,<manufacturer ID>,<model ID>.bin
+```
+
+`scripts/dashio_ota_image.py` makes it from a build. It takes the version from the signed image itself, and the IDs from the build's configuration:
+
+```sh
+west build --sysbuild -b <board> -d build app
+python3 modules/lib/dashio/scripts/dashio_ota_image.py build
+```
+
+```
+Version 1.2.0+3, manufacturer Acme-Ltd, model Pump-Controller-Rev2 (1035332 bytes):
+build/application_1.2.0+3,Acme-Ltd,Pump-Controller-Rev2.bin
+```
+
+`-o <directory>` writes it somewhere else. It works for builds from Zephyr and nRF Connect SDK, with or without sysbuild, as long as the image is MCUboot-signed.
+
+Copy the file to the phone (AirDrop, or the Files app) and send it to the device from the Dash app's firmware update.
+
+## During an update
+
+1. The app asks the device whether it takes the update. The device checks the device type (from `dashio_init()`), the manufacturer and model IDs and the version, and answers with an error if any doesn't match, or the version isn't newer.
+2. The app sends the firmware in chunks. The device checks each chunk's hash, writes it to the update slot and asks for the next; the app shows the progress.
+3. After the last chunk, the device marks the new firmware for MCUboot to test and restarts (`DASHIO_APP_EVT_REBOOTING` with `DASHIO_REBOOT_OTA`).
+4. MCUboot checks the firmware's signature, swaps it in and starts it. The library confirms it when it starts (`dashio_init()`); from then on MCUboot keeps it. If it never gets that far, MCUboot puts the old firmware back at the next restart.
+
+Writing flash is slow, so while an update downloads the library doesn't send to all connections: a control's `dashio_send_*()` stores its state and returns `-EBUSY`, and it's sent with the next send once the update is over. Replies to the app still go. Your application can follow the update and pause its own work:
+
+| | |
+|---|---|
+| `dashio_ota_in_progress()` | True while an update downloads |
+| `DASHIO_APP_EVT_OTA_STARTED` | One started |
+| `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: `value` is `-ETIMEDOUT` (no chunk for 10 s), `-ECANCELED` (the app cancelled it) or `-EIO` (it failed) |
+
+The update works over any connection the app uses. It's been tested over BLE, with [BLE security](ble_security.md) at S1: 200 chunks of 5 KB, about a megabyte, take 2 to 3 minutes.
+
+The app can also ask the device to fetch an update from the Dash server. That path is in the library but hasn't been tested yet.
+
+## When an update doesn't install
+
+| What you see | Why |
+|---|---|
+| The app reports a revision error at the start | The file's version isn't newer than the device's. Raise `VERSION` and build again |
+| The app reports an invalid device at the start | The device type, manufacturer or model ID doesn't match the device's. The file name must be the script's, unchanged |
+| The update times out part way | The device hasn't had a chunk for 10 s. Check the device's log (`CONFIG_DASHIO_DATA_LOG_LEVEL=4` shows each chunk) |
+| The device restarts into the old firmware | MCUboot found the new image invalid, usually because it was signed with a different key from the one MCUboot was built with. MCUboot's log says `Image in the secondary slot is not valid!`, and it erases the image |
+| The new firmware runs, then the old one comes back after a restart | The new firmware didn't confirm itself: it failed before `dashio_init()` |
+
+To see which firmware a device runs, and whether it's confirmed, read the first slot's MCUboot header and trailer: on an ESP32, `esptool read-flash` at the partition's address.

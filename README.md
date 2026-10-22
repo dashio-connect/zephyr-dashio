@@ -104,6 +104,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 | [Configuration](docs/configuration.md) | Kconfig by feature, and what each feature costs in RAM |
 | [Storing history](docs/storage.md) | Time graph and event log history on the Dash server |
 | [BLE security](docs/ble_security.md) | S1 and S2 BLE session security |
+| [Firmware updates](docs/ota.md) | Updating a device's firmware from the Dash app, and making the update file |
 | [Samples](samples) | Small applications that build, to start from |
 
 ### For Claude Code users
