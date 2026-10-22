@@ -881,14 +881,11 @@ int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_le
 	return make_data_msg("OTA", "STATUS", msg, result_msg, result_msg_len);
 }
 
+/* The progress as the Dash app reads it, e.g. "1.5", as DashIO's earlier embedded library sends it */
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len)
 {
-	char percent_value_str[16];
-	format_float(percent_value_str, sizeof(percent_value_str), percent);
-
-	int written = snprintk(result_msg, result_msg_len,
-			       "\t%.12s\tDATA\tOTA\tSTATUS\t%s\n", dashio_device.device_id, percent_value_str);
-	return written;
+	return snprintk(result_msg, result_msg_len, "\t%.12s\tDATA\tOTA\tSTATUS\t%.1f\n",
+			dashio_device.device_id, (double)percent);
 }
 
 int make_ota_err_msg(dashio_data_error_code_t err, char *result_msg, ssize_t result_msg_len)

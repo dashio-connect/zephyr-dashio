@@ -63,6 +63,11 @@ void dashio_rx_msg_release(dashio_rx_msg_t *msg)
 	}
 }
 #else
+bool dashio_ota_in_progress(void)
+{
+	return false;
+}
+
 int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
 {
 	ARG_UNUSED(data);
@@ -253,6 +258,7 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 		err = parse_ota(&data_msg->control_data.dashio_data, &data_msg->dashio_from_connection);
 		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
+			dashio_ota_end(-EIO);
 		}
 		break;
 #endif

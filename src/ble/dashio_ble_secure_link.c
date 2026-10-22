@@ -63,9 +63,14 @@ static void secure_connect(struct dash_sec_session *session, const dashio_rx_msg
 		password_len = strlen(keys.primary);
 	}
 #endif
+	/* The app repeats the handshake every few seconds on an authenticated link. Until its
+	 * SEC TAG, the link stays trusted, or messages sent meanwhile (an OTA chunk) are lost. */
+	bool renewing = dash_sec_is_authenticated(session);
 	int err = dash_sec_responder_connect(session, connect->nonce, connect->public_key, password,
 					     password_len, nonce_b64, sizeof(nonce_b64), pub_b64,
 					     sizeof(pub_b64));
+
+	session->renewing = renewing && (err == 0);
 #ifdef CONFIG_DASHIO_BLE_SECURITY_S2
 	memset(&keys, 0, sizeof(keys));
 #endif
@@ -88,6 +93,7 @@ static void verify_tag(struct dash_sec_session *session, const dashio_rx_msg_t *
 	if (strcmp(msg->control_data.sec.kind, "TAG") != 0) {
 		return;
 	}
+	session->renewing = false; // Trusted from here only if this tag verifies
 #ifdef CONFIG_DASHIO_BLE_SECURITY_S2
 	struct dash_sec_key_set keys;
 
@@ -175,7 +181,11 @@ bool dashio_ble_sec_handle(const dashio_rx_msg_t *msg, bool decrypted)
 			LOG_INF("BLE %u: decrypted control %d", handle, msg->control_type);
 		}
 		/* Nothing else until the connection has authenticated */
-		return !dash_sec_is_authenticated(session);
+		if (dash_sec_is_authenticated(session) || session->renewing) {
+			return false;
+		}
+		LOG_WRN("BLE %u: control %d dropped: not authenticated", handle, msg->control_type);
+		return true;
 	}
 }
 

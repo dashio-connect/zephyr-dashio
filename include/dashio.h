@@ -494,8 +494,20 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_GNSS_FIX,          /**< A GNSS fix (CONFIG_DASHIO_LTE): see dashio_gnss_last_fix() */
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
+	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
 };
+
+/**
+ * @brief Whether a firmware update is downloading.
+ *
+ * From DASHIO_APP_EVT_OTA_STARTED until the device reboots into the new firmware, or
+ * DASHIO_APP_EVT_OTA_ENDED. Writing flash is slow, so meanwhile nothing is sent to all
+ * connections: a control's dashio_send_*() stores its state and returns -EBUSY (the next send
+ * goes, even if unchanged), and other sends (time graphs, logs, tables...) fail. Replies to the
+ * Dash app still go. The application should pause its own work too.
+ */
+bool dashio_ota_in_progress(void);
 
 /** Why the device is about to reboot, in DASHIO_APP_EVT_REBOOTING's value */
 enum dashio_reboot_reason {

@@ -74,6 +74,9 @@ struct dash_sec_session {
 	uint8_t shared[32]; /* ECDH secret, kept only until the tag is verified */
 	uint64_t tx_counter;
 	uint64_t rx_counter;
+	/* Authenticated when a new CONNECT came (the Dash app repeats the handshake every few
+	 * seconds): still trusted until that handshake's SEC TAG. Set by dashio_ble_secure_link.c. */
+	bool renewing;
 };
 
 /**

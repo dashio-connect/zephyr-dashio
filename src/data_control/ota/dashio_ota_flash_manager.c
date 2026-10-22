@@ -9,6 +9,7 @@
 #include <zephyr/device.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/dfu/mcuboot.h>
+#include <zephyr/dfu/flash_img.h>
 #include <zephyr/sys/reboot.h>
 #include <zephyr/toolchain.h>
 #include <zephyr/logging/log.h>
@@ -33,6 +34,48 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 #endif
 
 static struct k_work_delayable ota_finalize_work;
+
+/*
+ * An update in progress: from its REQUEST until the device reboots into the new firmware, or it
+ * ends because the next chunk didn't come within OTA_CHUNK_TIMEOUT, the app cancelled it or it
+ * failed. Broadcasts are held back meanwhile (dashio_ota_in_progress()), as in
+ * DashIO's earlier embedded library, whose application paused while it was downloading.
+ */
+#define OTA_CHUNK_TIMEOUT K_SECONDS(10)
+static atomic_t ota_active;
+
+static void ota_timeout_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(ota_timeout_work, ota_timeout_handler);
+
+bool dashio_ota_in_progress(void)
+{
+	return atomic_get(&ota_active);
+}
+
+/* An update started, or a chunk came: wait OTA_CHUNK_TIMEOUT for the next one */
+static void ota_begin(const dashio_connection_t *from)
+{
+	if (!atomic_set(&ota_active, 1)) {
+		dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, from, 0);
+	}
+	k_work_reschedule_for_queue(&dashio_dcm_work_q, &ota_timeout_work, OTA_CHUNK_TIMEOUT);
+}
+
+void dashio_ota_end(int reason)
+{
+	(void)k_work_cancel_delayable(&ota_timeout_work);
+	if (atomic_set(&ota_active, 0)) {
+		LOG_WRN("Firmware update ended: %d", reason);
+		dashio_app_event(DASHIO_APP_EVT_OTA_ENDED, NULL, reason);
+	}
+}
+
+static void ota_timeout_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_IDLE);
+	dashio_ota_end(-ETIMEDOUT);
+}
 static bool initialized = false;
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
@@ -45,8 +88,6 @@ static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 static dashio_data_json_ota_request_rx_t ota_request;
 
 ota_result_t ota_flash_erase_slot(ota_slot_t slot);
-
-static size_t slot1_erased_up_to = 0;
 
 ota_result_t ota_flash_init(void)
 {
@@ -134,97 +175,66 @@ static uint8_t slot_to_flash_area(ota_slot_t slot)
 	}
 }
 
+/*
+ * The update goes to the secondary slot through Zephyr's flash_img, which writes it where the
+ * board's MCUboot mode expects it (one sector in with swap using offset, the default on Zephyr
+ * main) and erases as it goes (CONFIG_IMG_ERASE_PROGRESSIVELY).
+ */
+static struct flash_img_context img_ctx;
+
 ota_result_t ota_flash_erase_slot(ota_slot_t slot)
 {
-    if (!initialized) {
-        LOG_ERR("OTA not initialized");
-        return OTA_ERROR_NOT_INITIALIZED;
-    }
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+	if (slot != OTA_SLOT_1) {
+		LOG_ERR("Invalid slot: %d", slot);
+		return OTA_ERROR_INVALID_SLOT;
+	}
+	int ret = flash_img_init(&img_ctx);
 
-    uint8_t area_id = slot_to_flash_area(slot);
-    if (area_id == 0xFF) {
-        LOG_ERR("Invalid slot: %d", slot);
-        return OTA_ERROR_INVALID_SLOT;
-    }
-
-    // Reset lazy erase tracking - actual erase happens during writes
-    slot1_erased_up_to = 0;
-
-    LOG_DBG("Slot %d prepared for lazy erase", slot);
-    return OTA_SUCCESS;
+	if (ret != 0) {
+		LOG_ERR("Update slot not opened: %d", ret);
+		return OTA_ERROR_FLASH_INIT;
+	}
+	LOG_DBG("Slot %d ready for the update", slot);
+	return OTA_SUCCESS;
 }
 
 ota_result_t ota_flash_write_chunk(ota_slot_t slot, uint32_t offset, const uint8_t *data, size_t len)
 {
-    if (!initialized) {
-        LOG_ERR("OTA not initialized");
-        return OTA_ERROR_NOT_INITIALIZED;
-    }
+	if (!initialized) {
+		LOG_ERR("OTA not initialized");
+		return OTA_ERROR_NOT_INITIALIZED;
+	}
+	if (slot != OTA_SLOT_1 || data == NULL || len == 0) {
+		LOG_ERR("Invalid slot %d or chunk", slot);
+		return OTA_ERROR_INVALID_SIZE;
+	}
+	ARG_UNUSED(offset); // flash_img writes the chunks in turn, as they come
 
-    if (data == NULL || len == 0) {
-        LOG_ERR("Invalid data pointer or length");
-        return OTA_ERROR_INVALID_SIZE;
-    }
+	LOG_DBG("Writing %zu bytes at offset 0x%x", len, offset);
+	int ret = flash_img_buffered_write(&img_ctx, data, len, false);
 
-    uint8_t area_id = slot_to_flash_area(slot);
-    if (area_id == 0xFF) {
-        LOG_ERR("Invalid slot: %d", slot);
-        return OTA_ERROR_INVALID_SLOT;
-    }
+	if (ret != 0) {
+		LOG_ERR("Failed to write: %d", ret);
+		return OTA_ERROR_FLASH_WRITE;
+	}
+	return OTA_SUCCESS;
+}
 
-    const struct flash_area *fa;
-    int ret;
+/* The last chunk is in: write what flash_img still holds */
+static ota_result_t ota_flash_finish(void)
+{
+	int ret = flash_img_buffered_write(&img_ctx, NULL, 0, true);
 
-    ret = flash_area_open(area_id, &fa);
-    if (ret != 0) {
-        LOG_ERR("Failed to open flash area %d: %d", area_id, ret);
-        return OTA_ERROR_FLASH_INIT;
-    }
-
-    /* Validate offset and size */
-    if (offset + len > fa->fa_size) {
-        LOG_ERR("Write exceeds slot boundary (offset: %u, len: %zu, slot size: %zu)",
-                offset, len, fa->fa_size);
-        flash_area_close(fa);
-        return OTA_ERROR_INVALID_OFFSET;
-    }
-
-    /* Lazy erase: erase only what we need for this write */
-    size_t write_end = offset + len;
-    size_t erase_alignment = 4096;  // ESP32 flash sector size
-
-    // Round up to next sector boundary
-    size_t erase_needed = (write_end + erase_alignment - 1) & ~(erase_alignment - 1);
-
-    if (erase_needed > slot1_erased_up_to) {
-        // Align start to sector boundary
-        size_t erase_start = slot1_erased_up_to & ~(erase_alignment - 1);
-        size_t erase_len = erase_needed - erase_start;
-
-        LOG_DBG("Erasing %zu bytes at offset %zu", erase_len, erase_start);
-
-        ret = flash_area_erase(fa, erase_start, erase_len);
-        if (ret != 0) {
-            LOG_ERR("Failed to erase: %d", ret);
-            flash_area_close(fa);
-            return OTA_ERROR_FLASH_ERASE;
-        }
-
-        slot1_erased_up_to = erase_needed;
-        k_msleep(50);  // Brief yield for BLE
-    }
-
-    LOG_DBG("Writing %zu bytes at offset 0x%x", len, offset);
-
-    ret = flash_area_write(fa, offset, data, len);
-    flash_area_close(fa);
-
-    if (ret != 0) {
-        LOG_ERR("Failed to write: %d", ret);
-        return OTA_ERROR_FLASH_WRITE;
-    }
-
-    return OTA_SUCCESS;
+	if (ret != 0) {
+		LOG_ERR("Failed to write the end of the update: %d", ret);
+		return OTA_ERROR_FLASH_WRITE;
+	}
+	LOG_DBG("Update written: %zu bytes", flash_img_bytes_written(&img_ctx));
+	return OTA_SUCCESS;
 }
 
 ota_result_t ota_flash_read_chunk(ota_slot_t slot, uint32_t offset, uint8_t *data, size_t len)
@@ -435,6 +445,7 @@ static void ota_finalize_work_handler(struct k_work *work)
 	if (result != OTA_SUCCESS) {
 		LOG_ERR("Failed to finalize OTA update: %d", result);
 		data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
+		dashio_ota_end(-EIO);
 	}
 
 	// If we reach here, the reboot failed
@@ -712,7 +723,7 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
-	dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, dash_connection, 0);
+	ota_begin(dash_connection);
 	data_control_process_state.fw_bytes_to_download = ota_request.size;
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
 
@@ -846,14 +857,20 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const uint8_t *chunk, s
 		svr_upd_response.chunkNum = svr_upd.chunkNum + 1;
 		data_control_process_state.current_chunk_num = svr_upd_response.chunkNum;
 		data_control_process_state.fw_bytes_received += chunk_len;
+		ota_begin(dash_connection);
 
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
 			last_chunk = true;
 			LOG_DBG("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
+			if (ota_flash_finish() != OTA_SUCCESS) {
+				data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
+				return DASHIO_DATA_NOT_RECEIVING_ERROR;
+			}
 
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
+			(void)k_work_cancel_delayable(&ota_timeout_work);
 			k_work_schedule(&ota_finalize_work, K_MSEC(500));
 		}
 	} else {
@@ -964,6 +981,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		if  (!compare_version(ota_request.fwVersion)) {
 			return DASHIO_DATA_REVISION_ERROR;
 		}
+		ota_begin(dash_connection);
 	} break;
 	default:
 		LOG_ERR("Request ACTION: %d, Not supported", data_request_action);
@@ -1027,14 +1045,20 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const uint8_t *chunk, si
 		LOG_DBG("Wrote chunk %d (%zu bytes) at offset %u", update.chunkNum, chunk_len, data_control_process_state.fw_bytes_received);
 
 		data_control_process_state.fw_bytes_received += chunk_len;
+		ota_begin(dash_connection);
 
 		if (data_control_process_state.fw_bytes_received == data_control_process_state.fw_bytes_to_download) {
 			// Last chunk received
 			last_chunk = true;
 			LOG_DBG("Firmware download complete (%u bytes)", data_control_process_state.fw_bytes_received);
+			if (ota_flash_finish() != OTA_SUCCESS) {
+				data_control_process_state.transfer_state = DASHIO_DATA_TRANSFER_ERROR;
+				return DASHIO_DATA_NOT_RECEIVING_ERROR;
+			}
 
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
+			(void)k_work_cancel_delayable(&ota_timeout_work);
 			k_work_schedule(&ota_finalize_work, K_MSEC(500));
 		}
 	} else {
@@ -1084,6 +1108,7 @@ dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connect
 		/* The app stopped the update: forget it; the next REQUEST starts again */
 		LOG_INF("Rx: CANCEL, firmware update stopped");
 		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_IDLE);
+		dashio_ota_end(-ECANCELED);
 		err = DASHIO_DATA_FINISHED;
 		break;
 	case DASHIO_DATA_MSG_SVR_INFO:
