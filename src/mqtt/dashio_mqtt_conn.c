@@ -21,6 +21,11 @@
 
 LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 
+/* The TLS handshake with the Dash server peaks at about 26.7 KB of Mbed TLS heap (ESP32-S3) */
+#if CONFIG_MBEDTLS_HEAP_SIZE < 28672
+#warning "CONFIG_MBEDTLS_HEAP_SIZE is too small to verify the Dash server's certificate: MQTT won't connect. Leave it to CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE (32768)."
+#endif
+
 #define DASHIO_SERVER_URL        "dash.dashio.io"
 #define DASHIO_SERVER_PORT       8883
 #define MQTT_CLIENT_ID_MAX_LEN   64
@@ -317,9 +322,11 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 
 	struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
 
-	/* TODO: REQUIRED fails the handshake (-ECONNABORTED) with the server's Let's Encrypt chain
-	 * (YR2, Root YR cross-signed by ISRG Root X1); find out why before requiring it */
-	tls_config->peer_verify = TLS_PEER_VERIFY_OPTIONAL;
+	/* The server's chain (YR2, Root YR cross-signed by ISRG Root X1) must verify. Checking its
+	 * 4096-bit RSA signatures takes the TLS heap to about 26.7 KB: with too small a heap the
+	 * check fails as "not trusted" (flags 0x08), so the device can't connect. Certificate
+	 * dates aren't checked: the clock is only set by the Dash server, after connecting. */
+	tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
 	tls_config->cipher_list = NULL;
 	tls_config->sec_tag_list = sec_tag_list;
 	tls_config->sec_tag_count = ARRAY_SIZE(sec_tag_list);

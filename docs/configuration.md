@@ -45,7 +45,7 @@ The library logs nothing by default. Each part has a level, from 0 (off) to 4 (d
 | `CONFIG_DASHIO_RX_STRINGS_SIZE` | 256 (320 with BLE security) | Text in each received message waiting for the connection manager |
 | `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
-| `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 24576 | The TLS heap for the Dash server connection |
+| `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
 | `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT that control updates are still published to MQTT; 0 always publishes them (see `docs/api.md`) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |
@@ -71,7 +71,7 @@ Measured by building `samples/ble_controls` with each feature added, on Zephyr `
 
 These were measured when the control states were a fixed 13 KB. They're now sized from the layout, which took 13.4 KB off `samples/ble_controls` (4 small states), so every row above is about 13 KB lower.
 
-The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the 24 KB TLS heap. On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
+The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the TLS heap (24 KB when this was measured, 32 KB now). On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
 
 **With PSRAM** (`CONFIG_ESP_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
 

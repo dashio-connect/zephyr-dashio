@@ -716,11 +716,14 @@ if DASHIO
 
 		config DASHIO_MQTT_MBEDTLS_HEAP_SIZE
 			int "Mbed TLS heap size for the Dash server connection"
-			default 24576
+			default 32768
 			help
 				The default for CONFIG_MBEDTLS_HEAP_SIZE with MQTT. The TLS
-				handshake with the Dash server allocates from it. In PSRAM on an
-				ESP32 with CONFIG_DASHIO_BUFFERS_IN_PSRAM.
+				handshake with the Dash server allocates from it, peaking at
+				about 26.7 KB as it verifies the server's certificate chain
+				(4096-bit RSA). Smaller, the verification fails and MQTT doesn't
+				connect; the build warns. In PSRAM on an ESP32 with
+				CONFIG_DASHIO_BUFFERS_IN_PSRAM.
 
 	endif # DASHIO_MQTT
 
