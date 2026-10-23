@@ -222,7 +222,7 @@ static ssize_t write_data(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 static void adv_start_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id)];
+	char name[DEVICE_NAME_PREFIX_LEN + strlen(adv_id) + 1];
 	strcpy(name, DEVICE_NAME_PREFIX);
 	strcpy(name + DEVICE_NAME_PREFIX_LEN, adv_id);
 
@@ -255,7 +255,7 @@ static void adv_start(void)
 int ble_update_adv_data(const char *id)
 {
 	snprintf(adv_id, sizeof(adv_id), "%s", id);
-	char name[DEVICE_NAME_PREFIX_LEN + strlen(id)];
+	char name[DEVICE_NAME_PREFIX_LEN + strlen(id) + 1];
 	strcpy(name, DEVICE_NAME_PREFIX);
 	strcpy(name + DEVICE_NAME_PREFIX_LEN, id);
 
