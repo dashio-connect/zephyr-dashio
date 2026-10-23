@@ -90,7 +90,9 @@ with open("config_1.c64", "w") as f:
 
 `generate_cfg64()` leaves `deviceSetup` empty, so set it as above, or the app offers none of the device's settings.
 
-Make a layout for each column count by creating the controls again with that layout's positions and the same IDs. See python-dashio's [layout documentation](https://github.com/dashio-connect/python-dashio/blob/master/Documents/Documentation.md#layouts).
+**Give each control its position when you create it**, with `control_position=`. Setting `control.control_position` afterwards is ignored: the control keeps the default position, and the app draws such controls on top of each other.
+
+Make a layout for each column count by creating the controls again with that layout's positions and the same IDs. [samples/greenhouse](../samples/greenhouse/layout.py) does this from a table of positions for each column count. See python-dashio's [layout documentation](https://github.com/dashio-connect/python-dashio/blob/master/Documents/Documentation.md#layouts).
 
 ### 3. Inspect and edit with the command line utilities
 

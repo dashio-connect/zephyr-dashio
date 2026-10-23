@@ -126,6 +126,7 @@ DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 - `dashio_send_text_box_caption()` sets the caption, shown with the text, as the layout's caption mode decides.
 - A TextBox is editable in the app unless the layout sets its keyboard to none (`Keyboard.NONE`), which makes it a display. The keyboard type (text, numbers, date, time...) is in the layout. The handler always gets text: parse numbers yourself.
 - `msg->control_data.text` is only valid during the handler: copy it.
+- **Date/Time text boxes** (python-dashio: `text_format=TextFormat.DATETIME`, with a `TIME` keyboard to enter a time): the app sends a time in ISO 8601 with the phone's UTC offset, e.g. `16:30:00+1300`, and shows what the device sends in the phone's time zone, so send times in the same form. The device's clock is UTC (the Dash server sets it), so to act on a local time, keep the offset from the app's text. [samples/greenhouse](../samples/greenhouse) does this for its lights times (`time_parse()` and `time_format()` in `src/settings.c`).
 
 ### ColorPicker
 
@@ -177,7 +178,7 @@ dashio_send_event_log("LOG1", DASHIO_COLOR_GREEN, lines, ARRAY_SIZE(lines));
 
 - An entry has the device's time once the clock is set (see Time graphs), and is sent without one before that.
 - Tabs and newlines in the lines are removed. An entry must fit in `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH`.
-- As with time graphs, only connected apps see a live entry. For the app to show the log's history, store the entries: see [storage.md](storage.md).
+- As with time graphs, only connected apps see a live entry, and one sent while nothing is connected (e.g. at startup) is lost: see [api.md](api.md#controls). For the app to show the log's history, store the entries: see [storage.md](storage.md).
 
 ## Maps
 
@@ -250,7 +251,7 @@ dashio_send_table(&table); /* For apps already connected; it's also sent with th
 dashio_send_alarm("ALM1", "Tank low", "Below 10% at the north tank");
 ```
 
-An alarm is a notification on the phone, sent through the Dash server, so it needs `CONFIG_DASHIO_MQTT` and a connection to the server. The phone gets it even when the app isn't open. Alarms aren't part of the layout.
+An alarm is a notification on the phone, sent through the Dash server, so it needs `CONFIG_DASHIO_MQTT` and a connection to the server: one sent while MQTT is down is lost. The phone gets it even when the app isn't open. Alarms aren't part of the layout: the ID is yours to choose.
 
 ## Containers and views
 

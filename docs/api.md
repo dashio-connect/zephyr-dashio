@@ -21,6 +21,31 @@ int main(void)
 - `device_type` names the kind of device, the same for every unit of a product (up to 8 characters shown).
 - `device_name` is this unit's name the first time it starts. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead.
 - It reads the hardware device ID, starts BLE, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
+- It loads the device's settings with Zephyr's settings subsystem (`settings_load()`), so `dashio_init()` must come before anything that reads them.
+
+### Your own settings
+
+An application can keep its own settings beside the library's, with a static handler under a name of its own. `dashio_init()` loads them with the library's, so they're valid once it returns, and a factory reset erases them with everything else:
+
+```c
+#include <zephyr/settings/settings.h>
+
+static float target = 20.0f; /* The default, until a saved value is loaded */
+
+static int app_settings_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
+{
+	if (settings_name_steq(name, "target", NULL) && len == sizeof(target)) {
+		return MIN(read_cb(cb_arg, &target, sizeof(target)), 0);
+	}
+	return -ENOENT;
+}
+SETTINGS_STATIC_HANDLER_DEFINE(app, "app", NULL, app_settings_set, NULL, NULL);
+
+/* To save a change */
+settings_save_one("app/target", &target, sizeof(target));
+```
+
+Don't call `settings_load()` yourself. Each save writes flash, so for a value the app changes in steps (a knob or slider being dragged), save once it stops changing, e.g. a few seconds after the last change: [samples/greenhouse](../samples/greenhouse) does.
 
 ## Controls
 
@@ -28,8 +53,14 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 
 - `dashio_init_*()` sets the control's state without sending it. The library keeps each control's latest state, and sends them all when a Dash app asks for the device's status, so the app always shows current values.
 - `dashio_send_*()` sets the state and sends it to every connection. If the state is the one last sent, it sends nothing: every connected app already shows it. So it's fine to send every control from a timer, and only the changes go out. The exception is a control the app has just changed: its next send always goes, so a handler can put the app's control back (e.g. refuse a slider move by sending the old value). `CONFIG_DASHIO_SKIP_UNCHANGED_STATES=n` sends every time.
+- The comparison is of the message, so a reading that's sent to more decimal places than it changes by is sent every time. Round noisy readings to the precision worth showing before sending them.
 - The library makes room for the states of the controls in the layouts, and no others. To send to a control that isn't in a layout, add room with `CONFIG_DASHIO_EXTRA_STATES` (or `_EXTRA_LONG_STATES` for a Selector, TextBox or AudioVisual).
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
+
+States are kept, but **time graph points, event log entries, map waypoints and alarms are only sent**: they go to the connections there are at the time, and one sent while nothing is connected is lost. That includes anything sent at startup, before a phone connects and before MQTT is up, and anything sent while MQTT is down. They also need the clock: until the Dash server sets it, a time graph point isn't sent and an event log entry has no time. To keep them:
+
+- Send the first ones on `DASHIO_APP_EVT_CLOCK_SET`, which comes just after MQTT connects (see [Events](#events)), rather than at startup.
+- Store them with the storage manager, which uploads what the server missed when MQTT reconnects ([storage.md](storage.md)). It also needs the clock set before it stores anything.
 
 ### Menus, ButtonGroups and the provisioning menu
 
@@ -78,8 +109,53 @@ DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SLIDER, "SLDR", slider_handler);
 - `DASHIO_DEFAULT_HANDLER_DEFINE(handler)` handles messages to controls that have no handler of their own, e.g. to handle many similar controls in one place by `msg->control_type` and `msg->control_id`. The device's own messages (WHO, STATUS, CFG and so on) are answered by the library and don't reach it.
 - To know when the provisioning menu is opened, define a handler for `DASHIO_CONTROL_PROVISIONING`, `"PROV"`. It's called after the device has replied. A Menu or ButtonGroup handler is likewise called after the reply.
 - `msg->control_type` and `msg->control_id` (the ID string, e.g. `"SLDR"`) say which control, and `msg->control_id_hash` is its hash; `msg->dashio_from_connection` says where the message came from. The value is in `msg->control_data`: `rx_float_value` for a Knob or Slider, `rx_int_value` for a Selector, `text` for a TextBox or ColorPicker. A Button has no value.
-- **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own.
+- **Handlers run on the connection manager thread.** Sending from a handler is fine. Don't block in one: messages from every connection wait while it runs. Hand longer work to a work queue or a thread of your own (below).
 - `msg` and the strings it points to are only valid during the call. Copy what you need.
+
+### Handing messages to your own thread
+
+An application with a control loop, or state that its handlers and its own code both change, can give it all to one thread. The handlers, event listeners and timers only post to that thread's message queue. Only the thread touches the state, so nothing needs a lock, and the handlers return straight away:
+
+```c
+struct command {
+	enum { CMD_TICK, CMD_TARGET } type;
+	float value;
+};
+K_MSGQ_DEFINE(commands, sizeof(struct command), 8, 4);
+
+static void target_handler(const dashio_rx_msg_t *msg)
+{
+	struct command cmd = {.type = CMD_TARGET, .value = msg->control_data.rx_float_value};
+
+	(void)k_msgq_put(&commands, &cmd, K_NO_WAIT); /* Never wait on the connection manager */
+}
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "TARGET", target_handler);
+
+static void tick(struct k_timer *timer)
+{
+	struct command cmd = {.type = CMD_TICK};
+
+	(void)k_msgq_put(&commands, &cmd, K_NO_WAIT);
+}
+K_TIMER_DEFINE(tick_timer, tick, NULL);
+
+int main(void)
+{
+	struct command cmd;
+
+	dashio_init("Heater", "Heater");
+	k_timer_start(&tick_timer, K_NO_WAIT, K_SECONDS(5));
+	while (k_msgq_get(&commands, &cmd, K_FOREVER) == 0) {
+		switch (cmd.type) {
+		case CMD_TICK:   /* Read the sensor, update the outputs, send */ break;
+		case CMD_TARGET: /* Take the new target, send it back */ break;
+		}
+	}
+	return 0;
+}
+```
+
+Copy text (`msg->control_data.text`) into the command, as it's only valid during the handler. [samples/greenhouse](../samples/greenhouse) is a complete application built this way.
 
 ## Reset and factory reset
 
