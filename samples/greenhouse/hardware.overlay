@@ -1,0 +1,35 @@
+/*
+ * A real greenhouse: a BME280 on I2C and three relays. Change the pins and the sensor for your
+ * board, and build with -DEXTRA_DTC_OVERLAY_FILE=hardware.overlay. Any temperature and humidity
+ * sensor with a Zephyr driver works (e.g. sensirion,sht3xd or aosong,dht).
+ */
+
+/ {
+	aliases {
+		ambient-temp0 = &bme280;
+		heater = &heater_relay;
+		fan = &fan_relay;
+		grow-light = &light_relay;
+	};
+
+	relays {
+		compatible = "gpio-leds";
+		heater_relay: heater {
+			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+		};
+		fan_relay: fan {
+			gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		};
+		light_relay: light {
+			gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+&i2c0 {
+	status = "okay";
+	bme280: bme280@76 {
+		compatible = "bosch,bme280";
+		reg = <0x76>;
+	};
+};
