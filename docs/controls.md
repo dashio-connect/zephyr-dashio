@@ -144,7 +144,7 @@ DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 | Direction | `dashio_send_direction(id, degrees)`, `dashio_send_direction_na(id)` |
 | Bar | `dashio_send_single_bar(id, value)`, `dashio_send_double_bar(id, value1, value2)`, and `_na()` |
 
-Each has an `init` function too. Ranges, units, colours and styles are in the layout.
+Each has an `init` function too. Ranges, units, colours and styles are in the layout, and so is the precision a Dial or Table shows. It's the number of **significant digits**, not decimal places: 20.34 shows as 20 with `Precision.ONE` or `TWO`, and 20.3 with `THREE`. Without one (`Precision.OFF`) the app chooses.
 
 ## Time graphs
 

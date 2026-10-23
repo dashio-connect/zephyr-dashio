@@ -31,7 +31,7 @@ void system_table_init(void)
 	row_firmware = dashio_table_add_row(&table, "Firmware", NULL);
 	row_sensor = dashio_table_add_row(&table, "Sensor", NULL);
 	row_ip = dashio_table_add_row(&table, "IP address", NULL);
-	row_wifi = dashio_table_add_row(&table, "WiFi signal", "dBm");
+	row_wifi = dashio_table_add_row(&table, "WiFi signal", NULL);
 	row_server = dashio_table_add_row(&table, "Dash server", NULL);
 
 	dashio_table_add_data(&table, row_firmware, 0, APP_VERSION_STRING);
@@ -59,7 +59,11 @@ static void update_network(void)
 	if (wifi != NULL &&
 	    net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, wifi, &status, sizeof(status)) == 0 &&
 	    status.state >= WIFI_STATE_ASSOCIATED) {
-		dashio_table_add_data_int(&table, row_wifi, 0, status.rssi);
+		char rssi[16];
+
+		/* As text: the app shows a number with a decimal place */
+		snprintf(rssi, sizeof(rssi), "%d dBm", status.rssi);
+		dashio_table_add_data(&table, row_wifi, 0, rssi);
 	} else {
 		dashio_table_add_data(&table, row_wifi, 0, "-");
 	}

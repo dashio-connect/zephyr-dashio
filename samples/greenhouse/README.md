@@ -29,6 +29,10 @@ Then, in the Dash app:
 2. In its settings, enter your WiFi network, then your Dash server login (create an account at [www.dashio.io](https://dashio.io/account-create/)).
 3. The device joins WiFi, connects to the Dash server, and the server sets its clock. From then on you can reach it from anywhere, and the lights follow their schedule.
 
+| Climate | Controls and the Device view | History |
+|:---:|:---:|:---:|
+| <img src="../../docs/images/greenhouse-climate.png" width="250" alt="Temperature and humidity dials, the target temperature knob with the temperature on its dial, and the status Auto: Heating"> | <img src="../../docs/images/greenhouse-controls.png" width="250" alt="The mode selector, the heater, fan and lights buttons, and the device table: uptime, firmware, sensor, IP address, WiFi signal and Dash server"> | <img src="../../docs/images/greenhouse-history.png" width="250" alt="The climate time graph over the last hour, temperature and target on the left axis and humidity on the right, and the event log's latest entry"> |
+
 On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM. Without it the build uses about 89% of the ESP32-S3's internal RAM, and 94% with `storage.conf`.
 
 ## What it does

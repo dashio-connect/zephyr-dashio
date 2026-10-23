@@ -12,7 +12,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 2
+LAYOUT_REVISION = 3
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
 DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH"
 MODES = ["Auto", "Manual"]
@@ -89,7 +89,7 @@ def make_controls(views, positions):
         controls.append(control)
 
     place(dashio.Dial, "TEMP", "Temperature", dial_min=0.0, dial_max=40.0, red_value=30.0, units="°C",
-          precision=dashio.Precision.ONE)
+          precision=dashio.Precision.THREE)  # Significant digits: 20.3
     place(dashio.Dial, "HUMID", "Humidity", dial_min=0.0, dial_max=100.0, red_value=85.0, units="%",
           dial_fill_color=dashio.Color.DODGER_BLUE)
     # The knob sets the target; its dial shows the temperature
