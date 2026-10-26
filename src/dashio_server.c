@@ -67,22 +67,44 @@ static void apply_transports(void)
 #endif
 }
 
+static bool transport_connected(dashio_connection_type transport)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	if (transport == DASHIO_MQTT_CONN) {
+		return dashio_mqtt_is_connected();
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (transport == DASHIO_LTE_CONN) {
+		return dashio_lte_is_connected();
+	}
+#endif
+	return false;
+}
+
+/*
+ * The other transport must be off and disconnected: turned off, it takes a few seconds to say
+ * OFFLINE and disconnect, and a login meanwhile would end its session and publish its will.
+ */
 int dashio_server_enable(dashio_connection_type transport, bool enable)
 {
 	bool *mine;
 	bool other;
+	dashio_connection_type other_transport;
 
 	if (transport == DASHIO_MQTT_CONN && IS_ENABLED(CONFIG_DASHIO_MQTT)) {
 		mine = &mqtt_enabled;
 		other = lte_enabled;
+		other_transport = DASHIO_LTE_CONN;
 	} else if (transport == DASHIO_LTE_CONN && IS_ENABLED(CONFIG_DASHIO_LTE)) {
 		mine = &lte_enabled;
 		other = mqtt_enabled;
+		other_transport = DASHIO_MQTT_CONN;
 	} else {
 		return -ENOTSUP;
 	}
 	k_mutex_lock(&transport_lock, K_FOREVER);
-	if (enable && other) {
+	if (enable && (other || transport_connected(other_transport))) {
 		k_mutex_unlock(&transport_lock);
 		return -EBUSY;
 	}

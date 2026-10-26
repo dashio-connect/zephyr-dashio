@@ -187,7 +187,7 @@ Everything enabled in Kconfig starts on, except that only one Dash server connec
 
 Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be called from any thread, including handlers and event listeners.
 
-With both `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_LTE`, only one Dash server connection is on at a time, as both log in with the same device ID: `CONFIG_DASHIO_DASH_SERVER_DEFAULT` chooses the one on at startup (WiFi unless set to LTE), and turning one on while the other is on returns `-EBUSY`, so turn the other off first. Messages for the server go over whichever is on.
+With both `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_LTE`, only one Dash server connection is on at a time, as both log in with the same device ID: `CONFIG_DASHIO_DASH_SERVER_DEFAULT` chooses the one on at startup (WiFi unless set to LTE), and turning one on while the other is on returns `-EBUSY`, so turn the other off first. Turned off, a connection takes a few seconds to say OFFLINE and disconnect (the modem longer, as it powers down): until then turning the other on still returns `-EBUSY`, so retry, or wait for its `_DISCONNECTED` event. Messages for the server go over whichever is on.
 
 To ask about the current state:
 

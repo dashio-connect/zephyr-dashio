@@ -561,7 +561,8 @@ int dashio_tcp_enable(bool enable);
  * up. Messages sent while it's off aren't sent to the server. Only one Dash server connection,
  * MQTT or LTE, is on at a time: dashio_init() turns on CONFIG_DASHIO_DASH_SERVER_DEFAULT's.
  *
- * @return 0, -EBUSY while LTE is on, or -ENOTSUP without CONFIG_DASHIO_MQTT
+ * @return 0, -EBUSY while LTE is on or still disconnecting, or -ENOTSUP without
+ *         CONFIG_DASHIO_MQTT
  */
 int dashio_mqtt_enable(bool enable);
 
@@ -572,7 +573,8 @@ int dashio_mqtt_enable(bool enable);
  * connects. Only one Dash server connection, MQTT or LTE, is on at a time: dashio_init() turns on
  * CONFIG_DASHIO_DASH_SERVER_DEFAULT's.
  *
- * @return 0, -EBUSY while MQTT is on, or -ENOTSUP without CONFIG_DASHIO_LTE
+ * @return 0, -EBUSY while MQTT is on or still disconnecting, or -ENOTSUP without
+ *         CONFIG_DASHIO_LTE
  */
 int dashio_lte_enable(bool enable);
 
