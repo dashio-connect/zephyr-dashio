@@ -750,10 +750,14 @@ if DASHIO
 		choice DASHIO_MODEM_MODULE
 			prompt "LTE modem module"
 			default DASHIO_MODEM_SIM7672
-			optional
 			help
-				The LTE modem fitted to the board. On PCBs with module ID pins
-				(P5/P6/P7), choose DASHIO_MODEM_AUTODETECT instead.
+				The LTE modem the firmware is for, and so which drivers are
+				built. The module ID pins on the lte_io expander (P7:P6:P5, read
+				with pull-downs) say which is fitted: 001 a SIM7672, 010 an
+				EG800G, 000 a PCB without ID pins, which takes this choice. A
+				fitted modem that isn't the one chosen isn't started
+				(DASHIO_APP_EVT_LTE_ERROR, -ENODEV), and nor is one whose AT+CGMM
+				model doesn't match its driver.
 
 		config DASHIO_MODEM_SIM7672
 			bool "SIMCom SIM7672"
@@ -766,18 +770,17 @@ if DASHIO
 				MQTT via AT+QMT*, GNSS from an LC76G on its own UART (the gnss
 				node label).
 
+		config DASHIO_MODEM_AUTODETECT
+			bool "Either, from the module ID pins"
+			help
+				Both drivers, the one used chosen by the module ID pins. A PCB
+				without them (000) can't run LTE with this choice.
+
 		endchoice
 
-		config DASHIO_MODEM_AUTODETECT
-			bool "Runtime module autodetect via P5/P6/P7"
-			depends on !DASHIO_MODEM_SIM7672 && !DASHIO_MODEM_EG800G
-			help
-				Read the module ID from GPIO expander pins P5/P6/P7 at runtime,
-				for PCBs that hard-wire these pins per module type.
-
-		config DASHIO_MODEM_HAS_ANY_DRIVER
+		config DASHIO_MODEM_SIM7672_SUPPORT
 			bool
-			default y if DASHIO_MODEM_SIM7672 || DASHIO_MODEM_EG800G || DASHIO_MODEM_AUTODETECT
+			default y if DASHIO_MODEM_SIM7672 || DASHIO_MODEM_AUTODETECT
 
 		config DASHIO_MODEM_EG800G_SUPPORT
 			bool

@@ -55,6 +55,7 @@ void dashio_modem_received(const char *data, size_t len)
 
 static K_MUTEX_DEFINE(lte_lock);
 static bool lte_initialized;   // lte_conn_init() has set up the driver
+static bool lte_failed;        // The modem isn't the driver's: never started again
 static bool lte_wanted = true; // dashio_lte_set_enabled()
 static bool lte_running;       // Started, and not yet powered down
 static bool lte_restart;       // Start again once powered down: new settings
@@ -221,6 +222,9 @@ static void registration_check(struct k_work *work)
 /* Start the modem, with the current login and settings. Call with lte_lock held. */
 static void lte_start(void)
 {
+	if (lte_failed) {
+		return;
+	}
 	load_settings();
 	int err = dashio_modem_start();
 
@@ -290,6 +294,15 @@ static void on_powerdown(int err)
 	atomic_set(&powered_down, 1);
 	(void)k_work_reschedule(&registration_work, K_NO_WAIT);
 	k_work_submit(&restart_work);
+}
+
+/* From the driver's thread: the modem isn't the one the driver is for, and is powered down */
+static void on_error(int err)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	lte_failed = true;
+	k_mutex_unlock(&lte_lock);
+	lte_event(DASHIO_APP_EVT_LTE_ERROR, err);
 }
 
 /* The device keeps its hardware ID, whichever connection it uses */
@@ -399,8 +412,8 @@ bool lte_conn_init(const char *user, const char *pass)
 	snprintk(password, sizeof(password), "%s", pass);
 	dashio_rx_message_init(&lte_parser);
 	dashio_conn_lte_init(&lte_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
-	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei,
-				   on_publish, NULL);
+	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei, on_publish, NULL,
+				   on_error);
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");

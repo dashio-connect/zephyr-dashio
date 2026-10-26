@@ -120,9 +120,9 @@ if(CONFIG_DASHIO)
             ../src/dashio_modem/dashio_eg800g.c
             ../src/dashio_modem/dashio_gnss_lc76.c
         )
-        if(CONFIG_DASHIO_MODEM_SIM7672 OR CONFIG_DASHIO_MODEM_AUTODETECT)
-            zephyr_library_sources(../src/dashio_modem/dashio_sim7672.c)
-        endif()
+        zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_SIM7672_SUPPORT
+            ../src/dashio_modem/dashio_sim7672.c
+        )
     endif()
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
