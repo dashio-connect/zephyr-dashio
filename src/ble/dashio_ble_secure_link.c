@@ -237,7 +237,7 @@ DASHIO_MSG_HANDLER_DEFINE(server_key, DASHIO_CONTROL_SECURITY, server_key_msg);
 /* Connected to the Dash server: announce a new or unconfirmed BLE key */
 static void keys_event(const struct dashio_app_event_msg *evt)
 {
-	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED) {
+	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED || evt->event == DASHIO_APP_EVT_LTE_CONNECTED) {
 		dash_sec_keys_on_mqtt_connected();
 	}
 }

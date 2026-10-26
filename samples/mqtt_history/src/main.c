@@ -31,10 +31,18 @@ static void dashio_events(const struct zbus_channel *chan)
 		LOG_INF("Network up");
 		break;
 	case DASHIO_APP_EVT_MQTT_CONNECTED:
+	case DASHIO_APP_EVT_LTE_CONNECTED:
 		LOG_INF("Connected to the Dash server");
 		break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
+	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		LOG_INF("Disconnected from the Dash server");
+		break;
+	case DASHIO_APP_EVT_LTE_REGISTERED:
+		LOG_INF("LTE registered, RSSI %d dBm", (int)evt->value);
+		break;
+	case DASHIO_APP_EVT_LTE_ERROR:
+		LOG_ERR("LTE can't run: %d", (int)evt->value);
 		break;
 	case DASHIO_APP_EVT_CLOCK_SET:
 		LOG_INF("Clock set by the Dash server");

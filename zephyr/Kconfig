@@ -731,7 +731,6 @@ if DASHIO
 
 	config DASHIO_LTE
 		bool "Connect to the Dash server through an LTE modem"
-		depends on !DASHIO_MQTT
 		depends on $(dt_nodelabel_enabled,uart0) && $(dt_nodelabel_enabled,lte_io)
 		select SERIAL
 		select UART_INTERRUPT_DRIVEN # dashio_lte_uart.c, for either modem
@@ -739,8 +738,10 @@ if DASHIO
 		help
 			The Dash server connection through a SIMCom SIM7672 or Quectel
 			EG800G LTE modem, which runs MQTT and TLS itself (the drivers from
-			DashIO's earlier embedded library). Instead of CONFIG_DASHIO_MQTT: one connection
-			to the Dash server. The modem is on the uart0 node label, its power
+			DashIO's earlier embedded library). It can be built with CONFIG_DASHIO_MQTT; only
+			one of the two is on at a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT,
+			dashio_mqtt_enable(), dashio_lte_enable()). The modem is on the
+			uart0 node label, its power
 			and ID lines on the lte_io GPIO expander. The LTE PLMN and APN come
 			from CONFIG_DASHIO_APP_SET_LTE's settings.
 
@@ -866,6 +867,24 @@ if DASHIO
 			(DASHIO_LTE).
 
 	if DASHIO_DASH_SERVER
+
+	choice DASHIO_DASH_SERVER_DEFAULT
+		prompt "Dash server connection at startup"
+		depends on DASHIO_MQTT && DASHIO_LTE
+		default DASHIO_DASH_SERVER_DEFAULT_WIFI
+		help
+			With both WiFi MQTT and LTE built, the one that's on after
+			dashio_init(). Only one is on at a time: turn this one off
+			(dashio_mqtt_enable() or dashio_lte_enable()) before turning the
+			other on.
+
+	config DASHIO_DASH_SERVER_DEFAULT_WIFI
+		bool "WiFi (MQTT)"
+
+	config DASHIO_DASH_SERVER_DEFAULT_LTE
+		bool "LTE"
+
+	endchoice
 
 	config DASHIO_SERVER_STORE_COUNT
 		int "Controls whose history the Dash server keeps"

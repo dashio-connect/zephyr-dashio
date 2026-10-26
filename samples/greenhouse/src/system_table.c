@@ -81,7 +81,8 @@ void system_table_send(void)
 		 minutes % 60);
 	dashio_table_add_data(&table, row_uptime, 0, text);
 	update_network();
-	dashio_table_add_data(&table, row_server, 0,
-			      dashio_connected(DASHIO_MQTT_CONN) ? "Connected" : "Not connected");
+	bool server = dashio_connected(DASHIO_MQTT_CONN) || dashio_connected(DASHIO_LTE_CONN);
+
+	dashio_table_add_data(&table, row_server, 0, server ? "Connected" : "Not connected");
 	dashio_send_table(&table);
 }

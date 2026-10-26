@@ -13,7 +13,6 @@
 LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
 
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-#include <dashio_mqtt_conn.h>
 #endif
 
 /* Zephyr's connection manager reports when any interface has, or loses, a usable IP connection */

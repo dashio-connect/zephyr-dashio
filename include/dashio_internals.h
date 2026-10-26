@@ -567,8 +567,20 @@ struct dashio_event_handler {
 					     dashio_evt_##_prio##_##_name) = {.handle = (_handle)}
 
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-/* Connect to the Dash server, with the login the app set or the built-in one (dashio_server.c) */
+/*
+ * The Dash server (dashio_server.c). Start connecting, with the login the app set or the built-in
+ * one: LTE now, WiFi MQTT when the network comes up.
+ */
 void dashio_server_start(void);
+
+/* Enable or disable a transport, DASHIO_MQTT_CONN or DASHIO_LTE_CONN: -EBUSY while the other's on */
+int dashio_server_enable(dashio_connection_type transport, bool enable);
+
+/* Stop the enabled transport, or let it run again: flight mode */
+void dashio_server_suspend(bool suspend);
+
+/* Connected to the Dash server, over either transport */
+bool dashio_server_connected(void);
 #endif
 
 #ifdef CONFIG_DASHIO_BLE_SECURITY

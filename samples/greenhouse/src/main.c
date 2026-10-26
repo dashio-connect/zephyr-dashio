@@ -489,9 +489,11 @@ static void dashio_events(const struct zbus_channel *chan)
 
 	switch (evt->event) {
 	case DASHIO_APP_EVT_MQTT_CONNECTED:
+	case DASHIO_APP_EVT_LTE_CONNECTED:
 		LOG_INF("Connected to the Dash server");
 		break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
+	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		LOG_INF("Disconnected from the Dash server");
 		break;
 	case DASHIO_APP_EVT_CLOCK_SET: /* Each time MQTT connects */

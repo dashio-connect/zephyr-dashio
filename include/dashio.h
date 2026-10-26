@@ -481,10 +481,16 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_TCP_DISCONNECTED,  /**< It disconnected */
 	DASHIO_APP_EVT_NETWORK_UP,        /**< The device has an IP address */
 	DASHIO_APP_EVT_NETWORK_DOWN,      /**< It lost its network connection */
-	DASHIO_APP_EVT_MQTT_CONNECTED,    /**< Connected to the Dash server */
+	DASHIO_APP_EVT_MQTT_CONNECTED,    /**< Connected to the Dash server over WiFi (MQTT) */
 	DASHIO_APP_EVT_MQTT_DISCONNECTED, /**< Disconnected from it */
-	DASHIO_APP_EVT_MQTT_APP_ACTIVE,   /**< A Dash app is watching over MQTT */
-	DASHIO_APP_EVT_MQTT_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
+	DASHIO_APP_EVT_LTE_CONNECTED,     /**< Connected to the Dash server over LTE */
+	DASHIO_APP_EVT_LTE_DISCONNECTED,  /**< Disconnected from it */
+	DASHIO_APP_EVT_LTE_REGISTERED,    /**< The modem registered on the network; value: RSSI in dBm, 0 unknown */
+	DASHIO_APP_EVT_LTE_REGISTRATION_LOST, /**< It lost the network */
+	DASHIO_APP_EVT_LTE_POWERED_DOWN,  /**< The modem powered down; value: 0 or a negative error */
+	DASHIO_APP_EVT_LTE_ERROR,         /**< LTE can't run; value: -ENODEV no modem, or the wrong one */
+	DASHIO_APP_EVT_SERVER_APP_ACTIVE, /**< A Dash app is watching through the Dash server; conn: the transport */
+	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
@@ -549,14 +555,26 @@ int dashio_ble_enable(bool enable);
 int dashio_tcp_enable(bool enable);
 
 /**
- * @brief Turn the connection to the Dash server (MQTT) on or off.
+ * @brief Turn the connection to the Dash server over WiFi (MQTT) on or off.
  *
  * Off disconnects within a second and stays disconnected; on connects again once the network is
- * up. MQTT is on after dashio_init(). Messages sent while it's off aren't sent to the server.
+ * up. Messages sent while it's off aren't sent to the server. Only one Dash server connection,
+ * MQTT or LTE, is on at a time: dashio_init() turns on CONFIG_DASHIO_DASH_SERVER_DEFAULT's.
  *
- * @return 0, or -ENOTSUP without CONFIG_DASHIO_MQTT
+ * @return 0, -EBUSY while LTE is on, or -ENOTSUP without CONFIG_DASHIO_MQTT
  */
 int dashio_mqtt_enable(bool enable);
+
+/**
+ * @brief Turn the connection to the Dash server over LTE on or off.
+ *
+ * Off says OFFLINE, disconnects and powers the modem down; on powers it up, registers and
+ * connects. Only one Dash server connection, MQTT or LTE, is on at a time: dashio_init() turns on
+ * CONFIG_DASHIO_DASH_SERVER_DEFAULT's.
+ *
+ * @return 0, -EBUSY while MQTT is on, or -ENOTSUP without CONFIG_DASHIO_LTE
+ */
+int dashio_lte_enable(bool enable);
 
 /**
  * @brief Turn WiFi on or off.
@@ -608,18 +626,20 @@ bool dashio_network_up(void);
  * @brief Whether anything is connected over a connection type.
  *
  * @param type DASHIO_BLE_PERIPHERAL_CONN: a phone over BLE; DASHIO_TCP_CONN: an app over TCP;
- *             DASHIO_MQTT_CONN: the Dash server.
+ *             DASHIO_MQTT_CONN: the Dash server over WiFi; DASHIO_LTE_CONN: the Dash server over
+ *             LTE.
  */
 bool dashio_connected(dashio_connection_type type);
 
 /**
- * @brief Whether a Dash app is watching the device over MQTT.
+ * @brief Whether a Dash app is watching the device through the Dash server.
  *
- * True from a CONNECT or WHO received over MQTT until CONFIG_DASHIO_MQTT_APP_TIMEOUT seconds pass
- * without another, or MQTT disconnects. While it's false, control updates sent to all connections
- * aren't published to MQTT. With the timeout 0, true whenever connected to the Dash server.
+ * True from a CONNECT or WHO received from the Dash server (over MQTT or LTE) until
+ * CONFIG_DASHIO_MQTT_APP_TIMEOUT seconds pass without another, or the server connection drops.
+ * While it's false, control updates sent to all connections aren't sent to the server. With the
+ * timeout 0, true whenever connected to the Dash server.
  */
-bool dashio_mqtt_app_active(void);
+bool dashio_server_app_active(void);
 
 /** A setting the Dash app changes in its provisioning menu, in DASHIO_APP_EVT_PROV_SET's value */
 enum dashio_prov_setting {

@@ -304,12 +304,12 @@ struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue)
 
 /*
  * Address a message to dashio_to_connection, or to all connections when it's NULL. A message to all
- * connections leaves out MQTT while no Dash app is watching there (CONFIG_DASHIO_MQTT_APP_TIMEOUT),
- * unless tx_alloc_all() allocated it.
+ * connections leaves out the Dash server while no Dash app is watching there
+ * (CONFIG_DASHIO_MQTT_APP_TIMEOUT), unless tx_alloc_all() allocated it.
  */
 static uint32_t tx_all_mask(void)
 {
-	if (IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !dashio_mqtt_app_active()) {
+	if (IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !dashio_server_app_active()) {
 		return DASHIO_ALL_CONN_BIT & ~DASHIO_DASH_SERVER_BITS;
 	}
 	return DASHIO_ALL_CONN_BIT;
