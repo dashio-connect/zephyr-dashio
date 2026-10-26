@@ -14,14 +14,15 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2) |
 | MQTT (the Dash server) | `CONFIG_DASHIO_MQTT` | TLS to the Dash server over WiFi or Ethernet. Reconnects by itself |
 | GNSS (with LTE) | `CONFIG_DASHIO_GNSS_MODE_*`, `_INTERVAL`, `_MAP_ID`, `_TRACK_ID` | The modem's GNSS: its mode unless the app sets it, and a Map for each fix ([api.md](api.md#gnss)) |
-| LTE (the Dash server) | `CONFIG_DASHIO_LTE`, `CONFIG_DASHIO_MODEM_SIM7672` / `_EG800G` / `_AUTODETECT` | The Dash server through an LTE modem, which runs MQTT and TLS itself, so no IP stack or TLS on the device. Instead of `CONFIG_DASHIO_MQTT`: one connection to the Dash server. Needs the modem on `uart0` and an `lte_io` GPIO expander in the devicetree (see `samples/mqtt_history`) |
+| LTE (the Dash server) | `CONFIG_DASHIO_LTE`, `CONFIG_DASHIO_MODEM_SIM7672` / `_EG800G` / `_AUTODETECT` | The Dash server through an LTE modem, which runs MQTT and TLS itself, so no IP stack or TLS on the device. The modem choice decides which drivers are built (`_AUTODETECT`: both, chosen by the board's module ID pins); a fitted modem that isn't the one chosen stays off. Needs the modem on `uart0` and an `lte_io` GPIO expander in the devicetree (see `samples/mqtt_history`) |
+| WiFi and LTE together | `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_LTE`, `CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI` / `_LTE` | One Dash server connection at a time: the default is on at startup; switch with `dashio_mqtt_enable()` and `dashio_lte_enable()` ([api.md](api.md#turning-connections-on-and-off)). See `samples/mqtt_history/wifi_lte.conf` |
 | Settings from the app | `CONFIG_DASHIO_APP_SET_NAME`, `_APP_SET_WIFI`, `_APP_SET_DASH_LOGIN` | The device name, WiFi network and Dash server login. Credentials are kept in secure storage (`CONFIG_DASHIO_SECURE_STORAGE`) |
 | More settings from the app | `CONFIG_DASHIO_APP_SET_BLE_BUTTON`, `_APP_SET_LTE`, `_APP_SET_GNSS`, `_APP_SET_FLIGHT_MODE` | BLE Button Enable, LTE PLMN and APN, GNSS, flight mode: stored for your application ([api.md](api.md#settings-in-the-provisioning-menu)) |
-| Flight mode turns the radios off | `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF` | WiFi, MQTT, TCP and BLE off in flight mode, until the `ble-sw` button or `dashio_set_flight_mode(false)` ends it |
+| Flight mode turns the radios off | `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF` | WiFi, MQTT or LTE, TCP and BLE off in flight mode, until the `ble-sw` button or `dashio_set_flight_mode(false)` ends it |
 | A built-in Dash login | `CONFIG_DASHIO_DASH_USERNAME`, `CONFIG_DASHIO_DASH_PASSWORD` | Instead of setting it from the app |
 | Reset from the app | `CONFIG_DASHIO_APP_RESET`, `CONFIG_DASHIO_APP_FACTORY_RESET` | [api.md](api.md#reset-and-factory-reset) |
 | A hardware RTC | `CONFIG_DASHIO_RTC` | On when the board's devicetree has an `rtc` (or `dashio-rtc`) alias to an RTC device: the clock is set from it at startup, and it from the clock ([api.md](api.md#the-clock)) |
-| Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT and a `dsm_data_partition`. [storage.md](storage.md) |
+| Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT or LTE and a `dsm_data_partition`. [storage.md](storage.md) |
 | Firmware updates | `CONFIG_DASHIO_DATA_OTA` | From the Dash app, with MCUboot: build with `--sysbuild`. `CONFIG_DASHIO_OTA_MANUFACTURER_ID` and `_MODEL_ID` name the device the firmware is for. See [ota.md](ota.md) |
 | Tables, charts | `CONFIG_DASHIO_TABLE`, `CONFIG_DASHIO_CHART` | [controls.md](controls.md#tables) |
 | Status LEDs | `CONFIG_DASHIO_BLE_LED`, `_TCP_LED`, `_MQTT_LED` | On by default when the board's devicetree has the `ble-led`, `tcp-led` or `mqtt-led` alias: lit while connected, flicking with traffic |
@@ -47,7 +48,7 @@ The library logs nothing by default. Each part has a level, from 0 (off) to 4 (d
 | `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
-| `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT that control updates are still published to MQTT; 0 always publishes them (see `docs/api.md`) |
+| `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT through the Dash server that control updates are still sent to the server; 0 always sends them (see `docs/api.md`) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |
 
@@ -75,6 +76,8 @@ These were measured when the control states were a fixed 13 KB. They're now size
 The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the TLS heap (24 KB when this was measured, 32 KB now). On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
 
 **With PSRAM** (`CONFIG_ESP_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
+
+**LTE**, `samples/mqtt_history` with the storage manager on the modbus_gateway_din (ESP32-S3, with PSRAM): WiFi + MQTT 305 KB, LTE instead 210 KB, both (`wifi_lte.conf`) 337 KB, so LTE adds about 31 KB of internal RAM to a WiFi build: the modem thread's stack (8 KB), the UART buffers and the tx thread. The modem's message buffers go in PSRAM. Without PSRAM, both together don't fit the ESP32-S3's internal RAM.
 
 ### Where the library's RAM goes
 
