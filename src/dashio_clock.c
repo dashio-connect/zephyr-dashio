@@ -139,7 +139,7 @@ static bool from_server(const dashio_rx_msg_t *msg)
 {
 	const char *req_id = msg->control_data.dsm_request.req_id;
 
-	return msg->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
+	return dashio_conn_is_dash_server(&msg->dashio_from_connection) &&
 	       (req_id == NULL || strcmp(req_id, "srv_clk") == 0);
 }
 

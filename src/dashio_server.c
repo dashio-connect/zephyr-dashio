@@ -29,6 +29,11 @@ static char dash_password[64];
 
 static bool mqtt_is_initialized;
 
+dashio_connection_type dashio_server_transport(void)
+{
+	return IS_ENABLED(CONFIG_DASHIO_LTE) ? DASHIO_LTE_CONN : DASHIO_MQTT_CONN;
+}
+
 void dashio_server_start(void)
 {
 	const char *username = CONFIG_DASHIO_DASH_USERNAME;
@@ -182,7 +187,7 @@ static K_WORK_DELAYABLE_DEFINE(mqtt_app_timeout_work, mqtt_app_timeout);
 /* A CONNECT or WHO: over MQTT, an app is watching */
 static enum dashio_msg_result mqtt_app_seen(dashio_rx_msg_t *msg)
 {
-	if (msg->dashio_from_connection.connection == DASHIO_MQTT_CONN) {
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection)) {
 		k_work_reschedule_for_queue(&dashio_dcm_work_q, &mqtt_app_timeout_work,
 					    K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
 		mqtt_app_set_active(true);

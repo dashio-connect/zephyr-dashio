@@ -289,10 +289,9 @@ int dashio_send_table(dashio_table_control_t *table);
 typedef enum {
 	DASHIO_TCP_CONN,
 	DASHIO_BLE_PERIPHERAL_CONN,
-	DASHIO_BLE_CENTRAL_CONN,
-	DASHIO_MQTT_CONN,
+	DASHIO_MQTT_CONN, /**< The Dash server, over WiFi (or Ethernet) */
+	DASHIO_LTE_CONN,  /**< The Dash server, through an LTE modem */
 	DASHIO_SERIAL_CONN,
-	DASHIO_QUEUE_CONN,
 	DASHIO_ALL_CONN
 } dashio_connection_type;
 

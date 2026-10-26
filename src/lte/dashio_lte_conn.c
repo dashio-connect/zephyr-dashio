@@ -31,7 +31,7 @@ LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
 #define LTE_TX_STACK_SIZE 2048
 #define LTE_TX_PRIORITY   5
 
-DASHIO_TX_QUEUE_DEFINE(lte_tx_queue, DASHIO_MQTT_CONN_BIT);
+DASHIO_TX_QUEUE_DEFINE(lte_tx_queue, DASHIO_LTE_CONN_BIT);
 
 /* The modem driver keeps a pointer to the config, and reads it each time it starts */
 static char username[DASHIO_MODEM_USERNAME_MAX_LEN];
@@ -205,7 +205,7 @@ static void on_mqtt_connect(bool connected, dashio_lte_error_t error)
 	}
 	dashio_connection_t conn;
 
-	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_NONE);
+	dashio_conn_lte_init(&conn, DASHIO_MQTT_MSG_NONE);
 	dashio_app_event(connected ? DASHIO_APP_EVT_MQTT_CONNECTED : DASHIO_APP_EVT_MQTT_DISCONNECTED,
 			 &conn, 0);
 }
@@ -300,7 +300,7 @@ static void lte_tx_thread(void *p1, void *p2, void *p3)
 			continue;
 		}
 		const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-		dashio_dash_msg_type type = (meta->to.connection == DASHIO_MQTT_CONN)
+		dashio_dash_msg_type type = dashio_conn_is_dash_server(&meta->to)
 						    ? meta->to.connection_id.dash_msg_type
 						    : DASHIO_MQTT_MSG_DATA;
 		size_t len = MIN(buf->len, sizeof(tx_text) - 1);

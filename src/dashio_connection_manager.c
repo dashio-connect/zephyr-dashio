@@ -440,6 +440,11 @@ bool dashio_mqtt_app_active(void)
 {
 	return false;
 }
+
+dashio_connection_type dashio_server_transport(void)
+{
+	return DASHIO_MQTT_CONN;
+}
 #endif
 
 int dashio_ble_enable(bool enable)
@@ -512,6 +517,7 @@ bool dashio_connected(dashio_connection_type type)
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 	case DASHIO_MQTT_CONN:
+	case DASHIO_LTE_CONN:
 		return dashio_mqtt_is_connected();
 #endif
 	default:

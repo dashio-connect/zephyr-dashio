@@ -226,7 +226,7 @@ bool dashio_ble_sec_is_private(const char *message, size_t len)
 /* The Dash server echoes SEC KEY once it has stored the device's new BLE key */
 static enum dashio_msg_result server_key_msg(dashio_rx_msg_t *msg)
 {
-	if (msg->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection) &&
 	    strcmp(msg->control_data.sec.kind, "KEY") == 0) {
 		dash_sec_keys_on_server_key(msg->control_data.sec.value);
 	}
