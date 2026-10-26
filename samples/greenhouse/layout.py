@@ -12,9 +12,9 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 3
+LAYOUT_REVISION = 4
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
-DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH"
+DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH,CLK"
 MODES = ["Auto", "Manual"]
 
 # A layout for each number of columns the Dash app reports: 1 for phones, 2 for fold-out phones and 3

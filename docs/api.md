@@ -200,7 +200,7 @@ When the Dash app sets new WiFi credentials, the device connects with them (unle
 The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph points, the time on event log entries, and the storage manager need it set. It's set:
 
 - **by the Dash server**, each time MQTT connects: the device asks for the time (`CLK`);
-- **by the Dash app**, when the layout's `deviceSetup` offers `CLK`;
+- **by the Dash app**, when the layout's `deviceSetup` offers `CLK`: the app sends `CLK` with the time (Unix seconds), and the device replies `CLK` to acknowledge it;
 - **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias, or `dashio-rtc`, to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
 - **by your application**, with `dashio_clock_set(utc)`, e.g. from GNSS or an RTC the library doesn't know. It sets the RTC too.
 

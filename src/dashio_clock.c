@@ -13,6 +13,7 @@
  */
 
 #include <errno.h>
+#include <string.h>
 #include <time.h>
 #include <zephyr/device.h>
 #include <zephyr/logging/log.h>
@@ -130,13 +131,37 @@ void dashio_clock_init(void)
 #endif
 }
 
-/* CLK, with the time: from the Dash server, or from the Dash app */
+/*
+ * The Dash server's reply to the device's CLK (request ID srv_clk, or none). It gets no reply:
+ * a CLK to the server asks it for the time again.
+ */
+static bool from_server(const dashio_rx_msg_t *msg)
+{
+	const char *req_id = msg->control_data.dsm_request.req_id;
+
+	return msg->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
+	       (req_id == NULL || strcmp(req_id, "srv_clk") == 0);
+}
+
+/* CLK, with the time: from the Dash server, or from the Dash app, which wants CLK back */
 static enum dashio_msg_result clock_msg(dashio_rx_msg_t *msg)
 {
 	time_t utc = msg->control_data.dsm_request.from_time;
+	char reply[DASHIO_MAX_DEVICE_ID_LEN + 8];
+	int len;
 
 	if (clock_set(utc, &msg->dashio_from_connection, true) != 0) {
 		LOG_WRN("Time not set: %lld", (long long)utc);
+		return DASHIO_MSG_DONE;
+	}
+	LOG_INF("Clock set to %lld by connection type %d, request %s", (long long)utc,
+		msg->dashio_from_connection.connection,
+		msg->control_data.dsm_request.req_id ? msg->control_data.dsm_request.req_id : "-");
+	if (!from_server(msg)) {
+		len = make_clk_request_msg(reply, sizeof(reply));
+		if (len > 0) {
+			(void)dashio_send_message(reply, len, &msg->dashio_from_connection);
+		}
 	}
 	return DASHIO_MSG_DONE;
 }
