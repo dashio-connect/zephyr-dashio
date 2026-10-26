@@ -20,6 +20,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Flight mode turns the radios off | `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF` | WiFi, MQTT, TCP and BLE off in flight mode, until the `ble-sw` button or `dashio_set_flight_mode(false)` ends it |
 | A built-in Dash login | `CONFIG_DASHIO_DASH_USERNAME`, `CONFIG_DASHIO_DASH_PASSWORD` | Instead of setting it from the app |
 | Reset from the app | `CONFIG_DASHIO_APP_RESET`, `CONFIG_DASHIO_APP_FACTORY_RESET` | [api.md](api.md#reset-and-factory-reset) |
+| A hardware RTC | `CONFIG_DASHIO_RTC` | On when the board's devicetree has an `rtc` (or `dashio-rtc`) alias to an RTC device: the clock is set from it at startup, and it from the clock ([api.md](api.md#the-clock)) |
 | Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT and a `dsm_data_partition`. [storage.md](storage.md) |
 | Firmware updates | `CONFIG_DASHIO_DATA_OTA` | From the Dash app, with MCUboot: build with `--sysbuild`. `CONFIG_DASHIO_OTA_MANUFACTURER_ID` and `_MODEL_ID` name the device the firmware is for. See [ota.md](ota.md) |
 | Tables, charts | `CONFIG_DASHIO_TABLE`, `CONFIG_DASHIO_CHART` | [controls.md](controls.md#tables) |

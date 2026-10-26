@@ -905,6 +905,19 @@ if DASHIO
 
 	endif # DASHIO_DASH_SERVER
 
+	config DASHIO_RTC
+		bool "Keep the clock in the board's hardware RTC"
+		default y
+		depends on $(dt_alias_enabled,rtc) || $(dt_alias_enabled,dashio-rtc)
+		select RTC
+		help
+			The board's RTC (the dashio-rtc devicetree alias, or else rtc), kept
+			running on a battery, keeps the time while the device is off. At
+			startup the clock is set from it, so the storage manager can store
+			values before the Dash server sets the time; each time the clock
+			is set, the RTC is set too. An alias that isn't an RTC device
+			(e.g. the SoC's counter) is skipped, with a warning.
+
 	config DASHIO_STORAGE_MANAGER
 		bool "Store time graph and event log data for the Dash server"
 		default n

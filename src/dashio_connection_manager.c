@@ -256,6 +256,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 	dashio_button_init();
 
 	dashio_message_system_init();
+	dashio_clock_init(); /* From the RTC, if the board has one */
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	if (!dashio_dsm_start()) {
 		ok = false;

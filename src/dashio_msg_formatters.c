@@ -550,14 +550,20 @@ int make_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_ms
 	return make_inactive_msg(control_id, "DIAL", result_msg, result_msg_len);
 }
 
-int make_direction_msg(const char *control_id, float direction_value, char *result_msg,
-		       ssize_t result_msg_len)
+/* "\t<id>\tDIR\t<control>\t<value>\n", or with a text "...\t<value>\t<text>\n", as python-dashio */
+int make_direction_msg(const char *control_id, float direction_value, const char *text,
+		       char *result_msg, ssize_t result_msg_len)
 {
 	char direction_value_str[16];
-	format_float(direction_value_str, sizeof(direction_value), direction_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tDIR\t%.8s\t%.16s\n",
-			   dashio_device.device_id, control_id, direction_value_str);
-	return ret;
+	char text_str[DASHIO_DIRECTION_TEXT_LEN + 1] = "";
+
+	format_float(direction_value_str, sizeof(direction_value_str), direction_value);
+	(void)sanitize_string(text_str, text, sizeof(text_str));
+	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tDIR\t%.8s\t%.16s%s%s\n",
+			   dashio_device.device_id, control_id, direction_value_str,
+			   text_str[0] != '\0' ? "\t" : "", text_str);
+
+	return (ret > 0 && ret < result_msg_len) ? ret : -ENOMEM;
 }
 
 int make_direction_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)

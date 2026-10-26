@@ -384,8 +384,8 @@ int make_dial_msg(const char *control_id, float dial_value, char *result_msg,
 
 int make_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
 
-int make_direction_msg(const char *control_id, float direction_value, char *result_msg,
-		       ssize_t result_msg_len);
+int make_direction_msg(const char *control_id, float direction_value, const char *text,
+		       char *result_msg, ssize_t result_msg_len);
 
 int make_direction_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len);
 
@@ -518,6 +518,9 @@ int erase_nvs_partition(int partition_id);
 
 /* Publish an event for the application on dashio_app_event_chan; conn NULL for none */
 void dashio_app_event(enum dashio_app_event event, const dashio_connection_t *conn, int64_t value);
+
+/* Sets the clock from the board's RTC, if it has one with the time (dashio_clock.c) */
+void dashio_clock_init(void);
 
 /*
  * The DCM (dashio_connection_manager.c) handles received messages and the library's reactions to

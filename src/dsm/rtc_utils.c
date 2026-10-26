@@ -1,16 +1,8 @@
 #include <rtc_utils.h>
-#include <zephyr/drivers/rtc.h>
+
+/* Time helpers for the storage manager. The clock and the hardware RTC are dashio_clock.c's */
 
 LOG_MODULE_REGISTER(rtc_utils, CONFIG_DASHIO_LOG_LEVEL);
-
-/* A hardware RTC is optional: a board's DS3231 (dashio_rtc), or the board's standard rtc alias */
-#if DT_NODE_EXISTS(DT_ALIAS(dashio_rtc))
-#define DASHIO_RTC_NODE DT_ALIAS(dashio_rtc)
-#elif DT_NODE_EXISTS(DT_ALIAS(rtc))
-#define DASHIO_RTC_NODE DT_ALIAS(rtc)
-#endif
-
-static const struct device *rtc;
 
 /**
  * Get current time as time_t (your existing function)
@@ -62,105 +54,6 @@ uint64_t get_time_us(void)
 	return (uint64_t)(ts.tv_sec) * 1000000 + (uint64_t)(ts.tv_nsec) / 1000;
 }
 
-/**
- * Set the system time to a known value (your existing function updated)
- */
-bool set_utc_unix_time(time_t new_time)
-{
-	struct timespec ts = {.tv_sec = new_time, .tv_nsec = 0};
-
-	/* Set system time */
-	int ret = sys_clock_settime(SYS_CLOCK_REALTIME, &ts);
-	if (ret < 0) {
-		LOG_ERR("Failed to set system time: %d", ret);
-		return false;
-	}
-
-	/* Also set the hardware RTC, if there is one */
-	if (rtc == NULL) {
-		return true;
-	}
-	struct rtc_time rtc_time;
-	gmtime_r(&new_time, (struct tm *)&rtc_time);
-
-	ret = rtc_set_time(rtc, &rtc_time);
-	if (ret < 0) {
-		LOG_ERR("Failed to set DS3231 RTC: %d", ret);
-		return false;
-	}
-
-	// Log the time change
-	struct tm *timeinfo = localtime(&new_time);
-	if (timeinfo) {
-		LOG_INF("System and RTC time set to: %04d-%02d-%02d %02d:%02d:%02d UTC", timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday, timeinfo->tm_hour, timeinfo->tm_min,
-			timeinfo->tm_sec);
-	}
-
-	return true;
-}
-
-/**
- * Updated set_initial_time function using your set_utc_unix_time
- */
-void set_initial_time(void)
-{
-	struct tm time_info = {
-		.tm_year = 125, /* 2025 - 1900 */
-		.tm_mon = 4,    /* May (0-based) */
-		.tm_mday = 20,  /* 20th */
-		.tm_hour = 12,  /* 12 hours */
-		.tm_min = 0,    /* 0 minutes */
-		.tm_sec = 0     /* 0 seconds */
-	};
-
-	time_t initial_time = mktime(&time_info);
-
-	// Use your existing function - it now handles timer updates
-	if (!set_utc_unix_time(initial_time)) {
-		LOG_ERR("Failed to set initial time");
-		return;
-	}
-	// The clock is not set to the correct time.
-	LOG_INF("Initial system time set and storage timer synchronized");
-}
-
-bool restore_time_from_rtc(void)
-{
-	struct rtc_time rtc_time;
-
-	if (rtc == NULL) {
-		return false; // No hardware RTC
-	}
-	int ret = rtc_get_time(rtc, &rtc_time);
-
-	if (ret < 0) {
-		LOG_ERR("Failed to read time from DS3231: %d", ret);
-		return false;
-	}
-
-	/* Convert RTC time to Unix timestamp */
-	struct tm tm_time = {.tm_sec = rtc_time.tm_sec,
-			     .tm_min = rtc_time.tm_min,
-			     .tm_hour = rtc_time.tm_hour,
-			     .tm_mday = rtc_time.tm_mday,
-			     .tm_mon = rtc_time.tm_mon,
-			     .tm_year = rtc_time.tm_year,
-			     .tm_wday = rtc_time.tm_wday,
-			     .tm_yday = rtc_time.tm_yday,
-			     .tm_isdst = rtc_time.tm_isdst};
-
-	time_t unix_time = mktime(&tm_time);
-
-	/* Set system time from RTC */
-	struct timespec ts = {.tv_sec = unix_time, .tv_nsec = 0};
-	ret = sys_clock_settime(SYS_CLOCK_REALTIME, &ts);
-
-	if (ret < 0) {
-		LOG_ERR("Failed to restore system time from RTC: %d", ret);
-		return false;
-	}
-	return true;
-}
 
 /* Format and print the current time */
 void print_current_time(void)
@@ -209,30 +102,6 @@ int get_current_time(char *time_str, size_t time_str_size)
 	strftime(time_str, time_str_size, "%Y-%m-%dT%H:%M:%SZ", tm_info);
 	LOG_INF("Current time: %s.%03ld UTC", time_str, ts.tv_nsec / 1000000);
 	return 0;
-}
-
-bool init_rtc(void)
-{
-#ifdef DASHIO_RTC_NODE
-	/* Get RTC device */
-	const struct device *dev = DEVICE_DT_GET(DASHIO_RTC_NODE);
-	if (!device_is_ready(dev)) {
-		LOG_ERR("Error: RTC device %s not ready", dev->name);
-		return false;
-	}
-	rtc = dev;
-#else
-	LOG_INF("No hardware RTC: time comes from the Dash server");
-	return false;
-#endif
-
-	LOG_INF("RTC device is ready");
-
-	/* Set up initial time */
-	// set_initial_time();
-	restore_time_from_rtc();
-	print_current_time();
-	return true;
 }
 
 /**

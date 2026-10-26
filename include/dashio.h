@@ -486,7 +486,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_MQTT_DISCONNECTED, /**< Disconnected from it */
 	DASHIO_APP_EVT_MQTT_APP_ACTIVE,   /**< A Dash app is watching over MQTT */
 	DASHIO_APP_EVT_MQTT_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
-	DASHIO_APP_EVT_CLOCK_SET,         /**< The Dash server set the clock; value: UTC seconds */
+	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
@@ -580,6 +580,27 @@ int dashio_wifi_enable(bool enable);
  * @return Only if the erase fails; the device still reboots
  */
 int dashio_factory_reset(void);
+
+/**
+ * @brief Whether the clock has the time
+ *
+ * True once it's been set: by the Dash server (each time MQTT connects), by the Dash app, by
+ * dashio_clock_set(), or at startup from the board's hardware RTC (CONFIG_DASHIO_RTC). Time graph
+ * points, the time on event log entries, and the storage manager need it.
+ */
+bool dashio_clock_valid(void);
+
+/**
+ * @brief Set the clock, e.g. from GNSS or the application's own RTC
+ *
+ * Sets the system clock (SYS_CLOCK_REALTIME) and the board's hardware RTC (CONFIG_DASHIO_RTC),
+ * and publishes DASHIO_APP_EVT_CLOCK_SET. The Dash server still sets it each time MQTT connects.
+ *
+ * @param utc Seconds since 1970-01-01 UTC
+ *
+ * @return 0, -EINVAL for a time before November 2023, or the error setting the system clock
+ */
+int dashio_clock_set(time_t utc);
 
 /** @brief Whether the device has a usable IP connection, on any interface */
 bool dashio_network_up(void);
@@ -913,6 +934,37 @@ int dashio_init_direction(const char *control_id, float direction_value);
  * @return 0 on success, error code otherwise
  */
 int dashio_send_direction(const char *control_id, float direction_value);
+
+/** The longest text a Direction shows with its value, in characters */
+#define DASHIO_DIRECTION_TEXT_LEN 48
+
+/**
+ * @brief Initialize a direction control with a text, without sending it
+ *
+ * The text is shown with the direction, e.g. "NNW" or "12 kn". Tabs and newlines are removed, and
+ * it's cut to DASHIO_DIRECTION_TEXT_LEN characters. NULL or "" sends the value alone, as
+ * dashio_init_direction().
+ *
+ * @param control_id String identifying the direction control
+ * @param direction_value Direction in degrees
+ * @param text The text to show
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_init_direction_text(const char *control_id, float direction_value, const char *text);
+
+/**
+ * @brief Send a direction control's value with a text
+ *
+ * As dashio_init_direction_text(), and sends it to every connection.
+ *
+ * @param control_id String identifying the direction control
+ * @param direction_value Direction in degrees
+ * @param text The text to show
+ *
+ * @return 0 on success, error code otherwise
+ */
+int dashio_send_direction_text(const char *control_id, float direction_value, const char *text);
 
 /**
  * @brief Send direction control not available state

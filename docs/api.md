@@ -59,7 +59,7 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 
 States are kept, but **time graph points, event log entries, map waypoints and alarms are only sent**: they go to the connections there are at the time, and one sent while nothing is connected is lost. That includes anything sent at startup, before a phone connects and before MQTT is up, and anything sent while MQTT is down. They also need the clock: until the Dash server sets it, a time graph point isn't sent and an event log entry has no time. To keep them:
 
-- Send the first ones on `DASHIO_APP_EVT_CLOCK_SET`, which comes just after MQTT connects (see [Events](#events)), rather than at startup.
+- Send the first ones on `DASHIO_APP_EVT_CLOCK_SET` (see [the clock](#the-clock)), rather than at startup.
 - Store them with the storage manager, which uploads what the server missed when MQTT reconnects ([storage.md](storage.md)). It also needs the clock set before it stores anything.
 
 ### Menus, ButtonGroups and the provisioning menu
@@ -195,6 +195,17 @@ A Dash app open on the device sends CONNECT through the Dash server about once a
 
 When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
 
+## The clock
+
+The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph points, the time on event log entries, and the storage manager need it set. It's set:
+
+- **by the Dash server**, each time MQTT connects: the device asks for the time (`CLK`);
+- **by the Dash app**, when the layout's `deviceSetup` offers `CLK`;
+- **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias, or `dashio-rtc`, to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
+- **by your application**, with `dashio_clock_set(utc)`, e.g. from GNSS or an RTC the library doesn't know. It sets the RTC too.
+
+Each publishes `DASHIO_APP_EVT_CLOCK_SET`. `dashio_clock_valid()` says whether it has the time, e.g. before running a schedule.
+
 ## Events
 
 The library publishes events on the zbus channel `dashio_app_event_chan`. Each is a `struct dashio_app_event_msg`:
@@ -213,7 +224,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down. The library reconnects by itself | |
 | `DASHIO_APP_EVT_MQTT_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching over MQTT, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or MQTT disconnected. Not sent with the timeout 0 | |
-| `DASHIO_APP_EVT_CLOCK_SET` | The Dash server sets the clock: the device asks for the time each time MQTT connects | `value`: UTC seconds |
+| `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time MQTT connects, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |

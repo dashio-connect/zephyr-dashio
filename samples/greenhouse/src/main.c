@@ -43,7 +43,6 @@ LOG_MODULE_REGISTER(greenhouse, LOG_LEVEL_INF);
 #define FROST_ALARM         4.0f
 #define HEAT_ALARM          35.0f
 #define HUMIDITY_ALARM      95.0f
-#define VALID_TIME          1704067200 /* 2024-01-01: the clock has been set */
 
 static const char *modes[] = {"Auto", "Manual"};
 static const char *const output_ids[] = {"HEATER", "FAN", "LIGHTS"};
@@ -204,12 +203,12 @@ static void send_status(void)
 
 /* --- Control --- */
 
-/* Local time in minutes past midnight, or -1 until the Dash server sets the clock */
+/* Local time in minutes past midnight, or -1 until the clock is set (e.g. by the Dash server) */
 static int local_minutes(void)
 {
 	struct timespec now;
 
-	if (sys_clock_gettime(SYS_CLOCK_REALTIME, &now) != 0 || now.tv_sec < VALID_TIME) {
+	if (!dashio_clock_valid() || sys_clock_gettime(SYS_CLOCK_REALTIME, &now) != 0) {
 		return -1;
 	}
 	return (int)(((now.tv_sec / 60 + settings.utc_offset) % (24 * 60) + 24 * 60) % (24 * 60));

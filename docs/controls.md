@@ -23,7 +23,7 @@ Every control the library supports: the functions that set its state, and what i
 | TextBox (`TextBox`) | `dashio_send_text_box()`, `_caption()` | `DASHIO_CONTROL_TEXT` | `text` |
 | ColorPicker (`ColorPicker`) | `dashio_send_color_picker()` | `DASHIO_CONTROL_COLOR` | `text`, e.g. `#ff8000` |
 | Dial (`Dial`) | `dashio_send_dial()` | | |
-| Direction (`Direction`) | `dashio_send_direction()` | | |
+| Direction (`Direction`) | `dashio_send_direction()`, `_text()` | | |
 | Bar (`Slider` without a knob) | `dashio_send_single_bar()`, `dashio_send_double_bar()` | | |
 | TimeGraph (`TimeGraph`) | `dashio_send_time_graph_line()`, `_bar()`, `_bool()`, `_delete()` | | |
 | Chart (`Chart`) | `dashio_chart_*()`, `dashio_send_chart()` | | |
@@ -35,7 +35,7 @@ Every control the library supports: the functions that set its state, and what i
 | Menu, ButtonGroup | Nothing: from the layout | `DASHIO_CONTROL_MENU`, `DASHIO_CONTROL_BUTTON_GROUP` | Opened |
 | Label, DeviceView | Nothing: layout only | | |
 
-Not supported yet: a Map's whole track at once, and a Direction's text.
+Not supported yet: a Map's whole track at once.
 
 ## Input controls
 
@@ -141,8 +141,10 @@ DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 | Control | Functions |
 |---|---|
 | Dial | `dashio_send_dial(id, value)`, `dashio_send_dial_na(id)` |
-| Direction | `dashio_send_direction(id, degrees)`, `dashio_send_direction_na(id)` |
+| Direction | `dashio_send_direction(id, degrees)`, `dashio_send_direction_text(id, degrees, text)`, `dashio_send_direction_na(id)` |
 | Bar | `dashio_send_single_bar(id, value)`, `dashio_send_double_bar(id, value1, value2)`, and `_na()` |
+
+A Direction's text is shown with its pointer, e.g. `"NNE"` or `"12 kn"`, up to 48 characters (`DASHIO_DIRECTION_TEXT_LEN`); it goes with the value, so send both together.
 
 Each has an `init` function too. Ranges, units, colours and styles are in the layout, and so is the precision a Dial or Table shows. It's the number of **significant digits**, not decimal places: 20.34 shows as 20 with `Precision.ONE` or `TWO`, and 20.3 with `THREE`. Without one (`Precision.OFF`) the app chooses.
 
@@ -161,7 +163,7 @@ dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
 
 Left: lines on both axes, and bool lines (`dashio_send_time_graph_bool()`, here charging) as shaded bands. Right: four weeks of history from the Dash server.
 
-- Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). Without it, set the clock yourself with `sys_clock_settime()`, e.g. from an RTC.
+- Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). The Dash app can set it too, a board's RTC keeps it across a restart, and you can set it with `dashio_clock_set()`, e.g. from GNSS: see [api.md](api.md#the-clock).
 - Only connected apps see a live point. For the app to show the line's history, the Dash server must keep them (`dashio_storage_enable()`), or the device must store them and upload them (the storage manager): see [storage.md](storage.md).
 
 ## Event logs

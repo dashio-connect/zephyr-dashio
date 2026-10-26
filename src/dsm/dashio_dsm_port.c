@@ -10,9 +10,11 @@
  * application and data manager supply there, and the dashio_store_* API:
  *
  * - When MQTT connects, the device announces the controls the Dash server stores (STE, through
- *   dashio_storage_enable()) and asks for the time (CLK). The server's CLK reply sets the clock,
- *   then the device sends the SDU REQUEST, and the server asks for the entries it hasn't got.
- * - Values are only stored once the clock is set, as entries are stamped with UTC time.
+ *   dashio_storage_enable()) and asks for the time (CLK, dashio_server.c). Once the server's reply
+ *   has set the clock, the device sends the SDU REQUEST, and the server asks for the entries it
+ *   hasn't got.
+ * - Values are only stored once the clock is valid (dashio_clock_valid()), as entries are stamped
+ *   with UTC time: set by the Dash server, the Dash app, the application, or a hardware RTC.
  * - SDU messages go to the Dash server on MQTT's announce topic.
  */
 
@@ -51,9 +53,6 @@ static void dsm_send(const char *message, const dashio_connection_t *dash_connec
 bool dashio_dsm_start(void)
 {
 	snprintk(device_id_str, sizeof(device_id_str), "%s", dashio_device.device_id);
-	if (!init_rtc()) {
-		LOG_INF("Storing data once the Dash server has set the time");
-	}
 	if (!dsm_start(dsm_send)) {
 		LOG_ERR("Storage manager not started");
 		return false;
@@ -61,45 +60,27 @@ bool dashio_dsm_start(void)
 	return true;
 }
 
-/* Connected to the Dash server: ask it for the time */
+/*
+ * The Dash server has set the clock (its reply to the CLK the device sends when MQTT connects): ask
+ * it which stored values it wants. A clock set by anything else needs no upload.
+ */
 static void dsm_event(const struct dashio_app_event_msg *evt)
 {
-	char msg[64];
+	static char request[DASHIO_MAX_JSON_DECODE_LEN];
+	int len;
 
-	if (evt->event != DASHIO_APP_EVT_MQTT_CONNECTED) {
+	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || evt->conn.connection != DASHIO_MQTT_CONN ||
+	    !stores_controls) {
 		return;
 	}
-	/* The server event handler has sent STE for the controls the server stores */
-	if (make_clk_request_msg(msg, sizeof(msg)) > 0) {
-		(void)dashio_send_announce(msg); // The reply sets the clock, then asks for SDU
-	}
-}
-DASHIO_EVENT_HANDLER_DEFINE(dsm, 5, dsm_event);
-
-/* CLK from the Dash server: set the clock, then ask the server which stored values it wants */
-static enum dashio_msg_result dsm_clock_msg(dashio_rx_msg_t *msg)
-{
-	static char request[DASHIO_MAX_JSON_DECODE_LEN];
-	time_t epoch = msg->control_data.dsm_request.from_time;
-
-	if (epoch < DASHIO_VALID_TIME || !set_utc_unix_time(epoch)) {
-		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
-		return DASHIO_MSG_DONE;
-	}
-	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
-	if (!stores_controls) {
-		return DASHIO_MSG_DONE; // Nothing to upload
-	}
-	int len = dsm_build_timestamp_request(request, sizeof(request));
-
+	len = dsm_build_timestamp_request(request, sizeof(request));
 	if (len > 0) {
 		(void)dashio_send_announce(request);
 	} else {
 		LOG_ERR("SDU REQUEST not built: %d", len);
 	}
-	return DASHIO_MSG_DONE;
 }
-DASHIO_MSG_HANDLER_DEFINE(dsm_clock, DASHIO_CONTROL_CLOCK, dsm_clock_msg);
+DASHIO_EVENT_HANDLER_DEFINE(dsm, 5, dsm_event);
 
 dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_type,
 						const char *json_str,
@@ -121,8 +102,8 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 
 static bool clock_is_set(void)
 {
-	if (get_time_time_t() < DASHIO_VALID_TIME) {
-		LOG_WRN_ONCE("Not storing data until the Dash server sets the time");
+	if (!dashio_clock_valid()) {
+		LOG_WRN_ONCE("Not storing data until the clock is set");
 		return false;
 	}
 	return true;

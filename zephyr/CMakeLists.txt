@@ -82,6 +82,7 @@ if(CONFIG_DASHIO)
     zephyr_library_sources(
         ../src/dashio_utils.c
         ../src/dashio_app_events.c
+        ../src/dashio_clock.c
         ../src/dashio_settings.c
         ../src/dashio_prov.c
         ../src/dashio_rx_msg_parser.c

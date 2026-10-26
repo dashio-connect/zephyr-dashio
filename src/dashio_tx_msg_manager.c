@@ -1053,7 +1053,8 @@ int dashio_send_dial(const char *control_id, float dial_value)
 		s, make_dial_msg(control_id, dial_value, s->message, slot_capacity(s)), true);
 }
 
-int dashio_init_direction(const char *control_id, float direction_value)
+static int set_direction(const char *control_id, float direction_value, const char *text,
+			 bool send)
 {
 	struct state_slot *s;
 	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
@@ -1061,20 +1062,28 @@ int dashio_init_direction(const char *control_id, float direction_value)
 		return err;
 	}
 	return state_slot_set(
-		s, make_direction_msg(control_id, direction_value, s->message, slot_capacity(s)),
-		false);
+		s, make_direction_msg(control_id, direction_value, text, s->message, slot_capacity(s)),
+		send);
+}
+
+int dashio_init_direction(const char *control_id, float direction_value)
+{
+	return set_direction(control_id, direction_value, NULL, false);
 }
 
 int dashio_send_direction(const char *control_id, float direction_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_direction_msg(control_id, direction_value, s->message, slot_capacity(s)),
-		true);
+	return set_direction(control_id, direction_value, NULL, true);
+}
+
+int dashio_init_direction_text(const char *control_id, float direction_value, const char *text)
+{
+	return set_direction(control_id, direction_value, text, false);
+}
+
+int dashio_send_direction_text(const char *control_id, float direction_value, const char *text)
+{
+	return set_direction(control_id, direction_value, text, true);
 }
 
 int dashio_init_direction_na(const char *control_id)

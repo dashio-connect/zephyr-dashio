@@ -144,8 +144,7 @@ static void send_server_stores(void)
 	k_mutex_unlock(&server_store_lock);
 }
 
-#if !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER) // It asks for the time itself, and sets it
-/* Ask the Dash server for the time: it replies with CLK */
+/* Ask the Dash server for the time: its CLK reply sets the clock (dashio_clock.c) */
 static void request_clock(void)
 {
 	char message[DASHIO_MAX_DEVICE_ID_LEN + 8];
@@ -154,21 +153,6 @@ static void request_clock(void)
 		(void)dashio_send_announce(message);
 	}
 }
-
-static enum dashio_msg_result clock_msg(dashio_rx_msg_t *msg)
-{
-	time_t epoch = msg->control_data.dsm_request.from_time;
-	struct timespec now = {.tv_sec = epoch};
-
-	if (epoch < DASHIO_VALID_TIME || sys_clock_settime(SYS_CLOCK_REALTIME, &now) != 0) {
-		LOG_WRN("Time from the Dash server not set: %lld", (long long)epoch);
-		return DASHIO_MSG_DONE;
-	}
-	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, NULL, epoch);
-	return DASHIO_MSG_DONE;
-}
-DASHIO_MSG_HANDLER_DEFINE(server_clock, DASHIO_CONTROL_CLOCK, clock_msg);
-#endif
 
 #if CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
 /*
@@ -240,9 +224,7 @@ static void server_event(const struct dashio_app_event_msg *evt)
 		dashio_send_mqtt_on_connect_message(&conn);
 #endif
 		send_server_stores(); // STE for the controls the server keeps
-#if !IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 		request_clock();
-#endif
 	} break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 		mqtt_app_reset(); // The MQTT thread reconnects by itself
