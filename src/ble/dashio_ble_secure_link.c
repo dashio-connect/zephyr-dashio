@@ -234,7 +234,6 @@ static enum dashio_msg_result server_key_msg(dashio_rx_msg_t *msg)
 }
 DASHIO_MSG_HANDLER_DEFINE(server_key, DASHIO_CONTROL_SECURITY, server_key_msg);
 
-#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver announces the key itself
 /* Connected to the Dash server: announce a new or unconfirmed BLE key */
 static void keys_event(const struct dashio_app_event_msg *evt)
 {
@@ -243,5 +242,4 @@ static void keys_event(const struct dashio_app_event_msg *evt)
 	}
 }
 DASHIO_EVENT_HANDLER_DEFINE(ble_keys, 5, keys_event);
-#endif
 #endif

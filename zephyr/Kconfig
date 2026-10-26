@@ -790,10 +790,6 @@ if DASHIO
 			# from a work item there (one-shot fix, fix timeout) deadlocks it.
 			select MODEM_DEDICATED_WORKQUEUE
 
-		config DASHIO_MODEM_MAX_DASH_STORES
-			int
-			default 1 # The library sends STE itself (dashio_storage_enable())
-
 		config DASHIO_SIM7672_STACK_SIZE
 			int "Stack size for the SIM7672 thread"
 			default 8192

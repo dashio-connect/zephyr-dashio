@@ -223,11 +223,9 @@ static void server_event(const struct dashio_app_event_msg *evt)
 {
 	switch (evt->event) {
 	case DASHIO_APP_EVT_MQTT_CONNECTED: {
-#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver sends ONLINE and the WHO announce
 		dashio_connection_t conn = evt->conn;
 
 		dashio_send_mqtt_on_connect_message(&conn);
-#endif
 		send_server_stores(); // STE for the controls the server keeps
 		request_clock();
 	} break;

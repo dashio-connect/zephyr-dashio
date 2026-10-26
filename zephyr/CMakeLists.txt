@@ -95,8 +95,8 @@ if(CONFIG_DASHIO)
     )
     zephyr_library_sources_ifdef(CONFIG_DASHIO_DASH_SERVER ../src/dashio_server.c)
     if(CONFIG_DASHIO_LTE)
-        # The LTE modem drivers, kept as they are in DashIO's earlier embedded library, and their bridge to
-        # this library. Read src/dashio_modem/dashio_modem.md before changing them.
+        # The LTE modem drivers (from DashIO's earlier embedded library) and the LTE connection. Read
+        # src/dashio_modem/dashio_modem.md before changing them.
         zephyr_library_include_directories(../src/dashio_modem/include)
         set(DASHIO_AT_TAGS_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/../src/dashio_modem/dashio_at_tags.gperf)
         set(DASHIO_AT_TAGS_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_at_tags_lookup.c)
@@ -114,7 +114,6 @@ if(CONFIG_DASHIO)
             ../src/dashio_modem/dashio_lte_io.c
             ../src/dashio_modem/dashio_lte_uart.c
             ../src/dashio_modem/dashio_gnss_parser.c
-            ../src/dashio_modem/dashio_modem_bridge.c
             ../src/lte/dashio_lte_conn.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_EG800G_SUPPORT

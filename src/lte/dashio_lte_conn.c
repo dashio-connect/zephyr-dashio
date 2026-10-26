@@ -5,13 +5,11 @@
  */
 
 /*
- * The Dash server connection through an LTE modem (CONFIG_DASHIO_LTE), which runs MQTT and TLS
- * itself (src/dashio_modem, from DashIO's earlier embedded library). It implements dashio_mqtt_conn.h, as the
- * MQTT client does over WiFi, so the rest of the library uses the one Dash server connection
- * either way: the same connection (DASHIO_MQTT_CONN), topics and events.
- *
- * The modem driver sends ONLINE and the WHO announce when it connects, and has OFFLINE as its
- * will; the library sends the rest (STE, CLK, the storage manager's uploads).
+ * The Dash server connection through an LTE modem (CONFIG_DASHIO_LTE, DASHIO_LTE_CONN), which runs
+ * MQTT and TLS itself (src/dashio_modem, from DashIO's earlier embedded library). Messages from the server go
+ * straight to the library's parser; the library sends everything, ONLINE and the WHO announce
+ * included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has OFFLINE as
+ * its will.
  */
 
 #include <string.h>
@@ -25,6 +23,7 @@
 #include <dashio_modem.h>
 #include <dashio_modem_common.h>
 #include <dashio_mqtt_conn.h>
+#include <dashio_rx_msg_parser.h>
 
 LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
 
@@ -45,8 +44,14 @@ static dashio_modem_config_t modem_config = {
 	.network = plmn,
 	.gnss_mode = DASHIO_LTS_GNSS_DISABLED,
 	.auto_shutdown = false,
-	.send_on_offline = true, // ONLINE, and OFFLINE before stopping
 };
+
+static dashio_rx_message_t lte_parser; // Messages from the Dash server
+
+void dashio_modem_received(const char *data, size_t len)
+{
+	(void)dashio_rx_feed(&lte_parser, data, len);
+}
 
 static K_MUTEX_DEFINE(lte_lock);
 static bool lte_wanted = true; // dashio_mqtt_set_enabled()
@@ -182,10 +187,16 @@ static void lte_start(void)
 	apply_gnss();
 }
 
-/* Stop the modem; it says OFFLINE first. Call with lte_lock held. */
+/*
+ * Stop the modem, saying OFFLINE first so the server doesn't publish the will. Call with lte_lock
+ * held.
+ */
 static void lte_stop(void)
 {
 	if (lte_running) {
+		if (atomic_get(&lte_connected)) {
+			(void)dashio_modem_send_message(dashio_modem_offline_message(), -1);
+		}
 		dashio_modem_request_stop();
 	}
 }
@@ -235,9 +246,10 @@ static void on_powerdown(int err)
 	k_work_submit(&restart_work);
 }
 
+/* The device keeps its hardware ID, whichever connection it uses */
 static void on_imei(const char *imei)
 {
-	ARG_UNUSED(imei); // Logged by the bridge
+	LOG_INF("Modem IMEI %s", imei);
 }
 
 static void on_publish(const char *topic, int message_id, int error)
@@ -339,14 +351,16 @@ bool mqtt_conn_init(const char *user, const char *pass)
 {
 	snprintk(username, sizeof(username), "%s", user);
 	snprintk(password, sizeof(password), "%s", pass);
-	dashio_modem_set_callbacks(on_mqtt_connect, NULL, on_gnss, on_powerdown, on_imei,
+	dashio_rx_message_init(&lte_parser);
+	dashio_conn_lte_init(&lte_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
+	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei,
 				   on_publish, NULL);
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");
 #endif
 	load_settings();
-	int err = dashio_modem_init(&modem_config, NULL, NULL);
+	int err = dashio_modem_init(&modem_config);
 
 	if (err) {
 		LOG_ERR("LTE modem init failed: %d", err);
