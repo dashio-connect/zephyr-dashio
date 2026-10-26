@@ -29,6 +29,7 @@ LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
 
 #define LTE_TX_STACK_SIZE 2048
 #define LTE_TX_PRIORITY   5
+#define LTE_RSSI_WAIT_S   5 // Longest a registration waits for the signal strength
 
 DASHIO_TX_QUEUE_DEFINE(lte_tx_queue, DASHIO_LTE_CONN_BIT);
 
@@ -188,6 +189,7 @@ static void lte_event(enum dashio_app_event event, int64_t value)
  * modem runs, on the system work queue, which also reports the modem powering down after it.
  */
 static bool lte_registered;
+static int rssi_wait_s;       // Registered, waiting for the modem's AT+CSQ
 static atomic_t powered_down; // The modem powered down: report it
 static int powerdown_err;
 
@@ -199,7 +201,13 @@ static void registration_check(struct k_work *work)
 	ARG_UNUSED(work);
 	bool registered = (dashio_modem_get_lte_state() == DASHIO_LTE_CONNECTED);
 
+	/* The modem asks for the signal strength a few seconds after registering: report it with it */
+	if (registered && !lte_registered && dashio_modem_rssi_dbm() == 0 &&
+	    rssi_wait_s++ < LTE_RSSI_WAIT_S) {
+		registered = false;
+	}
 	if (registered != lte_registered) {
+		rssi_wait_s = 0;
 		lte_registered = registered;
 		if (registered) {
 			LOG_INF("LTE registered, RSSI %d dBm", dashio_modem_rssi_dbm());
@@ -226,6 +234,7 @@ static void lte_start(void)
 		return;
 	}
 	load_settings();
+	dashio_modem_set_csq(99); // Unknown until this session's AT+CSQ
 	int err = dashio_modem_start();
 
 	if (err) {
