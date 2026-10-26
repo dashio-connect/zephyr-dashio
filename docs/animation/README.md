@@ -3,8 +3,8 @@
 `how_it_works.py` is a [Manim](https://www.manim.community) scene. It makes
 [`../images/how-it-works.gif`](../images/how-it-works.gif), which follows a knob turned in the Dash app
 through the library to the application's handler, and the dial update back out to two apps. Keep it in
-step with the code: the names it shows are real (`dashio_rx_feed()`, the DCM thread,
-`dashio_outbound_chan`, `net_buf` reference counts, `dashio_app_event_chan`).
+step with the code: the names it shows are real (`dashio_rx_feed()`, the DCM work queue,
+`DASHIO_HANDLER_DEFINE()`, `dashio_outbound_chan`, `net_buf` reference counts, `dashio_app_event_chan`).
 
 ## Rendering
 

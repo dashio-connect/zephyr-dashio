@@ -271,8 +271,8 @@ class HowItWorks(Scene):
         self.play(FadeIn(device), FadeIn(device_title), run_time=0.6)
         self.play(FadeIn(p1), FadeIn(p2), FadeIn(server), run_time=0.6)
         self.play(*[FadeIn(t) for t in self.transports.values()], Create(links), run_time=0.8)
-        self.say("The Dash app reaches the device over Bluetooth LE, TCP, or MQTT through the "
-                 "Dash server.", wait=1.5)
+        self.say("The Dash app reaches the device over Bluetooth LE, TCP, or the Dash server "
+                 "(MQTT over WiFi, or LTE).", wait=1.5)
         tcp = self.transports["TCP"]
         off = box("TCP off", tcp.get_center(), 1.3, 0.55, color=MUTED, size=18)
         self.play(Transform(tcp, off), run_time=0.6)
@@ -281,7 +281,7 @@ class HowItWorks(Scene):
                  "Here TCP is off.", wait=1.8)
 
         self.rx = box("dashio_rx_feed()\nparser", pt(COL[0], RX_Y), 2.0, mono=False)
-        self.dcm = box("DCM thread\ndispatch", pt(COL[1], RX_Y), 1.9)
+        self.dcm = box("DCM work\nqueue", pt(COL[1], RX_Y), 1.9)
         self.handler = box("knob_handler()", pt(COL[2], RX_Y), 2.3, color=APP, mono=True)
         self.zbus = box("zbus\noutbound_chan", pt(COL[0], TX_Y), 2.0)
         self.netbuf = box("net_buf\ntx pool", pt(COL[1], TX_Y), 1.9)
@@ -318,7 +318,7 @@ class HowItWorks(Scene):
         ble_in = self.app_route("BLE", True) + self.rx_route("BLE")[:] + [(COL[1] - 0.95, RX_Y)]
         down = [(COL[1], RX_Y - 0.38), (COL[1], TX_Y + 0.38)]
         out = [(COL[1] - 0.95, TX_Y)] + self.tx_route("BLE") + self.app_route("BLE", False)
-        for ask, reply, then in (("WHO", "WHO, rev 8", None),
+        for ask, reply, then in (("WHO", "WHO, rev 2", None),
                                  ("CFG", "CFG: layout", "layout"),
                                  ("STATUS", "NAME, PKG", None)):
             self.packets([(ask, ble_in)], run_time=1.0)
@@ -343,18 +343,22 @@ class HowItWorks(Scene):
         self.play(Indicate(self.rx, color=MSG), FadeIn(tokens, shift=DOWN * 0.1), run_time=0.8)
         self.wait(0.8)
 
-        self.say("The DCM thread finds the control and calls your handler.")
+        self.say("The connection manager's work queue finds the handler you defined for the "
+                 "knob, and calls it.")
         self.packets([("KNB 42", [(COL[0] + 1.0, RX_Y), (COL[1] - 0.95, RX_Y)])], run_time=0.6)
         self.play(Indicate(self.dcm, color=MSG), FadeOut(tokens), run_time=0.6)
         self.packets([("KNB 42", [(COL[1] + 0.95, RX_Y), (COL[2] - 1.15, RX_Y)])], run_time=0.6)
-        value = label("rx_float_value = 42", 13, APP, mono=True).move_to(pt(COL[2], RX_Y - 0.6))
+        define = label('DASHIO_HANDLER_DEFINE(\n  KNOB, "KNB", knob_handler)', 11, APP, mono=True)
+        define.scale_to_fit_width(2.3).move_to(pt(COL[2], RX_Y - 0.62))
+        value = label("rx_float_value = 42", 13, APP, mono=True).move_to(pt(COL[2], RX_Y - 1.1))
+        self.play(FadeIn(define), run_time=0.5)
         self.play(Indicate(self.handler, color=APP), FadeIn(value), run_time=0.8)
         self.wait(1.2)
-        self.play(FadeOut(value), run_time=0.3)
+        self.play(FadeOut(value), FadeOut(define), run_time=0.3)
 
     def send(self):
-        self.say("Your handler calls dashio_send_dial(). The message goes in a net_buf from a "
-                 "static pool.")
+        self.say("Your handler calls dashio_send_dial(). If the dial changed, it goes in a "
+                 "net_buf from a static pool.")
         self.packets([("DIAL 42", [(COL[2], RX_Y - 0.38), (COL[2], TX_Y + 0.38)])],
                      run_time=0.8, color=APP)
         self.packets([("DIAL 42", [(COL[2] - 1.15, TX_Y), (COL[1] + 0.95, TX_Y)])],
