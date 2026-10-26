@@ -5,7 +5,7 @@ A [Zephyr](https://zephyrproject.org) module that connects your device to the **
 - Bluetooth LE, TCP and MQTT, separately or together, with optional BLE session security. The Dash server over WiFi, or a SIMCom SIM7672 or Quectel EG800G LTE modem.
 - Provisioning from the app: the device name, WiFi and Dash server login, and your own settings in the app's provisioning menu.
 - History for time graphs and event logs, kept in flash and uploaded to the Dash server.
-- Firmware updates through the Dash server (with MCUboot).
+- Firmware updates from the Dash app over any connection (Bluetooth LE, TCP or the Dash server), or fetched from the Dash server, with MCUboot.
 - Events for your application (connections, network, clock, reboot), on zbus.
 - No heap: static pools sized in Kconfig. On an ESP32 with PSRAM, large buffers go in PSRAM.
 
@@ -25,7 +25,7 @@ BLE and TCP are free. To reach your device from anywhere (MQTT), create an accou
 
 - Zephyr `main`, or nRF Connect SDK v3.4 (Zephyr 4.4). Tested on the ESP32-S3 and nRF5340/nRF52840.
 - `gperf` on the build machine (`brew install gperf`, `apt install gperf`).
-- For MQTT, firmware updates and the storage manager: a board with network access and the matching flash partitions.
+- For MQTT: network access (WiFi or Ethernet), or an LTE modem. For firmware updates: MCUboot's flash partitions. For the storage manager: a `dsm_data_partition`.
 
 Add the module to your `west.yml`:
 
