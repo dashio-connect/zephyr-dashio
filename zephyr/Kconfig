@@ -743,7 +743,8 @@ if DASHIO
 			dashio_mqtt_enable(), dashio_lte_enable()). The modem is on the
 			uart0 node label, its power
 			and ID lines on the lte_io GPIO expander. The LTE PLMN and APN come
-			from CONFIG_DASHIO_APP_SET_LTE's settings.
+			from CONFIG_DASHIO_APP_SET_LTE's settings, else CONFIG_DASHIO_LTE_PLMN
+			and CONFIG_DASHIO_LTE_APN.
 
 	if DASHIO_LTE
 
@@ -793,6 +794,22 @@ if DASHIO
 			# workqueue modem_chat runs on the system workqueue, so powering the GNSS off
 			# from a work item there (one-shot fix, fix timeout) deadlocks it.
 			select MODEM_DEDICATED_WORKQUEUE
+
+		config DASHIO_LTE_APN
+			string "LTE APN, unless the app sets one"
+			default ""
+			help
+				The APN for the SIM, e.g. a private IoT APN. Empty: the network's
+				default for the SIM. With CONFIG_DASHIO_APP_SET_LTE, an APN set
+				from the Dash app is used instead.
+
+		config DASHIO_LTE_PLMN
+			string "LTE network (PLMN), unless the app sets one"
+			default ""
+			help
+				The network to register on, as MCC and MNC, e.g. "00101". Empty:
+				the modem chooses. With CONFIG_DASHIO_APP_SET_LTE, a network set
+				from the Dash app is used instead.
 
 		config DASHIO_SIM7672_STACK_SIZE
 			int "Stack size for the SIM7672 thread"

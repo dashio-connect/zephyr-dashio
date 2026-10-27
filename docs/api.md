@@ -83,7 +83,7 @@ The device saves each one (factory reset erases them), shows the saved values wh
 
 With `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF`, the library acts on flight mode too: on, it turns the Dash server connection (MQTT or LTE), TCP and BLE off, then WiFi 2 seconds later (so MQTT can say OFFLINE first); off, it turns them back on, the Dash server over whichever of MQTT and LTE was on (BLE only once the button is pressed, with BLE Button Enable on). It applies at boot too, before anything connects. Set from the app, it waits a second so the reply reaches the phone. **The device can then no longer be reached, so it needs a way out:** a press of the board's `ble-sw` button ends flight mode, and `dashio_set_flight_mode(false)` does for your own mechanism, e.g. a switch or magnet sensor. Without the option, flight mode is only stored.
 
-With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a new PLMN or APN restarts the modem with it, and the GNSS setting starts, stops or changes the modem's GNSS straight away. Without LTE they're only stored, for your application.
+With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a new PLMN or APN restarts the modem with it (an empty one leaves `CONFIG_DASHIO_LTE_PLMN` / `_APN` in use), and the GNSS setting starts, stops or changes the modem's GNSS straight away. Without LTE they're only stored, for your application.
 
 ### GNSS
 

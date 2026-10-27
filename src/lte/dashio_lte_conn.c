@@ -95,6 +95,13 @@ static void load_settings(void)
 	apn[0] = '\0';
 	plmn[0] = '\0';
 	(void)dashio_prov_lte(plmn, sizeof(plmn), apn, sizeof(apn));
+	// Not set from the app: the build's settings
+	if (apn[0] == '\0') {
+		snprintk(apn, sizeof(apn), "%s", CONFIG_DASHIO_LTE_APN);
+	}
+	if (plmn[0] == '\0') {
+		snprintk(plmn, sizeof(plmn), "%s", CONFIG_DASHIO_LTE_PLMN);
+	}
 	load_gnss_settings();
 }
 
