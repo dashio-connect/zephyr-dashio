@@ -226,7 +226,7 @@ bool dashio_ble_sec_is_private(const char *message, size_t len)
 /* The Dash server echoes SEC KEY once it has stored the device's new BLE key */
 static enum dashio_msg_result server_key_msg(dashio_rx_msg_t *msg)
 {
-	if (msg->dashio_from_connection.connection == DASHIO_MQTT_CONN &&
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection) &&
 	    strcmp(msg->control_data.sec.kind, "KEY") == 0) {
 		dash_sec_keys_on_server_key(msg->control_data.sec.value);
 	}
@@ -234,14 +234,12 @@ static enum dashio_msg_result server_key_msg(dashio_rx_msg_t *msg)
 }
 DASHIO_MSG_HANDLER_DEFINE(server_key, DASHIO_CONTROL_SECURITY, server_key_msg);
 
-#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver announces the key itself
 /* Connected to the Dash server: announce a new or unconfirmed BLE key */
 static void keys_event(const struct dashio_app_event_msg *evt)
 {
-	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED) {
+	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED || evt->event == DASHIO_APP_EVT_LTE_CONNECTED) {
 		dash_sec_keys_on_mqtt_connected();
 	}
 }
 DASHIO_EVENT_HANDLER_DEFINE(ble_keys, 5, keys_event);
-#endif
 #endif

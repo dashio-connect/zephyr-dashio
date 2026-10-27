@@ -718,7 +718,9 @@ cleanup:
 
 dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t *dash_connection)
 {
-	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
+	dashio_connection_t dash_conn;
+
+	dashio_conn_dash_server_init(&dash_conn, DASHIO_MQTT_MSG_ANNOUNCE);
 
 	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
@@ -917,7 +919,9 @@ dashio_data_error_code_t dashio_data_ota_send_svr_info(void)
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	dashio_connection_t dash_conn = {.connection = DASHIO_MQTT_CONN, .connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE};
+	dashio_connection_t dash_conn;
+
+	dashio_conn_dash_server_init(&dash_conn, DASHIO_MQTT_MSG_ANNOUNCE);
 	int send_err = dashio_send_ota_svr_info(&dash_conn, json_encoded);
 	if (send_err) {
 		return DASHIO_DATA_REQUEST_ERROR;

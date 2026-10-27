@@ -5,9 +5,9 @@
  */
 
 /*
- * The Dash server, over WiFi (MQTT) or LTE: starting the connection, the login the Dash app sets,
- * what the device sends each time it connects (STE, CLK), the clock, and whether a Dash app is
- * watching. Run on the DCM's work queue, through its message and event handlers.
+ * The Dash server, over WiFi (MQTT) or LTE: which of the two is enabled, starting them, the login
+ * the Dash app sets, what the device sends each time it connects (ONLINE, WHO, STE, CLK), and
+ * whether a Dash app is watching. Run on the DCM's work queue, through its message and event handlers.
  */
 
 #include <string.h>
@@ -18,7 +18,12 @@
 
 #include <dashio.h>
 #include <dashio_internals.h>
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
 #include <dashio_mqtt_conn.h>
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+#include <dashio_lte_conn.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_server, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -27,47 +32,205 @@ static char dash_username[64];
 static char dash_password[64];
 #endif
 
+/*
+ * The Dash server's transports, WiFi MQTT and LTE. Only one is enabled at a time: both would log
+ * in with the same device ID, and the broker would drop one session and publish its will.
+ * Flight mode suspends whichever is enabled.
+ */
+static K_MUTEX_DEFINE(transport_lock);
+static bool mqtt_enabled = IS_ENABLED(CONFIG_DASHIO_MQTT) &&
+			   !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE);
+static bool lte_enabled = IS_ENABLED(CONFIG_DASHIO_LTE) &&
+			  !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI);
+static bool suspended;
+
+/* Tell the transports whether to run. Call with transport_lock held. */
+static void apply_transports(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	static bool mqtt_on = true; // The transports start out wanted
+	bool mqtt_want = mqtt_enabled && !suspended;
+
+	if (mqtt_want != mqtt_on) {
+		mqtt_on = mqtt_want;
+		(void)dashio_mqtt_set_enabled(mqtt_want);
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	static bool lte_on = true;
+	bool lte_want = lte_enabled && !suspended;
+
+	if (lte_want != lte_on) {
+		lte_on = lte_want;
+		(void)dashio_lte_set_enabled(lte_want);
+	}
+#endif
+}
+
+static bool transport_connected(dashio_connection_type transport)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	if (transport == DASHIO_MQTT_CONN) {
+		return dashio_mqtt_is_connected();
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (transport == DASHIO_LTE_CONN) {
+		return dashio_lte_is_connected();
+	}
+#endif
+	return false;
+}
+
+/*
+ * The other transport must be off and disconnected: turned off, it takes a few seconds to say
+ * OFFLINE and disconnect, and a login meanwhile would end its session and publish its will.
+ */
+int dashio_server_enable(dashio_connection_type transport, bool enable)
+{
+	bool *mine;
+	bool other;
+	dashio_connection_type other_transport;
+
+	if (transport == DASHIO_MQTT_CONN && IS_ENABLED(CONFIG_DASHIO_MQTT)) {
+		mine = &mqtt_enabled;
+		other = lte_enabled;
+		other_transport = DASHIO_LTE_CONN;
+	} else if (transport == DASHIO_LTE_CONN && IS_ENABLED(CONFIG_DASHIO_LTE)) {
+		mine = &lte_enabled;
+		other = mqtt_enabled;
+		other_transport = DASHIO_MQTT_CONN;
+	} else {
+		return -ENOTSUP;
+	}
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	if (enable && (other || transport_connected(other_transport))) {
+		k_mutex_unlock(&transport_lock);
+		return -EBUSY;
+	}
+	*mine = enable;
+	apply_transports();
+	k_mutex_unlock(&transport_lock);
+	return 0;
+}
+
+void dashio_server_suspend(bool suspend)
+{
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	suspended = suspend;
+	apply_transports();
+	k_mutex_unlock(&transport_lock);
+}
+
+dashio_connection_type dashio_server_transport(void)
+{
+	return lte_enabled ? DASHIO_LTE_CONN : DASHIO_MQTT_CONN;
+}
+
+bool dashio_server_connected(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	if (dashio_mqtt_is_connected()) {
+		return true;
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (dashio_lte_is_connected()) {
+		return true;
+	}
+#endif
+	return false;
+}
+
+/* The login: the one the app has set, or else the built-in one. False if there's none. */
+static bool load_login(const char **username, const char **password)
+{
+	*username = CONFIG_DASHIO_DASH_USERNAME;
+	*password = CONFIG_DASHIO_DASH_PASSWORD;
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+	if (dashio_load_dash_credentials(dash_username, sizeof(dash_username), dash_password,
+					 sizeof(dash_password)) == 0) {
+		*username = dash_username;
+		*password = dash_password;
+	}
+#endif
+	if ((*username)[0] == '\0') {
+		LOG_WRN("No Dash server login: not connecting to the server");
+		return false;
+	}
+	return true;
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+static bool lte_is_initialized;
+
+/* Start LTE, at startup: the modem powers up if LTE is enabled */
+static void lte_start(const char *username, const char *password)
+{
+	if (!lte_is_initialized) {
+		lte_is_initialized = lte_conn_init(username, password);
+	}
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
 static bool mqtt_is_initialized;
+
+/* Start WiFi MQTT, when the network first comes up: it connects if MQTT is enabled */
+static void mqtt_start(const char *username, const char *password)
+{
+	if (!mqtt_is_initialized) {
+		mqtt_is_initialized = mqtt_conn_init(username, password);
+		if (!mqtt_is_initialized) {
+			LOG_ERR("MQTT not started");
+		}
+	}
+}
+#endif
 
 void dashio_server_start(void)
 {
-	const char *username = CONFIG_DASHIO_DASH_USERNAME;
-	const char *password = CONFIG_DASHIO_DASH_PASSWORD;
+	const char *username;
+	const char *password;
 
-	if (mqtt_is_initialized) {
-		return;
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	apply_transports(); // Before starting, so a disabled transport doesn't connect at all
+	k_mutex_unlock(&transport_lock);
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (load_login(&username, &password)) {
+		lte_start(username, password);
 	}
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-	/* Credentials the app has set, or else the built-in ones */
-	if (dashio_load_dash_credentials(dash_username, sizeof(dash_username), dash_password,
-					 sizeof(dash_password)) == 0) {
-		username = dash_username;
-		password = dash_password;
-	}
+#else
+	ARG_UNUSED(username);
+	ARG_UNUSED(password);
 #endif
-	if (username[0] == '\0') {
-		LOG_WRN("No Dash server login: MQTT not started");
-		return;
-	}
-	if (mqtt_conn_init(username, password)) {
-		mqtt_is_initialized = true;
-	} else {
-		LOG_ERR("MQTT not started");
-	}
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 /* The app set a new login: connect with it */
 static void dash_login_set(void)
 {
-	if (!mqtt_is_initialized) {
-		dashio_server_start();
+	const char *username;
+	const char *password;
+
+	if (!load_login(&username, &password)) {
 		return;
 	}
-	if (dashio_load_dash_credentials(dash_username, sizeof(dash_username), dash_password,
-					 sizeof(dash_password)) == 0) {
-		(void)dashio_mqtt_set_login(dash_username, dash_password);
+	/* A transport not yet started starts with it */
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	if (mqtt_is_initialized) {
+		(void)dashio_mqtt_set_login(username, password);
+	} else if (dashio_network_up()) {
+		mqtt_start(username, password);
 	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (lte_is_initialized) {
+		(void)dashio_lte_set_login(username, password);
+	} else {
+		lte_start(username, password);
+	}
+#endif
 }
 #endif
 
@@ -129,7 +292,7 @@ int dashio_storage_enable(dashio_controls_t control_type, const char *control_id
 	}
 	server_stores[server_store_count++] = store;
 	k_mutex_unlock(&server_store_lock);
-	if (dashio_mqtt_is_connected()) {
+	if (dashio_server_connected()) {
 		send_ste(&store);
 	}
 	return 0;
@@ -156,84 +319,95 @@ static void request_clock(void)
 
 #if CONFIG_DASHIO_MQTT_APP_TIMEOUT > 0
 /*
- * Whether a Dash app is watching over MQTT: the app sends CONNECT about once a minute while it's
- * open. Until one does, broadcast control updates aren't published to MQTT (see tx_address()).
+ * Whether a Dash app is watching through the Dash server: the app sends CONNECT about once a
+ * minute while it's open. Until one does, broadcast control updates aren't sent to the server
+ * (see tx_address()).
  */
-static atomic_t mqtt_app_active;
+static atomic_t server_app_active;
 
-static void mqtt_app_set_active(bool active)
+static void server_app_set_active(bool active)
 {
-	if (atomic_set(&mqtt_app_active, active) == active) {
+	if (atomic_set(&server_app_active, active) == active) {
 		return;
 	}
-	LOG_INF("Dash app %s over MQTT", active ? "active" : "inactive");
-	dashio_app_event(active ? DASHIO_APP_EVT_MQTT_APP_ACTIVE : DASHIO_APP_EVT_MQTT_APP_INACTIVE,
-			 NULL, 0);
+	LOG_INF("Dash app %s through the Dash server", active ? "active" : "inactive");
+
+	dashio_connection_t conn;
+
+	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_NONE);
+	dashio_app_event(active ? DASHIO_APP_EVT_SERVER_APP_ACTIVE
+				: DASHIO_APP_EVT_SERVER_APP_INACTIVE,
+			 &conn, 0);
 }
 
-static void mqtt_app_timeout(struct k_work *work)
+static void server_app_timeout(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	mqtt_app_set_active(false);
+	server_app_set_active(false);
 }
 
-static K_WORK_DELAYABLE_DEFINE(mqtt_app_timeout_work, mqtt_app_timeout);
+static K_WORK_DELAYABLE_DEFINE(server_app_timeout_work, server_app_timeout);
 
-/* A CONNECT or WHO: over MQTT, an app is watching */
-static enum dashio_msg_result mqtt_app_seen(dashio_rx_msg_t *msg)
+/* A CONNECT or WHO from the Dash server: an app is watching */
+static enum dashio_msg_result server_app_seen(dashio_rx_msg_t *msg)
 {
-	if (msg->dashio_from_connection.connection == DASHIO_MQTT_CONN) {
-		k_work_reschedule_for_queue(&dashio_dcm_work_q, &mqtt_app_timeout_work,
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection)) {
+		k_work_reschedule_for_queue(&dashio_dcm_work_q, &server_app_timeout_work,
 					    K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
-		mqtt_app_set_active(true);
+		server_app_set_active(true);
 	}
 	return DASHIO_MSG_DONE;
 }
-DASHIO_MSG_HANDLER_DEFINE(server_who, DASHIO_CONTROL_WHO, mqtt_app_seen);
-DASHIO_MSG_HANDLER_DEFINE(server_connect, DASHIO_CONTROL_CONNECT, mqtt_app_seen);
+DASHIO_MSG_HANDLER_DEFINE(server_who, DASHIO_CONTROL_WHO, server_app_seen);
+DASHIO_MSG_HANDLER_DEFINE(server_connect, DASHIO_CONTROL_CONNECT, server_app_seen);
 
-/* MQTT disconnected: no app is watching until the next CONNECT */
-static void mqtt_app_reset(void)
+/* Disconnected from the server: no app is watching until the next CONNECT */
+static void server_app_reset(void)
 {
-	(void)k_work_cancel_delayable(&mqtt_app_timeout_work);
-	mqtt_app_set_active(false);
+	(void)k_work_cancel_delayable(&server_app_timeout_work);
+	server_app_set_active(false);
 }
 
-bool dashio_mqtt_app_active(void)
+bool dashio_server_app_active(void)
 {
-	return atomic_get(&mqtt_app_active);
+	return atomic_get(&server_app_active);
 }
 #else
-static void mqtt_app_reset(void)
+static void server_app_reset(void)
 {
 }
 
-bool dashio_mqtt_app_active(void)
+bool dashio_server_app_active(void)
 {
-	return dashio_mqtt_is_connected();
+	return dashio_server_connected();
 }
 #endif
 
 static void server_event(const struct dashio_app_event_msg *evt)
 {
 	switch (evt->event) {
-	case DASHIO_APP_EVT_MQTT_CONNECTED: {
-#if !IS_ENABLED(CONFIG_DASHIO_LTE) // The LTE modem driver sends ONLINE and the WHO announce
+	case DASHIO_APP_EVT_MQTT_CONNECTED:
+	case DASHIO_APP_EVT_LTE_CONNECTED: {
 		dashio_connection_t conn = evt->conn;
 
 		dashio_send_mqtt_on_connect_message(&conn);
-#endif
 		send_server_stores(); // STE for the controls the server keeps
 		request_clock();
 	} break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
-		mqtt_app_reset(); // The MQTT thread reconnects by itself
+	case DASHIO_APP_EVT_LTE_DISCONNECTED:
+		server_app_reset(); // The transport reconnects by itself
 		break;
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
-	case DASHIO_APP_EVT_NETWORK_UP:
-		dashio_server_start();
+	case DASHIO_APP_EVT_NETWORK_UP: {
+		const char *username;
+		const char *password;
+
+		if (load_login(&username, &password)) {
+			mqtt_start(username, password);
+		}
 		dashio_mqtt_network(true);
-		break;
+	} break;
 	case DASHIO_APP_EVT_NETWORK_DOWN:
 		dashio_mqtt_network(false);
 		break;

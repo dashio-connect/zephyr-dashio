@@ -56,8 +56,9 @@ static const char *const gnss_modes[] = {
 };
 
 /*
- * Flight mode with CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF: WiFi (and so MQTT and TCP) and BLE off.
- * Off again, they're back on, except BLE with BLE Button Enable on: the button turns it on.
+ * Flight mode with CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF: WiFi (and so MQTT and TCP), LTE and BLE
+ * off. Off again, they're back on (the Dash server over whichever of WiFi and LTE was enabled),
+ * except BLE with BLE Button Enable on: the button turns it on.
  */
 static void wifi_off(struct k_work *work)
 {
@@ -80,7 +81,9 @@ static void apply_flight_mode(bool on)
 	}
 	radios_off = on;
 	LOG_INF("Flight mode %s: radios %s", on ? "on" : "off", on ? "off" : "on");
-	(void)dashio_mqtt_enable(!on);
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	dashio_server_suspend(on);
+#endif
 	(void)dashio_tcp_enable(!on);
 	if (on || !dashio_prov_ble_button()) {
 		(void)dashio_ble_enable(!on);
@@ -137,7 +140,9 @@ void dashio_prov_load(void)
 		LOG_INF("Flight mode on: radios off");
 		radios_off = true;
 		(void)dashio_wifi_enable(false);
-		(void)dashio_mqtt_enable(false);
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+		dashio_server_suspend(true);
+#endif
 		(void)dashio_tcp_enable(false);
 		(void)dashio_ble_enable(false);
 	}

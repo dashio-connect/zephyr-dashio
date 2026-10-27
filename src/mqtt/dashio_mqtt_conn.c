@@ -632,7 +632,7 @@ static void mqtt_send_tx_buf(struct net_buf *buf)
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 	int ret;
 
-	if (meta->to.connection == DASHIO_MQTT_CONN) {
+	if (dashio_conn_is_dash_server(&meta->to)) {
 		switch (meta->to.connection_id.dash_msg_type) {
 		case DASHIO_MQTT_MSG_ALARM:
 			ret = set_send_alarm_topic();

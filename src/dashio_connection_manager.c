@@ -34,8 +34,11 @@
 #include <dashio_tcp_conn.h>
 #endif
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-#include <dashio_mqtt_conn.h> // The Dash server connection, over WiFi or LTE
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+#include <dashio_mqtt_conn.h>
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+#include <dashio_lte_conn.h>
 #endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
@@ -291,8 +294,8 @@ bool dashio_init(const char *device_type, const char *device_name)
 	}
 #endif
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_LTE)
-	dashio_server_start(); // The modem connects by itself: there's no network to wait for
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	dashio_server_start(); // LTE connects by itself; MQTT waits for the network
 #endif
 	return ok;
 }
@@ -436,9 +439,14 @@ int dashio_storage_enable(dashio_controls_t control_type, const char *control_id
 	return -ENOTSUP;
 }
 
-bool dashio_mqtt_app_active(void)
+bool dashio_server_app_active(void)
 {
 	return false;
+}
+
+dashio_connection_type dashio_server_transport(void)
+{
+	return DASHIO_MQTT_CONN;
 }
 #endif
 
@@ -465,7 +473,17 @@ int dashio_tcp_enable(bool enable)
 int dashio_mqtt_enable(bool enable)
 {
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-	return dashio_mqtt_set_enabled(enable);
+	return dashio_server_enable(DASHIO_MQTT_CONN, enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
+int dashio_lte_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	return dashio_server_enable(DASHIO_LTE_CONN, enable);
 #else
 	ARG_UNUSED(enable);
 	return -ENOTSUP;
@@ -510,9 +528,13 @@ bool dashio_connected(dashio_connection_type type)
 	case DASHIO_TCP_CONN:
 		return tcp_num_clients() > 0;
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_MQTT_CONN:
 		return dashio_mqtt_is_connected();
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	case DASHIO_LTE_CONN:
+		return dashio_lte_is_connected();
 #endif
 	default:
 		return false;

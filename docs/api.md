@@ -81,9 +81,9 @@ The app also has built-in settings in its provisioning menu, beyond the name and
 
 The device saves each one (factory reset erases them), shows the saved values when the menu opens, and publishes `DASHIO_APP_EVT_PROV_SET` when the app changes one, with the `enum dashio_prov_setting` in `value`. The library acts on BLE Button Enable when the board's devicetree has a `ble-sw` button (a `gpio-keys` node, `CONFIG_DASHIO_BUTTON`): while it's on, BLE is off until the button is pressed, then on for `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT` seconds (30), and for that long after the last phone disconnects; a press while it's on turns it off. Turned on from the app over BLE, it takes effect once the phone disconnects. Without the button it's only stored.
 
-With `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF`, the library acts on flight mode too: on, it turns MQTT, TCP and BLE off, then WiFi 2 seconds later (so MQTT can say OFFLINE first); off, it turns them back on (BLE only once the button is pressed, with BLE Button Enable on). It applies at boot too, before anything connects. Set from the app, it waits a second so the reply reaches the phone. **The device can then no longer be reached, so it needs a way out:** a press of the board's `ble-sw` button ends flight mode, and `dashio_set_flight_mode(false)` does for your own mechanism, e.g. a switch or magnet sensor. Without the option, flight mode is only stored.
+With `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF`, the library acts on flight mode too: on, it turns the Dash server connection (MQTT or LTE), TCP and BLE off, then WiFi 2 seconds later (so MQTT can say OFFLINE first); off, it turns them back on, the Dash server over whichever of MQTT and LTE was on (BLE only once the button is pressed, with BLE Button Enable on). It applies at boot too, before anything connects. Set from the app, it waits a second so the reply reaches the phone. **The device can then no longer be reached, so it needs a way out:** a press of the board's `ble-sw` button ends flight mode, and `dashio_set_flight_mode(false)` does for your own mechanism, e.g. a switch or magnet sensor. Without the option, flight mode is only stored.
 
-With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a new PLMN or APN restarts the modem with it, and the GNSS setting starts, stops or changes the modem's GNSS straight away. Without LTE they're only stored, for your application.
+With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a new PLMN or APN restarts the modem with it (an empty one leaves `CONFIG_DASHIO_LTE_PLMN` / `_APN` in use), and the GNSS setting starts, stops or changes the modem's GNSS straight away. Without LTE they're only stored, for your application.
 
 ### GNSS
 
@@ -171,27 +171,33 @@ With `CONFIG_DASHIO_NETWORKING`, the library follows the network with Zephyr's c
 
 - **WiFi** (`CONFIG_DASHIO_WIFI`): at startup the device connects with the credentials the Dash app stored. If the connection fails or drops, it tries again after 5 s, doubling up to 5 minutes.
 - **MQTT** (`CONFIG_DASHIO_MQTT`): once the network is up, the device connects to the Dash server, looking up its address each time. If that fails, or the connection drops, it tries again after 1 s, doubling up to 5 minutes; once connected, a later drop is retried straight away. When the network goes down it stops trying, and starts again when the network is back.
+- **LTE** (`CONFIG_DASHIO_LTE`): the modem (SIMCom SIM7672 or Quectel EG800G) runs its own network and MQTT, so it needs no IP stack on the device. At startup the device checks the fitted modem against the build: the module ID pins on the board's `lte_io` expander (001 a SIM7672, 010 an EG800G, 000 a board without them, which takes the Kconfig choice), then the model the modem reports (AT+CGMM). A mismatch leaves LTE off with `DASHIO_APP_EVT_LTE_ERROR`. The modem registers (about 30 to 70 s), then connects to the Dash server, and recovers by itself from a lost network or connection.
 
 ### Turning connections on and off
 
-Everything enabled in Kconfig starts on. An application can turn each connection off and on again, for example to save power, or to keep a device off the network until it's set up:
+Everything enabled in Kconfig starts on, except that only one Dash server connection does (below). An application can turn each connection off and on again, for example to save power, or to keep a device off the network until it's set up:
 
 | Function | Off | On |
 |---|---|---|
 | `dashio_ble_enable(bool)` | Stops advertising and disconnects every phone. The Bluetooth stack stays enabled | Advertises again |
 | `dashio_tcp_enable(bool)` | Closes the listening socket and every client, within a second | Listens again |
 | `dashio_mqtt_enable(bool)` | Disconnects from the Dash server within a second, and stays off. Messages meant for the server are dropped | Connects again once the network is up |
+| `dashio_lte_enable(bool)` | Says OFFLINE, disconnects from the Dash server and powers the modem down | Powers the modem up, registers and connects |
 | `dashio_wifi_enable(bool)` | Disconnects from WiFi and stops reconnecting | Connects with the stored credentials, and reconnects if it drops |
 
-Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be called from any thread, including handlers and event listeners. To ask about the current state:
+Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be called from any thread, including handlers and event listeners.
+
+With both `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_LTE`, only one Dash server connection is on at a time, as both log in with the same device ID: `CONFIG_DASHIO_DASH_SERVER_DEFAULT` chooses the one on at startup (WiFi unless set to LTE), and turning one on while the other is on returns `-EBUSY`, so turn the other off first. Turned off, a connection takes a few seconds to say OFFLINE and disconnect (the modem longer, as it powers down): until then turning the other on still returns `-EBUSY`, so retry, or wait for its `_DISCONNECTED` event. Messages for the server go over whichever is on.
+
+To ask about the current state:
 
 - `dashio_network_up()`: the device has a usable IP connection.
-- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server.
-- `dashio_mqtt_app_active()`: a Dash app is watching the device through the Dash server (see below).
+- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE.
+- `dashio_server_app_active()`: a Dash app is watching the device through the Dash server (see below).
 
-### Updates over MQTT only while an app is watching
+### Updates to the Dash server only while an app is watching
 
-A Dash app open on the device sends CONNECT through the Dash server about once a minute. A CONNECT or WHO over MQTT marks an app as watching for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds (default 120). While none is, control updates sent to all connections (`dashio_send_dial()` and the like, tables, charts, the device name) aren't published to MQTT, which saves data and load on the server. The app asks for the controls' states with STATUS when it opens, so it sees the latest values. Still sent at any time: replies to the app's requests, time graph points, event log entries, map points, alarms and the storage manager's messages. After MQTT reconnects, no app counts as watching until the next CONNECT. Set the timeout to 0 to always publish updates. BLE and TCP aren't affected.
+A Dash app open on the device sends CONNECT through the Dash server about once a minute. A CONNECT or WHO from the server (over MQTT or LTE) marks an app as watching for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds (default 120). While none is, control updates sent to all connections (`dashio_send_dial()` and the like, tables, charts, the device name) aren't sent to the server, which saves data and load on the server. The app asks for the controls' states with STATUS when it opens, so it sees the latest values. Still sent at any time: replies to the app's requests, time graph points, event log entries, map points, alarms and the storage manager's messages. After the server connection comes back, no app counts as watching until the next CONNECT. Set the timeout to 0 to always send updates. BLE and TCP aren't affected.
 
 When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
 
@@ -199,7 +205,7 @@ When the Dash app sets new WiFi credentials, the device connects with them (unle
 
 The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph points, the time on event log entries, and the storage manager need it set. It's set:
 
-- **by the Dash server**, each time MQTT connects: the device asks for the time (`CLK`);
+- **by the Dash server**, each time the device connects to it (over MQTT or LTE): the device asks for the time (`CLK`);
 - **by the Dash app**, when the layout's `deviceSetup` offers `CLK`: the app sends `CLK` with the time (Unix seconds), and the device replies `CLK` to acknowledge it;
 - **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias, or `dashio-rtc`, to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
 - **by your application**, with `dashio_clock_set(utc)`, e.g. from GNSS or an RTC the library doesn't know. It sets the RTC too.
@@ -222,9 +228,13 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_BLE_AUTHENTICATED` | It completes the BLE security handshake (`CONFIG_DASHIO_BLE_SECURITY`) | The BLE connection |
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
-| `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server comes up or goes down. The library reconnects by itself | |
-| `DASHIO_APP_EVT_MQTT_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching over MQTT, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or MQTT disconnected. Not sent with the timeout 0 | |
-| `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time MQTT connects, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
+| `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over WiFi comes up or goes down. The library reconnects by itself | |
+| `DASHIO_APP_EVT_LTE_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over LTE comes up or goes down. The modem reconnects by itself | |
+| `DASHIO_APP_EVT_LTE_REGISTERED` / `_REGISTRATION_LOST` | The modem registers on the mobile network, or loses it (not when it powers down: `LTE_POWERED_DOWN`) | `value`: the signal strength (RSSI) in dBm when registering, 0 if not known yet |
+| `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, or new settings (it starts again with them) | `value`: 0, or a negative error |
+| `DASHIO_APP_EVT_LTE_ERROR` | LTE can't run, and stays off: no modem the firmware can drive, a module ID that isn't the modem chosen in Kconfig, or a modem whose model (AT+CGMM) isn't its driver's | `value`: `-ENODEV` |
+| `DASHIO_APP_EVT_SERVER_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching through the Dash server, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or the server connection dropped. Not sent with the timeout 0 | `conn`: the server's transport |
+| `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time the device connects to it, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
@@ -246,6 +256,7 @@ static void dashio_events(const struct zbus_channel *chan)
 
 	switch (evt->event) {
 	case DASHIO_APP_EVT_MQTT_CONNECTED:
+	case DASHIO_APP_EVT_LTE_CONNECTED:
 		/* e.g. send what was stored while offline */
 		break;
 	case DASHIO_APP_EVT_REBOOTING:

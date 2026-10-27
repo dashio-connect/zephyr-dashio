@@ -57,9 +57,9 @@ int main(void)
 - `dashio_send_*()` with an unchanged state sends nothing (`CONFIG_DASHIO_SKIP_UNCHANGED_STATES`), so sending everything from a timer is cheap. After the app changes a control, the next send always goes, so a handler can refuse a change by sending the old value.
 - Text box functions take `char *`, not `const char *`: pass a buffer.
 - Sends return a negative error rather than blocking for long (they wait up to 500 ms for a buffer). Don't call them in a tight loop.
-- Over MQTT, control updates are only published while a Dash app is watching (its CONNECT within `CONFIG_DASHIO_MQTT_APP_TIMEOUT`, 120 s); time graphs, event logs, map points, alarms and replies always go. `dashio_mqtt_app_active()` and the `DASHIO_APP_EVT_MQTT_APP_ACTIVE`/`_INACTIVE` events tell the application, e.g. to skip slow readings nobody sees. So a device that "stops publishing" with the app closed is working as designed.
+- Through the Dash server (MQTT or LTE), control updates are only sent while a Dash app is watching (its CONNECT within `CONFIG_DASHIO_MQTT_APP_TIMEOUT`, 120 s); time graphs, event logs, map points, alarms and replies always go. `dashio_server_app_active()` and the `DASHIO_APP_EVT_SERVER_APP_ACTIVE`/`_INACTIVE` events tell the application, e.g. to skip slow readings nobody sees. So a device that "stops publishing" with the app closed is working as designed.
 - Firmware updates from the app: `CONFIG_DASHIO_DATA_OTA`, MCUboot (`--sysbuild`, your own signing key), `CONFIG_DASHIO_OTA_MANUFACTURER_ID`/`_MODEL_ID`, `OTA` in `deviceSetup`, and a newer `VERSION` for each release. `scripts/dashio_ota_image.py <build dir>` makes the file the app sends (`application_<version>,<manufacturer>,<model>.bin`). While one downloads, broadcasts are held back (`dashio_ota_in_progress()`, a state send returns `-EBUSY`). See `docs/ota.md`.
-- Time graph points (`dashio_send_time_graph_line()` etc.) are only sent once the clock is set: the Dash server sets it over MQTT, the Dash app can set it, a board RTC keeps it (`CONFIG_DASHIO_RTC`), or set it with `dashio_clock_set()`; `dashio_clock_valid()` says whether it's set, and `DASHIO_APP_EVT_CLOCK_SET` when it is.
+- Time graph points (`dashio_send_time_graph_line()` etc.) are only sent once the clock is set: the Dash server sets it on connecting, the Dash app can set it, a board RTC keeps it (`CONFIG_DASHIO_RTC`), or set it with `dashio_clock_set()`; `dashio_clock_valid()` says whether it's set, and `DASHIO_APP_EVT_CLOCK_SET` when it is.
 - Tables and charts are structures the app declares (`static dashio_table_control_t t;`), set up with `dashio_table_*()` / `dashio_chart_*()`, and sent with `dashio_send_table()` / `dashio_send_chart()`. They need `CONFIG_DASHIO_TABLE` / `CONFIG_DASHIO_CHART`.
 - Event log entries, map points and audio visual URLs: `dashio_send_event_log(id, color, lines, count)`, `dashio_send_map_waypoint(id, track, lat, lon)`, `dashio_init/send_audio_visual(id, url)`. Only the URL is a state sent with STATUS; log entries and map points are only seen live. For history, `dashio_storage_enable(DASHIO_CONTROL_TIME_GRAPH|_LOG|_MAP, id)` asks the Dash server to keep the live values (STE on each MQTT connect), or the storage manager stores time graphs, logs and map waypoints on the device and uploads them (`dashio_store_*()`).
 
@@ -86,13 +86,14 @@ CONFIG_DASHIO_APP_SET_DASH_LOGIN=y
 CONFIG_DASHIO_APP_SET_NAME=y
 CONFIG_DASHIO_BLE_SECURITY=y          # Encrypts the credentials over BLE
 
-# Or the Dash server through an LTE modem instead of WiFi + MQTT (not both): the modem runs MQTT
-# and TLS; it needs uart0 and an lte_io expander in the devicetree (see samples/mqtt_history/lte.conf)
+# Or the Dash server through an LTE modem: the modem runs MQTT and TLS; it needs uart0 and an lte_io
+# expander in the devicetree (see samples/mqtt_history/lte.conf). With WiFi + MQTT too, one is on at
+# a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI/_LTE; dashio_mqtt_enable(), dashio_lte_enable()).
 # CONFIG_DASHIO_LTE=y
-# CONFIG_DASHIO_MODEM_SIM7672=y       # or _EG800G, or _AUTODETECT
+# CONFIG_DASHIO_MODEM_SIM7672=y       # or _EG800G, or _AUTODETECT for either (module ID pins)
 # CONFIG_DASHIO_APP_SET_LTE=y         # PLMN and APN from the app
 
-# History on the Dash server (needs MQTT and a dsm_data_partition in the devicetree)
+# History on the Dash server (needs MQTT or LTE, and a dsm_data_partition in the devicetree)
 CONFIG_DASHIO_STORAGE_MANAGER=y
 
 # Local network

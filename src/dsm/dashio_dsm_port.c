@@ -44,7 +44,7 @@ static void dsm_send(const char *message, const dashio_connection_t *dash_connec
 {
 	dashio_connection_t conn = *dash_connection;
 
-	if (conn.connection == DASHIO_MQTT_CONN) {
+	if (dashio_conn_is_dash_server(&conn)) {
 		conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	}
 	(void)dashio_send_message(message, strlen(message), &conn);
@@ -69,7 +69,7 @@ static void dsm_event(const struct dashio_app_event_msg *evt)
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
 	int len;
 
-	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || evt->conn.connection != DASHIO_MQTT_CONN ||
+	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || !dashio_conn_is_dash_server(&evt->conn) ||
 	    !stores_controls) {
 		return;
 	}

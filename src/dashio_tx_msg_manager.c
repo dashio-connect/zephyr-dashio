@@ -304,13 +304,13 @@ struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue)
 
 /*
  * Address a message to dashio_to_connection, or to all connections when it's NULL. A message to all
- * connections leaves out MQTT while no Dash app is watching there (CONFIG_DASHIO_MQTT_APP_TIMEOUT),
- * unless tx_alloc_all() allocated it.
+ * connections leaves out the Dash server while no Dash app is watching there
+ * (CONFIG_DASHIO_MQTT_APP_TIMEOUT), unless tx_alloc_all() allocated it.
  */
 static uint32_t tx_all_mask(void)
 {
-	if (IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !dashio_mqtt_app_active()) {
-		return DASHIO_ALL_CONN_BIT & ~DASHIO_MQTT_CONN_BIT;
+	if (IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !dashio_server_app_active()) {
+		return DASHIO_ALL_CONN_BIT & ~DASHIO_DASH_SERVER_BITS;
 	}
 	return DASHIO_ALL_CONN_BIT;
 }
@@ -321,7 +321,10 @@ static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *d
 		meta->target_mask = tx_all_mask();
 		dashio_conn_all_init(&meta->to);
 	} else {
-		meta->target_mask = BIT(dashio_to_connection->connection);
+		/* The Dash server: whichever of its transports is running takes it */
+		meta->target_mask = dashio_conn_is_dash_server(dashio_to_connection)
+					    ? DASHIO_DASH_SERVER_BITS
+					    : BIT(dashio_to_connection->connection);
 		dashio_conn_copy(dashio_to_connection, &meta->to);
 	}
 }
@@ -413,7 +416,7 @@ int dashio_send_announce(const char *message)
 {
 	dashio_connection_t conn;
 
-	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
+	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
 	return tx_send_copy(message, strlen(message), &conn);
 }
 #endif
@@ -540,7 +543,6 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
 
 	if (buf != NULL) {
-		dashio_tx_meta(buf)->target_mask = DASHIO_MQTT_CONN_BIT;
 		dashio_tx_meta(buf)->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
 		tx_send(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tONLINE\n",
 				      dashio_device.device_id));
@@ -551,7 +553,6 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	}
 	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
 
-	meta->target_mask = DASHIO_MQTT_CONN_BIT;
 	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	tx_send(buf,
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
@@ -1497,7 +1498,7 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 	if (buf == NULL) {
 		return -ENOMEM;
 	}
-	dashio_conn_mqtt_init(&dashio_tx_meta(buf)->to, DASHIO_MQTT_MSG_ALARM);
+	dashio_conn_dash_server_init(&dashio_tx_meta(buf)->to, DASHIO_MQTT_MSG_ALARM);
 	return tx_send(buf,
 		       make_alarm_msg(control_id, header, body, buf->data, net_buf_tailroom(buf)));
 }
