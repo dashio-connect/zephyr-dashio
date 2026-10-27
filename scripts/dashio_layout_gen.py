@@ -15,6 +15,9 @@ Run at build time by zephyr/CMakeLists.txt with the application's config_N.c64 l
   with the states of the controls in all of them. Tapping one of the Menus works as for any Menu.
 - The device keeps each control's state to reply to STATUS, in a small or a long buffer, so the number
   of each comes from the controls in the layouts.
+- The layout's deviceSetup lists the connections and settings the Dash app offers, and the device
+  sends the layout as it is, so a warning is given where it and the build's Kconfig disagree: a
+  setting the app offers that the device ignores, or one the device takes that the app never offers.
 """
 
 import argparse
@@ -40,6 +43,25 @@ STATE_BUFFERS = {
     "SLCTR": (0, 1),
     "SLDR": (2, 0),
     "TEXT": (1, 1),
+}
+
+# deviceSetup entries and the Kconfig option that handles each, as in docs/layouts.md. C64DU, CLK and
+# SAF are left out: the library always handles them, or they need nothing on the device.
+DEVICE_SETUP_KCONFIG = {
+    "BLE": "CONFIG_DASHIO_BLE",
+    "TCP": "CONFIG_DASHIO_TCP",
+    "MQTT": "CONFIG_DASHIO_DASH_SERVER",  # The Dash server, over WiFi MQTT or LTE
+    "NAME": "CONFIG_DASHIO_APP_SET_NAME",
+    "WIFI": "CONFIG_DASHIO_APP_SET_WIFI",
+    "DASH": "CONFIG_DASHIO_APP_SET_DASH_LOGIN",
+    "BBE": "CONFIG_DASHIO_APP_SET_BLE_BUTTON",
+    "PLMN": "CONFIG_DASHIO_APP_SET_LTE",
+    "APN": "CONFIG_DASHIO_APP_SET_LTE",
+    "GNSS": "CONFIG_DASHIO_APP_SET_GNSS",
+    "FLMD": "CONFIG_DASHIO_APP_SET_FLIGHT_MODE",
+    "RST": "CONFIG_DASHIO_APP_RESET",
+    "FRST": "CONFIG_DASHIO_APP_FACTORY_RESET",
+    "OTA": "CONFIG_DASHIO_DATA_OTA",
 }
 
 
@@ -87,6 +109,26 @@ def state_buffers(layouts):
     return small, long
 
 
+def kconfig_enabled(dotconfig):
+    """The options set to y in the build's .config"""
+    return {line.split("=", 1)[0] for line in Path(dotconfig).read_text().splitlines() if line.endswith("=y")}
+
+
+def device_setup_warnings(name, layout, enabled):
+    """Where the layout's deviceSetup and the build's Kconfig disagree"""
+    offered = {item.strip().upper() for item in layout.get("CFG", {}).get("deviceSetup", "").split(",")}
+    warnings = []
+    for setting, option in DEVICE_SETUP_KCONFIG.items():
+        if setting in offered and option not in enabled:
+            warnings.append(f"{name} offers {setting} in its deviceSetup, but {option} is off: the Dash app "
+                            f"shows it and the device ignores it. Turn {option} on, or take {setting} out "
+                            f"of deviceSetup.")
+        elif setting not in offered and option in enabled:
+            warnings.append(f"{option} is on, but {name} doesn't offer {setting} in its deviceSetup: the Dash "
+                            f"app never shows it. Add {setting} to deviceSetup, or turn {option} off.")
+    return warnings
+
+
 def c_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -123,9 +165,11 @@ def main():
     parser.add_argument("layouts", nargs="*", help="config_N.c64 files")
     parser.add_argument("--kconfig-revision", action="append", default=[], metavar="N=REV",
                         help="CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION, to warn if it differs from the layout")
+    parser.add_argument("--dotconfig", help="The build's .config, to warn where deviceSetup disagrees with it")
     args = parser.parse_args()
 
     kconfig = dict(item.split("=", 1) for item in args.kconfig_revision)
+    enabled = kconfig_enabled(args.dotconfig) if args.dotconfig else None
     layouts = []
     revisions = {}
     for path in args.layouts:
@@ -142,6 +186,9 @@ def main():
             print(f"dashio_layout_gen: warning: CONFIG_DASHIO_CFG_COLUMN_{column}_LAYOUT_REVISION is "
                   f"{kconfig[column]} but {Path(path).name} has cfgRev {rev}. WHO reports {rev}, from the layout; "
                   f"the Kconfig option is no longer used.", file=sys.stderr)
+        if enabled is not None:
+            for warning in device_setup_warnings(Path(path).name, layout, enabled):
+                print("dashio_layout_gen: warning: " + warning, file=sys.stderr)
         layouts.append(layout)
 
     text = header(layout_children(layouts), [Path(p).name for p in args.layouts], revisions,

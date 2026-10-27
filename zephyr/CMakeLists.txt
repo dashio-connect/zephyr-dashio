@@ -53,9 +53,9 @@ if(CONFIG_DASHIO)
     add_custom_command(
         OUTPUT ${DASHIO_LAYOUT_OUTPUT}
         COMMAND ${PYTHON_EXECUTABLE} -B ${DASHIO_LAYOUT_GEN} ${DASHIO_LAYOUT_OUTPUT} ${DASHIO_LAYOUTS}
-                ${DASHIO_LAYOUT_REVISIONS}
+                ${DASHIO_LAYOUT_REVISIONS} --dotconfig ${DOTCONFIG}
         DEPENDS ${DASHIO_LAYOUT_GEN} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_config_parser.py
-                ${DASHIO_LAYOUTS}
+                ${DASHIO_LAYOUTS} ${DOTCONFIG}
         COMMENT "Generating DashIO layout table"
         VERBATIM
     )
