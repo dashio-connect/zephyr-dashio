@@ -1,0 +1,12 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* The green LED shows BLE connections and traffic (the RGB LED's pins belong to pwm0) */
+/ {
+	aliases {
+		ble-led = &led0_green;
+	};
+};

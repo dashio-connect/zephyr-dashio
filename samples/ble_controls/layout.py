@@ -10,8 +10,8 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 2
-DEVICE_SETUP = "BLE"  # What the firmware offers the Dash app: see docs/layouts.md
+LAYOUT_REVISION = 3
+DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 
 
 def make_controls():

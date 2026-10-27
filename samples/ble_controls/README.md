@@ -9,7 +9,8 @@ A knob, a dial and a button in the Dash app, over Bluetooth LE. Turning the knob
 | `src/main.c` | The firmware: the controls, their values and handlers |
 | `config_1.c64` | The layout: where the app shows the controls |
 | `layout.py` | Makes `config_1.c64` with python-dashio, and can run the same controls on your computer |
-| `prj.conf` | `CONFIG_DASHIO` and `CONFIG_DASHIO_BLE`: that's all it needs |
+| `prj.conf` | `CONFIG_DASHIO` and `CONFIG_DASHIO_BLE`, and `CONFIG_DASHIO_APP_SET_NAME` so you can rename it in the app |
+| `boards/` | The LED that shows BLE connections (`ble-led`) on the nRF5340 DK and the nRF52840 Dongle |
 
 ## Build and run
 

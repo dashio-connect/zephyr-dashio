@@ -1,0 +1,12 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* LED 1 shows BLE connections and traffic */
+/ {
+	aliases {
+		ble-led = &led0;
+	};
+};
