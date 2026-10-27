@@ -199,8 +199,14 @@ static K_WORK_DELAYABLE_DEFINE(registration_work, registration_check);
 static void registration_check(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	bool registered = (dashio_modem_get_lte_state() == DASHIO_LTE_CONNECTED);
+	dashio_lte_state_t state = dashio_modem_get_lte_state();
+	bool registered = (state == DASHIO_LTE_CONNECTED);
 
+	/* Powering down on purpose isn't losing the network: LTE_POWERED_DOWN says so */
+	if (state == DASHIO_LTE_POWERED_DOWN || state == DASHIO_LTE_RADIO_OFF ||
+	    state >= DASHIO_LTE_MODULE_REQ_SHUTDOWN) {
+		lte_registered = false;
+	}
 	/* The modem asks for the signal strength a few seconds after registering: report it with it */
 	if (registered && !lte_registered && dashio_modem_rssi_dbm() == 0 &&
 	    rssi_wait_s++ < LTE_RSSI_WAIT_S) {
@@ -238,6 +244,7 @@ static void lte_start(void)
 	int err = dashio_modem_start();
 
 	if (err) {
+		// -EAGAIN: held off for about a day after a permanent reject (SIM, subscription or APN)
 		LOG_ERR("LTE modem not started: %d", err);
 		lte_event(DASHIO_APP_EVT_LTE_ERROR, err);
 		return;
@@ -248,15 +255,12 @@ static void lte_start(void)
 }
 
 /*
- * Stop the modem, saying OFFLINE first so the server doesn't publish the will. Call with lte_lock
- * held.
+ * Stop the modem. The driver publishes OFFLINE and disconnects cleanly first, so the server doesn't
+ * publish the will. Call with lte_lock held.
  */
 static void lte_stop(void)
 {
 	if (lte_running) {
-		if (atomic_get(&lte_connected)) {
-			(void)dashio_modem_send_message(dashio_modem_offline_message(), -1);
-		}
 		dashio_modem_request_stop();
 	}
 }
@@ -351,6 +355,7 @@ static void app_event(const struct zbus_channel *chan)
 	}
 	if (evt->value == DASHIO_PROV_LTE_PLMN || evt->value == DASHIO_PROV_LTE_APN) {
 		LOG_INF("New LTE settings: restarting the modem");
+		dashio_modem_retry_reject_now(); // They may fix a permanent reject
 		restart();
 	} else if (evt->value == DASHIO_PROV_GNSS) {
 		k_mutex_lock(&lte_lock, K_FOREVER);

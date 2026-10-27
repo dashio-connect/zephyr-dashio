@@ -230,7 +230,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over WiFi comes up or goes down. The library reconnects by itself | |
 | `DASHIO_APP_EVT_LTE_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over LTE comes up or goes down. The modem reconnects by itself | |
-| `DASHIO_APP_EVT_LTE_REGISTERED` / `_REGISTRATION_LOST` | The modem registers on the mobile network, or loses it | `value`: the signal strength (RSSI) in dBm when registering, 0 if not known yet |
+| `DASHIO_APP_EVT_LTE_REGISTERED` / `_REGISTRATION_LOST` | The modem registers on the mobile network, or loses it (not when it powers down: `LTE_POWERED_DOWN`) | `value`: the signal strength (RSSI) in dBm when registering, 0 if not known yet |
 | `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, or new settings (it starts again with them) | `value`: 0, or a negative error |
 | `DASHIO_APP_EVT_LTE_ERROR` | LTE can't run, and stays off: no modem the firmware can drive, a module ID that isn't the modem chosen in Kconfig, or a modem whose model (AT+CGMM) isn't its driver's | `value`: `-ENODEV` |
 | `DASHIO_APP_EVT_SERVER_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching through the Dash server, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or the server connection dropped. Not sent with the timeout 0 | `conn`: the server's transport |
