@@ -292,6 +292,12 @@ static void control_tick(void)
 		check_alarm(ALARM_SENSOR, !ok, "Sensor failed");
 	}
 	if (sensor_ok) {
+		dashio_send_debug_log(DASHIO_COLOR_WHITE, "Read %.2f°C, %.1f%%", (double)temperature,
+				      (double)humidity);
+	} else {
+		dashio_send_debug_log(DASHIO_COLOR_RED, "Sensor read failed");
+	}
+	if (sensor_ok) {
 		dashio_send_dial("TEMP", temperature);
 		dashio_send_dial("HUMID", humidity);
 		dashio_send_knob_dial("TARGET", temperature);

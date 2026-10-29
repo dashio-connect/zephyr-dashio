@@ -269,6 +269,16 @@ if DASHIO
 			all the states. A control the app has just changed is always sent, so
 			a handler can set the app's control back.
 
+	config DASHIO_DEBUG_LOG
+		bool "Send debug lines to the Dash app's log (DASH_DBG)"
+		help
+			dashio_send_debug_log() sends a line of text to DASH_DBG, a TextBox
+			the Dash app gives every device: in the app, open the device's menu
+			(the button at the top right), then Developer (bottom right), then
+			View Log. The control needn't be in the layout, and no state is
+			kept: each line goes to the connections there are at the time. Off,
+			dashio_send_debug_log() does nothing, so calls can stay in.
+
 	config DASHIO_CFG_FILE_COLUMN_1
 		bool "Use configuration file config_1.c64 for 1 column devices"
 		default y

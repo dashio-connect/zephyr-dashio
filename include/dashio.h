@@ -21,6 +21,7 @@
 #ifdef __ZEPHYR__
 #include <zephyr/sys/iterable_sections.h>
 #include <zephyr/sys/util.h>
+#include <zephyr/toolchain.h>
 #endif
 
 #ifdef __cplusplus
@@ -1529,6 +1530,35 @@ int dashio_send_event_log(const char *control_id, dashio_color_t color, const ch
  */
 int dashio_send_map_waypoint(const char *control_id, const char *track_id, double latitude,
 			     double longitude);
+
+/** The TextBox the Dash app gives every device for its debug log */
+#define DASHIO_DEBUG_LOG_ID "DASH_DBG"
+
+/**
+ * @brief Send a line to the Dash app's debug log, with CONFIG_DASHIO_DEBUG_LOG
+ *
+ * The app shows it in the device's menu (top right), then Developer (bottom right), View Log. It
+ * goes to the connections there are at the time, as dashio_send_* does (to MQTT only while an app
+ * watches), and isn't kept: a line sent while nothing is connected is lost. Without
+ * CONFIG_DASHIO_DEBUG_LOG this does nothing.
+ *
+ * @param color The line's color
+ * @param format printf format for the line. Tabs and newlines become spaces, and a line too long
+ *        for CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH is cut short.
+ *
+ * @return 0 on success, -ENOMEM if no buffer is free, -EBUSY during a firmware update
+ */
+#if defined(CONFIG_DASHIO_DEBUG_LOG)
+__printf_like(2, 3) int dashio_send_debug_log(dashio_color_t color, const char *format, ...);
+#elif defined(__ZEPHYR__) /* Not in the host tests, which have neither macro */
+static inline __printf_like(2, 3) int dashio_send_debug_log(dashio_color_t color,
+							    const char *format, ...)
+{
+	ARG_UNUSED(color);
+	ARG_UNUSED(format);
+	return 0;
+}
+#endif
 
 /**
  * @brief Set an Audio Visual Display's URL, sent in reply to STATUS

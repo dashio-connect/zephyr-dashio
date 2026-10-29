@@ -6,7 +6,7 @@ A temperature (simulated) on a dial and a time graph, which you can see from any
 |---|---|
 | `src/main.c` | Reads the temperature every 30 s, sends it, and stores it; logs the library's events |
 | `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
-| `prj.conf` | BLE, WiFi, MQTT, settings from the app, and BLE security for the credentials |
+| `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, and `CONFIG_DASHIO_DEBUG_LOG`: each reading is in the app's debug log (the device's menu, Developer, View Log) |
 | `storage.conf` | Adds the storage manager |
 | `lte.conf` | The Dash server over an LTE modem instead of WiFi |
 | `wifi_lte.conf` | The Dash server over WiFi or an LTE modem, one at a time |

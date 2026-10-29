@@ -157,6 +157,21 @@ int main(void)
 
 Copy text (`msg->control_data.text`) into the command, as it's only valid during the handler. [samples/greenhouse](../samples/greenhouse) is a complete application built this way.
 
+## The Dash app's debug log
+
+The Dash app gives every device a TextBox, `DASH_DBG`, as a log for its developer: in the app, open the device's menu (the button at the top right), then **Developer** (bottom right), then **View Log**. It needn't be in the layout. With `CONFIG_DASHIO_DEBUG_LOG`, `dashio_send_debug_log()` sends it a line, with printf formatting:
+
+```c
+dashio_send_debug_log(DASHIO_COLOR_WHITE, "Knob turned to %.1f", (double)value);
+dashio_send_debug_log(DASHIO_COLOR_RED, "Sensor read failed: %d", err);
+```
+
+- It's a way to see what a device is doing from the phone, without a serial cable: in the field, over the Dash server, or on a board whose console you can't reach.
+- Lines go to the connections there are at the time, like a control's state (through the Dash server only while an app watches), but aren't kept: one sent while nothing is connected is lost, and an app that connects later doesn't get earlier lines. Each is sent, even when it's the same as the last.
+- Tabs and newlines become spaces, and a line longer than fits in `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` is cut short.
+- Like a send, it can wait up to 500 ms for a buffer, so don't call it from an interrupt or a zbus listener.
+- Without `CONFIG_DASHIO_DEBUG_LOG` it does nothing, so the calls can stay in a release build. The samples turn it on.
+
 ## Reset and factory reset
 
 - With `CONFIG_DASHIO_APP_RESET`, the Dash app can restart the device (`RST`). The device replies `RST`, publishes `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_APP_REQUEST`) and restarts.

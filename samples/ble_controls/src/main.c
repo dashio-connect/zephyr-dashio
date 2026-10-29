@@ -28,6 +28,7 @@ static void show(float new_value)
 static void knob_handler(const dashio_rx_msg_t *msg)
 {
 	show(msg->control_data.rx_float_value);
+	dashio_send_debug_log(DASHIO_COLOR_WHITE, "Knob turned to %.1f", (double)value);
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_KNOB, "KNB", knob_handler);
 
@@ -35,6 +36,7 @@ static void button_handler(const dashio_rx_msg_t *msg)
 {
 	ARG_UNUSED(msg);
 	show(0.0f);
+	dashio_send_debug_log(DASHIO_COLOR_YELLOW, "Zeroed");
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "RESET", button_handler);
 

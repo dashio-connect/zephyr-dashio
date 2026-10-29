@@ -77,6 +77,8 @@ static void mode_handler(const dashio_rx_msg_t *msg)
 		dashio_send_button(modes[i], i == mode ? DASHIO_BUTTON_ON : DASHIO_BUTTON_OFF);
 	}
 	send_state();
+	dashio_send_debug_log(DASHIO_COLOR_WHITE, "Mode %s, from button %s", modes[mode],
+			      msg->control_id);
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "ON", mode_handler);
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "OFF", mode_handler);
@@ -107,6 +109,7 @@ static void settings_opened(const dashio_rx_msg_t *msg)
 {
 	ARG_UNUSED(msg);
 	LOG_INF("Settings opened");
+	dashio_send_debug_log(DASHIO_COLOR_SKY_BLUE, "Settings opened");
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_PROVISIONING, "PROV", settings_opened);
 

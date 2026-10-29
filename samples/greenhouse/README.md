@@ -12,7 +12,7 @@ Without a sensor the greenhouse is simulated, so it runs on any board with WiFi 
 | `src/settings.c` | The settings, kept in flash; the lights times as the app sends them |
 | `src/system_table.c` | The Device view's table: uptime, firmware, IP address, WiFi signal |
 | `config_1.c64`, `config_2.c64`, `config_3.c64`, `layout.py` | The layouts for phones, fold-out phones and tablets, and the python-dashio script that makes them |
-| `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security, tables and the three layouts |
+| `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security, tables, the three layouts, and `CONFIG_DASHIO_DEBUG_LOG`: each sensor reading is in the app's debug log (the device's menu, Developer, View Log) |
 | `storage.conf` | Adds the storage manager |
 | `hardware.overlay` | A BME280 sensor and three relays |
 

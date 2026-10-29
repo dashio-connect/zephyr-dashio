@@ -1576,6 +1576,58 @@ int dashio_send_map_waypoint(const char *control_id, const char *track_id, doubl
 						  buf->data, net_buf_tailroom(buf)));
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_DEBUG_LOG)
+int dashio_send_debug_log(dashio_color_t color, const char *format, ...)
+{
+	if (tx_all_mask() == 0) {
+		return 0; // Only MQTT in the build, and no Dash app watching
+	}
+	if (dashio_ota_in_progress()) {
+		return -EBUSY;
+	}
+	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+
+	/* \t<device ID>\tTEXT\tDASH_DBG\t<text>\t<color>\n, formatted in place */
+	char *msg = buf->data;
+	size_t size = net_buf_tailroom(buf);
+	const char *color_name = dashio_color_to_str(color);
+	size_t ending = strlen(color_name) + 2;
+	int len = snprintk(msg, size, "\t%.12s\tTEXT\t" DASHIO_DEBUG_LOG_ID "\t",
+			   dashio_device.device_id);
+
+	if (len < 0 || len + ending >= size) {
+		net_buf_unref(buf);
+		return -ENOMEM;
+	}
+
+	size_t text_room = size - len - ending; // Including vsnprintk's NUL
+	va_list args;
+
+	va_start(args, format);
+	int text_len = vsnprintk(msg + len, text_room, format, args);
+	va_end(args);
+
+	if (text_len < 0) {
+		net_buf_unref(buf);
+		return text_len;
+	}
+	text_len = MIN((size_t)text_len, text_room - 1); // Cut short if it didn't fit
+	for (int i = len; i < len + text_len; i++) {
+		if (msg[i] == '\t' || msg[i] == '\n' || msg[i] == '\r') {
+			msg[i] = ' ';
+		}
+	}
+	len += text_len;
+	len += snprintk(msg + len, size - len, "\t%s\n", color_name);
+
+	return tx_send(buf, len);
+}
+#endif
+
 int dashio_init_audio_visual(const char *control_id, const char *url)
 {
 	struct state_slot *s;

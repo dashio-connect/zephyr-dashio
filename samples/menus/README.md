@@ -17,7 +17,7 @@ When the app opens a Menu, a ButtonGroup or the provisioning menu, the library r
 | `src/main.c` | The firmware: the controls' states and handlers |
 | `config_1.c64` | The layout |
 | `layout.py` | Makes `config_1.c64` with python-dashio, and can run the same controls on your computer |
-| `prj.conf` | BLE, and `CONFIG_DASHIO_APP_SET_NAME` so the app can rename the device |
+| `prj.conf` | BLE, and `CONFIG_DASHIO_APP_SET_NAME` so the app can rename the device, and `CONFIG_DASHIO_DEBUG_LOG`: mode changes and the settings opening are in the app's debug log (the device's menu, Developer, View Log) |
 
 ## Build and run
 

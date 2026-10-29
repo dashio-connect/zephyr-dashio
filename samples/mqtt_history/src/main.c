@@ -73,6 +73,8 @@ int main(void)
 		float temperature = read_temperature();
 
 		dashio_send_dial("TEMP", temperature);
+		dashio_send_debug_log(DASHIO_COLOR_WHITE, "Temperature %.2f°C, uptime %lld s",
+				      (double)temperature, k_uptime_get() / 1000);
 		dashio_send_time_graph_line("TG1", "TEMP", "Temperature", DASHIO_COLOR_RED, 'L',
 					    temperature);
 #ifdef CONFIG_DASHIO_STORAGE_MANAGER
