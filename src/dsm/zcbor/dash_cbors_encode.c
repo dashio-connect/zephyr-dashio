@@ -4,6 +4,9 @@
  * Generated using zcbor version 0.9.1
  * https://github.com/NordicSemiconductor/zcbor
  * Generated with a --default-max-qty of 3
+ *
+ * Edited by hand: LogData's "lines" bound is CONFIG_DASHIO_DSM_MAX_LOG_LINES, not a number.
+ * After regenerating, put it back where the CDDL's [0*10 ...] gave 10 (see dash_cbors.cddl).
  */
 
 #include <stdint.h>
@@ -163,11 +166,11 @@ static bool encode_LogData(zcbor_state_t *state, const struct LogData *input)
 			 ((((*input).color.len > 0 || (*input).color.len == 0) && ((*input).color.len <= 15)) || (zcbor_error(state, ZCBOR_ERR_WRONG_RANGE), false)) &&
 			 (zcbor_tstr_encode(state, (&(*input).color)))) &&
 			(((zcbor_tstr_encode(state, ((tmp_str.value = (uint8_t *)"lines", tmp_str.len = sizeof("lines") - 1, &tmp_str))))) &&
-			 (zcbor_list_start_encode(state, 3) &&
-			  ((zcbor_multi_encode_minmax(0, 3, &(*input).tstr0_63_count, (zcbor_encoder_t *)encode_repeated_LogData_lines_tstr0_63, state, (*&(*input).tstr0_63),
+			 (zcbor_list_start_encode(state, CONFIG_DASHIO_DSM_MAX_LOG_LINES) &&
+			  ((zcbor_multi_encode_minmax(0, CONFIG_DASHIO_DSM_MAX_LOG_LINES, &(*input).tstr0_63_count, (zcbor_encoder_t *)encode_repeated_LogData_lines_tstr0_63, state, (*&(*input).tstr0_63),
 						      sizeof(struct zcbor_string))) ||
 			   (zcbor_list_map_end_force_encode(state), false)) &&
-			  zcbor_list_end_encode(state, 3))) &&
+			  zcbor_list_end_encode(state, CONFIG_DASHIO_DSM_MAX_LOG_LINES))) &&
 			(((zcbor_tstr_encode(state, ((tmp_str.value = (uint8_t *)"line_count", tmp_str.len = sizeof("line_count") - 1, &tmp_str))))) &&
 			 ((((*input).line_count <= UINT8_MAX)) || (zcbor_error(state, ZCBOR_ERR_WRONG_RANGE), false)) && (zcbor_uint32_encode(state, (&(*input).line_count))))) ||
 		       (zcbor_list_map_end_force_encode(state), false)) &&

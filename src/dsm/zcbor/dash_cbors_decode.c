@@ -4,6 +4,9 @@
  * Generated using zcbor version 0.9.1
  * https://github.com/NordicSemiconductor/zcbor
  * Generated with a --default-max-qty of 3
+ *
+ * Edited by hand: LogData's "lines" bound is CONFIG_DASHIO_DSM_MAX_LOG_LINES, not a number.
+ * After regenerating, put it back where the CDDL's [0*10 ...] gave 10 (see dash_cbors.cddl).
  */
 
 #include <stdint.h>
@@ -166,7 +169,7 @@ static bool decode_LogData(zcbor_state_t *state, struct LogData *result)
 		      ((((*result).color.len > 0 || (*result).color.len == 0) && ((*result).color.len <= 15)) || (zcbor_error(state, ZCBOR_ERR_WRONG_RANGE), false))) &&
 		     (((zcbor_tstr_expect(state, ((tmp_str.value = (uint8_t *)"lines", tmp_str.len = sizeof("lines") - 1, &tmp_str))))) &&
 		      (zcbor_list_start_decode(state) &&
-		       ((zcbor_multi_decode(0, 3, &(*result).tstr0_63_count, (zcbor_decoder_t *)decode_repeated_LogData_lines_tstr0_63, state, (*&(*result).tstr0_63), sizeof(struct zcbor_string))) ||
+		       ((zcbor_multi_decode(0, CONFIG_DASHIO_DSM_MAX_LOG_LINES, &(*result).tstr0_63_count, (zcbor_decoder_t *)decode_repeated_LogData_lines_tstr0_63, state, (*&(*result).tstr0_63), sizeof(struct zcbor_string))) ||
 			(zcbor_list_map_end_force_decode(state), false)) &&
 		       zcbor_list_end_decode(state))) &&
 		     (((zcbor_tstr_expect(state, ((tmp_str.value = (uint8_t *)"line_count", tmp_str.len = sizeof("line_count") - 1, &tmp_str))))) &&

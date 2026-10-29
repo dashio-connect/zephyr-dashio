@@ -26,7 +26,8 @@ MapData = {
 ; LogData structure with array of strings and count
 LogData = {
   "color": tstr .size (0..15),      ; color string, max 15 chars
-  "lines": [* tstr .size (0..63)],  ; array of strings, max 63 chars each
+  "lines": [0*10 tstr .size (0..63)], ; up to 10 strings, max 63 chars each. The generated code
+                                      ; then has CONFIG_DASHIO_DSM_MAX_LOG_LINES for the 10, by hand
   "line_count": uint .size 1        ; count of lines (size_t as uint)
 }
 

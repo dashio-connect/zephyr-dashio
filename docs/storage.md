@@ -67,7 +67,7 @@ dashio_store_event_log("LOG1", "green", lines, ARRAY_SIZE(lines));
 | `dashio_store_time_graph_float(control_id, line_id, value)` | Stores a value, stamped with the current time |
 | `dashio_store_time_graph_bool(control_id, line_id, value)` | Stores a value for a `BOOL` line |
 | `dashio_store_time_graph_array(control_id, line_id, values)` | Stores several values at once, as text, e.g. `"[1,2,3]"` |
-| `dashio_store_event_log(control_id, color, lines, num_lines)` | Stores an event log entry of up to 3 lines of text |
+| `dashio_store_event_log(control_id, color, lines, num_lines)` | Stores an event log entry of up to `CONFIG_DASHIO_DSM_MAX_LOG_LINES` lines of text (3 by default) |
 | `dashio_store_map_point(control_id, track_id, latitude, longitude)` | Stores a waypoint, in degrees |
 
 With LTE and `CONFIG_DASHIO_GNSS_MAP_ID`, the library registers the GNSS track and stores each fix itself.
@@ -90,6 +90,7 @@ If the connection drops, values are still stored, and the device uploads what th
 | `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` | 6 | Time graphs with stored lines |
 | `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH` | 6 | Stored lines in each |
 | `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` | 1 | Stored event logs, up to 4 (48 bytes of RAM each) |
+| `CONFIG_DASHIO_DSM_MAX_LOG_LINES` | 3 | Lines in a stored event log entry, up to 10, of up to 63 characters. More lines raise the default entry size below |
 | `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored entry, in bytes (an array, or an event log entry) |
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
 

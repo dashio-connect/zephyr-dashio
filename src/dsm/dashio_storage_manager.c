@@ -154,7 +154,8 @@ static void dsm_sdu_send_next_packet(void);
 static void dsm_sdu_send_current_packet(void);
 
 /* File level */
-static char DASHIO_PSRAM_BSS sdu_entry_buf[512];
+/* An entry as JSON: a log line is up to 63 characters, about 66 with its quotes and comma */
+static char DASHIO_PSRAM_BSS sdu_entry_buf[MAX(512, 64 + 70 * CONFIG_DASHIO_DSM_MAX_LOG_LINES)];
 static union dsm_entry_buf DASHIO_PSRAM_BSS sdu_read_buf; /* the entry being read in the SDU walk */
 static union {
 	struct TimegraphData tgd;

@@ -4,6 +4,9 @@
  * Generated using zcbor version 0.9.1
  * https://github.com/NordicSemiconductor/zcbor
  * Generated with a --default-max-qty of 3
+ *
+ * Edited by hand: LogData's "lines" bound is CONFIG_DASHIO_DSM_MAX_LOG_LINES, not a number.
+ * After regenerating, put it back where the CDDL's [0*10 ...] gave 10 (see dash_cbors.cddl).
  */
 
 #ifndef DASH_CBORS_TYPES_H__
@@ -29,7 +32,7 @@ extern "C" {
 
 struct LogData {
 	struct zcbor_string color;
-	struct zcbor_string tstr0_63[3];
+	struct zcbor_string tstr0_63[CONFIG_DASHIO_DSM_MAX_LOG_LINES];
 	size_t tstr0_63_count;
 	uint32_t line_count;
 };

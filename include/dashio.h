@@ -1641,7 +1641,10 @@ bool dashio_store_time_graph_bool(const char *control_id, const char *line_id, b
 bool dashio_store_time_graph_array(const char *control_id, const char *line_id,
 				   const char *values);
 
-/** @brief Store an event log entry of up to 3 lines. False if not stored. */
+/**
+ * @brief Store an event log entry of up to CONFIG_DASHIO_DSM_MAX_LOG_LINES lines (3 by default),
+ * cut short beyond. False if not stored.
+ */
 bool dashio_store_event_log(const char *control_id, const char *color, char **lines,
 			    size_t num_lines);
 #endif

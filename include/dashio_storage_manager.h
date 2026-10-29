@@ -59,9 +59,8 @@ extern "C" {
 #define MAX_KEY_SIZE 128
 
 
-/* Bounded by struct LogData.tstr0_63[], which zcbor sized from DEFAULT_MAX_QTY (3).
- * Raising this means regenerating the CBOR code with a larger --default-max-qty. */
-#define DSM_MAX_NUM_LOG_LINES DEFAULT_MAX_QTY
+/* Bounds struct LogData.tstr0_63[] and the CBOR code's "lines" (see dash_cbors.cddl) */
+#define DSM_MAX_NUM_LOG_LINES CONFIG_DASHIO_DSM_MAX_LOG_LINES
 
 typedef enum {
 	DASHIO_DSM_TGRPH,
