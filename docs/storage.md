@@ -89,10 +89,11 @@ If the connection drops, values are still stored, and the device uploads what th
 |---|---|---|
 | `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` | 6 | Time graphs with stored lines |
 | `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH` | 6 | Stored lines in each |
+| `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` | 1 | Stored event logs, up to 4 (48 bytes of RAM each) |
 | `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored entry, in bytes (an array, or an event log entry) |
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
 
-One event log can be stored. The RAM it uses is mostly the line registry, which grows with the two maximums: lower them to what your application needs. See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
+One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
 
 `dashio_factory_reset()` erases the stored data along with the settings.
 

@@ -26,7 +26,7 @@ extern "C" {
 #define DASHIO_MAX_LINES_PER_TGRPH CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH
 
 #define DASHIO_MAX_MAP_CONTROLS 1
-#define DASHIO_MAX_LOG_CONTROLS 1
+#define DASHIO_MAX_LOG_CONTROLS CONFIG_DASHIO_DSM_MAX_EVENT_LOGS
 
 /* The storage manager's names for this library's data error codes and message sender */
 typedef dashio_data_error_code_t dashio_ddm_error_code_t;

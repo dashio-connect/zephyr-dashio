@@ -1016,6 +1016,15 @@ if DASHIO
 		int "Most stored lines per time graph"
 		default 6
 
+	config DASHIO_DSM_MAX_EVENT_LOGS
+		int "Most stored event logs"
+		default 1
+		range 1 4
+		help
+			The event logs dashio_store_add_log() can register. The Dash
+			server's upload request lists every one, so this also sizes the
+			request it can read. 48 bytes of RAM each.
+
 	endif # DASHIO_STORAGE_MANAGER
 
 	config DASHIO_CHART
