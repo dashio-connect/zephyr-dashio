@@ -77,12 +77,14 @@ static const struct json_obj_descr dashio_ddm_sdu_map_rx_descr[] = {
 typedef struct dashio_ddm_sdu_log_rx {
 	char *controlID; /* required */
 	bool sendInfo;   /* optional */
+	bool sendAll;    /* optional - the server has none of its entries: send them all */
 	int64_t ts;      /* optional */
 } dashio_ddm_sdu_log_rx_t;
 
 static const struct json_obj_descr dashio_ddm_sdu_log_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_sdu_log_rx, controlID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_sdu_log_rx, sendInfo, JSON_TOK_TRUE),
+	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_sdu_log_rx, sendAll, JSON_TOK_TRUE),
 	JSON_OBJ_DESCR_PRIM(struct dashio_ddm_sdu_log_rx, ts, JSON_TOK_NUMBER),
 };
 

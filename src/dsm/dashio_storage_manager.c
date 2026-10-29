@@ -642,9 +642,9 @@ dashio_ddm_error_code_t parse_ddm_sdu_request_rx(char *json_str, dashio_ddm_sdu_
 				return DASHIO_DATA_MESSAGE_ERROR;
 			}
 			if (!request->tgrphList[i].lineList[j].sendInfo && request->tgrphList[i].lineList[j].ts == 0) {
+				/* Left with ts 0: not filtered, and not moving the scan's start. Its id stays,
+				 * as the scan compares it */
 				LOG_ERR("tgrphList[%d].lineList[%d]: missing ts and sendInfo — server bug", i, j);
-				/* zero out this entry so handler ignores it */
-				memset(&request->tgrphList[i].lineList[j], 0, sizeof(dashio_ddm_sdu_list_element_t));
 			}
 		}
 	}
@@ -662,7 +662,6 @@ dashio_ddm_error_code_t parse_ddm_sdu_request_rx(char *json_str, dashio_ddm_sdu_
 			}
 			if (!request->mapList[i].trackList[j].sendInfo && request->mapList[i].trackList[j].ts == 0) {
 				LOG_ERR("mapList[%d].trackList[%d]: missing ts and sendInfo — server bug", i, j);
-				memset(&request->mapList[i].trackList[j], 0, sizeof(dashio_ddm_sdu_list_element_t));
 			}
 		}
 	}
@@ -673,9 +672,9 @@ dashio_ddm_error_code_t parse_ddm_sdu_request_rx(char *json_str, dashio_ddm_sdu_
 			LOG_ERR("logList[%d]: missing controlID", i);
 			return DASHIO_DATA_MESSAGE_ERROR;
 		}
-		if (!request->logList[i].sendInfo && request->logList[i].ts == 0) {
-			LOG_ERR("logList[%d]: missing ts and sendInfo — server bug", i);
-			memset(&request->logList[i], 0, sizeof(dashio_ddm_sdu_log_rx_t));
+		if (!request->logList[i].sendInfo && !request->logList[i].sendAll &&
+		    request->logList[i].ts == 0) {
+			LOG_ERR("logList[%d]: missing ts, sendInfo and sendAll — server bug", i);
 		}
 	}
 
@@ -2063,7 +2062,8 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 		}
 	}
 	for (size_t i = 0; i < sdu_session.request.logList_len; i++) {
-		LOG_INF("  log[%d]: id=%s ts=%lld sendInfo=%d", i, sdu_session.request.logList[i].controlID, (long long)sdu_session.request.logList[i].ts, sdu_session.request.logList[i].sendInfo);
+		LOG_INF("  log[%d]: id=%s ts=%lld sendInfo=%d sendAll=%d", i, sdu_session.request.logList[i].controlID, (long long)sdu_session.request.logList[i].ts, sdu_session.request.logList[i].sendInfo,
+			sdu_session.request.logList[i].sendAll);
 	}
 
 	/* Reset all send_info flags */
@@ -2139,7 +2139,7 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 	}
 
 	for (size_t i = 0; i < sdu_session.request.logList_len; i++) {
-		if (sdu_session.request.logList[i].sendInfo) {
+		if (sdu_session.request.logList[i].sendInfo || sdu_session.request.logList[i].sendAll) {
 			scan_from_ts = 0;
 		} else {
 			int64_t ts = sdu_session.request.logList[i].ts;
