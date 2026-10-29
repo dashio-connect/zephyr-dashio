@@ -617,4 +617,17 @@ int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf
 	pwd_buf[actual_len] = '\0';
 	return 0;
 }
+
+/* The Dash username the app set, without its password */
+int dashio_load_dash_username(char *user_buf, size_t user_size)
+{
+	size_t actual_len;
+	psa_status_t status = psa_ps_get(DASH_USERNAME_UID, 0, user_size - 1, user_buf, &actual_len);
+
+	if (status != PSA_SUCCESS) {
+		return -ENOENT;
+	}
+	user_buf[actual_len] = '\0';
+	return 0;
+}
 #endif

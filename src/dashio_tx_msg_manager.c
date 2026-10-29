@@ -11,6 +11,9 @@
 #include <string.h>
 #include <dashio_internals.h>
 #include <zephyr/zbus/zbus.h>
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
+#include <dashio_ble_keys.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
@@ -664,21 +667,47 @@ DASHIO_MSG_HANDLER_DEFINE(wifi, DASHIO_CONTROL_WIFI, wifi_msg);
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+/* Whether username is the account the device uses now: the app's login, or else the built-in one */
+static bool is_current_account(const char *username)
+{
+	char current[64];
+
+	if (dashio_load_dash_username(current, sizeof(current)) != 0) {
+		snprintk(current, sizeof(current), "%s", CONFIG_DASHIO_DASH_USERNAME);
+	}
+	return strcmp(current, username) == 0;
+}
+
+/*
+ * A new Dash login. For a different account, the S2 BLE keys go too: they belong to the old
+ * account, whose owner could keep connecting with them, and the new owner can't fetch them. The
+ * device is at S1 until the new account's first server connection confirms a new key.
+ */
 int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const char *username,
 			  const char *password)
 {
 	LOG_INF("Setting Dash Login");
+	bool account_changed = !is_current_account(username);
 	int err = dashio_store_dash_credentials(username, password);
 	if (err) {
 		LOG_ERR("Dash login store failed: %d", err);
 		return err;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
+	if (account_changed) {
+		LOG_INF("New Dash account: S2 BLE keys cleared");
+		err = dash_sec_keys_clear();
+		if (err) {
+			LOG_ERR("S2 BLE keys not cleared: %d", err);
+		}
+	}
+#endif
 	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
 
 	if (buf != NULL) {
 		tx_send(buf, make_dashio_msg(buf->data, net_buf_tailroom(buf)));
 	}
-	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, 0);
+	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, account_changed);
 	return 0;
 }
 

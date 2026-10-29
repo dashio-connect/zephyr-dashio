@@ -495,7 +495,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device: see dashio_device_name() */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
-	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
+	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials; value: 1 for a different account */
 	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
 	DASHIO_APP_EVT_GNSS_FIX,          /**< A GNSS fix (CONFIG_DASHIO_LTE): see dashio_gnss_last_fix() */
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */

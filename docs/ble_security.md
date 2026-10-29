@@ -32,7 +32,7 @@ The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults 
 
 ## S2: per-device keys from the Dash server
 
-`CONFIG_DASHIO_BLE_SECURITY_S2` replaces the built-in S1 key with a random per-device key that rotates every `CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS` (default 3). **Only enable it once the Dash app supports S2:** an app that only knows S1 can't connect over BLE to a device at S2.
+`CONFIG_DASHIO_BLE_SECURITY_S2` replaces the built-in S1 key with a random per-device key that rotates every `CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS` (default 3). The Dash app reads `S2` in `WHO` and downloads the device's key from the Dash server, which it can only do on the device's own Dash account: so only phones on that account can connect over BLE.
 
 ### How it works
 
@@ -45,6 +45,8 @@ The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults 
 4. If the echo never arrives (for example, an LTE session ends first), the same pending key is sent again on the next connection, including after a reboot. A new key is never generated while one is pending. The server stores and echoes a re-sent key just like a new one, so a lost echo is recovered on the next connection.
 
 Until the first key is confirmed (a new device, or after a factory reset), the device stays at **S1** with the built-in key, so it can still be given its Dash credentials over BLE. Once a key is confirmed, `WHO` reports **S2**.
+
+The keys belong to the Dash account that confirmed them. When the app sets a Dash login for a **different account**, the device forgets them and goes back to S1: the old owner can't keep connecting with their key, and the new owner, who couldn't fetch it, can connect. A new key is made and confirmed at the new account's first server connection. A new password for the same account keeps the keys. `DASHIO_APP_EVT_DASH_LOGIN_SET`'s `value` is 1 when the account changed.
 
 ### What the device accepts at S2
 

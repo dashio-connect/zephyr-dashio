@@ -253,7 +253,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device, or set it back to the default (`?`) | `conn`: where it came from. Read the name with `dashio_device_name()` |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
-| `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |
+| `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from. `_DASH_LOGIN_SET`'s `value`: 1 for a different account (with S2, its BLE keys were cleared), 0 for the same one |
 | `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |
 | `DASHIO_APP_EVT_OTA_STARTED` | A firmware update started downloading | The connection it came from |
 | `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: no chunk for 10 s, the app cancelled it, or it failed. While one downloads (`dashio_ota_in_progress()`), nothing is sent to all connections, as writing flash is slow: pause your own work too | `value`: `-ETIMEDOUT`, `-ECANCELED` or `-EIO` |

@@ -839,6 +839,7 @@ int dashio_load_wifi_credentials(char *ssid_buf, size_t ssid_size, char *pwd_buf
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN
 int dashio_store_dash_credentials(const char *username, const char *password);
 int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size);
+int dashio_load_dash_username(char *user_buf, size_t user_size);
 #endif
 
 #ifdef CONFIG_DASHIO_DASH_SERVER
