@@ -256,6 +256,7 @@ typedef struct {
 	char device_type[DASHIO_MAX_DEVICE_TYPE_LEN];
 	char config_revision_str[DASHIO_MAX_CFG_REV_LEN]; // nnn,nnn,nnn + null
 	char device_name[DASHIO_MAX_DEVICE_NAME_LEN];
+	char default_name[DASHIO_MAX_DEVICE_NAME_LEN]; // dashio_init()'s, for a NAME of "?"
 } dashio_device_t;
 
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);
@@ -264,6 +265,7 @@ int dashio_save_password(const char *new_addr, const size_t new_addr_len);
 ssize_t dashio_load_password(char *addr, size_t addr_len);
 int dashio_save_device_name(const char *new_name, const size_t new_name_len);
 ssize_t dashio_load_device_name(char *name, size_t name_len);
+int dashio_delete_device_name(void);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len);
 
@@ -493,7 +495,7 @@ inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t contr
 /****************************/
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection);
-void dashio_set_device_name(const char *device_name);
+void dashio_set_device_name(const dashio_connection_t *from, const char *device_name);
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection);
 void dashio_send_status(const dashio_connection_t *dashio_to_connection);
 

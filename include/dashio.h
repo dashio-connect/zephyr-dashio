@@ -492,7 +492,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_SERVER_APP_ACTIVE, /**< A Dash app is watching through the Dash server; conn: the transport */
 	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
-	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device */
+	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device: see dashio_device_name() */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials */
 	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
@@ -758,11 +758,25 @@ struct dashio_handler {
  * communication threads.
  *
  * @param device_type String specifying the type of device (max DASHIO_DEVICE_TYPE_LEN chars)
- * @param device_name String specifying the device name for identification
+ * @param device_name The device's default name, used until the Dash app renames it and again
+ *        when the app sends "?" as the name. A "%s" in it is replaced by the device ID, e.g.
+ *        "Sensor %s". Up to DASHIO_MAX_DEVICE_NAME_LEN - 1 bytes.
  *
  * @return true on successful initialization, false on failure
  */
 bool dashio_init(const char *device_type, const char *device_name);
+
+/**
+ * @brief The device's name: the one the Dash app set, or dashio_init()'s default
+ *
+ * Safe from any thread, e.g. on DASHIO_APP_EVT_DEVICE_NAME_SET.
+ *
+ * @param name Where to copy it
+ * @param size Its size; DASHIO_MAX_DEVICE_NAME_LEN holds any name
+ *
+ * @return The name's length, as snprintk(): cut short if it's size or more
+ */
+int dashio_device_name(char *name, size_t size);
 
 /**
  * @brief Initialize a button control with initial state

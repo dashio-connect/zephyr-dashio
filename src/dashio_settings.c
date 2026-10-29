@@ -123,6 +123,18 @@ ssize_t dashio_load_device_name(char *name, size_t name_len)
 	return len;
 }
 
+/* Forget the name the app set, so dashio_init()'s is used */
+int dashio_delete_device_name(void)
+{
+	int ret = settings_delete(DEVICE_NAME_KEY);
+
+	if (ret != 0) {
+		LOG_ERR("Failed to delete device name, error: %d", ret);
+	}
+
+	return ret;
+}
+
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len)
 {
 	const char key[] = DEVICE_TYPE_KEY;

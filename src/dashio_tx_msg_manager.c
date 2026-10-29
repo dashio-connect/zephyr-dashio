@@ -560,26 +560,74 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 }
 #endif
 
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
-void dashio_set_device_name(const char *device_name)
+/* The name is changed on the DCM thread and read by dashio_device_name() from any */
+static struct k_spinlock name_lock;
+
+int dashio_device_name(char *name, size_t size)
 {
-	LOG_INF("Changing name to %s", device_name);
-	int err = dashio_save_device_name(device_name, strlen(device_name));
-	if (err) {
-		return;
-	}
-	snprintk(dashio_device.device_name, sizeof(dashio_device.device_name), "%s", device_name);
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, NULL);
+	k_spinlock_key_t key = k_spin_lock(&name_lock);
+	int len = snprintk(name, size, "%s", dashio_device.device_name);
+
+	k_spin_unlock(&name_lock, key);
+	return len;
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
+static void copy_device_name(const char *name)
+{
+	k_spinlock_key_t key = k_spin_lock(&name_lock);
+
+	strcpy(dashio_device.device_name, name); // Checked to fit
+	k_spin_unlock(&name_lock, key);
+}
+
+/* Tell one connection, or every one (NULL), the device's name */
+static void send_device_name(const dashio_connection_t *to)
+{
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, to);
 
 	if (buf != NULL) {
-		tx_send(buf, make_name_msg(device_name, buf->data, net_buf_tailroom(buf)));
+		tx_send(buf, make_name_msg(dashio_device.device_name, buf->data,
+					   net_buf_tailroom(buf)));
 	}
-	dashio_app_event(DASHIO_APP_EVT_DEVICE_NAME_SET, NULL, 0);
+}
+
+/*
+ * A name from the Dash app, or "?" for the default. A name that's empty, too long or can't be
+ * saved leaves the name as it was, and the sender is told what it is.
+ */
+void dashio_set_device_name(const dashio_connection_t *from, const char *device_name)
+{
+	size_t len = strlen(device_name);
+	int err;
+
+	if (strcmp(device_name, "?") == 0) {
+		err = dashio_delete_device_name();
+		if (!err) {
+			copy_device_name(dashio_device.default_name);
+		}
+	} else if (len == 0 || len >= sizeof(dashio_device.device_name)) {
+		LOG_WRN("Device name must be 1 to %zu bytes, not %zu",
+			sizeof(dashio_device.device_name) - 1, len);
+		err = -EINVAL;
+	} else {
+		err = dashio_save_device_name(device_name, len);
+		if (!err) {
+			copy_device_name(device_name);
+		}
+	}
+	if (err) {
+		send_device_name(from);
+		return;
+	}
+	LOG_INF("Device name now %s", dashio_device.device_name);
+	send_device_name(NULL);
+	dashio_app_event(DASHIO_APP_EVT_DEVICE_NAME_SET, from, 0);
 }
 
 static enum dashio_msg_result name_msg(dashio_rx_msg_t *msg)
 {
-	dashio_set_device_name(msg->control_data.text);
+	dashio_set_device_name(&msg->dashio_from_connection, msg->control_data.text);
 	return DASHIO_MSG_DONE;
 }
 DASHIO_MSG_HANDLER_DEFINE(name, DASHIO_CONTROL_DEVICE_NAME, name_msg);

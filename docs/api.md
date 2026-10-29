@@ -19,7 +19,7 @@ int main(void)
 `dashio_init(device_type, device_name)`:
 
 - `device_type` names the kind of device, the same for every unit of a product (up to 8 characters shown).
-- `device_name` is this unit's name the first time it starts. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead.
+- `device_name` is this unit's default name. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead, until the app sends `?` as the name, which goes back to the default. A `%s` in it is replaced by the device ID, so every unit gets a name of its own: `dashio_init("WeatherStn", "Station %s")` names one `Station 0a1b2c3d66c4`. `dashio_device_name()` gives the current name. A name from the app that's empty or longer than 47 bytes is refused, and the app is sent the current one.
 - It reads the hardware device ID, starts BLE, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
 - It loads the device's settings with Zephyr's settings subsystem (`settings_load()`), so `dashio_init()` must come before anything that reads them.
 
@@ -235,7 +235,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_LTE_ERROR` | LTE can't run, and stays off: no modem the firmware can drive, a module ID that isn't the modem chosen in Kconfig, or a modem whose model (AT+CGMM) isn't its driver's | `value`: `-ENODEV` |
 | `DASHIO_APP_EVT_SERVER_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching through the Dash server, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or the server connection dropped. Not sent with the timeout 0 | `conn`: the server's transport |
 | `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time the device connects to it, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
-| `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device | |
+| `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device, or set it back to the default (`?`) | `conn`: where it came from. Read the name with `dashio_device_name()` |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
 | `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from |

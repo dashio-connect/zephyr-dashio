@@ -250,10 +250,19 @@ bool dashio_init(const char *device_type, const char *device_name)
 	dashio_device.device_id_hash = fnv1a_hash(
 		dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN - 1); // Don't include the null
 
-	/* The name the app has set, or else this one, saved for next time */
+	/* The default name, with "%s" replaced by the device ID */
+	const char *id_at = strstr(device_name, "%s");
+
+	if (id_at == NULL) {
+		snprintk(dashio_device.default_name, DASHIO_MAX_DEVICE_NAME_LEN, "%s", device_name);
+	} else {
+		snprintk(dashio_device.default_name, DASHIO_MAX_DEVICE_NAME_LEN, "%.*s%s%s",
+			 (int)(id_at - device_name), device_name, dashio_device.device_id, id_at + 2);
+	}
+
+	/* The name the app has set, or else the default */
 	if (dashio_load_device_name(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN) <= 0) {
-		snprintk(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN, "%s", device_name);
-		(void)dashio_save_device_name(device_name, strlen(device_name));
+		strcpy(dashio_device.device_name, dashio_device.default_name);
 	}
 	dashio_prov_load();
 	dashio_button_init();
