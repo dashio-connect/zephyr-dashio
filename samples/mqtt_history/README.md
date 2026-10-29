@@ -5,7 +5,8 @@ A temperature (simulated) on a dial and a time graph, which you can see from any
 | File | |
 |---|---|
 | `src/main.c` | Reads the temperature every 30 s, sends it, and stores it; logs the library's events |
-| `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
+| `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it and the LTE builds' |
+| `layouts/` | The LTE builds' layouts: the same controls, offering the app the LTE settings |
 | `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, and `CONFIG_DASHIO_DEBUG_LOG`: each reading is in the app's debug log (the device's menu, Developer, View Log) |
 | `storage.conf` | Adds the storage manager |
 | `lte.conf` | The Dash server over an LTE modem instead of WiFi |
@@ -42,9 +43,9 @@ west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/sa
 west flash
 ```
 
-(MCUboot can't use that board's GPIO expander driver, hence `CONFIG_GPIO_PI4IOE5V6408=n` for it.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above; the WiFi setting the layout offers does nothing in this build. The modem takes a minute or so to register, then connects to the Dash server itself. The LTE APN and network (PLMN) can be set from the app with `CONFIG_DASHIO_APP_SET_LTE` and `PLMN,APN` in the layout's `deviceSetup`; by default the modem chooses.
+(MCUboot can't use that board's GPIO expander driver, hence `CONFIG_GPIO_PI4IOE5V6408=n` for it.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE` and sets `CONFIG_DASHIO_LAYOUT_DIR` to `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
 
-With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_ESP_SPIRAM=y`.
+With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_ESP_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
 
 ## Storing history
 

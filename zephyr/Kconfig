@@ -279,6 +279,16 @@ if DASHIO
 			kept: each line goes to the connections there are at the time. Off,
 			dashio_send_debug_log() does nothing, so calls can stay in.
 
+	config DASHIO_LAYOUT_DIR
+		string "Directory of the config_N.c64 layouts"
+		default ""
+		help
+			Where the layouts are, relative to the application directory, or
+			absolute. Empty: the application directory. For builds of one
+			application that offer the app different settings (each layout's
+			deviceSetup), e.g. a conf file for an LTE build that sets
+			"layouts/lte".
+
 	config DASHIO_CFG_FILE_COLUMN_1
 		bool "Use configuration file config_1.c64 for 1 column devices"
 		default y

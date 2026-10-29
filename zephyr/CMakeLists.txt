@@ -39,11 +39,19 @@ if(CONFIG_DASHIO)
 
     # Generate the table of controls in each Menu and ButtonGroup from the application's layouts,
     # the same config_N.c64 files dashio_tx_msg_manager.c includes
+    set(DASHIO_LAYOUT_DIR ${APPLICATION_SOURCE_DIR})
+    if(NOT CONFIG_DASHIO_LAYOUT_DIR STREQUAL "")
+        get_filename_component(DASHIO_LAYOUT_DIR ${CONFIG_DASHIO_LAYOUT_DIR} ABSOLUTE
+                               BASE_DIR ${APPLICATION_SOURCE_DIR})
+        if(NOT IS_DIRECTORY ${DASHIO_LAYOUT_DIR})
+            message(FATAL_ERROR "CONFIG_DASHIO_LAYOUT_DIR: no directory ${DASHIO_LAYOUT_DIR}")
+        endif()
+    endif()
     set(DASHIO_LAYOUTS)
     set(DASHIO_LAYOUT_REVISIONS)
     foreach(column 1 2 3)
-        if(CONFIG_DASHIO_CFG_FILE_COLUMN_${column} AND EXISTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
-            list(APPEND DASHIO_LAYOUTS ${APPLICATION_SOURCE_DIR}/config_${column}.c64)
+        if(CONFIG_DASHIO_CFG_FILE_COLUMN_${column} AND EXISTS ${DASHIO_LAYOUT_DIR}/config_${column}.c64)
+            list(APPEND DASHIO_LAYOUTS ${DASHIO_LAYOUT_DIR}/config_${column}.c64)
             list(APPEND DASHIO_LAYOUT_REVISIONS
                 --kconfig-revision ${column}=${CONFIG_DASHIO_CFG_COLUMN_${column}_LAYOUT_REVISION})
         endif()
@@ -70,8 +78,10 @@ if(CONFIG_DASHIO)
     # Make sure the generated files are built before the library
     add_dependencies(dashio generate_all_lookups)
 
-    # Always add application src to include path
+    # Always add application src to include path, after the layouts' directory so its
+    # config_N.c64 are the ones included
     target_include_directories(${ZEPHYR_CURRENT_LIBRARY} PRIVATE
+        ${DASHIO_LAYOUT_DIR}
         ${APPLICATION_SOURCE_DIR}
     )
 

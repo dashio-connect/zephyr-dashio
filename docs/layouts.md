@@ -109,7 +109,7 @@ A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename
 
 **Control types and IDs.** The app sends a control's messages using the type and ID in the layout, and your handlers are defined by type and ID, so they must match exactly (`"KNB"` is not `"Knb"`). Control IDs are at most 8 characters.
 
-**The settings the app offers.** The layout's `CFG.deviceSetup` lists the device's connections and the settings the Dash app may change, e.g. `BLE,MQTT,NAME,WIFI,DASH,RST`. The device sends the layout as it is, so turn on the matching options in Kconfig, or remove them from `deviceSetup`. The build warns (`dashio_layout_gen: warning: ...`) where they disagree, both ways: a setting the app offers that the device ignores, and one the device takes that the app never offers.
+**The settings the app offers.** The layout's `CFG.deviceSetup` lists the device's connections and the settings the Dash app may change, e.g. `BLE,MQTT,NAME,WIFI,DASH,RST`. The device sends the layout as it is, so turn on the matching options in Kconfig, or remove them from `deviceSetup`. The build warns (`dashio_layout_gen: warning: ...`) where they disagree, both ways: a setting the app offers that the device ignores, and one the device takes that the app never offers. Builds of one application that offer different settings each need their own layouts: put them in a directory each, and set `CONFIG_DASHIO_LAYOUT_DIR` (relative to the application directory) in each build's conf file, as [samples/mqtt_history](../samples/mqtt_history) does for its LTE builds.
 
 | deviceSetup | Means | Kconfig |
 |---|---|---|
@@ -152,7 +152,7 @@ For both, give each control a value with `dashio_init_*()` and handle changes as
 
 ## Checklist
 
-- [ ] The layout files are in the application directory, and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
+- [ ] The layout files are in the application directory (or `CONFIG_DASHIO_LAYOUT_DIR`), and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
 - [ ] Every control in the layout has the same type and ID in the firmware.
 - [ ] `deviceSetup` matches the Kconfig options, and offers a setting such as `NAME` if you use the provisioning menu.
 - [ ] `cfgRev` went up when the layout changed (or the app keeps showing the old one).
