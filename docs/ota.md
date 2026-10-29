@@ -72,7 +72,7 @@ Copy the file to the phone (AirDrop, or the Files app) and send it to the device
 1. The app asks the device whether it takes the update. The device checks the device type (from `dashio_init()`), the manufacturer and model IDs and the version, and answers with an error if any doesn't match, or the version isn't newer.
 2. The app sends the firmware in chunks. The device checks each chunk's hash, writes it to the update slot and asks for the next; the app shows the progress.
 3. After the last chunk, the device marks the new firmware for MCUboot to test and restarts (`DASHIO_APP_EVT_REBOOTING` with `DASHIO_REBOOT_OTA`).
-4. MCUboot checks the firmware's signature, swaps it in and starts it. The library confirms it when it starts (`dashio_init()`); from then on MCUboot keeps it. If it never gets that far, MCUboot puts the old firmware back at the next restart.
+4. MCUboot checks the firmware's signature, swaps it in and starts it on test. The library confirms it (see below); from then on MCUboot keeps it. Until then, a restart puts the old firmware back.
 
 Writing flash is slow, so while an update downloads the library doesn't send to all connections: a control's `dashio_send_*()` stores its state and returns `-EBUSY`, and it's sent with the next send once the update is over. Replies to the app still go. Your application can follow the update and pause its own work:
 
@@ -81,6 +81,17 @@ Writing flash is slow, so while an update downloads the library doesn't send to 
 | `dashio_ota_in_progress()` | True while an update downloads |
 | `DASHIO_APP_EVT_OTA_STARTED` | One started |
 | `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: `value` is `-ETIMEDOUT` (no chunk for 10 s), `-ECANCELED` (the app cancelled it) or `-EIO` (it failed) |
+
+### Keeping the new firmware
+
+By default the library confirms a new firmware as soon as it starts, in `dashio_init()`. A firmware that hangs or crashes a minute later is kept anyway. A device in the field can wait until the new firmware has proven itself:
+
+| | |
+|---|---|
+| `CONFIG_DASHIO_OTA_CONFIRM_DELAY` | Confirm it once the device has been up this many seconds. A watchdog reset or a crash before then reverts it. Make it longer than the watchdog's timeout and the time the device takes to reach a connection, e.g. 300 |
+| `CONFIG_DASHIO_OTA_CONFIRM_BY_APP` | Never confirm it: the application calls `dashio_ota_confirm()` once its own checks pass, e.g. after it has connected to the Dash server |
+| `dashio_ota_pending()` | True while the running firmware is new and not yet confirmed |
+| `DASHIO_APP_EVT_OTA_CONFIRMED` | A new firmware was confirmed, e.g. to log it |
 
 The update works over any connection the app uses. It's been tested over BLE, with [BLE security](ble_security.md) at S1: 200 chunks of 5 KB, about a megabyte, take 2 to 3 minutes.
 
@@ -94,6 +105,6 @@ The app can also ask the device to fetch an update from the Dash server. That pa
 | The app reports an invalid device at the start | The device type, manufacturer or model ID doesn't match the device's. The file name must be the script's, unchanged |
 | The update times out part way | The device hasn't had a chunk for 10 s. Check the device's log (`CONFIG_DASHIO_DATA_LOG_LEVEL=4` shows each chunk) |
 | The device restarts into the old firmware | MCUboot found the new image invalid, usually because it was signed with a different key from the one MCUboot was built with. MCUboot's log says `Image in the secondary slot is not valid!`, and it erases the image |
-| The new firmware runs, then the old one comes back after a restart | The new firmware didn't confirm itself: it failed before `dashio_init()` |
+| The new firmware runs, then the old one comes back after a restart | The new firmware wasn't confirmed: it failed before `dashio_init()`, or restarted before `CONFIG_DASHIO_OTA_CONFIRM_DELAY` or the application's `dashio_ota_confirm()` |
 
 To see which firmware a device runs, and whether it's confirmed, read the first slot's MCUboot header and trailer: on an ESP32, `esptool read-flash` at the partition's address.

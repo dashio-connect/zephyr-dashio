@@ -68,6 +68,16 @@ bool dashio_ota_in_progress(void)
 	return false;
 }
 
+bool dashio_ota_pending(void)
+{
+	return false;
+}
+
+int dashio_ota_confirm(void)
+{
+	return -ENOTSUP;
+}
+
 int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
 {
 	ARG_UNUSED(data);

@@ -501,6 +501,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
+	DASHIO_APP_EVT_OTA_CONFIRMED,     /**< A new firmware was confirmed: MCUboot keeps it */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
 };
 
@@ -514,6 +515,25 @@ enum dashio_app_event {
  * Dash app still go. The application should pause its own work too.
  */
 bool dashio_ota_in_progress(void);
+
+/**
+ * @brief Whether the running firmware is a new one MCUboot hasn't been told to keep.
+ *
+ * Until it's confirmed, the next restart puts the old firmware back. The library confirms it in
+ * dashio_init(), or CONFIG_DASHIO_OTA_CONFIRM_DELAY seconds after boot, or leaves it to
+ * dashio_ota_confirm() with CONFIG_DASHIO_OTA_CONFIRM_BY_APP.
+ */
+bool dashio_ota_pending(void);
+
+/**
+ * @brief Keep the running firmware, e.g. once the application's checks pass.
+ *
+ * Publishes DASHIO_APP_EVT_OTA_CONFIRMED when it confirms a new firmware.
+ *
+ * @return 0 (also when there's nothing to confirm), -EIO if MCUboot's flag couldn't be written,
+ *         or -ENOTSUP without CONFIG_DASHIO_DATA_OTA
+ */
+int dashio_ota_confirm(void);
 
 /** Why the device is about to reboot, in DASHIO_APP_EVT_REBOOTING's value */
 enum dashio_reboot_reason {

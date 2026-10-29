@@ -115,6 +115,36 @@ ota_result_t ota_flash_init(void)
 	return OTA_SUCCESS;
 }
 
+bool dashio_ota_pending(void)
+{
+	return initialized && ota_mcuboot_is_pending();
+}
+
+/* Keep the running firmware: MCUboot no longer reverts it at the next restart */
+int dashio_ota_confirm(void)
+{
+	if (!dashio_ota_pending()) {
+		return 0;
+	}
+	if (ota_mcuboot_confirm_image() != OTA_SUCCESS) {
+		return -EIO;
+	}
+	LOG_INF("New firmware confirmed");
+	dashio_app_event(DASHIO_APP_EVT_OTA_CONFIRMED, NULL, 0);
+	return 0;
+}
+
+#if CONFIG_DASHIO_OTA_CONFIRM_DELAY > 0
+static void confirm_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (dashio_ota_confirm() != 0) {
+		LOG_ERR("New firmware not confirmed: it's reverted at the next restart");
+	}
+}
+static K_WORK_DELAYABLE_DEFINE(confirm_work, confirm_handler);
+#endif
+
 /**
  * @brief Check and confirm MCUboot image status on boot
  * Should be called early in main() or during system init
@@ -131,24 +161,18 @@ void ota_check_and_confirm_boot(void)
     // Check if this is a pending/test boot (not yet confirmed)
     if (ota_mcuboot_is_pending()) {
         LOG_WRN("Booted into TEST mode - firmware not yet confirmed");
+        if (IS_ENABLED(CONFIG_DASHIO_OTA_CONFIRM_BY_APP)) {
+            LOG_WRN("The application confirms it (dashio_ota_confirm())");
+        } else if (CONFIG_DASHIO_OTA_CONFIRM_DELAY > 0) {
+#if CONFIG_DASHIO_OTA_CONFIRM_DELAY > 0
+            /* Counted from boot, as MCUboot's test is */
+            int64_t wait_ms = (int64_t)CONFIG_DASHIO_OTA_CONFIRM_DELAY * 1000 - k_uptime_get();
 
-        // Add your validation checks here if needed
-        // For example: check critical subsystems, connectivity, etc.
-        bool firmware_is_good = true;  // Replace with actual checks
-
-        if (firmware_is_good) {
-            LOG_DBG("Firmware validation passed, confirming image...");
-            result = ota_mcuboot_confirm_image();
-
-            if (result == OTA_SUCCESS) {
-                LOG_DBG("Firmware confirmed successfully");
-            } else {
-                LOG_ERR("Failed to confirm firmware: %d", result);
-            }
-        } else {
-            LOG_ERR("Firmware validation failed - will revert on next boot");
-            // Optionally trigger immediate reboot to revert faster
-            // sys_reboot(SYS_REBOOT_WARM);
+            LOG_WRN("Confirmed after %d s up", CONFIG_DASHIO_OTA_CONFIRM_DELAY);
+            k_work_schedule(&confirm_work, K_MSEC(MAX(wait_ms, 0)));
+#endif
+        } else if (dashio_ota_confirm() != 0) {
+            LOG_ERR("New firmware not confirmed: it's reverted at the next restart");
         }
     } else if (ota_mcuboot_is_confirmed()) {
         LOG_DBG("Running confirmed firmware");

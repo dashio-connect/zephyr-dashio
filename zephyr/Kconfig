@@ -378,6 +378,24 @@ if DASHIO
 			help
 				A model id uniquely identifies this hardware for firmware updates.
 
+		config DASHIO_OTA_CONFIRM_DELAY
+			int "Seconds a new firmware runs before it's kept"
+			default 0
+			help
+				MCUboot starts a new firmware on test: unless it's confirmed, the
+				next restart puts the old one back. The library confirms it once
+				the device has been up this long, so a firmware that hangs (a
+				watchdog reset) or crashes sooner is reverted. 0 confirms it at
+				dashio_init(). Make it longer than the watchdog's timeout and the
+				time the device takes to reach a connection.
+
+		config DASHIO_OTA_CONFIRM_BY_APP
+			bool "The application decides when a new firmware is kept"
+			help
+				The library never confirms a new firmware: the application calls
+				dashio_ota_confirm() once its own checks pass, and
+				CONFIG_DASHIO_OTA_CONFIRM_DELAY isn't used.
+
 	endif
 
 	config DASHIO_OTA_CHUNK_SIZE
