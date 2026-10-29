@@ -839,6 +839,18 @@ if DASHIO
 			int "Stack size for the EG800G thread"
 			default 8192
 
+		config DASHIO_EG800G_LTE_BAND_MASK
+			string "EG800G LTE band mask to set at start-up"
+			default ""
+			depends on DASHIO_MODEM_EG800G_SUPPORT
+			help
+				A hex LTE band mask, sent as AT+QCFG="band",0,<mask> at every
+				start, e.g. 0x8000000 for B28 only, then read back. Empty leaves
+				the module's setting alone. For band tests: the module keeps the
+				mask in its own non-volatile memory, through power cycles, so set
+				it back to the factory default (0x80800d5: B1/3/5/7/8/20/28)
+				afterwards.
+
 		choice DASHIO_GNSS_MODE
 			prompt "GNSS mode, unless the app sets it"
 			default DASHIO_GNSS_MODE_OFF
