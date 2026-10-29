@@ -14,6 +14,7 @@
 #include <dashio_connection_manager.h>
 #include "dashio_layout.h" // Generated from the application's config_N.c64 layouts
 #include <dashio_rx_msg_parser.h>
+#include <dashio_version.h>
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/iterable_sections.h>
@@ -229,6 +230,8 @@ bool dashio_init(const char *device_type, const char *device_name)
 {
 	bool ok = true;
 	int err;
+
+	LOG_INF("zephyr-dashio " DASHIO_VERSION_STRING);
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	dashio_ota_init();

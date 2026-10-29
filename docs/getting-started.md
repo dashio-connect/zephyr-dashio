@@ -23,6 +23,8 @@ manifest:
       path: modules/lib/dashio
 ```
 
+`main` is the latest; a release tag such as `v0.9.0` stays put ([CHANGELOG.md](../CHANGELOG.md)).
+
 Then run `west update`. To check it works, build a sample:
 
 ```sh

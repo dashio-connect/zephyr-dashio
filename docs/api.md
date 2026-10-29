@@ -23,6 +23,10 @@ int main(void)
 - It reads the hardware device ID, starts BLE, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
 - It loads the device's settings with Zephyr's settings subsystem (`settings_load()`), so `dashio_init()` must come before anything that reads them.
 
+### The library's version
+
+`dashio_version.h` has the library's version, from its `VERSION` file: `DASHIO_VERSION_STRING` (`"0.9.0"`), and `DASHIO_VERSION_NUMBER` to compare (`#if DASHIO_VERSION_NUMBER >= 0x000900`). `dashio_init()` logs it (`CONFIG_DASHIO_LOG_LEVEL` 3). [CHANGELOG.md](../CHANGELOG.md) lists what each release changed.
+
 ### Your own settings
 
 An application can keep its own settings beside the library's, with a static handler under a name of its own. `dashio_init()` loads them with the library's, so they're valid once it returns, and a factory reset erases them with everything else:

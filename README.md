@@ -38,6 +38,8 @@ manifest:
       path: modules/lib/dashio
 ```
 
+`main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.9.0`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
+
 then `west update`.
 
 ## Quick start

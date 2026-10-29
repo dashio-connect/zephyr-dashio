@@ -1,0 +1,22 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Generated from zephyr-dashio's VERSION file by zephyr/CMakeLists.txt: don't edit.
+ */
+
+#ifndef DASHIO_VERSION_H
+#define DASHIO_VERSION_H
+
+#define DASHIO_VERSION_MAJOR @DASHIO_VERSION_MAJOR@
+#define DASHIO_VERSION_MINOR @DASHIO_VERSION_MINOR@
+#define DASHIO_PATCHLEVEL    @DASHIO_PATCHLEVEL@
+
+/* (major << 16) | (minor << 8) | patch level, e.g. #if DASHIO_VERSION_NUMBER >= 0x000900 */
+#define DASHIO_VERSION_NUMBER @DASHIO_VERSION_NUMBER@
+
+/* "major.minor.patch", with "-<extra>" for a pre-release */
+#define DASHIO_VERSION_STRING "@DASHIO_VERSION_STRING@"
+
+#endif /* DASHIO_VERSION_H */

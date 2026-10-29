@@ -20,6 +20,28 @@ if(CONFIG_DASHIO)
     # Include directories
     zephyr_library_include_directories(../include)
 
+    # The library's version, from ../VERSION, as dashio_version.h
+    set(DASHIO_VERSION_FILE ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DASHIO_VERSION_FILE})
+    file(STRINGS ${DASHIO_VERSION_FILE} dashio_version_lines)
+    foreach(field VERSION_MAJOR VERSION_MINOR PATCHLEVEL EXTRAVERSION)
+        set(DASHIO_${field} "")
+        foreach(line ${dashio_version_lines})
+            if(line MATCHES "^${field}[ \t]*=[ \t]*(.*)$")
+                string(STRIP "${CMAKE_MATCH_1}" DASHIO_${field})
+            endif()
+        endforeach()
+    endforeach()
+    set(DASHIO_VERSION_STRING "${DASHIO_VERSION_MAJOR}.${DASHIO_VERSION_MINOR}.${DASHIO_PATCHLEVEL}")
+    if(NOT DASHIO_EXTRAVERSION STREQUAL "")
+        string(APPEND DASHIO_VERSION_STRING "-${DASHIO_EXTRAVERSION}")
+    endif()
+    math(EXPR DASHIO_VERSION_NUMBER
+         "(${DASHIO_VERSION_MAJOR} << 16) | (${DASHIO_VERSION_MINOR} << 8) | ${DASHIO_PATCHLEVEL}"
+         OUTPUT_FORMAT HEXADECIMAL)
+    configure_file(dashio_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/include/dashio_version.h)
+    zephyr_include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
+
     # Find gperf executable
     find_program(GPERF_EXECUTABLE gperf)
     if(NOT GPERF_EXECUTABLE)
