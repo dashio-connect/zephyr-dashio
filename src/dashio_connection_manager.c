@@ -502,6 +502,15 @@ int dashio_lte_enable(bool enable)
 #endif
 }
 
+int dashio_lte_retry_now(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	return dashio_lte_retry();
+#else
+	return -ENOTSUP;
+#endif
+}
+
 int dashio_wifi_enable(bool enable)
 {
 #if IS_ENABLED(CONFIG_DASHIO_WIFI)

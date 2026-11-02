@@ -613,6 +613,18 @@ int dashio_mqtt_enable(bool enable);
 int dashio_lte_enable(bool enable);
 
 /**
+ * @brief Try LTE again now, after the network refused the SIM, subscription, APN or PLMN.
+ *
+ * After such a refusal the modem powers down (DASHIO_APP_EVT_LTE_POWERED_DOWN with -EACCES) and
+ * waits about a day before trying again; a new APN or PLMN from the Dash app ends the wait. This
+ * ends it too, e.g. from an installer's button once the SIM is sorted, and starts the modem if
+ * LTE is on (dashio_lte_enable()).
+ *
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_LTE
+ */
+int dashio_lte_retry_now(void);
+
+/**
  * @brief Turn WiFi on or off.
  *
  * Off disconnects and stops reconnecting; on connects with the credentials the Dash app stored,

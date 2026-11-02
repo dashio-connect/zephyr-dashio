@@ -499,6 +499,17 @@ int dashio_lte_set_enabled(bool enable)
 	return 0;
 }
 
+int dashio_lte_retry(void)
+{
+	dashio_modem_retry_reject_now();
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (lte_wanted && lte_initialized && !lte_running) {
+		lte_start();
+	}
+	k_mutex_unlock(&lte_lock);
+	return 0;
+}
+
 int dashio_lte_set_login(const char *user, const char *pass)
 {
 	k_mutex_lock(&lte_lock, K_FOREVER);

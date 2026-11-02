@@ -24,6 +24,9 @@ bool lte_conn_init(const char *username, const char *password);
 /* Turn LTE on or off: off says OFFLINE, disconnects and powers the modem down */
 int dashio_lte_set_enabled(bool enable);
 
+/* End a hold after a permanent reject, and start the modem now if LTE is on */
+int dashio_lte_retry(void);
+
 /* Use a new Dash login: the modem restarts with it */
 int dashio_lte_set_login(const char *username, const char *password);
 

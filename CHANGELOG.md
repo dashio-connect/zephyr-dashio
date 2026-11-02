@@ -4,7 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- WiFi: after a wrong password, retries back off to an hour rather than 5 min; new credentials from the app are still tried at once. (#15)
+- `dashio_lte_retry_now()`: end the hold after the network refused the SIM, subscription, APN or PLMN, and start the modem now. (#8, part)
 
 ## 0.10.0 (2026-11-03)
 

@@ -46,9 +46,15 @@ static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_e
 static struct net_mgmt_event_callback l4_callback;
 
 #ifdef CONFIG_DASHIO_WIFI
-/* WiFi reconnects with the stored credentials when it drops or fails to connect, backing off */
-#define WIFI_RETRY_MIN_S     5
-#define WIFI_RETRY_MAX_S     300
+/*
+ * WiFi reconnects with the stored credentials when it drops or fails to connect, backing off: to
+ * 5 min, or after a wrong password to an hour, as only new credentials (which start it again) or
+ * the access point's password changing back can fix it. Still retried: a 4-way handshake that
+ * times out on lost frames is also reported as a wrong password.
+ */
+#define WIFI_RETRY_MIN_S            5
+#define WIFI_RETRY_MAX_S            300
+#define WIFI_RETRY_WRONG_PASSWORD_S 3600
 #define DASH_WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
 static struct net_mgmt_event_callback wifi_callback;
@@ -58,17 +64,20 @@ static uint32_t wifi_retry_s = WIFI_RETRY_MIN_S;
 static bool wifi_connecting; // Our own disconnect before connecting isn't a dropped connection
 static bool wifi_enabled = true; // dashio_wifi_enable()
 
-static void wifi_schedule_retry(void)
+static void wifi_schedule_retry(bool wrong_password)
 {
+	uint32_t max_s = wrong_password ? WIFI_RETRY_WRONG_PASSWORD_S : WIFI_RETRY_MAX_S;
+
 	if (!wifi_enabled) {
 		return;
 	}
+	wifi_retry_s = MIN(wifi_retry_s, max_s);
 	LOG_INF("WiFi retry in %u s", wifi_retry_s);
 	/* On the DCM's queue: reading the stored login (PSA secure storage decrypts it) overflowed
 	 * the system work queue's 1 KB stack, into main's
 	 */
 	k_work_reschedule_for_queue(&dashio_dcm_work_q, &wifi_retry_work, K_SECONDS(wifi_retry_s));
-	wifi_retry_s = MIN(wifi_retry_s * 2, WIFI_RETRY_MAX_S);
+	wifi_retry_s = MIN(wifi_retry_s * 2, max_s);
 }
 
 static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
@@ -86,11 +95,11 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 		} else {
 			LOG_WRN("WiFi connection failed: %d", result);
 			dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, result);
-			wifi_schedule_retry();
+			wifi_schedule_retry(result == WIFI_STATUS_CONN_WRONG_PASSWORD);
 		}
 	} else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT && !wifi_connecting) {
 		LOG_WRN("WiFi disconnected: %d", result);
-		wifi_schedule_retry();
+		wifi_schedule_retry(false);
 	}
 }
 
@@ -133,7 +142,7 @@ int dashio_wifi_start(void)
 		/* Refused before trying the network (e.g. a password under 8 characters): no result */
 		LOG_WRN("WiFi connect request failed: %d", err);
 		dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, err);
-		wifi_schedule_retry();
+		wifi_schedule_retry(false);
 	}
 	return err;
 }
