@@ -60,47 +60,94 @@ bool dashio_dsm_start(void)
 	return true;
 }
 
-/* How long the Dash server has to answer the SDU REQUEST before the upload counts as ended */
-#define SDU_REQUEST_TIMEOUT K_SECONDS(30)
+/*
+ * An upload runs from the Dash server connecting until DASHIO_APP_EVT_STORE_UPLOAD_ENDED: the server
+ * has this long for each step (CLK, then the SDU REQUEST's reply) before it counts as ended.
+ */
+#define UPLOAD_STEP_TIMEOUT K_SECONDS(30)
 
-static dashio_connection_t request_conn;
+static atomic_t uploading;
+static dashio_connection_t upload_conn;
+static bool waiting_clock; // Else waiting for the reply to the SDU REQUEST
 
-/* The server didn't answer the SDU REQUEST, so no upload started: say it ended */
-static void request_timeout(struct k_work *work)
+bool dashio_store_uploading(void)
+{
+	return atomic_get(&uploading);
+}
+
+void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err)
+{
+	LOG_INF("Upload to the Dash server ended: %d", err);
+	atomic_clear(&uploading); // Before the event, so a listener already sees it
+	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, conn, err);
+}
+
+/* The server didn't set the clock, or didn't answer the SDU REQUEST: no upload started */
+static void upload_timeout(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	LOG_WRN("No reply to the SDU REQUEST");
-	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &request_conn, -ETIMEDOUT);
+	LOG_WRN("No %s from the Dash server", waiting_clock ? "clock" : "reply to the SDU REQUEST");
+	dashio_dsm_upload_ended(&upload_conn, -ETIMEDOUT);
 }
-static K_WORK_DELAYABLE_DEFINE(request_timeout_work, request_timeout);
+static K_WORK_DELAYABLE_DEFINE(upload_timeout_work, upload_timeout);
+
+static void upload_wait(const dashio_connection_t *conn, bool for_clock)
+{
+	upload_conn = *conn;
+	waiting_clock = for_clock;
+	atomic_set(&uploading, 1);
+	k_work_reschedule_for_queue(&dashio_dcm_work_q, &upload_timeout_work, UPLOAD_STEP_TIMEOUT);
+}
 
 /*
- * The Dash server has set the clock (its reply to the CLK the device sends when MQTT connects): ask
- * it which stored values it wants. A clock set by anything else needs no upload. Every request
- * ends with DASHIO_APP_EVT_STORE_UPLOAD_ENDED, also one that isn't sent or answered.
+ * Each connection to the Dash server is an upload. The server sets the clock (its reply to the CLK
+ * the device sends on connecting); then the device asks it which stored values it wants. Each
+ * ends with DASHIO_APP_EVT_STORE_UPLOAD_ENDED: here when there's nothing to upload, the server
+ * doesn't answer or the connection drops while waiting, else when the storage manager's session
+ * ends. A clock set by anything else needs no upload.
  */
 static void dsm_event(const struct dashio_app_event_msg *evt)
 {
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
 	int len;
 
-	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || !dashio_conn_is_dash_server(&evt->conn)) {
+	if (!dashio_conn_is_dash_server(&evt->conn)) {
 		return;
 	}
-	if (!stores_controls) {
-		dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &evt->conn, 0);
-		return;
+	switch (evt->event) {
+	case DASHIO_APP_EVT_MQTT_CONNECTED:
+	case DASHIO_APP_EVT_LTE_CONNECTED:
+		if (stores_controls) {
+			upload_wait(&evt->conn, true);
+		} else {
+			dashio_dsm_upload_ended(&evt->conn, 0);
+		}
+		break;
+	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
+	case DASHIO_APP_EVT_LTE_DISCONNECTED:
+		/* Still waiting for CLK or the reply; a running session ends by itself (no ACKs) */
+		if (k_work_delayable_is_pending(&upload_timeout_work)) {
+			(void)k_work_cancel_delayable(&upload_timeout_work);
+			dashio_dsm_upload_ended(&evt->conn, -ENOTCONN);
+		}
+		break;
+	case DASHIO_APP_EVT_CLOCK_SET:
+		if (!stores_controls) {
+			break;
+		}
+		len = dsm_build_timestamp_request(request, sizeof(request));
+		if (len <= 0) {
+			LOG_ERR("SDU REQUEST not built: %d", len);
+			(void)k_work_cancel_delayable(&upload_timeout_work);
+			dashio_dsm_upload_ended(&evt->conn, len < 0 ? len : -EIO);
+			break;
+		}
+		(void)dashio_send_announce(request);
+		upload_wait(&evt->conn, false);
+		break;
+	default:
+		break;
 	}
-	len = dsm_build_timestamp_request(request, sizeof(request));
-	if (len <= 0) {
-		LOG_ERR("SDU REQUEST not built: %d", len);
-		dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &evt->conn,
-				 len < 0 ? len : -EIO);
-		return;
-	}
-	request_conn = evt->conn;
-	(void)dashio_send_announce(request);
-	k_work_reschedule_for_queue(&dashio_dcm_work_q, &request_timeout_work, SDU_REQUEST_TIMEOUT);
 }
 DASHIO_EVENT_HANDLER_DEFINE(dsm, 5, dsm_event);
 
@@ -110,7 +157,7 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 {
 	switch (data_message_type) {
 	case DASHIO_DATA_MSG_REQUEST:
-		(void)k_work_cancel_delayable(&request_timeout_work);
+		(void)k_work_cancel_delayable(&upload_timeout_work); // The storage manager ends it
 		return (json_str != NULL) ? ddm_data_sdu_request_handler(json_str, dash_connection)
 					  : DASHIO_DATA_MESSAGE_ERROR;
 	case DASHIO_DATA_MSG_ACK:

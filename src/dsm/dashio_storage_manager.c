@@ -158,7 +158,7 @@ static bool clock_behind_reported;
 /* Every path that ends an SDU session, or a request that never started one, tells the application */
 static void sdu_session_ended(int err)
 {
-	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &sdu_session.connection, err);
+	dashio_dsm_upload_ended(&sdu_session.connection, err);
 }
 
 static void dsm_sdu_send_current_packet(void);
@@ -2043,7 +2043,7 @@ static void dsm_sdu_send_current_packet(void)
 void dsm_sdu_session_start(dashio_connection_t *connection)
 {
 	if (sdu_session.state != SDU_SESSION_IDLE) {
-		/* The running session publishes DASHIO_APP_EVT_STORE_UPLOAD_ENDED when it ends */
+		/* The running session ends the upload (dashio_dsm_upload_ended()) */
 		LOG_ERR("SDU session already in progress");
 		return;
 	}

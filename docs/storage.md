@@ -78,12 +78,49 @@ The `dashio_store_*()` functions return false if the value wasn't stored, most o
 
 1. When MQTT connects, the device tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a restart, nothing is stored until something sets it again: the Dash server when the device reconnects, the Dash app, your application (`dashio_clock_set()`), or at startup a battery-backed RTC (`CONFIG_DASHIO_RTC`). See [api.md](api.md#the-clock).
-3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored. Each upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send.
+3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored. Each connection's upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
 4. The Dash app gets the history from the server.
 
 If the connection drops, values are still stored, and the device uploads what the server is missing when it reconnects.
 
 Two events say when values don't make it: `DASHIO_APP_EVT_STORE_DATA_LOST` when the flash filled up and values the server hadn't got were overwritten, and `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` when values are refused because the clock is earlier than the newest one stored.
+
+## A connection that's only on now and then
+
+A device on a battery may turn its connection to the Dash server on only now and then, e.g. LTE once an hour, store values meanwhile, and turn it off again once the server has them. The upload's end says when:
+
+- Every connection to the Dash server gives one `DASHIO_APP_EVT_STORE_UPLOAD_ENDED`: when the server has everything, when there was nothing to send, or when it gave up (the server didn't answer within 30 s, or the connection dropped). So waiting for it never waits for ever.
+- `dashio_store_uploading()` is true from connecting until then.
+- Give the connection a limit of your own too, for when it never connects: no network, or the modem can't register.
+
+```c
+#define UPLOAD_EVERY K_HOURS(1)
+#define CONNECT_LIMIT K_MINUTES(5)  /* If it never connects */
+
+static K_SEM_DEFINE(upload_ended, 0, 1);
+
+static void events(const struct zbus_channel *chan)
+{
+	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
+
+	if (evt->event == DASHIO_APP_EVT_STORE_UPLOAD_ENDED) {
+		k_sem_give(&upload_ended);
+	}
+}
+ZBUS_LISTENER_DEFINE(upload_listener, events);
+ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, upload_listener, 0);
+
+/* In your own thread, e.g. main() after dashio_init() */
+for (;;) {
+	k_sem_reset(&upload_ended);
+	(void)dashio_lte_enable(true);
+	(void)k_sem_take(&upload_ended, CONNECT_LIMIT);
+	(void)dashio_lte_enable(false);  /* Says OFFLINE and powers the modem down */
+	k_sleep(UPLOAD_EVERY);
+}
+```
+
+Build with `CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE`, or turn the default connection off first. `value` is 0 when the server has everything; on an error the values stay stored, and the next connection uploads them. While a Dash app watches through the server you may want to leave the connection on (`dashio_server_app_active()`).
 
 ## Sizing and cost
 

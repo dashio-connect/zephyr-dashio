@@ -4,7 +4,9 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` follows every connection to the Dash server: also when the server never sets the clock (`-ETIMEDOUT`) or the connection drops before the upload starts (`-ENOTCONN`). Before, a server that didn't answer CLK gave no event. (#7)
+- `dashio_store_uploading()`: whether the upload is under way. (#7)
+- `docs/storage.md`: a connection that's only on now and then, turned off when the upload ends. (#7)
 
 ## 0.9.0 (2026-11-03)
 

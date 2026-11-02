@@ -610,6 +610,8 @@ bool dashio_dsm_start(void);
 dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_type,
 						const char *json_str,
 						dashio_connection_t *dash_connection);
+/* The upload to the Dash server is over: dashio_store_uploading() false, then the event */
+void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err);
 #endif
 
 /* The app has set a control: send its state next time even if it hasn't changed, to set it right */

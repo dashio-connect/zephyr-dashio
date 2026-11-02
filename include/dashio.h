@@ -509,8 +509,8 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
 	DASHIO_APP_EVT_OTA_CONFIRMED,     /**< A new firmware was confirmed: MCUboot keeps it */
-	DASHIO_APP_EVT_STORE_UPLOAD_ENDED, /**< The storage manager's upload to the Dash server ended;
-					    *   value: 0, or a negative error */
+	DASHIO_APP_EVT_STORE_UPLOAD_ENDED, /**< The upload of stored values ended, one per connection
+					    *   to the Dash server; value: 0, or a negative error */
 	DASHIO_APP_EVT_STORE_DATA_LOST,   /**< Stored values not yet uploaded were overwritten;
 					    *   value: the first one's UTC seconds */
 	DASHIO_APP_EVT_STORE_CLOCK_BEHIND, /**< Values are refused: the clock is before the newest
@@ -1700,6 +1700,15 @@ bool dashio_store_time_graph_array(const char *control_id, const char *line_id,
  */
 bool dashio_store_event_log(const char *control_id, const char *color, char **lines,
 			    size_t num_lines);
+
+/**
+ * @brief Whether the upload of stored values to the Dash server is under way.
+ *
+ * True from connecting to the Dash server (with anything stored) until
+ * DASHIO_APP_EVT_STORE_UPLOAD_ENDED, and already false when that event is published. With a
+ * connection that's only on now and then, turn it off once this is false.
+ */
+bool dashio_store_uploading(void);
 #endif
 
 #ifdef __cplusplus
