@@ -175,6 +175,7 @@ dashio_send_debug_log(DASHIO_COLOR_RED, "Sensor read failed: %d", err);
 - Tabs and newlines become spaces, and a line longer than fits in `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` is cut short.
 - Like a send, it can wait up to 500 ms for a buffer, so don't call it from an interrupt or a zbus listener.
 - Without `CONFIG_DASHIO_DEBUG_LOG` it does nothing, so the calls can stay in a release build. The samples turn it on.
+- `CONFIG_DASHIO_DEBUG_EVENTS` also sends each of the library's [events](#events) to it: the event's name, its value if it has one, and the connection, e.g. `LTE disconnected -100 (LTE)` or `Server login refused 4 (MQTT)`, errors in red. A quick way to see from the phone why a device in the field isn't connecting.
 
 ## Reset and factory reset
 
@@ -211,6 +212,7 @@ With both `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_LTE`, only one Dash server con
 To ask about the current state:
 
 - `dashio_network_up()`: the device has a usable IP connection.
+- `dashio_wifi_configured()`: WiFi credentials are stored (set from the Dash app), e.g. to show that the device needs setting up. `dashio_wifi_rssi(&dbm)`: the WiFi signal strength; `-ENOTCONN` while not connected.
 - `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE.
 - `dashio_server_app_active()`: a Dash app is watching the device through the Dash server (see below).
 
@@ -247,12 +249,14 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_BLE_AUTHENTICATED` | It completes the BLE security handshake (`CONFIG_DASHIO_BLE_SECURITY`) | The BLE connection |
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
+| `DASHIO_APP_EVT_WIFI_CONNECT_FAILED` | A WiFi connection attempt failed. Each attempt; the device retries 5 s later, doubling to every 5 min. A wrong password or a misspelt network name from the Dash app shows here | `value`: Zephyr's `enum wifi_conn_status`: `WIFI_STATUS_CONN_WRONG_PASSWORD`, `_AP_NOT_FOUND`, `_TIMEOUT`, `_FAIL` (as the WiFi driver reports it), or a negative error when the WiFi stack refused the request before trying, e.g. a password shorter than 8 characters |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over WiFi comes up or goes down. The library reconnects by itself | |
-| `DASHIO_APP_EVT_LTE_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over LTE comes up or goes down. The modem reconnects by itself | |
+| `DASHIO_APP_EVT_LTE_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over LTE comes up or goes down. The modem reconnects by itself | `_DISCONNECTED`'s `value`: 0 when the modem powered down (`LTE_POWERED_DOWN` says why), `-ENETDOWN` when the mobile network went, `-ECONNRESET` when the link to the server did |
 | `DASHIO_APP_EVT_LTE_REGISTERED` / `_REGISTRATION_LOST` | The modem registers on the mobile network, or loses it (not when it powers down: `LTE_POWERED_DOWN`) | `value`: the signal strength (RSSI) in dBm when registering, 0 if not known yet |
-| `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, or new settings (it starts again with them) | `value`: 0, or a negative error |
+| `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, new settings (it starts again with them), or the network refused the SIM, subscription, APN or network (PLMN) for good. After that it stays off for about a day, or until the app sets a new APN or PLMN; the reason is in the reply to STATUS | `value`: 0, `-EACCES` for that refusal, or another negative error |
 | `DASHIO_APP_EVT_LTE_ERROR` | LTE can't run, and stays off: no modem the firmware can drive, a module ID that isn't the modem chosen in Kconfig, or a modem whose model (AT+CGMM) isn't its driver's | `value`: `-ENODEV` |
 | `DASHIO_APP_EVT_SERVER_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching through the Dash server, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or the server connection dropped. Not sent with the timeout 0 | `conn`: the server's transport |
+| `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` | The Dash server refused the device's login, over WiFi or LTE, for a reason only new settings fix: usually a wrong Dash username or password. Each time; the retries back off (to 5 min over WiFi, an hour over LTE) until new credentials come | `conn`: the server's transport; `value`: the MQTT CONNACK return code (4 bad username or password, 5 not authorised, 1 or 2), 0 when the modem doesn't give one |
 | `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time the device connects to it, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device, or set it back to the default (`?`) | `conn`: where it came from. Read the name with `dashio_device_name()` |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
@@ -262,6 +266,9 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_OTA_STARTED` | A firmware update started downloading | The connection it came from |
 | `DASHIO_APP_EVT_OTA_CONFIRMED` | A new firmware was confirmed, so MCUboot keeps it: at `dashio_init()`, after `CONFIG_DASHIO_OTA_CONFIRM_DELAY`, or by `dashio_ota_confirm()` ([ota.md](ota.md#keeping-the-new-firmware)) | |
 | `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: no chunk for 10 s, the app cancelled it, or it failed. While one downloads (`dashio_ota_in_progress()`), nothing is sent to all connections, as writing flash is slow: pause your own work too | `value`: `-ETIMEDOUT`, `-ECANCELED` or `-EIO` |
+| `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` | The storage manager's upload to the Dash server ended ([storage.md](storage.md)): everything the server asked for was sent and acknowledged, there was nothing to send, or it gave up. One follows each time the server sets the clock on connecting, even when the device stores nothing or the server doesn't answer within 30 s, e.g. to turn an intermittent LTE connection off once the server is up to date. (A reply after the 30 s still starts an upload, which ends with another.) | `conn`: the server's transport; `value`: 0, or `-ETIMEDOUT` (no reply to the request, or no ACK after a retry), `-EIO` (NACK after a retry), `-EINVAL` (a request it couldn't read), `-EMSGSIZE` (the control info doesn't fit a message) or `-EPROTO` (a NACK with no upload running) |
+| `DASHIO_APP_EVT_STORE_DATA_LOST` | The storage manager's flash was full, and values the Dash server hadn't got yet were overwritten: the history has a gap. Once, until an upload completes | `value`: the first lost value's time, UTC seconds |
+| `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` | Stored values are being refused because the clock is earlier than the newest one stored, e.g. set wrong or reset. They're refused until the clock passes it. Once, until a value is stored | `value`: the newest stored value's time, UTC seconds |
 | `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST` or `DASHIO_REBOOT_OTA` |
 
 To follow them, add an observer to the channel. A listener is the simplest:

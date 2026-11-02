@@ -834,6 +834,7 @@ uint64_t hex_string_to_uint64(char *hex_str);
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
 int dashio_store_wifi_credentials(const char *ssid, const char *password);
 int dashio_load_wifi_credentials(char *ssid_buf, size_t ssid_size, char *pwd_buf, size_t pwd_size);
+bool dashio_wifi_credentials_stored(void);
 #endif
 
 #ifdef CONFIG_DASHIO_APP_SET_DASH_LOGIN

@@ -36,7 +36,7 @@ The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layo
 
 The library logs nothing by default. Each part has a level, from 0 (off) to 4 (debug): `CONFIG_DASHIO_LOG_LEVEL` (the core), `_BLE_LOG_LEVEL`, `_NETWORK_LOG_LEVEL`, `_TCP_LOG_LEVEL`, `_MQTT_LOG_LEVEL`, `_DATA_LOG_LEVEL` (OTA and layouts) and `_RX_MSG_PARSER_LOG_LEVEL`. Level 2 shows warnings, which is a good setting to ship with; 3 shows connections and what the device is doing.
 
-The application's own lines can also go to the Dash app's debug log, with `CONFIG_DASHIO_DEBUG_LOG` and `dashio_send_debug_log()`: see [api.md](api.md#the-dash-apps-debug-log).
+The application's own lines can also go to the Dash app's debug log, with `CONFIG_DASHIO_DEBUG_LOG` and `dashio_send_debug_log()`: see [api.md](api.md#the-dash-apps-debug-log). `CONFIG_DASHIO_DEBUG_EVENTS` sends the library's events there too.
 
 ## Sizing
 

@@ -110,12 +110,12 @@ static void mqtt_set_connected(bool connected)
 	mqtt_connected = connected;
 }
 
-static void send_mqtt_event(enum dashio_app_event event)
+static void send_mqtt_event(enum dashio_app_event event, int64_t value)
 {
 	dashio_connection_t conn;
 
 	dashio_conn_mqtt_init(&conn, DASHIO_MQTT_MSG_NONE);
-	dashio_app_event(event, &conn, 0);
+	dashio_app_event(event, &conn, value);
 }
 
 /* MQTT event handler */
@@ -138,13 +138,16 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 		} else {
 			LOG_ERR("MQTT connection refused: %d", evt->result);
 			mqtt_session_over = true;
+			if (evt->result != MQTT_SERVER_UNAVAILABLE) { // Only new settings fix the others
+				send_mqtt_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, evt->result);
+			}
 		}
 		break;
 
 	case MQTT_EVT_DISCONNECT:
 		LOG_DBG("MQTT client disconnected: %d", evt->result);
 		if (mqtt_connected) {
-			send_mqtt_event(DASHIO_APP_EVT_MQTT_DISCONNECTED);
+			send_mqtt_event(DASHIO_APP_EVT_MQTT_DISCONNECTED, 0);
 		}
 		mqtt_set_connected(false);
 		mqtt_session_over = true;
@@ -212,7 +215,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
 	case MQTT_EVT_SUBACK:
 		LOG_DBG("MQTT SUBACK received");
-		send_mqtt_event(DASHIO_APP_EVT_MQTT_CONNECTED);
+		send_mqtt_event(DASHIO_APP_EVT_MQTT_CONNECTED, 0);
 		break;
 
 	case MQTT_EVT_PINGRESP:

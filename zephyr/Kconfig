@@ -279,6 +279,17 @@ if DASHIO
 			kept: each line goes to the connections there are at the time. Off,
 			dashio_send_debug_log() does nothing, so calls can stay in.
 
+	config DASHIO_DEBUG_EVENTS
+		bool "Send the library's events to the Dash app's log (DASH_DBG)"
+		depends on DASHIO_DEBUG_LOG
+		help
+			Each event published on dashio_app_event_chan (connections,
+			the network, LTE, the clock, OTA, the storage manager...) is
+			also sent as a line to DASH_DBG: its name, its value if it has
+			one, and the connection it concerns. Errors are in red. Like
+			any debug line, it goes only to the connections there are at
+			the time.
+
 	config DASHIO_LAYOUT_DIR
 		string "Directory of the config_N.c64 layouts"
 		default ""

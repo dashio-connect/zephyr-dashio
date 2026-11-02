@@ -482,16 +482,23 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_TCP_DISCONNECTED,  /**< It disconnected */
 	DASHIO_APP_EVT_NETWORK_UP,        /**< The device has an IP address */
 	DASHIO_APP_EVT_NETWORK_DOWN,      /**< It lost its network connection */
+	DASHIO_APP_EVT_WIFI_CONNECT_FAILED, /**< A WiFi connection attempt failed; value: enum
+					     *   wifi_conn_status, e.g. WIFI_STATUS_CONN_WRONG_PASSWORD,
+					     *   or a negative error if the request was refused */
 	DASHIO_APP_EVT_MQTT_CONNECTED,    /**< Connected to the Dash server over WiFi (MQTT) */
 	DASHIO_APP_EVT_MQTT_DISCONNECTED, /**< Disconnected from it */
 	DASHIO_APP_EVT_LTE_CONNECTED,     /**< Connected to the Dash server over LTE */
-	DASHIO_APP_EVT_LTE_DISCONNECTED,  /**< Disconnected from it */
+	DASHIO_APP_EVT_LTE_DISCONNECTED,  /**< Disconnected from it; value: 0 powered down, -ENETDOWN,
+					    *   -ECONNRESET */
 	DASHIO_APP_EVT_LTE_REGISTERED,    /**< The modem registered on the network; value: RSSI in dBm, 0 unknown */
 	DASHIO_APP_EVT_LTE_REGISTRATION_LOST, /**< It lost the network */
-	DASHIO_APP_EVT_LTE_POWERED_DOWN,  /**< The modem powered down; value: 0 or a negative error */
+	DASHIO_APP_EVT_LTE_POWERED_DOWN,  /**< The modem powered down; value: 0, -EACCES (a permanent
+					    *   reject), or another negative error */
 	DASHIO_APP_EVT_LTE_ERROR,         /**< LTE can't run; value: -ENODEV no modem, or the wrong one */
 	DASHIO_APP_EVT_SERVER_APP_ACTIVE, /**< A Dash app is watching through the Dash server; conn: the transport */
 	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
+	DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, /**< The Dash server refused the login; conn: the
+					      *   transport; value: the CONNACK code, 0 unknown */
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device: see dashio_device_name() */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */
@@ -502,6 +509,12 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
 	DASHIO_APP_EVT_OTA_CONFIRMED,     /**< A new firmware was confirmed: MCUboot keeps it */
+	DASHIO_APP_EVT_STORE_UPLOAD_ENDED, /**< The storage manager's upload to the Dash server ended;
+					    *   value: 0, or a negative error */
+	DASHIO_APP_EVT_STORE_DATA_LOST,   /**< Stored values not yet uploaded were overwritten;
+					    *   value: the first one's UTC seconds */
+	DASHIO_APP_EVT_STORE_CLOCK_BEHIND, /**< Values are refused: the clock is before the newest
+					    *   stored; value: its UTC seconds */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
 };
 
@@ -608,6 +621,26 @@ int dashio_lte_enable(bool enable);
  * @return 0, or a negative error; -ENOTSUP without CONFIG_DASHIO_WIFI
  */
 int dashio_wifi_enable(bool enable);
+
+/**
+ * @brief Whether WiFi credentials are stored, e.g. to show that the device needs setting up.
+ *
+ * The Dash app stores them (CONFIG_DASHIO_APP_SET_WIFI). Says nothing about whether they work:
+ * see DASHIO_APP_EVT_WIFI_CONNECT_FAILED.
+ *
+ * @return true if an SSID and password are stored; false without CONFIG_DASHIO_APP_SET_WIFI
+ */
+bool dashio_wifi_configured(void);
+
+/**
+ * @brief The WiFi signal strength.
+ *
+ * @param rssi_dbm Set to the RSSI in dBm
+ *
+ * @return 0, -ENOTCONN while not connected to an access point, -ENODEV or -EIO if the interface
+ *         can't say, or -ENOTSUP without CONFIG_DASHIO_WIFI
+ */
+int dashio_wifi_rssi(int *rssi_dbm);
 
 /**
  * @brief Erase everything the device has stored, and reboot.

@@ -563,6 +563,14 @@ int dashio_store_wifi_credentials(const char *ssid, const char *password)
 	return (status == PSA_SUCCESS) ? 0 : -1;
 }
 
+bool dashio_wifi_credentials_stored(void)
+{
+	struct psa_storage_info_t info;
+
+	return psa_ps_get_info(WIFI_SSID_UID, &info) == PSA_SUCCESS &&
+	       psa_ps_get_info(WIFI_PASSWORD_UID, &info) == PSA_SUCCESS;
+}
+
 int dashio_load_wifi_credentials(char *ssid_buf, size_t ssid_size, char *pwd_buf, size_t pwd_size)
 {
 	psa_status_t status;

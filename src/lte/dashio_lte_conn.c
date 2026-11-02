@@ -202,6 +202,7 @@ static int powerdown_err;
 
 static void registration_check(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(registration_work, registration_check);
+static void on_mqtt_connect(bool connected, dashio_lte_error_t error);
 
 static void registration_check(struct k_work *work)
 {
@@ -229,6 +230,13 @@ static void registration_check(struct k_work *work)
 			LOG_INF("LTE registration lost");
 			lte_event(DASHIO_APP_EVT_LTE_REGISTRATION_LOST, 0);
 		}
+	}
+	/* A backstop for a driver that drops MQTT without saying so, or the reconnect isn't reported */
+	if (state < DASHIO_LTE_MODULE_REQ_SHUTDOWN && atomic_get(&lte_connected) &&
+	    dashio_modem_get_mqtt_state() == DASHIO_LTE_MQTT_DISCONNECTED) {
+		LOG_WRN("LTE MQTT dropped without a report");
+		on_mqtt_connect(false, registered ? DASHIO_LTE_ERR_MQTT_CONNECTION_LOST
+						  : DASHIO_LTE_ERR_MQTT_NO_NETWORK);
 	}
 	if (atomic_cas(&powered_down, 1, 0)) {
 		lte_event(DASHIO_APP_EVT_LTE_POWERED_DOWN, powerdown_err);
@@ -272,20 +280,34 @@ static void lte_stop(void)
 	}
 }
 
+/*
+ * From the driver's thread, or the registration check. LTE_DISCONNECTED's value: 0 when the modem
+ * powered down (LTE_POWERED_DOWN says why), -ENETDOWN when the network went, -ECONNRESET when
+ * the server link did.
+ */
 static void on_mqtt_connect(bool connected, dashio_lte_error_t error)
 {
-	if (connected == (bool)atomic_get(&lte_connected)) {
+	int64_t value = 0;
+
+	if (!atomic_cas(&lte_connected, !connected, connected)) {
 		return;
 	}
-	atomic_set(&lte_connected, connected);
 	if (connected) {
 		LOG_INF("Connected to the Dash server over LTE");
 		dashio_led_connected(DASHIO_LED_MQTT);
 	} else {
 		LOG_INF("Disconnected from the Dash server over LTE: %d", error);
 		dashio_led_disconnected(DASHIO_LED_MQTT);
+		if (error == DASHIO_LTE_ERR_NONE) {
+			value = 0;
+		} else if (error == DASHIO_LTE_ERR_MQTT_NO_NETWORK ||
+			   dashio_modem_get_lte_state() != DASHIO_LTE_CONNECTED) {
+			value = -ENETDOWN;
+		} else {
+			value = -ECONNRESET;
+		}
 	}
-	lte_event(connected ? DASHIO_APP_EVT_LTE_CONNECTED : DASHIO_APP_EVT_LTE_DISCONNECTED, 0);
+	lte_event(connected ? DASHIO_APP_EVT_LTE_CONNECTED : DASHIO_APP_EVT_LTE_DISCONNECTED, value);
 }
 
 /* Start again with new settings, once powered down: not from the driver's own callback */
@@ -323,6 +345,12 @@ static void on_error(int err)
 	lte_failed = true;
 	k_mutex_unlock(&lte_lock);
 	lte_event(DASHIO_APP_EVT_LTE_ERROR, err);
+}
+
+/* From the driver's thread: the Dash server refused the login, e.g. a wrong password */
+static void on_login_refused(int ret_code)
+{
+	lte_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, ret_code);
 }
 
 /* The device keeps its hardware ID, whichever connection it uses */
@@ -435,6 +463,7 @@ bool lte_conn_init(const char *user, const char *pass)
 	dashio_conn_lte_init(&lte_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
 	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei, on_publish, NULL,
 				   on_error);
+	dashio_modem_set_login_refused_cb(on_login_refused);
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");

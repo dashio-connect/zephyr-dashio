@@ -78,10 +78,12 @@ The `dashio_store_*()` functions return false if the value wasn't stored, most o
 
 1. When MQTT connects, the device tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a restart, nothing is stored until something sets it again: the Dash server when the device reconnects, the Dash app, your application (`dashio_clock_set()`), or at startup a battery-backed RTC (`CONFIG_DASHIO_RTC`). See [api.md](api.md#the-clock).
-3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored.
+3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored. Each upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send.
 4. The Dash app gets the history from the server.
 
 If the connection drops, values are still stored, and the device uploads what the server is missing when it reconnects.
+
+Two events say when values don't make it: `DASHIO_APP_EVT_STORE_DATA_LOST` when the flash filled up and values the server hadn't got were overwritten, and `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` when values are refused because the clock is earlier than the newest one stored.
 
 ## Sizing and cost
 

@@ -64,7 +64,10 @@ static void wifi_schedule_retry(void)
 		return;
 	}
 	LOG_INF("WiFi retry in %u s", wifi_retry_s);
-	k_work_reschedule(&wifi_retry_work, K_SECONDS(wifi_retry_s));
+	/* On the DCM's queue: reading the stored login (PSA secure storage decrypts it) overflowed
+	 * the system work queue's 1 KB stack, into main's
+	 */
+	k_work_reschedule_for_queue(&dashio_dcm_work_q, &wifi_retry_work, K_SECONDS(wifi_retry_s));
 	wifi_retry_s = MIN(wifi_retry_s * 2, WIFI_RETRY_MAX_S);
 }
 
@@ -82,6 +85,7 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 			wifi_retry_s = WIFI_RETRY_MIN_S;
 		} else {
 			LOG_WRN("WiFi connection failed: %d", result);
+			dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, result);
 			wifi_schedule_retry();
 		}
 	} else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT && !wifi_connecting) {
@@ -126,7 +130,9 @@ int dashio_wifi_start(void)
 	err = dashio_wifi_connect(ssid, wifi_psk);
 	memset(wifi_psk, 0, sizeof(wifi_psk));
 	if (err) {
+		/* Refused before trying the network (e.g. a password under 8 characters): no result */
 		LOG_WRN("WiFi connect request failed: %d", err);
+		dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, err);
 		wifi_schedule_retry();
 	}
 	return err;
@@ -136,6 +142,24 @@ static void wifi_retry(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	(void)dashio_wifi_start();
+}
+
+int dashio_wifi_get_rssi(int *rssi_dbm)
+{
+	struct net_if *iface = net_if_get_default();
+	struct wifi_iface_status status = {0};
+
+	if (iface == NULL) {
+		return -ENODEV;
+	}
+	if (net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &status, sizeof(status))) {
+		return -EIO;
+	}
+	if (status.state < WIFI_STATE_ASSOCIATED) {
+		return -ENOTCONN;
+	}
+	*rssi_dbm = status.rssi;
+	return 0;
 }
 #endif /* CONFIG_DASHIO_WIFI */
 
@@ -210,6 +234,9 @@ int dashio_ethernet_init(void)
 static void wifi_login_event(const struct dashio_app_event_msg *evt)
 {
 	if (evt->event == DASHIO_APP_EVT_WIFI_LOGIN_SET) {
+		/* A new login starts the backoff again, not after the old one's 5 min */
+		k_work_cancel_delayable(&wifi_retry_work);
+		wifi_retry_s = WIFI_RETRY_MIN_S;
 		(void)dashio_wifi_start();
 	}
 }

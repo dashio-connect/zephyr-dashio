@@ -512,6 +512,25 @@ int dashio_wifi_enable(bool enable)
 #endif
 }
 
+bool dashio_wifi_configured(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
+	return dashio_wifi_credentials_stored();
+#else
+	return false;
+#endif
+}
+
+int dashio_wifi_rssi(int *rssi_dbm)
+{
+#if IS_ENABLED(CONFIG_DASHIO_WIFI)
+	return dashio_wifi_get_rssi(rssi_dbm);
+#else
+	ARG_UNUSED(rssi_dbm);
+	return -ENOTSUP;
+#endif
+}
+
 bool dashio_network_up(void)
 {
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)

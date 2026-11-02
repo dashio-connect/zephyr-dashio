@@ -148,9 +148,19 @@ static char DASHIO_PSRAM_BSS tx_buf[MAX_OUT_BUFFER_SIZE];
 static int nvs_backend_init(struct nvs_fs *fs, int fa_id);
 
 
-static dashio_dsm_finished_handler_t finished_handler = NULL;
-
 static void dsm_sdu_send_next_packet(void);
+
+/* Reported once each, then not again until a sync completes or a value is stored */
+static bool loss_reported;
+static int64_t lost_timestamp; /* an unsent entry overwritten, for the DSM task to report */
+static bool clock_behind_reported;
+
+/* Every path that ends an SDU session, or a request that never started one, tells the application */
+static void sdu_session_ended(int err)
+{
+	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &sdu_session.connection, err);
+}
+
 static void dsm_sdu_send_current_packet(void);
 
 /* File level */
@@ -191,9 +201,7 @@ static void dsm_sdu_session_timeout(void)
 	case SDU_SESSION_WAITING_ACK_RETRY:
 		LOG_ERR("ACK timeout after retry — abandoning session");
 		sdu_session.state = SDU_SESSION_IDLE;
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-ETIMEDOUT);
 		break;
 	default:
 		break;
@@ -1045,6 +1053,10 @@ static int store_data_with_dsm_entry(struct dsm_storage *data_store, struct dsm_
 			data_store->meta.sequence_break_timestamp = entry->timestamp;
 
 			LOG_WRN("Evicted un-synced oldest entry — sequence break flagged at ts=%lld", (long long)entry->timestamp);
+			if (!loss_reported) {
+				loss_reported = true;
+				lost_timestamp = (rc >= 0) ? temp.timestamp : entry->timestamp;
+			}
 		} else {
 			LOG_DBG("Evicted already-synced oldest entry at index %u — no sequence break", oldest_index);
 		}
@@ -1805,9 +1817,7 @@ static void dsm_sdu_send_next_packet(void)
 	if (len < 0 || (size_t)len >= remaining) {
 		LOG_ERR("controlInfo too large for buffer");
 		sdu_session.state = SDU_SESSION_IDLE;
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-EMSGSIZE);
 		return;
 	}
 	p += len;
@@ -1979,9 +1989,7 @@ send_packet:
 	if (first_entry) {
 		LOG_INF("SDU session: no new entries to send");
 		sdu_session.state = SDU_SESSION_IDLE;
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(0);
 		return;
 	}
 
@@ -2015,9 +2023,7 @@ static void dsm_sdu_send_current_packet(void)
 		LOG_ERR("dsm_sdu_send_current_packet: no packet to send");
 		sdu_session.state = SDU_SESSION_IDLE;
 
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-EIO);
 		return;
 	}
 
@@ -2037,21 +2043,19 @@ static void dsm_sdu_send_current_packet(void)
 void dsm_sdu_session_start(dashio_connection_t *connection)
 {
 	if (sdu_session.state != SDU_SESSION_IDLE) {
-		/* The running session will call finished_handler when it ends */
+		/* The running session publishes DASHIO_APP_EVT_STORE_UPLOAD_ENDED when it ends */
 		LOG_ERR("SDU session already in progress");
 		return;
 	}
 
+	memcpy(&sdu_session.connection, connection, sizeof(dashio_connection_t));
+
 	dashio_ddm_error_code_t err = parse_ddm_sdu_request_rx(sdu_request_json, &sdu_session.request);
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("Failed to parse SDU request: %d", err);
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-EINVAL);
 		return;
 	}
-
-	memcpy(&sdu_session.connection, connection, sizeof(dashio_connection_t));
 
 	/* Log what we received */
 	LOG_INF("SDU session start: tgrph=%d, map=%d, log=%d", sdu_session.request.tgrphList_len, sdu_session.request.mapList_len, sdu_session.request.logList_len);
@@ -2152,9 +2156,7 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 
 	if (scan_from_ts == INT64_MAX) {
 		LOG_WRN("SDU session: no valid timestamps in request — nothing to send");
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(0);
 		return;
 	}
 
@@ -2194,6 +2196,7 @@ void dsm_sdu_session_ack(void)
 		 * disambiguates this from head_index having simply wrapped
 		 * back onto an unmoved last_ack_index (see store_data_with_dsm_entry). */
 		dsm_store.meta.fully_synced = true;
+		loss_reported = false;
 	}
 
 	save_metadata(&dsm_store);
@@ -2201,9 +2204,7 @@ void dsm_sdu_session_ack(void)
 	if (session_complete) {
 		LOG_INF("SDU session complete");
 		sdu_session.state = SDU_SESSION_IDLE;
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(0);
 		return;
 	}
 
@@ -2233,9 +2234,7 @@ void dsm_sdu_session_nack(void)
 
 	if (sdu_session.state == SDU_SESSION_IDLE) {
 		LOG_WRN("NACK received but no session in progress");
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-EPROTO);
 		return;
 	}
 
@@ -2244,9 +2243,7 @@ void dsm_sdu_session_nack(void)
 	if (sdu_session.state == SDU_SESSION_WAITING_ACK_RETRY) {
 		LOG_ERR("SDU NACK after retry — abandoning session");
 		sdu_session.state = SDU_SESSION_IDLE;
-		if (finished_handler) {
-			finished_handler();
-		}
+		sdu_session_ended(-EIO);
 		return;
 	}
 
@@ -2277,11 +2274,6 @@ bool dsm_start(send_callback_t send_callback)
 
 	dsm_task_tid = k_thread_create(&dsm_task_thread_data, dsm_task_stack_area, K_THREAD_STACK_SIZEOF(dsm_task_stack_area), dsm_task_function, NULL, NULL, NULL, DSM_MANAGER_PRIORITY, 0, K_NO_WAIT);
 	return true;
-}
-
-void dsm_register_finished_handler(dashio_dsm_finished_handler_t _finished_handler)
-{
-	finished_handler = _finished_handler;
 }
 
 void dsm_clear_flash(void)
@@ -2334,6 +2326,14 @@ void dsm_task_function(void *p1, void *p2, void *p3)
 				ret = store_data_with_dsm_entry(&dsm_store, entry);
 				if (ret == 0) {
 					metadata_changed = true;
+					clock_behind_reported = false;
+				} else if (ret == -ETIME && !clock_behind_reported) {
+					clock_behind_reported = true;
+					dashio_app_event(DASHIO_APP_EVT_STORE_CLOCK_BEHIND, NULL, dsm_store.meta.newest_timestamp);
+				}
+				if (lost_timestamp != 0) {
+					dashio_app_event(DASHIO_APP_EVT_STORE_DATA_LOST, NULL, lost_timestamp);
+					lost_timestamp = 0;
 				}
 			}
 

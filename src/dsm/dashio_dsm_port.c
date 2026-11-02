@@ -60,25 +60,47 @@ bool dashio_dsm_start(void)
 	return true;
 }
 
+/* How long the Dash server has to answer the SDU REQUEST before the upload counts as ended */
+#define SDU_REQUEST_TIMEOUT K_SECONDS(30)
+
+static dashio_connection_t request_conn;
+
+/* The server didn't answer the SDU REQUEST, so no upload started: say it ended */
+static void request_timeout(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	LOG_WRN("No reply to the SDU REQUEST");
+	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &request_conn, -ETIMEDOUT);
+}
+static K_WORK_DELAYABLE_DEFINE(request_timeout_work, request_timeout);
+
 /*
  * The Dash server has set the clock (its reply to the CLK the device sends when MQTT connects): ask
- * it which stored values it wants. A clock set by anything else needs no upload.
+ * it which stored values it wants. A clock set by anything else needs no upload. Every request
+ * ends with DASHIO_APP_EVT_STORE_UPLOAD_ENDED, also one that isn't sent or answered.
  */
 static void dsm_event(const struct dashio_app_event_msg *evt)
 {
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
 	int len;
 
-	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || !dashio_conn_is_dash_server(&evt->conn) ||
-	    !stores_controls) {
+	if (evt->event != DASHIO_APP_EVT_CLOCK_SET || !dashio_conn_is_dash_server(&evt->conn)) {
+		return;
+	}
+	if (!stores_controls) {
+		dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &evt->conn, 0);
 		return;
 	}
 	len = dsm_build_timestamp_request(request, sizeof(request));
-	if (len > 0) {
-		(void)dashio_send_announce(request);
-	} else {
+	if (len <= 0) {
 		LOG_ERR("SDU REQUEST not built: %d", len);
+		dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, &evt->conn,
+				 len < 0 ? len : -EIO);
+		return;
 	}
+	request_conn = evt->conn;
+	(void)dashio_send_announce(request);
+	k_work_reschedule_for_queue(&dashio_dcm_work_q, &request_timeout_work, SDU_REQUEST_TIMEOUT);
 }
 DASHIO_EVENT_HANDLER_DEFINE(dsm, 5, dsm_event);
 
@@ -88,6 +110,7 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 {
 	switch (data_message_type) {
 	case DASHIO_DATA_MSG_REQUEST:
+		(void)k_work_cancel_delayable(&request_timeout_work);
 		return (json_str != NULL) ? ddm_data_sdu_request_handler(json_str, dash_connection)
 					  : DASHIO_DATA_MESSAGE_ERROR;
 	case DASHIO_DATA_MSG_ACK:

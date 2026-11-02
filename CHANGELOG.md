@@ -19,9 +19,16 @@ Recent additions:
 - S2 BLE keys are cleared when the Dash account changes.
 - `CONFIG_DASHIO_OTA_CONFIRM_DELAY` / `_CONFIRM_BY_APP`, `dashio_ota_pending()`, `dashio_ota_confirm()`.
 - `dashio_version.h`.
+- `CONFIG_DASHIO_DEBUG_EVENTS`: the library's events, as lines in the Dash app's debug log (`DASH_DBG`).
+- `DASHIO_APP_EVT_WIFI_CONNECT_FAILED` (why: wrong password, network not found...), `dashio_wifi_configured()`, `dashio_wifi_rssi()`.
+- `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` (WiFi and LTE). `LTE_DISCONNECTED` says why (`-ENETDOWN`, `-ECONNRESET`), and `LTE_POWERED_DOWN` gives `-EACCES` after the network refused the SIM, subscription, APN or PLMN.
+- Storage manager events: `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` (an upload to the Dash server ended, also when the server doesn't answer; it replaces `dsm_register_finished_handler()`), `_STORE_DATA_LOST` (unsent values overwritten) and `_STORE_CLOCK_BEHIND` (values refused, the clock is before the newest stored).
 - LTE: when the Dash server can't be reached, the modem is reset at the 6th failed attempt, then retried every 1 to 5 min, with further resets 15 min to 3 h apart. A refused login backs off to an hour without resets. (The EG800G's radio cycle is gone.)
 
 Fixed recently:
+- WiFi: a retry after a failed connection (e.g. a wrong password) read the stored login on the system work queue, whose 1 KB stack the secure storage decryption overflowed into `main`'s: the device hung. Retries run on the library's own work queue now.
+- WiFi: a new login from the app waited out the old login's retry delay (up to 5 min) before its retries; it starts the backoff again.
+- EG800G: a dropped MQTT connection wasn't reported, so after the reconnect the device didn't send ONLINE, WHO, STE or CLK, and the storage manager didn't upload. The LTE connection also checks each second for a drop the driver didn't report.
 - A crash in the storage manager's upload when the Dash server answered `sendAll` for an event log with no history.
 - LTE: an MQTT retry that met a busy AT channel waited its whole delay again, so a long delay could miss every time.
 - SIM7672: a factory-fresh module was never given the APN, and the network refused it.

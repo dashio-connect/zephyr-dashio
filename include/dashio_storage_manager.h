@@ -124,14 +124,10 @@ struct dsm_storage {
 	struct k_mutex mutex;     /* Mutex for thread safety */
 };
 
-// dsm finished handler function definition
-typedef void (*dashio_dsm_finished_handler_t)(void);
-
 /**
  * @brief Get simple statistics
  */
 void dsm_get_stats(uint32_t *allocs, uint32_t *queue_fulls);
-void dsm_register_finished_handler(dashio_dsm_finished_handler_t _finished_handler);
 bool dsm_start(send_callback_t send_callback);
 void dsm_task_function(void *p1, void *p2, void *p3);
 void dsm_clear_flash(void);

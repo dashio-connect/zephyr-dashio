@@ -38,6 +38,7 @@ int dashio_wifi_connect(const char *ssid, const char *psk);
 /* Turn WiFi on or off: off disconnects and stops reconnecting; on connects with the stored
  * credentials */
 int dashio_wifi_set_enabled(bool enable);
+int dashio_wifi_get_rssi(int *rssi_dbm);
 #endif /* CONFIG_DASHIO_WIFI */
 
 #ifdef CONFIG_DASHIO_ETHERNET
