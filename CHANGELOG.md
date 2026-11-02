@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.11.1 (2026-11-03)
+
 - The library's own work (LTE's registration check, GNSS fixes and restarts, the `ble-sw` button, flight mode, OTA's confirm and finish) runs on the library's work queue instead of Zephyr's system work queue, whose stack is 1 KB on the ESP32. Events published from that work run the application's listeners on the same stack, so a listener doing much could overflow it, as the WiFi retry did (fixed in 0.9.0).
 
 ## 0.11.0 (2026-11-03)
