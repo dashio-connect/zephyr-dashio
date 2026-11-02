@@ -19,7 +19,12 @@ Recent additions:
 - S2 BLE keys are cleared when the Dash account changes.
 - `CONFIG_DASHIO_OTA_CONFIRM_DELAY` / `_CONFIRM_BY_APP`, `dashio_ota_pending()`, `dashio_ota_confirm()`.
 - `dashio_version.h`.
+- LTE: when the Dash server can't be reached, the modem is reset at the 6th failed attempt, then retried every 1 to 5 min, with further resets 15 min to 3 h apart. A refused login backs off to an hour without resets. (The EG800G's radio cycle is gone.)
 
-Fixed recently: a crash in the storage manager's upload when the Dash server answered `sendAll` for an event log with no history.
+Fixed recently:
+- A crash in the storage manager's upload when the Dash server answered `sendAll` for an event log with no history.
+- LTE: an MQTT retry that met a busy AT channel waited its whole delay again, so a long delay could miss every time.
+- SIM7672: a factory-fresh module was never given the APN, and the network refused it.
+- LTE: the modem's debug log printed the Dash password in the MQTT login.
 
 **Breaking, for code written against the earlier library:** handlers are defined with `DASHIO_HANDLER_DEFINE()` / `DASHIO_DEFAULT_HANDLER_DEFINE()` (`dashio_register_handler()` is gone); `dashio_init()`'s device name is now a default that isn't saved at first boot.
