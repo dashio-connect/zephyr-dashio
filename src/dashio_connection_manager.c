@@ -104,7 +104,7 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
 		return err;
 	}
-	(void)k_work_submit_to_queue(&dashio_dcm_work_q, &dcm_rx_work);
+	(void)dashio_work_submit(&dcm_rx_work);
 	return 0;
 }
 
@@ -135,7 +135,7 @@ static void dcm_event_listener(const struct zbus_channel *chan)
 			((const struct dashio_app_event_msg *)zbus_chan_const_msg(chan))->event);
 		return;
 	}
-	(void)k_work_submit_to_queue(&dashio_dcm_work_q, &dcm_event_work);
+	(void)dashio_work_submit(&dcm_event_work);
 }
 
 ZBUS_LISTENER_DEFINE(dashio_dcm_listener, dcm_event_listener);

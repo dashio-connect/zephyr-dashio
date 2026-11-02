@@ -75,7 +75,7 @@ static void short_press(struct k_work *work)
 		(void)dashio_set_flight_mode(false);
 		if (ble_button_mode()) { // BLE on for a while, to connect
 			(void)dashio_ble_enable(true);
-			(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
+			(void)dashio_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 		}
 		return;
 	}
@@ -89,7 +89,7 @@ static void short_press(struct k_work *work)
 	} else {
 		LOG_INF("BLE on: button");
 		(void)dashio_ble_enable(true);
-		(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
+		(void)dashio_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 	}
 }
 
@@ -113,7 +113,7 @@ static void button_input(struct input_event *evt, void *user_data)
 	if (evt->value) {
 		pressed_at = k_uptime_get();
 		if (IS_ENABLED(CONFIG_DASHIO_BUTTON_FACTORY_RESET)) {
-			(void)k_work_reschedule(&held_work, K_MSEC(FACTORY_RESET_HOLD_MS));
+			(void)dashio_work_reschedule(&held_work, K_MSEC(FACTORY_RESET_HOLD_MS));
 		}
 		return;
 	}
@@ -125,7 +125,7 @@ static void button_input(struct input_event *evt, void *user_data)
 	pressed_at = 0;
 	(void)k_work_cancel_delayable(&held_work);
 	if (!was_held) {
-		k_work_submit(&short_press_work);
+		dashio_work_submit(&short_press_work);
 	}
 }
 
@@ -137,11 +137,11 @@ static void app_event(const struct zbus_channel *chan)
 	const struct dashio_app_event_msg *evt = zbus_chan_const_msg(chan);
 
 	if (evt->event == DASHIO_APP_EVT_BLE_DISCONNECTED && ble_button_mode() && ble_on()) {
-		(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
+		(void)dashio_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 	} else if (evt->event == DASHIO_APP_EVT_PROV_SET && evt->value == DASHIO_PROV_BLE_BUTTON) {
 		if (ble_button_mode()) {
 			/* Probably over BLE: off once the time is up after disconnecting */
-			(void)k_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
+			(void)dashio_work_reschedule(&ble_time_up_work, BLE_ON_TIME);
 		} else {
 			(void)k_work_cancel_delayable(&ble_time_up_work);
 			(void)dashio_ble_enable(true);

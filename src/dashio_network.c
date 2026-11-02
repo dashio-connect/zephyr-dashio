@@ -76,7 +76,7 @@ static void wifi_schedule_retry(bool wrong_password)
 	/* On the DCM's queue: reading the stored login (PSA secure storage decrypts it) overflowed
 	 * the system work queue's 1 KB stack, into main's
 	 */
-	k_work_reschedule_for_queue(&dashio_dcm_work_q, &wifi_retry_work, K_SECONDS(wifi_retry_s));
+	dashio_work_reschedule(&wifi_retry_work, K_SECONDS(wifi_retry_s));
 	wifi_retry_s = MIN(wifi_retry_s * 2, max_s);
 }
 

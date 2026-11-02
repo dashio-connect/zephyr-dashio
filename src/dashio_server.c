@@ -352,7 +352,7 @@ static K_WORK_DELAYABLE_DEFINE(server_app_timeout_work, server_app_timeout);
 static enum dashio_msg_result server_app_seen(dashio_rx_msg_t *msg)
 {
 	if (dashio_conn_is_dash_server(&msg->dashio_from_connection)) {
-		k_work_reschedule_for_queue(&dashio_dcm_work_q, &server_app_timeout_work,
+		dashio_work_reschedule(&server_app_timeout_work,
 					    K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
 		server_app_set_active(true);
 	}

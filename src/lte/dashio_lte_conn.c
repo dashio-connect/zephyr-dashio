@@ -167,7 +167,7 @@ static void on_gnss(const dashio_gnss_info_t *info)
 	};
 	have_fix = true;
 	k_mutex_unlock(&gnss_lock);
-	k_work_submit(&gnss_fix_work);
+	dashio_work_submit(&gnss_fix_work);
 }
 
 int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
@@ -243,7 +243,7 @@ static void registration_check(struct k_work *work)
 	}
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	if (lte_running) {
-		(void)k_work_reschedule(&registration_work, K_SECONDS(1));
+		(void)dashio_work_reschedule(&registration_work, K_SECONDS(1));
 	}
 	k_mutex_unlock(&lte_lock);
 }
@@ -265,7 +265,7 @@ static void lte_start(void)
 		return;
 	}
 	lte_running = true;
-	(void)k_work_reschedule(&registration_work, K_SECONDS(1));
+	(void)dashio_work_reschedule(&registration_work, K_SECONDS(1));
 	apply_gnss();
 }
 
@@ -334,8 +334,8 @@ static void on_powerdown(int err)
 	k_mutex_unlock(&lte_lock);
 	powerdown_err = err;
 	atomic_set(&powered_down, 1);
-	(void)k_work_reschedule(&registration_work, K_NO_WAIT);
-	k_work_submit(&restart_work);
+	(void)dashio_work_reschedule(&registration_work, K_NO_WAIT);
+	dashio_work_submit(&restart_work);
 }
 
 /* From the driver's thread: the modem isn't the one the driver is for, and is powered down */

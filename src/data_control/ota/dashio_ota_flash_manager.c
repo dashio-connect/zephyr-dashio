@@ -58,7 +58,7 @@ static void ota_begin(const dashio_connection_t *from)
 	if (!atomic_set(&ota_active, 1)) {
 		dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, from, 0);
 	}
-	k_work_reschedule_for_queue(&dashio_dcm_work_q, &ota_timeout_work, OTA_CHUNK_TIMEOUT);
+	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT);
 }
 
 void dashio_ota_end(int reason)
@@ -169,7 +169,7 @@ void ota_check_and_confirm_boot(void)
             int64_t wait_ms = (int64_t)CONFIG_DASHIO_OTA_CONFIRM_DELAY * 1000 - k_uptime_get();
 
             LOG_WRN("Confirmed after %d s up", CONFIG_DASHIO_OTA_CONFIRM_DELAY);
-            k_work_schedule(&confirm_work, K_MSEC(MAX(wait_ms, 0)));
+            dashio_work_schedule(&confirm_work, K_MSEC(MAX(wait_ms, 0)));
 #endif
         } else if (dashio_ota_confirm() != 0) {
             LOG_ERR("New firmware not confirmed: it's reverted at the next restart");
@@ -897,7 +897,7 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const uint8_t *chunk, s
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
 			(void)k_work_cancel_delayable(&ota_timeout_work);
-			k_work_schedule(&ota_finalize_work, K_MSEC(500));
+			dashio_work_schedule(&ota_finalize_work, K_MSEC(500));
 		}
 	} else {
 		data_control_process_state.chunk_retry_counter++;
@@ -1087,7 +1087,7 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const uint8_t *chunk, si
 			// Schedule delayed work to finalize the update
 			// This allows response messages to be sent back to the app first
 			(void)k_work_cancel_delayable(&ota_timeout_work);
-			k_work_schedule(&ota_finalize_work, K_MSEC(500));
+			dashio_work_schedule(&ota_finalize_work, K_MSEC(500));
 		}
 	} else {
 		data_control_process_state.chunk_retry_counter++;

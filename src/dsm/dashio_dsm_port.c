@@ -96,7 +96,7 @@ static void upload_wait(const dashio_connection_t *conn, bool for_clock)
 	upload_conn = *conn;
 	waiting_clock = for_clock;
 	atomic_set(&uploading, 1);
-	k_work_reschedule_for_queue(&dashio_dcm_work_q, &upload_timeout_work, UPLOAD_STEP_TIMEOUT);
+	dashio_work_reschedule(&upload_timeout_work, UPLOAD_STEP_TIMEOUT);
 }
 
 /*

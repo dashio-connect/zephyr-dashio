@@ -89,7 +89,7 @@ static void apply_flight_mode(bool on)
 		(void)dashio_ble_enable(!on);
 	}
 	if (on) {
-		(void)k_work_reschedule(&wifi_off_work, MQTT_SIGN_OFF_TIME);
+		(void)dashio_work_reschedule(&wifi_off_work, MQTT_SIGN_OFF_TIME);
 	} else {
 		(void)k_work_cancel_delayable(&wifi_off_work);
 		(void)dashio_wifi_enable(true);
@@ -270,7 +270,7 @@ static void prov_set(const dashio_rx_msg_t *msg)
 	send_prov(&msg->dashio_from_connection, p->setting, NULL, NULL);
 	dashio_app_event(DASHIO_APP_EVT_PROV_SET, &msg->dashio_from_connection, setting);
 	if (setting == DASHIO_PROV_FLIGHT_MODE) {
-		(void)k_work_reschedule(&flight_mode_work, FLIGHT_MODE_REPLY_TIME);
+		(void)dashio_work_reschedule(&flight_mode_work, FLIGHT_MODE_REPLY_TIME);
 	}
 }
 
@@ -285,7 +285,7 @@ int dashio_set_flight_mode(bool on)
 
 	k_mutex_unlock(&prov_lock);
 	dashio_app_event(DASHIO_APP_EVT_PROV_SET, NULL, DASHIO_PROV_FLIGHT_MODE);
-	(void)k_work_reschedule(&flight_mode_work, K_NO_WAIT);
+	(void)dashio_work_reschedule(&flight_mode_work, K_NO_WAIT);
 	return err;
 }
 

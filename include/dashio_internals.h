@@ -533,6 +533,25 @@ void dashio_clock_init(void);
  */
 extern struct k_work_q dashio_dcm_work_q;
 
+/*
+ * The library's work goes on the DCM's queue, not the system work queue: its stack is small (1 KB
+ * on the ESP32), and events published from work run the application's listeners on it too.
+ */
+static inline int dashio_work_submit(struct k_work *work)
+{
+	return k_work_submit_to_queue(&dashio_dcm_work_q, work);
+}
+
+static inline int dashio_work_schedule(struct k_work_delayable *dwork, k_timeout_t delay)
+{
+	return k_work_schedule_for_queue(&dashio_dcm_work_q, dwork, delay);
+}
+
+static inline int dashio_work_reschedule(struct k_work_delayable *dwork, k_timeout_t delay)
+{
+	return k_work_reschedule_for_queue(&dashio_dcm_work_q, dwork, delay);
+}
+
 /* The DCM's handling of a received message. Decrypted ones come from an ENC message over BLE. */
 void dashio_dcm_process(dashio_rx_msg_t *msg, bool decrypted);
 
