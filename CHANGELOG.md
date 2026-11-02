@@ -2,7 +2,11 @@
 
 Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applications can read it from `dashio_version.h`. Until 1.0 the API may still change between minor versions: breaking changes are listed under each release.
 
-## 0.9.0
+## Unreleased
+
+Nothing yet.
+
+## 0.9.0 (2026-11-03)
 
 The first versioned release of the native Zephyr module. Since the old `v0.85` tag, the library has been reworked into Zephyr's own facilities (net_buf, zbus, k_mem_slab, settings, work queues, iterable sections) with no heap use in its own code.
 
