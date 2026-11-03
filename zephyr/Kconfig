@@ -29,6 +29,12 @@ if DASHIO
 			Set log level for DashIO library.
 			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
+	# Mbed TLS's PSA init, secure storage and dashio_init() run on the main thread: 1.4 KB of it
+	# was used on a Teensy 4.1. Zephyr's 1 KB default overflowed in Mbed TLS's boot init, which
+	# reset the board before main().
+	config MAIN_STACK_SIZE
+		default 2048
+
 	config DASHIO_RX_MSG_PARSER_LOG_LEVEL
 		int "DashIO rx_msg_parser log level"
 		default 0
@@ -590,6 +596,7 @@ if DASHIO
 		bool "Enable TCP connection"
 		default n
 		select DASHIO_NETWORKING
+		select EVENTS
 		select NET_SOCKETS
 		select POSIX_API
 		select NET_SOCKETS_SERVICE
@@ -704,6 +711,7 @@ if DASHIO
 		bool "Enable MQTT connection to the Dash Server"
 		default n
 		select DASHIO_NETWORKING
+		select EVENTS
 		select MQTT_LIB
 		select MQTT_LIB_TLS
 		select NET_SOCKETS
