@@ -607,6 +607,12 @@ if DASHIO
 			Enable the DashIO TCP connection.
 
 	if DASHIO_TCP
+		# Zephyr's socket service polls the mDNS responder's sockets (IPv4 and IPv6) and the
+		# DNS resolver's together. With the default of 3 the responder didn't start (no
+		# _DashIO._tcp advert) and DNS lookups failed with ENOENT, so MQTT couldn't connect.
+		config ZVFS_POLL_MAX
+			default 8
+
 		config DASHIO_TCP_LOG_LEVEL
 			int "DashIO TCP log level"
 			default 0

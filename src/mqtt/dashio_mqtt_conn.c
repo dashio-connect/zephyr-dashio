@@ -355,7 +355,8 @@ static int resolve_broker(void)
 	int ret = zsock_getaddrinfo(DASHIO_SERVER_URL, NULL, &hints, &result);
 
 	if (ret != 0) {
-		LOG_WRN("Can't resolve %s: %d", DASHIO_SERVER_URL, ret);
+		LOG_WRN("Can't resolve %s: %d (errno %d)", DASHIO_SERVER_URL, ret,
+			ret == DNS_EAI_SYSTEM ? errno : 0);
 		return -EHOSTUNREACH;
 	}
 	memset(&broker_addr, 0, sizeof(broker_addr));

@@ -4,7 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- With TCP, `CONFIG_ZVFS_POLL_MAX` defaults to 8. Zephyr's socket service polls the mDNS responder's and the DNS resolver's sockets together, and with its default of 3 the mDNS responder didn't start (the device wasn't announced as `_DashIO._tcp`) and DNS lookups failed, so MQTT couldn't reach the Dash server. Found on `native_sim`.
+- MQTT logs the resolver's `errno` when the Dash server's name can't be looked up.
 
 ## 0.11.2 (2026-11-04)
 
