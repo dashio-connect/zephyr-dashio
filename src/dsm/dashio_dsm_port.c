@@ -5,17 +5,16 @@
  */
 
 /*
- * The storage manager in this library. dashio_storage_manager.c is kept as it is in
- * DashIO's earlier embedded library, so its fixes can be applied as diffs. This file supplies what the earlier library's
- * application and data manager supply there, and the dashio_store_* API:
+ * The storage manager's connection to the rest of the library (dashio_storage_manager.c keeps
+ * the entries in flash and runs the SDU sessions), and the dashio_store_* API:
  *
- * - When MQTT connects, the device announces the controls the Dash server stores (STE, through
- *   dashio_storage_enable()) and asks for the time (CLK, dashio_server.c). Once the server's reply
- *   has set the clock, the device sends the SDU REQUEST, and the server asks for the entries it
- *   hasn't got.
+ * - When the Dash server connects (MQTT or LTE), the device announces the controls the server
+ *   stores (STE, through dashio_storage_enable()) and asks for the time (CLK, dashio_server.c).
+ *   Once the server's reply has set the clock, the device sends the SDU REQUEST, and the server
+ *   asks for the entries it hasn't got.
  * - Values are only stored once the clock is valid (dashio_clock_valid()), as entries are stamped
  *   with UTC time: set by the Dash server, the Dash app, the application, or a hardware RTC.
- * - SDU messages go to the Dash server on MQTT's announce topic.
+ * - SDU messages go to the Dash server on its announce topic.
  */
 
 #include <string.h>
@@ -26,14 +25,11 @@
 
 LOG_MODULE_REGISTER(dashio_dsm_port, CONFIG_DASHIO_LOG_LEVEL);
 
-/* Read by dashio_storage_manager.c, where an application defines it */
-char device_id_str[24];
-
 BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >=
 		     DASHIO_MAX_TGRPH_CONTROLS + DASHIO_MAX_LOG_CONTROLS + DASHIO_MAX_MAP_CONTROLS,
 	     "CONFIG_DASHIO_SERVER_STORE_COUNT must cover the storage manager's controls");
 
-static bool stores_controls; // A time graph line or log has been added
+static bool stores_controls; // A time graph line, log or map track has been added
 
 /* An SDU UPDATE packet is up to 4 KB, sent as one message */
 BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > 4096 + 256,
@@ -52,7 +48,6 @@ static void dsm_send(const char *message, const dashio_connection_t *dash_connec
 
 bool dashio_dsm_start(void)
 {
-	snprintk(device_id_str, sizeof(device_id_str), "%s", dashio_device.device_id);
 	if (!dsm_start(dsm_send)) {
 		LOG_ERR("Storage manager not started");
 		return false;

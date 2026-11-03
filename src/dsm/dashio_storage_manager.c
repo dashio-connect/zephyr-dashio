@@ -55,7 +55,6 @@ K_SEM_DEFINE(dsm_sdu_sem_nack, 0, 1);
  * sdu_request_pending is clear, then owned by the DSM task until it clears it */
 static char DASHIO_PSRAM_BSS sdu_request_json[DASHIO_MAX_JSON_DECODE_LEN];
 static atomic_t sdu_request_pending = ATOMIC_INIT(0);
-extern char device_id_str[24];
 
 typedef struct {
 	char control_id[DASHIO_MAX_CONTROL_ID_SIZE];
@@ -407,7 +406,7 @@ int dsm_build_timestamp_request(char *buf, size_t buf_len)
 		remaining -= len;                                                                                                                                                                      \
 	} while (0)
 
-	APPEND("\t%s\tDATA\tSDU\tREQUEST\t", device_id_str);
+	APPEND("\t%s\tDATA\tSDU\tREQUEST\t", dashio_device.device_id);
 
 	APPEND("{");
 	bool first_section = true;
@@ -1806,7 +1805,7 @@ static void dsm_sdu_send_next_packet(void)
 	} while (0)
 
 	/* Build packet header */
-	APPEND("\t%s\tDATA\tSDU\tUPDATE\t", device_id_str);
+	APPEND("\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
 
 	/* Mark where JSON starts — hash computed from here */
 	char *json_start = p;
