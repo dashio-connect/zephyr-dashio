@@ -140,7 +140,7 @@ In python-dashio, `deviceSetup` comes from the connections and callbacks you set
 
 **The provisioning menu** is the device's settings screen in the Dash app. It holds Menus whose `parentID` is `PROV`, and the settings controls go inside those Menus. When the app opens it, the device replies with the values of all those controls. In python-dashio, create the Menu with `menu.parent_id = "PROV"`, and give it a `control_position` as for a Menu on a view.
 
-The Dash app currently only shows the provisioning menu when `deviceSetup` also offers one of the device's own settings, such as `NAME`, `WIFI` or `DASH`. With `BLE` alone, the menu never appears and the device never receives `PROV`. [samples/menus](../samples/menus) offers `NAME` for this reason.
+The Dash app for iOS up to 1.4.8 only shows the provisioning menu when `deviceSetup` also offers one of the device's own settings, such as `NAME`, `WIFI` or `DASH`. With `BLE` alone, the menu never appears and the device never receives `PROV`. [samples/menus](../samples/menus) offers `NAME` for this reason.
 
 From [samples/menus](../samples/menus):
 
