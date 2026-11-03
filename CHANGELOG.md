@@ -4,8 +4,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.11.2 (2026-11-04)
+
 - The main thread's stack defaults to 2 KB with the library. Mbed TLS's boot-time init, secure storage and `dashio_init()` use 1.4 KB of it; on a board with Zephyr's 1 KB default (found on a Teensy 4.1) it overflowed before `main()` and the board reset in a loop. An application's or board's own setting still wins.
 - TCP and MQTT select `CONFIG_EVENTS`, which they use. Builds without WiFi (e.g. Ethernet) failed to link; WiFi turned it on by chance.
+- `samples/mqtt_history` builds for a Teensy 4.1 (`teensy41`): the Dash server over Ethernet, TCP for the app, the console on USB.
 
 ## 0.11.1 (2026-11-03)
 
