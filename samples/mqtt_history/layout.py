@@ -12,11 +12,12 @@ import dashio
 
 LAYOUT_REVISION = 1
 # Each build's layout directory, and the connections and settings the Dash app may change: these
-# match prj.conf, lte.conf and wifi_lte.conf (docs/layouts.md)
+# match prj.conf, lte.conf, wifi_lte.conf and boards/teensy41.conf (docs/layouts.md)
 DEVICE_SETUPS = {
     ".": "BLE,MQTT,NAME,WIFI,DASH",
     "layouts/lte": "BLE,MQTT,NAME,DASH,PLMN,APN",
     "layouts/wifi_lte": "BLE,MQTT,NAME,WIFI,DASH,PLMN,APN",
+    "layouts/ethernet": "TCP,MQTT,NAME,DASH",
 }
 
 

@@ -1,0 +1,35 @@
+/*
+ * Teensy 4.1: settings and stored history in the 8 MB flash, and the console on USB (the board's
+ * own is on pins 0/1).
+ */
+
+/ {
+	chosen {
+		zephyr,console = &cdc_acm_uart0;
+	};
+};
+
+&zephyr_udc0 {
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+/* Below 0x7c0000: the top 256 KB hold the Teensy's EEPROM emulation and restore image */
+&w25q64jvxgim {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		storage_partition: partition@700000 {
+			label = "storage";
+			reg = <0x700000 DT_SIZE_K(64)>;
+		};
+
+		dsm_data_partition: partition@710000 {
+			label = "dsm-data";
+			reg = <0x710000 DT_SIZE_K(512)>;
+		};
+	};
+};
