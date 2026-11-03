@@ -2,6 +2,12 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
+An issue that needs another DashIO repo to change (the Dash apps, the Dash server,
+python-dashio), or whose owner isn't clear yet, goes to the shared tracker instead:
+`gh issue create -R dashio-connect/dash --label zephyr-dashio --label <other area> ...`. Its labels
+are the areas (`ios-app`, `android-app`, `server`, `zephyr-dashio`, `python-dashio`,
+`protocol`). Link it from any issue here that depends on it.
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
