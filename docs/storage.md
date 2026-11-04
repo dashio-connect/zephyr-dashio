@@ -137,4 +137,4 @@ One event log can be stored by default: a second `dashio_store_add_log()` fails 
 
 `dashio_factory_reset()` erases the stored data along with the settings.
 
-[samples/mqtt_history](../samples/mqtt_history) stores a temperature with `storage.conf`.
+[samples/mqtt_history](../samples/mqtt_history) stores a temperature with `storage.conf`, and connects every 10 minutes to upload it, as above.

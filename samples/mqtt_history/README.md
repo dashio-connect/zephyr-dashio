@@ -1,14 +1,16 @@
-# MQTT with history
+# MQTT with history: a temperature logger
 
-A temperature (simulated) on a dial and a time graph, which you can see from anywhere through the Dash server. The device gets its WiFi and Dash server login from the Dash app over Bluetooth, so nothing is built in. With `storage.conf`, the readings are also kept in flash and uploaded to the Dash server, so the time graph shows their history, even for times the app wasn't looking.
+A temperature logger (the sensor is simulated): a dial and a time graph, which you can see from anywhere through the Dash server, and an alarm when it's too hot. The device gets its WiFi and Dash server login from the Dash app over Bluetooth, so nothing is built in.
+
+With `storage.conf` it's a logger that connects now and then. The readings are kept in flash, and every 10 minutes the logger connects to the Dash server, which takes the readings stored since the last time, then disconnects. The time graph shows their history, even for times the app wasn't looking. Settings changed in the app while the logger is offline wait on the Dash server until it next connects ([store and forward](#store-and-forward)).
 
 | File | |
 |---|---|
-| `src/main.c` | Reads the temperature every 30 s, sends it, and stores it; logs the library's events |
+| `src/main.c` | Reads the temperature, sends it and stores it; the alarm; connects to the Dash server on its schedule; the settings from the app, saved in flash |
 | `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it and the other builds' |
 | `layouts/` | The LTE and Ethernet builds' layouts: the same controls, offering the app those builds' settings |
-| `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, and `CONFIG_DASHIO_DEBUG_LOG`: each reading is in the app's debug log (the device's menu, Developer, View Log) |
-| `storage.conf` | Adds the storage manager |
+| `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, Bluetooth only after a press of the board's BLE button, and `CONFIG_DASHIO_DEBUG_LOG` with `_DEBUG_EVENTS`: each reading and each of the library's events is in the app's debug log (the device's menu, Developer, View Log) |
+| `storage.conf` | Adds the storage manager: the logger connects now and then |
 | `lte.conf` | The Dash server over an LTE modem instead of WiFi |
 | `wifi_lte.conf` | The Dash server over WiFi or an LTE modem, one at a time |
 | `boards/teensy41.*` | A Teensy 4.1: the Dash server over Ethernet, TCP for the app, the console on USB, and flash partitions |
@@ -24,9 +26,31 @@ west flash
 
 Then, in the Dash app:
 
-1. Add the device over Bluetooth. It advertises as `DashIO_TempLog`, and is named `Temperature`.
+1. Add the device over Bluetooth. It advertises as `DashIO_TempLog`, and is named `Temperature`. On a board with a BLE button (a `ble-sw` alias in its devicetree, e.g. `modbus_gateway_din`), Bluetooth is off until you press it, then on for 30 s, and for as long as a phone stays connected (`CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`). Holding the button for 10 s does a factory reset. Boards without one keep Bluetooth on.
 2. In its settings, enter your WiFi network, then your Dash server login (create an account at [www.dashio.io](https://dashio.io/account-create/)).
 3. The device joins WiFi, connects to the Dash server, and the server sets its clock. From then on you can see it from anywhere.
+
+## The logger's settings
+
+| Control | | |
+|---|---|---|
+| Now (`TEMP`) | Dial | The latest reading |
+| Alarm above (`ALARM`) | Knob | The level for a "Too hot" alarm, sent through the Dash server as a notification. It's sent again once the temperature has been 1 °C below the level. An alarm while the logger is off the server makes it connect at once to send it |
+| Log every (`LOGRATE`) | Selector | 10 s to 15 min, 30 s to start with |
+| Connect every (`UPLOAD`) | Selector | With `storage.conf`: Always (stays connected), 5 min to 6 hours, 10 min to start with. Without the storage manager the logger has nowhere to keep readings, so it stays connected |
+| History (`TG1`) | Time graph | The readings, from the Dash server |
+
+The settings are kept in flash (`templog/settings`), so they survive a restart; a factory reset returns them to the defaults.
+
+## Connecting now and then
+
+With `storage.conf`, `main.c` turns the Dash server connection on (`dashio_mqtt_enable()`, or `dashio_lte_enable()` in the LTE builds) at startup and every "Connect every". On connecting, the device says ONLINE and WHO, sends its controls' states, and the server sets the clock; the storage manager then uploads the readings stored since the last connection. `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` says when that's done, and `main.c` turns the connection off again, saying OFFLINE first. A connection that hasn't finished in 5 minutes (no network, a wrong login) is given up until the next time. [docs/storage.md](../../docs/storage.md#a-connection-thats-only-on-now-and-then) has the pattern.
+
+A connection lasts a few seconds, so a Dash app open on the logger sees it come online and go again. To look at it live, set Connect every to Always, or connect over Bluetooth. Fetch a new layout over Bluetooth too: one asked for through the server may not arrive before the logger has gone.
+
+## Store and forward
+
+The layouts offer `SAF` in their `deviceSetup`, so the Dash app can change the logger's settings while it's offline (turn on "Dash Store & Forward" in the device's settings, and the account's "Message Store & Forward" switch for the device). The Dash server keeps the change until the logger next connects, and sends it straight after the logger's WHO; the handler takes it as it would a change from the app, and the logger's reply updates the server's copy. Meanwhile the app shows the change as pending, and the logger's last reported value: the Alarm above knob's dial (Dial Mode "Store & Forward", set in `layout.py`) is the logger's level, the knob the one you set. The server also keeps the controls' last states, so the app shows them while the logger is offline. See [docs/api.md](../../docs/api.md#store-and-forward).
 
 | The device's settings (step 2) | The temperature and its history |
 |:---:|:---:|

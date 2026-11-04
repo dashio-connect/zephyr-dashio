@@ -1,6 +1,6 @@
 sample:
   name: DashIO MQTT with history
-  description: A temperature on a dial and a time graph, through the Dash server, with its history stored
+  description: A temperature logger that connects to the Dash server now and then, with its history stored and its settings changed from the app while it's offline
 common:
   tags: [dashio, mqtt]
   harness: console
