@@ -87,7 +87,23 @@ static char svr_upd_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 
 static dashio_data_json_ota_request_rx_t ota_request;
 
-ota_result_t ota_flash_erase_slot(ota_slot_t slot);
+ota_result_t ota_flash_open_slot(ota_slot_t slot);
+
+/*
+ * The update has passed its checks (device type, manufacturer, model, a newer version): open the
+ * update slot and take its chunks. Until then chunks are refused, so none is written for an
+ * update the device turned down.
+ */
+static dashio_data_error_code_t ota_receive(uint32_t size, const dashio_connection_t *from)
+{
+	if (ota_flash_open_slot(OTA_SLOT_1) != OTA_SUCCESS) {
+		return DASHIO_DATA_REQUEST_ERROR;
+	}
+	dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
+	data_control_process_state.fw_bytes_to_download = size;
+	ota_begin(from);
+	return DASHIO_DATA_CONTINUE;
+}
 
 ota_result_t ota_flash_init(void)
 {
@@ -206,7 +222,7 @@ static uint8_t slot_to_flash_area(ota_slot_t slot)
  */
 static struct flash_img_context img_ctx;
 
-ota_result_t ota_flash_erase_slot(ota_slot_t slot)
+ota_result_t ota_flash_open_slot(ota_slot_t slot)
 {
 	if (!initialized) {
 		LOG_ERR("OTA not initialized");
@@ -749,8 +765,11 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	if (!compare_version(ota_request.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
-	ota_begin(dash_connection);
-	data_control_process_state.fw_bytes_to_download = ota_request.size;
+	dashio_data_error_code_t err = ota_receive(ota_request.size, dash_connection);
+
+	if (err != DASHIO_DATA_CONTINUE) {
+		return err;
+	}
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, ota_request.fwVersion, strlen(ota_request.fwVersion));
 
 	dashio_data_json_ota_svr_upd_tx_t request_svr_upd;
@@ -760,7 +779,7 @@ dashio_data_error_code_t dashio_data_ota_start_svr_upd(const dashio_connection_t
 	request_svr_upd.fwVersion = svr_upd_fw_version;
 	request_svr_upd.chunkNum = 1;
 
-	dashio_data_error_code_t err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
+	err = encode_data_svr_upd_tx(&request_svr_upd, json_encoded, DASHIO_MAX_JSON_ENCODED_LEN);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
@@ -802,8 +821,10 @@ dashio_data_error_code_t dashio_data_ota_svr_info_handler(const dashio_connectio
 	if (!compare_version(svr_info.fwVersion)) {
 		return DASHIO_DATA_REVISION_ERROR;
 	}
-
-	data_control_process_state.fw_bytes_to_download = svr_info.size;
+	err = ota_receive(svr_info.size, dash_connection);
+	if (err != DASHIO_DATA_CONTINUE) {
+		return err;
+	}
 	safe_string_copy(svr_upd_fw_version, DASHIO_MAX_SVR_UPD_FW_VERSION_LEN, svr_info.fwVersion, strlen(svr_info.fwVersion));
 
 	dashio_data_json_ota_svr_upd_tx_t request_svr_upd;
@@ -843,6 +864,9 @@ dashio_data_error_code_t dashio_data_ota_svr_upd_handler(const uint8_t *chunk, s
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
+	}
+	if (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_RECEIVING) {
+		return DASHIO_DATA_NOT_RECEIVING_ERROR; // No update accepted
 	}
 	dashio_data_json_ota_svr_upd_tx_t svr_upd_response;
 
@@ -975,13 +999,7 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 	case DASHIO_DATA_ACTION_INFO:
 		break;
 	case DASHIO_DATA_ACTION_DASH: {
-		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		data_control_process_state.fw_bytes_to_download = ota_request.size;
-		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
-		if (result != OTA_SUCCESS) {
-			LOG_ERR("Failed to erase slot 1: %d", result);
-			return DASHIO_DATA_REQUEST_ERROR;
-		}
+		/* The slot opens once the version is known: the server's SVR_INFO, or the request's */
 		if (ota_request.fwVersion == NULL) {
 			err = dashio_data_ota_send_svr_info();
 		} else {
@@ -990,13 +1008,6 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		return err;
 	} break;
 	case DASHIO_DATA_ACTION_UPD: {
-		dashio_init_data_control_process_state(DASHIO_DATA_TRANSFER_RECEIVING);
-		data_control_process_state.fw_bytes_to_download = ota_request.size;
-		ota_result_t result = ota_flash_erase_slot(OTA_SLOT_1);
-		if (result != OTA_SUCCESS) {
-			LOG_ERR("Failed to erase slot 1: %d", result);
-			return DASHIO_DATA_REQUEST_ERROR;
-		}
 		if ((ota_request.devType == NULL) || (strcmp(ota_request.devType, dashio_device.device_type) != 0)) {
 		return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 		}
@@ -1009,7 +1020,10 @@ dashio_data_error_code_t dashio_data_ota_request_handler(const dashio_connection
 		if  (!compare_version(ota_request.fwVersion)) {
 			return DASHIO_DATA_REVISION_ERROR;
 		}
-		ota_begin(dash_connection);
+		err = ota_receive(ota_request.size, dash_connection);
+		if (err != DASHIO_DATA_CONTINUE) {
+			return err;
+		}
 	} break;
 	default:
 		LOG_ERR("Request ACTION: %d, Not supported", data_request_action);
@@ -1037,6 +1051,9 @@ dashio_data_error_code_t dashio_data_ota_update_handler(const uint8_t *chunk, si
 	if (err != DASHIO_DATA_CONTINUE) {
 		LOG_ERR("JSON error: %d", err);
 		return err;
+	}
+	if (data_control_process_state.transfer_state != DASHIO_DATA_TRANSFER_RECEIVING) {
+		return DASHIO_DATA_NOT_RECEIVING_ERROR; // No update accepted
 	}
 	dashio_data_json_update_tx_t update_response;
 

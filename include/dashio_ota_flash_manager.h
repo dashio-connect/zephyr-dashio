@@ -161,15 +161,14 @@ typedef enum {
 ota_result_t ota_flash_init(void);
 
 /**
- * @brief Erase a complete flash slot
+ * @brief Open the update slot for a new firmware write (Zephyr's flash_img)
  *
- * Erases the entire partition for the specified slot.
- * This should be called before starting a new firmware write operation.
+ * Nothing is erased here: flash_img erases each page as the chunks are written to it.
  *
- * @param slot Target slot to erase (SLOT_0 or SLOT_1)
+ * @param slot Target slot (only SLOT_1)
  * @return OTA_SUCCESS on success, error code otherwise
  */
-ota_result_t ota_flash_erase_slot(ota_slot_t slot);
+ota_result_t ota_flash_open_slot(ota_slot_t slot);
 
 /**
  * @brief Write a chunk of firmware data to a slot
