@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.13.0 (2026-11-04)
+
 - Store and forward works on the device. With `SAF` in a layout's `deviceSetup`, the states the Dash server keeps (Audio Visual, Button, Text Box, Dial, Colour, Knob, Selector, Slider, Direction) always go to the server, not only while an app watches, and all of them go on each connection to it, so the app sees the device's latest state while it's offline. Before, the store only had what was sent while an app watched. The build warns if `SAF` is offered without a Dash server connection. See `docs/api.md`. (#22)
 - `CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`: BLE Button Enable starts on, from the first boot, so with the board's `ble-sw` button BLE only runs after a press. Without `CONFIG_DASHIO_APP_SET_BLE_BUTTON` the app can't turn it off.
 - `samples/mqtt_history` is a temperature logger that connects now and then: with `storage.conf` it connects to the Dash server every 10 minutes ("Connect every" in the app), lets the server take the stored readings, and disconnects; it offers `SAF`, so its settings (Log every, Connect every, Alarm above) can be changed while it's offline; it sends a "Too hot" alarm, connecting at once if it must; Bluetooth only after a press of the BLE button; the library's events in the app's debug log. Its layouts are cfgRev 4.
