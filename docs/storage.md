@@ -4,7 +4,7 @@ A time graph in the Dash app shows the history of its lines, not only the points
 
 It needs `CONFIG_DASHIO_MQTT` (the Dash server) and a flash partition for the data.
 
-<img src="images/timegraph-history.png" width="250" alt="The mqtt_history sample in the Dash app: a temperature dial, and a time graph with the last half hour of readings">
+<img src="images/timegraph-history.png" width="250" alt="The mqtt_history sample in the Dash app: a temperature dial, the Alarm above knob, the Log every and Connect every selectors, and a time graph of the last hour's readings">
 
 ## Without the storage manager
 

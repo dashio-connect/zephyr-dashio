@@ -52,9 +52,9 @@ A connection lasts a few seconds, so a Dash app open on the logger sees it come 
 
 The layouts offer `SAF` in their `deviceSetup`, so the Dash app can change the logger's settings while it's offline (turn on "Dash Store & Forward" in the device's settings, and the account's "Message Store & Forward" switch for the device). The Dash server keeps the change until the logger next connects, and sends it straight after the logger's WHO; the handler takes it as it would a change from the app, and the logger's reply updates the server's copy. Meanwhile the app shows the change as pending, and the logger's last reported value: the Alarm above knob's dial (Dial Mode "Store & Forward", set in `layout.py`) is the logger's level, the knob the one you set. The server also keeps the controls' last states, so the app shows them while the logger is offline. See [docs/api.md](../../docs/api.md#store-and-forward).
 
-| The device's settings (step 2) | The temperature and its history |
+| The device's settings (step 2) | The logger: its settings and history |
 |:---:|:---:|
-| <img src="../../docs/images/wifi-login.png" width="250" alt="The provisioning screen: device name, WiFi network and password, and Dash username"> | <img src="../../docs/images/timegraph-history.png" width="250" alt="A temperature dial, and a time graph with the last half hour of readings"> |
+| <img src="../../docs/images/wifi-login.png" width="250" alt="The provisioning screen: device name, WiFi network and password, and Dash username"> | <img src="../../docs/images/timegraph-history.png" width="250" alt="The logger in the Dash app: a temperature dial, the Alarm above knob, the Log every and Connect every selectors, and a time graph of the last hour's readings"> |
 
 On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.
 
