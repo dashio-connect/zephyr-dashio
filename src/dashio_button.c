@@ -6,7 +6,8 @@
 
 /*
  * The board's ble-sw button (CONFIG_DASHIO_BUTTON), a gpio-keys node read through Zephyr's input
- * subsystem. With BLE Button Enable on (BBE, from the Dash app), BLE is off until a press turns
+ * subsystem. With BLE Button Enable on (BBE, from the Dash app, or from the first boot with
+ * CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON), BLE is off until a press turns
  * it on for CONFIG_DASHIO_BLE_BUTTON_TIMEOUT seconds, and for that long after the last phone
  * disconnects; a press while it's on turns it off. Holding the button for 10 s does a factory
  * reset (CONFIG_DASHIO_BUTTON_FACTORY_RESET).
@@ -31,7 +32,7 @@ LOG_MODULE_REGISTER(dashio_button, CONFIG_DASHIO_LOG_LEVEL);
 #define BLE_SW_CODE           DT_PROP(BLE_SW, zephyr_code)
 #define FACTORY_RESET_HOLD_MS 10000
 
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON)
+#ifdef CONFIG_DASHIO_BLE_BUTTON_TIMEOUT
 #define BLE_ON_TIME K_SECONDS(CONFIG_DASHIO_BLE_BUTTON_TIMEOUT)
 #else
 #define BLE_ON_TIME K_NO_WAIT

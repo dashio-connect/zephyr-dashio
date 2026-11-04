@@ -28,7 +28,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Firmware updates | `CONFIG_DASHIO_DATA_OTA` | From the Dash app, with MCUboot: build with `--sysbuild`. `CONFIG_DASHIO_OTA_MANUFACTURER_ID` and `_MODEL_ID` name the device the firmware is for. See [ota.md](ota.md) |
 | Tables, charts | `CONFIG_DASHIO_TABLE`, `CONFIG_DASHIO_CHART` | [controls.md](controls.md#tables) |
 | Status LEDs | `CONFIG_DASHIO_BLE_LED`, `_TCP_LED`, `_MQTT_LED` | On by default when the board's devicetree has the `ble-led`, `tcp-led` or `mqtt-led` alias: lit while connected, flicking with traffic |
-| BLE button | `CONFIG_DASHIO_BUTTON`, `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT`, `CONFIG_DASHIO_BUTTON_FACTORY_RESET` | On by default when the board's devicetree has a `ble-sw` alias to a `gpio-keys` button: with BLE Button Enable on, BLE runs only after a press; a 10 s hold factory resets ([api.md](api.md#settings-in-the-provisioning-menu)) |
+| BLE button | `CONFIG_DASHIO_BUTTON`, `CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`, `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT`, `CONFIG_DASHIO_BUTTON_FACTORY_RESET` | On by default when the board's devicetree has a `ble-sw` alias to a `gpio-keys` button: with BLE Button Enable on, BLE runs only after a press; a 10 s hold factory resets. `_DEFAULT_ON` starts BLE Button Enable on, and without `CONFIG_DASHIO_APP_SET_BLE_BUTTON` keeps it on ([api.md](api.md#settings-in-the-provisioning-menu)) |
 | Layouts | `CONFIG_DASHIO_CFG_FILE_COLUMN_1` (on), `_2`, `_3` | [layouts.md](layouts.md) |
 
 The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware).

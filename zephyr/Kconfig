@@ -183,11 +183,20 @@ if DASHIO
 			BLE is off until the button is pressed. Holding it does a factory
 			reset (CONFIG_DASHIO_BUTTON_FACTORY_RESET).
 
+	config DASHIO_BLE_BUTTON_DEFAULT_ON
+		bool "BLE Button Enable on until the app turns it off"
+		depends on DASHIO_BLE
+		help
+			BLE Button Enable starts on, so with the board's ble-sw button BLE
+			only runs after a press, from the first boot. With
+			CONFIG_DASHIO_APP_SET_BLE_BUTTON the Dash app can turn it off;
+			without, it stays on. A factory reset returns it to on.
+
 	config DASHIO_BLE_BUTTON_TIMEOUT
 		int "Seconds BLE stays on after the ble-sw button is pressed"
 		default 30
 		range 10 3600
-		depends on DASHIO_BUTTON && DASHIO_APP_SET_BLE_BUTTON
+		depends on DASHIO_BUTTON && (DASHIO_APP_SET_BLE_BUTTON || DASHIO_BLE_BUTTON_DEFAULT_ON)
 		help
 			With BLE Button Enable on, a press turns BLE on for this long, and
 			for this long after the last phone disconnects. A press while BLE

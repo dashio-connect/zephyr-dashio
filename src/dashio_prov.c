@@ -47,7 +47,9 @@ struct prov_settings {
 };
 
 static K_MUTEX_DEFINE(prov_lock);
-static struct prov_settings prov;
+static struct prov_settings prov = {
+	.ble_button = IS_ENABLED(CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON),
+};
 
 static const char *const gnss_modes[] = {
 	[DASHIO_GNSS_OFF] = "OFF",
@@ -335,7 +337,9 @@ DASHIO_MSG_HANDLER_DEFINE(prov, DASHIO_CONTROL_PROVISIONING, prov_msg);
 
 bool dashio_prov_ble_button(void)
 {
-	return IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON) && prov.ble_button;
+	return (IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON) ||
+		IS_ENABLED(CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON)) &&
+	       prov.ble_button;
 }
 
 int dashio_prov_lte(char *plmn, size_t plmn_size, char *apn, size_t apn_size)
