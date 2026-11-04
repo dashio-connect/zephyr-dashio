@@ -191,6 +191,11 @@ if(CONFIG_DASHIO)
             ../src/data_control/ota/dashio_ota_flash_manager.c
         )
     endif()
+    if(CONFIG_DASHIO_SERIAL)
+        zephyr_library_sources(
+            ../src/serial/dashio_serial_conn.c
+        )
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c

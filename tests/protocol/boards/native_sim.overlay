@@ -1,0 +1,10 @@
+/* The protocol on the second pty (uart_1); the console stays on uart0 */
+/ {
+	aliases {
+		dashio-serial = &uart1;
+	};
+};
+
+&uart1 {
+	status = "okay";
+};

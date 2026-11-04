@@ -20,7 +20,7 @@ int main(void)
 
 - `device_type` names the kind of device, the same for every unit of a product (up to 8 characters shown).
 - `device_name` is this unit's default name. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead, until the app sends `?` as the name, which goes back to the default. A `%s` in it is replaced by the device ID, so every unit gets a name of its own: `dashio_init("WeatherStn", "Station %s")` names one `Station 0a1b2c3d66c4`. `dashio_device_name()` gives the current name. A name from the app that's empty or longer than 47 bytes is refused, and the app is sent the current one.
-- It reads the hardware device ID, starts BLE, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
+- It reads the hardware device ID, starts BLE, serial, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
 - It loads the device's settings with Zephyr's settings subsystem (`settings_load()`), so `dashio_init()` must come before anything that reads them.
 
 ### The library's version
@@ -201,6 +201,7 @@ Everything enabled in Kconfig starts on, except that only one Dash server connec
 |---|---|---|
 | `dashio_ble_enable(bool)` | Stops advertising and disconnects every phone. The Bluetooth stack stays enabled | Advertises again |
 | `dashio_tcp_enable(bool)` | Closes the listening socket and every client, within a second | Listens again |
+| `dashio_serial_enable(bool)` | Ignores what the host sends and sends it nothing | Takes it up again |
 | `dashio_mqtt_enable(bool)` | Disconnects from the Dash server within a second, and stays off. Messages meant for the server are dropped | Connects again once the network is up |
 | `dashio_lte_enable(bool)` | Says OFFLINE, disconnects from the Dash server and powers the modem down | Powers the modem up, registers and connects |
 | `dashio_wifi_enable(bool)` | Disconnects from WiFi and stops reconnecting | Connects with the stored credentials, and reconnects if it drops |
@@ -215,7 +216,7 @@ To ask about the current state:
 
 - `dashio_network_up()`: the device has a usable IP connection.
 - `dashio_wifi_configured()`: WiFi credentials are stored (set from the Dash app), e.g. to show that the device needs setting up. `dashio_wifi_rssi(&dbm)`: the WiFi signal strength; `-ENOTCONN` while not connected.
-- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE.
+- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_SERIAL_CONN`: the serial connection is on (a UART can't tell whether a host is there, so it counts as connected). `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE.
 - `dashio_server_app_active()`: a Dash app is watching the device through the Dash server (see below).
 
 ### Updates to the Dash server only while an app is watching

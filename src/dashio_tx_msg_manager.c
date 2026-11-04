@@ -18,8 +18,8 @@
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
-	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-#error "At least one DashIO transport (BLE, TCP, MQTT or LTE) must be enabled"
+	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_SERIAL)
+#error "At least one DashIO transport (BLE, TCP, MQTT, LTE or serial) must be enabled"
 #endif
 
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH

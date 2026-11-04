@@ -15,7 +15,6 @@
 #include <dashio_color.h>
 
 #include <time.h>
-#include <zephyr/posix/sys/time.h>
 #include <stdint.h>
 #include <stddef.h>
 #ifdef __ZEPHYR__
@@ -589,6 +588,16 @@ int dashio_ble_enable(bool enable);
 int dashio_tcp_enable(bool enable);
 
 /**
+ * @brief Turn the serial connection on or off.
+ *
+ * Off ignores what the host sends and sends it nothing; on takes it up again. Serial is on after
+ * dashio_init(), and isn't a radio, so flight mode leaves it on.
+ *
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_SERIAL
+ */
+int dashio_serial_enable(bool enable);
+
+/**
  * @brief Turn the connection to the Dash server over WiFi (MQTT) on or off.
  *
  * Off disconnects within a second and stays disconnected; on connects again once the network is
@@ -695,7 +704,8 @@ bool dashio_network_up(void);
  *
  * @param type DASHIO_BLE_PERIPHERAL_CONN: a phone over BLE; DASHIO_TCP_CONN: an app over TCP;
  *             DASHIO_MQTT_CONN: the Dash server over WiFi; DASHIO_LTE_CONN: the Dash server over
- *             LTE.
+ *             LTE; DASHIO_SERIAL_CONN: the serial connection is on (a UART can't tell whether a
+ *             host is there).
  */
 bool dashio_connected(dashio_connection_type type);
 

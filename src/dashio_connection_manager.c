@@ -29,6 +29,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
 #include <dashio_ble_peripheral.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
+#include <dashio_serial_conn.h>
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 #include <dashio_network.h>
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
@@ -290,6 +293,12 @@ bool dashio_init(const char *device_type, const char *device_name)
 		}
 	}
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
+	if (!serial_conn_init()) {
+		LOG_ERR("Serial not started");
+		ok = false;
+	}
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 	err = dashio_net_init();
 	if (err) {
@@ -482,6 +491,16 @@ int dashio_tcp_enable(bool enable)
 #endif
 }
 
+int dashio_serial_enable(bool enable)
+{
+#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
+	return serial_set_enabled(enable);
+#else
+	ARG_UNUSED(enable);
+	return -ENOTSUP;
+#endif
+}
+
 int dashio_mqtt_enable(bool enable)
 {
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
@@ -567,6 +586,10 @@ bool dashio_connected(dashio_connection_type type)
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
 	case DASHIO_TCP_CONN:
 		return tcp_num_clients() > 0;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_SERIAL)
+	case DASHIO_SERIAL_CONN:
+		return serial_is_enabled(); // A UART can't tell whether a host is there
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_MQTT_CONN:

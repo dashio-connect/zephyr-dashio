@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #include <math.h>
+#include <stdio.h>
 #include <dashio_defines.h>
 #include <dashio_internals.h>
 #include <time.h>

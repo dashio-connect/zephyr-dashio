@@ -535,6 +535,47 @@ if DASHIO
 				many days. The previous key stays valid until the next rotation.
 	endif
 
+	config DASHIO_SERIAL
+		bool "Dash protocol on a UART"
+		depends on $(dt_alias_enabled,dashio-serial)
+		select SERIAL
+		select UART_INTERRUPT_DRIVEN
+		help
+			The Dash protocol on the UART the devicetree's dashio-serial alias names,
+			for a host wired to the device (a PC, gateway or PLC) and for tests. A
+			local connection, like TCP: it gets broadcasts and STATUS, and accepts the
+			device's settings. Use a UART of its own, not the console.
+
+	if DASHIO_SERIAL
+		config DASHIO_SERIAL_LOG_LEVEL
+			int "DashIO serial log level"
+			default 0
+			help
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_SERIAL_RX_BUF_SIZE
+			int "Serial receive buffer size"
+			default 256
+			help
+				Bytes held between the UART interrupt and the receive thread.
+
+		config DASHIO_SERIAL_TX_BUF_SIZE
+			int "Serial send buffer size"
+			default 512
+			help
+				Bytes queued for the UART interrupt to send.
+
+		config DASHIO_SERIAL_RX_STACK_SIZE
+			int "Serial receive thread stack size"
+			default 2048
+			help
+				The receive thread runs the message parser.
+
+		config DASHIO_SERIAL_TX_STACK_SIZE
+			int "Serial send thread stack size"
+			default 1024
+	endif
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool "Use Networking"

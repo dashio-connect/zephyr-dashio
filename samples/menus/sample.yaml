@@ -2,7 +2,7 @@ sample:
   name: DashIO Menus
   description: Menus, a ButtonGroup and the provisioning menu, over Bluetooth LE
 common:
-  tags: dashio bluetooth
+  tags: [dashio, bluetooth]
   depends_on: ble
   harness: console
 tests:

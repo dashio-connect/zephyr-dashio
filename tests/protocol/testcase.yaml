@@ -1,0 +1,17 @@
+common:
+  tags: [dashio, serial]
+  harness: pytest
+  harness_config:
+    pytest_dut_scope: module  # One device for the file's tests
+  platform_allow:
+    - native_sim
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+tests:
+  dashio.protocol.serial: {}
+  dashio.protocol.serial.asan:
+    platform_allow:
+      - native_sim/native/64
+    extra_configs:
+      - CONFIG_ASAN=y

@@ -2,8 +2,8 @@ sample:
   name: DashIO greenhouse controller
   description: A greenhouse's heater, fan and lights, controlled and monitored from the Dash app
 common:
-  tags: dashio mqtt wifi
-  depends_on: wifi ble
+  tags: [dashio, mqtt, wifi]
+  depends_on: [wifi, ble]
   harness: console
 tests:
   sample.dashio.greenhouse:

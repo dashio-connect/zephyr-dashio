@@ -2,7 +2,7 @@ sample:
   name: DashIO BLE controls
   description: A knob, a dial and a button in the Dash app, over Bluetooth LE
 common:
-  tags: dashio bluetooth
+  tags: [dashio, bluetooth]
   depends_on: ble
   harness: console
 tests:

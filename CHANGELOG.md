@@ -4,7 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- The serial connection, `CONFIG_DASHIO_SERIAL`: the Dash protocol on the UART the devicetree's `dashio-serial` alias names, for a PC, gateway or PLC wired to the device. A local connection like TCP: broadcasts, STATUS, Menu and provisioning replies, and the device's settings. `dashio_serial_enable()`, and `dashio_connected(DASHIO_SERIAL_CONN)`. (#19)
+- `tests/protocol`: the protocol checked over the serial connection with pytest, under Twister on `native_sim` (with and without the address sanitizer): WHO, CONNECT, STATUS, each control's round trip, Menus and ButtonGroups, NAME, messages split across writes or several in one, and bad messages.
+- Breaking, for code that relied on it: `dashio.h` no longer includes `<zephyr/posix/sys/time.h>` (it only needs `time_t`), so it builds with a C library without POSIX, e.g. `native_sim`'s host one. Include it yourself if you use POSIX time functions.
+- The samples' `sample.yaml` lists are YAML lists, which Twister on Zephyr main requires.
 
 ## 0.11.3 (2026-11-04)
 
