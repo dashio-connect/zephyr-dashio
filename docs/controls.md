@@ -102,6 +102,7 @@ static void mode_handler(const dashio_rx_msg_t *msg)
 	mode = msg->control_data.rx_int_value;
 	dashio_send_selector_position("MODE", mode);
 }
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SELECTOR, "MODE", mode_handler);
 ```
 
 - `dashio_send_selector()` sends the position and the list of options (up to 48 characters each). `dashio_send_selector_position()` sends only the position, after the list has been sent once.
@@ -163,7 +164,7 @@ dashio_send_time_graph_delete("TG1", "RAIN", "Rain"); /* Removes the line */
 
 Left: lines on both axes, and bool lines (`dashio_send_time_graph_bool()`, here charging) as shaded bands. Right: four weeks of history from the Dash server.
 
-- Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. With MQTT, the Dash server sets the clock when the device connects (`DASHIO_APP_EVT_CLOCK_SET`). The Dash app can set it too, a board's RTC keeps it across a restart, and you can set it with `dashio_clock_set()`, e.g. from GNSS: see [api.md](api.md#the-clock).
+- Each point is stamped with the device's clock, so **points are only sent once the clock is set**. Before that, only the line is sent. The Dash server sets the clock each time the device connects to it (`DASHIO_APP_EVT_CLOCK_SET`). The Dash app can set it too, a board's RTC keeps it across a restart, and you can set it with `dashio_clock_set()`, e.g. from GNSS: see [api.md](api.md#the-clock).
 - Only connected apps see a live point. For the app to show the line's history, the Dash server must keep them (`dashio_storage_enable()`), or the device must store them and upload them (the storage manager): see [storage.md](storage.md).
 
 ## Event logs
@@ -253,7 +254,7 @@ dashio_send_table(&table); /* For apps already connected; it's also sent with th
 dashio_send_alarm("ALM1", "Tank low", "Below 10% at the north tank");
 ```
 
-An alarm is a notification on the phone, sent through the Dash server, so it needs `CONFIG_DASHIO_MQTT` and a connection to the server: one sent while MQTT is down is lost. The phone gets it even when the app isn't open. Alarms aren't part of the layout: the ID is yours to choose.
+An alarm is a notification on the phone, sent through the Dash server, so it needs a Dash server connection (`CONFIG_DASHIO_MQTT` or `CONFIG_DASHIO_LTE`): one sent while the device isn't connected to the server is lost. The phone gets it even when the app isn't open. Alarms aren't part of the layout: the ID is yours to choose.
 
 ## Containers and views
 

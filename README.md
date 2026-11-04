@@ -4,7 +4,7 @@ A [Zephyr](https://zephyrproject.org) module that connects your device to the **
 
 - Bluetooth LE, TCP, MQTT and serial, separately or together, with optional BLE session security. The Dash server over WiFi, or a SIMCom SIM7672 or Quectel EG800G LTE modem.
 - Provisioning from the app: the device name, WiFi and Dash server login, and your own settings in the app's provisioning menu.
-- History for time graphs and event logs, kept in flash and uploaded to the Dash server.
+- History for time graphs, event logs and maps, kept in flash and uploaded to the Dash server.
 - Firmware updates from the Dash app over any connection (Bluetooth LE, TCP or the Dash server), or fetched from the Dash server, with MCUboot.
 - Events for your application (connections, network, clock, reboot), on zbus.
 - No heap: static pools sized in Kconfig. On an ESP32 with PSRAM, large buffers go in PSRAM.
@@ -38,9 +38,7 @@ manifest:
       path: modules/lib/dashio
 ```
 
-`main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.9.0`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
-
-then `west update`.
+then `west update`. `main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.13.0`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
 
 ## Quick start
 

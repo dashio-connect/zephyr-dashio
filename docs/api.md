@@ -18,14 +18,14 @@ int main(void)
 
 `dashio_init(device_type, device_name)`:
 
-- `device_type` names the kind of device, the same for every unit of a product (up to 8 characters shown).
+- `device_type` names the kind of device, the same for every unit of a product (up to 47 characters).
 - `device_name` is this unit's default name. Once the Dash app renames it (`CONFIG_DASHIO_APP_SET_NAME`), the saved name is used instead, until the app sends `?` as the name, which goes back to the default. A `%s` in it is replaced by the device ID, so every unit gets a name of its own: `dashio_init("WeatherStn", "Station %s")` names one `Station 0a1b2c3d66c4`. `dashio_device_name()` gives the current name. A name from the app that's empty or longer than 47 bytes is refused, and the app is sent the current one.
 - It reads the hardware device ID, starts BLE, serial, networking, TCP and the storage manager as configured, and starts the connection manager thread. MQTT connects once the network is up. It returns false if anything failed to start, but carries on with the rest; only a missing device ID stops it.
 - It loads the device's settings with Zephyr's settings subsystem (`settings_load()`), so `dashio_init()` must come before anything that reads them.
 
 ### The library's version
 
-`dashio_version.h` has the library's version, from its `VERSION` file: `DASHIO_VERSION_STRING` (`"0.9.0"`), and `DASHIO_VERSION_NUMBER` to compare (`#if DASHIO_VERSION_NUMBER >= 0x000900`). `dashio_init()` logs it (`CONFIG_DASHIO_LOG_LEVEL` 3). [CHANGELOG.md](../CHANGELOG.md) lists what each release changed.
+`dashio_version.h` has the library's version, from its `VERSION` file: `DASHIO_VERSION_STRING` (`"0.13.0"`), and `DASHIO_VERSION_NUMBER` to compare (`#if DASHIO_VERSION_NUMBER >= 0x000d00`). `dashio_init()` logs it (`CONFIG_DASHIO_LOG_LEVEL` 3). [CHANGELOG.md](../CHANGELOG.md) lists what each release changed.
 
 ### Your own settings
 
@@ -68,7 +68,7 @@ States are kept, but **time graph points, event log entries, map waypoints and a
 
 ### Menus, ButtonGroups and the provisioning menu
 
-Controls inside a Menu or ButtonGroup in the layout are handled for you: when the app opens the Menu or ButtonGroup, the device replies with their states in a PKG message. Controls that are only ever inside them are left out of the device's status reply.
+Controls inside a Menu or ButtonGroup in the layout are handled for you: when the app opens the Menu or ButtonGroup, the device replies with their states in a PKG message. Controls that are only ever inside them are left out of the device's status reply. Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
 The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control. The app only shows the provisioning menu when the layout offers one of the device's own settings, such as `NAME` (see [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
@@ -92,8 +92,6 @@ With `CONFIG_DASHIO_LTE`, the library acts on the LTE and GNSS settings too: a n
 ### GNSS
 
 With `CONFIG_DASHIO_LTE`, the modem's GNSS (the SIM7672's own, or an LC76G with the EG800G) runs in the mode the app sets (`CONFIG_DASHIO_APP_SET_GNSS`), or else the Kconfig default (`CONFIG_DASHIO_GNSS_MODE_OFF`, `_ONE_SHOT` or `_CONTINUOUS`, every `CONFIG_DASHIO_GNSS_INTERVAL` seconds). Each fix publishes `DASHIO_APP_EVT_GNSS_FIX`; read it with `dashio_gnss_last_fix(&fix)` (latitude and longitude in degrees, negative south and west, altitude, speed, course, HDOP). With `CONFIG_DASHIO_GNSS_MAP_ID` set, each fix is also sent to that Map as a waypoint on the `CONFIG_DASHIO_GNSS_TRACK_ID` track (`Position`), and with the storage manager, stored for the track's history.
-
-Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
 ## Handling messages from the Dash app
 
@@ -183,7 +181,7 @@ dashio_send_debug_log(DASHIO_COLOR_RED, "Sensor read failed: %d", err);
 - With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
 - `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 BLE keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
 - With `CONFIG_DASHIO_BUTTON_FACTORY_RESET` (on by default when the board has a `ble-sw` button), holding that button for 10 seconds factory resets the device.
-- Both are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
+- `CONFIG_DASHIO_APP_RESET` and `CONFIG_DASHIO_APP_FACTORY_RESET` are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
 
 ## Network and the Dash server
 
@@ -192,6 +190,8 @@ With `CONFIG_DASHIO_NETWORKING`, the library follows the network with Zephyr's c
 - **WiFi** (`CONFIG_DASHIO_WIFI`): at startup the device connects with the credentials the Dash app stored. If the connection fails or drops, it tries again after 5 s, doubling up to 5 minutes.
 - **MQTT** (`CONFIG_DASHIO_MQTT`): once the network is up, the device connects to the Dash server, looking up its address each time. If that fails, or the connection drops, it tries again after 1 s, doubling up to 5 minutes; once connected, a later drop is retried straight away. When the network goes down it stops trying, and starts again when the network is back.
 - **LTE** (`CONFIG_DASHIO_LTE`): the modem (SIMCom SIM7672 or Quectel EG800G) runs its own network and MQTT, so it needs no IP stack on the device. At startup the device checks the fitted modem against the build: the module ID pins on the board's `lte_io` expander (001 a SIM7672, 010 an EG800G, 000 a board without them, which takes the Kconfig choice), then the model the modem reports (AT+CGMM). A mismatch leaves LTE off with `DASHIO_APP_EVT_LTE_ERROR`. The modem registers (about 30 to 70 s), then connects to the Dash server, and recovers by itself from a lost network or connection.
+
+When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
 
 ### Turning connections on and off
 
@@ -235,15 +235,13 @@ A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the de
 
 The build reads `deviceSetup` from the layouts (`dashio_layout_gen.py`), and warns if `SAF` is offered without a Dash server connection.
 
-When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
-
 ## The clock
 
 The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph points, the time on event log entries, and the storage manager need it set. It's set:
 
 - **by the Dash server**, each time the device connects to it (over MQTT or LTE): the device asks for the time (`CLK`);
 - **by the Dash app**, when the layout's `deviceSetup` offers `CLK`: the app sends `CLK` with the time (Unix seconds), and the device replies `CLK` to acknowledge it;
-- **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias, or `dashio-rtc`, to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
+- **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
 - **by your application**, with `dashio_clock_set(utc)`, e.g. from GNSS or an RTC the library doesn't know. It sets the RTC too.
 
 Each publishes `DASHIO_APP_EVT_CLOCK_SET`. `dashio_clock_valid()` says whether it has the time, e.g. before running a schedule.
@@ -268,7 +266,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over WiFi comes up or goes down. The library reconnects by itself | |
 | `DASHIO_APP_EVT_LTE_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over LTE comes up or goes down. The modem reconnects by itself | `_DISCONNECTED`'s `value`: 0 when the modem powered down (`LTE_POWERED_DOWN` says why), `-ENETDOWN` when the mobile network went, `-ECONNRESET` when the link to the server did |
 | `DASHIO_APP_EVT_LTE_REGISTERED` / `_REGISTRATION_LOST` | The modem registers on the mobile network, or loses it (not when it powers down: `LTE_POWERED_DOWN`) | `value`: the signal strength (RSSI) in dBm when registering, 0 if not known yet |
-| `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, new settings (it starts again with them), or the network refused the SIM, subscription, APN or network (PLMN) for good. After that it stays off for about a day, or until the app sets a new APN or PLMN; the reason is in the reply to STATUS | `value`: 0, `-EACCES` for that refusal, or another negative error |
+| `DASHIO_APP_EVT_LTE_POWERED_DOWN` | The modem powered down: LTE turned off, new settings (it starts again with them), or the network refused the SIM, subscription, APN or network (PLMN) for good. After that it stays off for about a day, or until the app sets a new APN or PLMN, or `dashio_lte_retry_now()` | `value`: 0, `-EACCES` for that refusal, or another negative error |
 | `DASHIO_APP_EVT_LTE_ERROR` | LTE can't run, and stays off: no modem the firmware can drive, a module ID that isn't the modem chosen in Kconfig, or a modem whose model (AT+CGMM) isn't its driver's | `value`: `-ENODEV` |
 | `DASHIO_APP_EVT_SERVER_APP_ACTIVE` / `_INACTIVE` | A Dash app starts watching through the Dash server, or none has for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds or the server connection dropped. Not sent with the timeout 0 | `conn`: the server's transport |
 | `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` | The Dash server refused the device's login, over WiFi or LTE, for a reason only new settings fix: usually a wrong Dash username or password. Each time; the retries back off (to 5 min over WiFi, an hour over LTE) until new credentials come | `conn`: the server's transport; `value`: the MQTT CONNACK return code (4 bad username or password, 5 not authorised, 1 or 2), 0 when the modem doesn't give one |
@@ -284,7 +282,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` | The storage manager's upload to the Dash server ended ([storage.md](storage.md#a-connection-thats-only-on-now-and-then)): everything the server asked for was sent and acknowledged, there was nothing to send, or it gave up. One follows each connection to the Dash server, also when nothing is stored, the server doesn't answer, or the connection drops. `dashio_store_uploading()` is already false | `conn`: the server's transport; `value`: 0, or `-ETIMEDOUT` (no clock or no reply to the request from the server within 30 s, or no ACK after a retry), `-ENOTCONN` (the connection dropped before the upload started), `-EIO` (NACK after a retry), `-EINVAL` (a request it couldn't read), `-EMSGSIZE` (the control info doesn't fit a message) or `-EPROTO` (a NACK with no upload running) |
 | `DASHIO_APP_EVT_STORE_DATA_LOST` | The storage manager's flash was full, and values the Dash server hadn't got yet were overwritten: the history has a gap. Once, until an upload completes | `value`: the first lost value's time, UTC seconds |
 | `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` | Stored values are being refused because the clock is earlier than the newest one stored, e.g. set wrong or reset. They're refused until the clock passes it. Once, until a value is stored | `value`: the newest stored value's time, UTC seconds |
-| `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST` or `DASHIO_REBOOT_OTA` |
+| `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST`, `DASHIO_REBOOT_OTA` or `DASHIO_REBOOT_FACTORY_RESET` |
 
 To follow them, add an observer to the channel. A listener is the simplest:
 

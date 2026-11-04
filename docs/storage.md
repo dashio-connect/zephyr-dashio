@@ -2,7 +2,7 @@
 
 A time graph in the Dash app shows the history of its lines, not only the points sent while the app was open. The history comes from the Dash server. With the **storage manager**, the device keeps its time graph values, event log entries and map waypoints in flash and uploads them to the Dash server, so the history has no gaps, even across times when the device was offline.
 
-It needs `CONFIG_DASHIO_MQTT` (the Dash server) and a flash partition for the data.
+It needs a Dash server connection (`CONFIG_DASHIO_MQTT` or `CONFIG_DASHIO_LTE`) and a flash partition for the data.
 
 <img src="images/timegraph-history.png" width="250" alt="The mqtt_history sample in the Dash app: a temperature dial, the Alarm above knob, the Log every and Connect every selectors, and a time graph of the last hour's readings">
 
@@ -16,7 +16,7 @@ dashio_storage_enable(DASHIO_CONTROL_LOG, "LOG1");
 dashio_storage_enable(DASHIO_CONTROL_MAP, "MAP1");
 ```
 
-The device sends the server an `STE` message for each one every time MQTT connects. There are gaps in the history while the device is offline; the storage manager fills them. Up to `CONFIG_DASHIO_SERVER_STORE_COUNT` (16) controls, the storage manager's included.
+The device sends the server an `STE` message for each one every time it connects to the server. There are gaps in the history while the device is offline; the storage manager fills them. Up to `CONFIG_DASHIO_SERVER_STORE_COUNT` (16) controls, the storage manager's included.
 
 ## Enabling it
 
@@ -76,7 +76,7 @@ The `dashio_store_*()` functions return false if the value wasn't stored, most o
 
 ## How it works
 
-1. When MQTT connects, the device tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
+1. When the device connects to the Dash server, it tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a restart, nothing is stored until something sets it again: the Dash server when the device reconnects, the Dash app, your application (`dashio_clock_set()`), or at startup a battery-backed RTC (`CONFIG_DASHIO_RTC`). See [api.md](api.md#the-clock).
 3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored. Each connection's upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
 4. The Dash app gets the history from the server.

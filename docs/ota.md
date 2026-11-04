@@ -16,7 +16,7 @@ SB_CONFIG_BOOT_SIGNATURE_KEY_FILE="${APPLICATION_CONFIG_DIR}/keys/mcuboot-signin
 
 Then build with `west build --sysbuild`. MCUboot only installs firmware signed with this key, so keep it safe and use the same one for every build of the product. Make one with `imgtool keygen -k keys/mcuboot-signing-key.pem -t rsa-2048`. Don't ship MCUboot's development key: it's public.
 
-The board needs two application partitions of the same size, `slot0_partition` and `slot1_partition`, as boards with MCUboot support define. Any of MCUboot's swap modes works: the library writes the update where the mode expects it (through Zephyr's `flash_img`). Sysbuild's default on Zephyr `main` is swap using offset; the nRF5340 test app uses swap using move.
+The board needs two application partitions of the same size, `slot0_partition` and `slot1_partition`, as boards with MCUboot support define. Any of MCUboot's swap modes works: the library writes the update where the mode expects it (through Zephyr's `flash_img`). Sysbuild's default on Zephyr `main` is swap using offset.
 
 **Kconfig**, in `prj.conf`:
 

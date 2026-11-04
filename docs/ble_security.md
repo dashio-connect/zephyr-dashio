@@ -8,7 +8,7 @@ In the application's `prj.conf`:
 
 ```
 CONFIG_DASHIO_BLE_SECURITY=y      # S1
-CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs MQTT, and an app that supports S2
+CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs a Dash server connection (MQTT or LTE)
 ```
 
 Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
@@ -28,7 +28,7 @@ It selects the PSA Crypto features it needs: X25519, HKDF-SHA256, HMAC-SHA256, A
 | nRF5340 (S1) | +17 KB | +3.6 KB |
 | ESP32-S3 (S1 and S2) | +9 KB code | +3.8 KB internal |
 
-The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults to 4096, `CONFIG_DASHIO_DCM_STACK_SIZE` to 4096, as the key exchange runs on the DCM thread), a 250-byte session per BLE client, and `CONFIG_DASHIO_RX_STRINGS_SIZE` rising to 320 so an `ENC` message fits a DCM slot. No heap is used.
+The RAM is mostly larger thread stacks (`CONFIG_DASHIO_DCM_STACK_SIZE` defaults to 4096 rather than 3072, as the key exchange runs on the DCM thread), a 250-byte session per BLE client, and `CONFIG_DASHIO_RX_STRINGS_SIZE` rising to 320 so an `ENC` message fits a DCM slot. No heap is used.
 
 ## S2: per-device keys from the Dash server
 
@@ -36,8 +36,8 @@ The RAM is mostly larger thread stacks (`CONFIG_DASHIO_BLE_STACK_SIZE` defaults 
 
 ### How it works
 
-1. When MQTT connects, if the device has no confirmed key, or its current key is older than the rotation interval, it generates a **pending** key and saves it to settings.
-2. While a pending key exists, the device sends it to the server on every MQTT connection, on the announce topic `<username>/<deviceID>/announce`:
+1. When the device connects to the Dash server, if the device has no confirmed key, or its current key is older than the rotation interval, it generates a **pending** key and saves it to settings.
+2. While a pending key exists, the device sends it to the server on every connection, on the announce topic `<username>/<deviceID>/announce`:
    ```
    \t<deviceID>\tSEC\tKEY\t<key>\n
    ```
@@ -61,7 +61,7 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 
 ### Clock and storage
 
-- Rotation needs the device clock, which the Dash server sets over MQTT (`CLK`). Before the clock is set, no rotation is due. If a key is confirmed while the clock isn't set, its interval starts once it is.
+- Rotation needs the device clock, which the Dash server sets on each connection (`CLK`). Before the clock is set, no rotation is due. If a key is confirmed while the clock isn't set, its interval starts once it is.
 - The keys are one settings item, `dashio/sec_keys`. Erasing settings returns the device to S1 after a reboot; `dash_sec_keys_clear()` does it straight away.
 - The previous key stays valid until the next rotation, so a key can be used for up to two rotation intervals.
 
@@ -69,10 +69,10 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 
 | File | Contents |
 |---|---|
-| `src/ble/dashio_ble_security.c`, `include/dashio_ble_security.h` | The protocol: key exchange, key derivation, tag check, `ENC` encrypt and decrypt with replay rejection. Plain C over the PSA Crypto API, as in DashIO's other libraries. |
-| `src/ble/dashio_ble_secure_link.c` | The DCM's side: the `CONNECT`/`SEC TAG` handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private. |
+| `src/ble/dashio_ble_security.c`, `include/dashio_ble_security.h` | The protocol: key exchange, key derivation, tag check, `ENC` encrypt and decrypt with replay rejection. Plain C over the PSA Crypto API. |
+| `src/ble/dashio_ble_secure_link.c` | The DCM's side: the `CONNECT`/`SEC TAG` handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private; S2's `SEC KEY` on each Dash server connection, and the server's echo, which isn't passed to the app. |
 | `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. With `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES`, the BLE thread encrypts private replies for each connection as it sends them. |
-| `src/dashio_connection_manager.c` | Passes BLE messages to the above; S2's announce on MQTT connect and the server's `SEC KEY` echo, which isn't passed to the app. |
+| `src/dashio_connection_manager.c` | Passes BLE messages to the above. |
 | `src/dashio_msg_formatters.c` | The security level in `WHO`. |
 | `src/ble/dashio_ble_keys.c`, `include/dashio_ble_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
 

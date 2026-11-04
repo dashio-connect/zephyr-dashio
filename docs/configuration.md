@@ -23,7 +23,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Flight mode turns the radios off | `CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF` | WiFi, MQTT or LTE, TCP and BLE off in flight mode, until the `ble-sw` button or `dashio_set_flight_mode(false)` ends it |
 | A built-in Dash login | `CONFIG_DASHIO_DASH_USERNAME`, `CONFIG_DASHIO_DASH_PASSWORD` | Instead of setting it from the app |
 | Reset from the app | `CONFIG_DASHIO_APP_RESET`, `CONFIG_DASHIO_APP_FACTORY_RESET` | [api.md](api.md#reset-and-factory-reset) |
-| A hardware RTC | `CONFIG_DASHIO_RTC` | On when the board's devicetree has an `rtc` (or `dashio-rtc`) alias to an RTC device: the clock is set from it at startup, and it from the clock ([api.md](api.md#the-clock)) |
+| A hardware RTC | `CONFIG_DASHIO_RTC` | On when the board's devicetree has an `rtc` alias to an RTC device: the clock is set from it at startup, and it from the clock ([api.md](api.md#the-clock)) |
 | Storing history | `CONFIG_DASHIO_STORAGE_MANAGER` | Needs MQTT or LTE and a `dsm_data_partition`. [storage.md](storage.md) |
 | Firmware updates | `CONFIG_DASHIO_DATA_OTA` | From the Dash app, with MCUboot: build with `--sysbuild`. `CONFIG_DASHIO_OTA_MANUFACTURER_ID` and `_MODEL_ID` name the device the firmware is for. See [ota.md](ota.md) |
 | Tables, charts | `CONFIG_DASHIO_TABLE`, `CONFIG_DASHIO_CHART` | [controls.md](controls.md#tables) |
@@ -35,7 +35,7 @@ The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layo
 
 ### Logging
 
-The library logs nothing by default. Each part has a level, from 0 (off) to 4 (debug): `CONFIG_DASHIO_LOG_LEVEL` (the core), `_BLE_LOG_LEVEL`, `_NETWORK_LOG_LEVEL`, `_TCP_LOG_LEVEL`, `_MQTT_LOG_LEVEL`, `_DATA_LOG_LEVEL` (OTA and layouts) and `_RX_MSG_PARSER_LOG_LEVEL`. Level 2 shows warnings, which is a good setting to ship with; 3 shows connections and what the device is doing.
+The library logs nothing by default. Each part has a level, from 0 (off) to 4 (debug): `CONFIG_DASHIO_LOG_LEVEL` (the core), `_BLE_LOG_LEVEL`, `_NETWORK_LOG_LEVEL`, `_TCP_LOG_LEVEL`, `_SERIAL_LOG_LEVEL`, `_MQTT_LOG_LEVEL`, `_MODEM_LOG_LEVEL` (LTE), `_DATA_LOG_LEVEL` (OTA and layouts) and `_RX_MSG_PARSER_LOG_LEVEL`. Level 2 shows warnings, which is a good setting to ship with; 3 shows connections and what the device is doing.
 
 The application's own lines can also go to the Dash app's debug log, with `CONFIG_DASHIO_DEBUG_LOG` and `dashio_send_debug_log()`: see [api.md](api.md#the-dash-apps-debug-log). `CONFIG_DASHIO_DEBUG_EVENTS` sends the library's events there too.
 
@@ -52,7 +52,7 @@ The application's own lines can also go to the Dash app's debug log, with `CONFI
 | `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
-| `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT through the Dash server that control updates are still sent to the server; 0 always sends them (see `docs/api.md`) |
+| `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT through the Dash server that control updates are still sent to the server; 0 always sends them ([api.md](api.md#updates-to-the-dash-server-only-while-an-app-is-watching)) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |
 
