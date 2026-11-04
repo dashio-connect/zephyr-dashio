@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Dash protocol over the serial connection, against the protocol test app (src/main.c).
 
-Run by Twister's pytest harness: `dut` is the app's console. On native_sim the protocol is on a
-second pty, whose path the console prints at start ("uart_1 connected to pseudotty: ...").
+Under Twister's pytest harness `dut` is the app's console; on native_sim the protocol is on a second
+pty, whose path the console prints at start ("uart_1 connected to pseudotty: ..."). Against a
+board, set DASHIO_PORT to its protocol port and run pytest on this file directly.
 """
+import os
 import re
 import time
 
 import pytest
 import serial
-from twister_harness import DeviceAdapter
 
 QUIET = 0.3  # A reply has ended when nothing more arrives for this long
 
@@ -60,12 +61,19 @@ def value_of(replies, control, control_id):
     return float(reply[4])
 
 
-@pytest.fixture(scope="module")
-def dash(dut: DeviceAdapter) -> DashLink:
+def protocol_port(request) -> str:
+    """DASHIO_PORT, or the pty native_sim's console names (through Twister's dut)."""
+    if os.environ.get("DASHIO_PORT"):
+        return os.environ["DASHIO_PORT"]
+    dut = request.getfixturevalue("dut")
     lines = dut.readlines_until(regex="Protocol test app ready", timeout=20)
-    pty = next(m.group(1) for line in lines
-               if (m := re.search(r"uart_1 connected to pseudotty: (\S+)", line)))
-    link = DashLink(serial.Serial(pty, timeout=0.05))
+    return next(m.group(1) for line in lines
+                if (m := re.search(r"uart_1 connected to pseudotty: (\S+)", line)))
+
+
+@pytest.fixture(scope="module")
+def dash(request) -> DashLink:
+    link = DashLink(serial.Serial(protocol_port(request), timeout=0.05))
     link.send_raw(b"\tWHO\n")
     who = link.replies()
     assert who and who[0][2] == "WHO", f"no WHO reply: {who}"
