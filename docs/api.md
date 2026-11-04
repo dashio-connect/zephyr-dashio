@@ -221,7 +221,19 @@ To ask about the current state:
 
 ### Updates to the Dash server only while an app is watching
 
-A Dash app open on the device sends CONNECT through the Dash server about once a minute. A CONNECT or WHO from the server (over MQTT or LTE) marks an app as watching for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds (default 120). While none is, control updates sent to all connections (`dashio_send_dial()` and the like, tables, charts, the device name) aren't sent to the server, which saves data and load on the server. The app asks for the controls' states with STATUS when it opens, so it sees the latest values. Still sent at any time: replies to the app's requests, time graph points, event log entries, map points, alarms and the storage manager's messages. After the server connection comes back, no app counts as watching until the next CONNECT. Set the timeout to 0 to always send updates. BLE and TCP aren't affected.
+A Dash app open on the device sends CONNECT through the Dash server about once a minute. A CONNECT or WHO from the server (over MQTT or LTE) marks an app as watching for `CONFIG_DASHIO_MQTT_APP_TIMEOUT` seconds (default 120). While none is, control updates sent to all connections (`dashio_send_dial()` and the like, tables, charts, the device name) aren't sent to the server, which saves data and load on the server. The app asks for the controls' states with STATUS when it opens, so it sees the latest values. Still sent at any time: replies to the app's requests, time graph points, event log entries, map points, alarms and the storage manager's messages. After the server connection comes back, no app counts as watching until the next CONNECT. Set the timeout to 0 to always send updates. BLE and TCP aren't affected. With store and forward (below), the states the server keeps always go to it.
+
+### Store and forward
+
+A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the device while it's offline and see its last known state. The Dash server keeps the app's commands until the device connects, and the device's last state of each Audio Visual, Button, Text Box, Dial, Colour, Knob, Selector, Slider and Direction control. The account's "Message Store & Forward" switch for the device must be on too.
+
+- When the device connects to the server and sends WHO, the server sends it the stored commands, as ordinary control messages to the application's handlers. Reply with the new state as usual (`dashio_send_knob()` and the like), so the store and the app learn it.
+- The states of those control types always go to the server, whether or not an app is watching. On each connection to the server the device also sends all of them, so the store catches up with changes made while it was off the server.
+- Over BLE or TCP, the Dash app forwards stored commands itself and passes the device's states on to the store. The device does nothing more.
+- The app stores commands only from Knobs, Sliders, Selectors and Text Boxes. A button press while the device is offline isn't stored: it's lost. Controls in the provisioning menu are only changed over BLE or TCP.
+- Tables, charts and the other controls aren't kept.
+
+The build reads `deviceSetup` from the layouts (`dashio_layout_gen.py`), and warns if `SAF` is offered without a Dash server connection.
 
 When the Dash app sets new WiFi credentials, the device connects with them (unless WiFi is off). When it sets a new Dash login, the device disconnects from the server and reconnects with it. That call waits for the current connection attempt to finish, which may take a few seconds.
 

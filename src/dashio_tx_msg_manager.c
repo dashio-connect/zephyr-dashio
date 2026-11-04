@@ -233,6 +233,33 @@ static bool is_menu_only(uint64_t key)
 	return false;
 }
 
+/*
+ * Store and forward (SAF in a layout's deviceSetup): the Dash server keeps the state of these
+ * control types from the device's plain messages on the data topic (not PKG), so the Dash app can
+ * show it while the device is offline. Their states always go to the server, whether or not an app
+ * is watching, and all of them each time the device connects (saf_send_states()).
+ */
+static bool saf_stored(uint64_t key)
+{
+	if (!DASHIO_LAYOUT_SAF || !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)) {
+		return false;
+	}
+	switch ((dashio_controls_t)(key >> 56)) { // make_combined_key()
+	case DASHIO_CONTROL_AUDIO_VIDEO:
+	case DASHIO_CONTROL_BUTTON:
+	case DASHIO_CONTROL_TEXT:
+	case DASHIO_CONTROL_DIAL:
+	case DASHIO_CONTROL_COLOR:
+	case DASHIO_CONTROL_KNOB:
+	case DASHIO_CONTROL_SELECTOR:
+	case DASHIO_CONTROL_SLIDER:
+	case DASHIO_CONTROL_DIRECTION:
+		return true;
+	default:
+		return false;
+	}
+}
+
 // Size of a slot's buffer
 static size_t slot_capacity(const struct state_slot *slot)
 {
@@ -469,6 +496,24 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 	return 0;
 }
 
+/* Send a control's state to all connections: the Dash server too, for store and forward */
+static int tx_send_state(const struct state_slot *slot)
+{
+	if (!saf_stored(slot->key)) {
+		return tx_send_copy(slot->message, slot->length, NULL);
+	}
+	if (dashio_ota_in_progress()) {
+		return -EBUSY;
+	}
+	struct net_buf *buf = tx_alloc_all(slot->length);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+	net_buf_add_mem(buf, slot->message, slot->length);
+	return tx_publish(buf);
+}
+
 /*
  * Store a control's state from its formatter's result, send it to all connections when send is
  * true, and unlock the slots. A state the same as the one last sent isn't sent again
@@ -491,7 +536,7 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 
 		slot->length = len;
 		if (!IS_ENABLED(CONFIG_DASHIO_SKIP_UNCHANGED_STATES) || hash != slot->sent_hash) {
-			err = tx_send_copy(slot->message, slot->length, NULL);
+			err = tx_send_state(slot);
 			slot->sent_hash = (err == 0) ? hash : 0;
 		}
 	}
@@ -537,6 +582,52 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+/*
+ * Send the store and forward controls' states to the Dash server on its data topic, as many to a
+ * message as fit, so its store catches up with changes made while the device was off the server
+ */
+static void saf_send_states(const dashio_connection_t *server)
+{
+	struct net_buf *buf = NULL;
+
+	/* Lock per control, as STATUS replies do */
+	for (int i = 0;; i++) {
+		k_mutex_lock(&pool_lock, K_FOREVER);
+		if (i >= state_slot_count) {
+			k_mutex_unlock(&pool_lock);
+			break;
+		}
+		const struct state_slot *s = &state_slots[i];
+		int err = 0;
+
+		if (s->length > 0 && saf_stored(s->key)) {
+			if (buf != NULL && net_buf_tailroom(buf) < s->length) {
+				err = tx_publish(buf);
+				buf = NULL;
+			}
+			if (err == 0 && buf == NULL) {
+				buf = tx_alloc(MAX(DASHIO_PKG_SIZE, s->length), server);
+				if (buf == NULL) {
+					err = -ENOMEM;
+				} else {
+					dashio_tx_meta(buf)->to.connection_id.dash_msg_type =
+						DASHIO_MQTT_MSG_DATA;
+				}
+			}
+			if (err == 0) {
+				net_buf_add_mem(buf, s->message, s->length);
+			}
+		}
+		k_mutex_unlock(&pool_lock);
+		if (err) {
+			return; // tx_publish() dropped the buffer
+		}
+	}
+	if (buf != NULL) {
+		(void)tx_publish(buf);
+	}
+}
+
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
 {
 	if (dashio_to_connection == NULL) {
@@ -560,6 +651,14 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	tx_send(buf,
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
 			     dashio_device.config_revision_str, buf->data, net_buf_tailroom(buf)));
+
+	/*
+	 * After WHO, the server sends the app's stored commands; the device handles them after
+	 * these, on this work queue, so its replies are the last states the store gets
+	 */
+	if (DASHIO_LAYOUT_SAF) {
+		saf_send_states(dashio_to_connection);
+	}
 }
 #endif
 

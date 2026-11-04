@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Store and forward works on the device. With `SAF` in a layout's `deviceSetup`, the states the Dash server keeps (Audio Visual, Button, Text Box, Dial, Colour, Knob, Selector, Slider, Direction) always go to the server, not only while an app watches, and all of them go on each connection to it, so the app sees the device's latest state while it's offline. Before, the store only had what was sent while an app watched. The build warns if `SAF` is offered without a Dash server connection. See `docs/api.md`. (#22)
 
 ## 0.12.0 (2026-11-04)
 
