@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.14.0 (2026-11-04)
+
 - The storage manager's upload follows the Data Updater spec's current SDU format. A map point's values are sent as strings, without the `"time"` field the server ignores. A map's tracks are listed under the map in the upload's request. New: `dashio_store_add_map_position()`, a map track for which the server keeps only the latest position (`"action":"replace"`), and `dashio_store_clear_time_graph_line()`, `dashio_store_clear_map_track()` and `dashio_store_clear_event_log()`, which have the server delete what it holds for a line, track or log at the next upload (`"action":"delete"`), stored in order with the values. See `docs/storage.md`.
 - Fixed: a stored map with more than one track compared each value against every track's latest time on the server, not its own track's, so values could be left out. An upload that found nothing newer than the server's left those entries unacknowledged, so every later upload scanned them again, and the ring counted them as unsent when it overwrote them (`STORE_DATA_LOST`). They count as uploaded now.
 - Firmware updates: a request the device turned down (another device type, manufacturer or model, or a version that isn't newer) still left it taking chunks, and chunks were written with no request at all; only MCUboot's signature check stood in the way. The update slot is opened, and chunks taken, only once the request has passed its checks (or the Dash server's SVR_INFO has, for an update from the server); other chunks are refused (`DATA_NOT_RECEIVING`). `DASHIO_APP_EVT_OTA_STARTED` likewise comes only for an accepted update.
