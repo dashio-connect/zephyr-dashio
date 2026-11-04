@@ -1702,6 +1702,17 @@ int dashio_store_add_log(const char *control_id);
 int dashio_store_add_map_track(const char *control_id, const char *track_id, const char *name,
 				const char *color);
 
+/**
+ * @brief Register a map track for which the Dash server keeps only the latest position
+ *
+ * As dashio_store_add_map_track(), but each upload replaces the track's points with the newest
+ * stored one: a "where it is now" marker, not a track log.
+ *
+ * @return 0 on success, negative error code otherwise
+ */
+int dashio_store_add_map_position(const char *control_id, const char *track_id, const char *name,
+				  const char *color);
+
 /** @brief Store a waypoint for a map track. False if not stored, e.g. the clock isn't set. */
 bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,
 			    double longitude);
@@ -1731,6 +1742,24 @@ bool dashio_store_event_log(const char *control_id, const char *color, char **li
  * connection that's only on now and then, turn it off once this is false.
  */
 bool dashio_store_uploading(void);
+
+/**
+ * @brief Clear the history the Dash server holds for a time graph line, a map track or an event log
+ *
+ * The next upload has the server delete everything it holds for it (a line's or track's name and
+ * colour stay), then store the values stored after this call. Use it when the old history no
+ * longer belongs with the new, e.g. a line reused for another sensor. Values already stored on
+ * the device and not yet uploaded are deleted with the rest. Needs no clock.
+ *
+ * @param control_id The control's ID
+ * @param line_id / track_id The registered line or track
+ *
+ * @return true if the delete was queued; false if the line, track or log isn't registered, or
+ *         the storage manager's queue is full
+ */
+bool dashio_store_clear_time_graph_line(const char *control_id, const char *line_id);
+bool dashio_store_clear_map_track(const char *control_id, const char *track_id);
+bool dashio_store_clear_event_log(const char *control_id);
 #endif
 
 #ifdef __cplusplus

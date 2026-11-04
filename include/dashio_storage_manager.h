@@ -65,7 +65,8 @@ extern "C" {
 typedef enum {
 	DASHIO_DSM_TGRPH,
 	DASHIO_DSM_LOG,
-	DASHIO_DSM_MAP
+	DASHIO_DSM_MAP,
+	DASHIO_DSM_DELETE /* No data: the server is to clear the line, track or log data_id names */
 } dashio_dsm_control_type;
 
 
@@ -205,12 +206,14 @@ int dsm_add_timegraph_line(const char *device_id, const char *control_id, const 
  * @param track_id    Track ID within the control
  * @param name        Display name of the track
  * @param color       Track color string
+ * @param replace     The server keeps only the track's latest point ("action":"replace")
  *
  * @return 0 on success
  * @return -ENOMEM if max map controls exceeded
  * @return -EINVAL if any required parameter is NULL
  */
-int dsm_add_map_track(const char *device_id, const char *control_id, const char *track_id, const char *name, const char *color);
+int dsm_add_map_track(const char *device_id, const char *control_id, const char *track_id, const char *name, const char *color,
+		      bool replace);
 
 /**
  * @brief Register a log control at boot
@@ -226,6 +229,16 @@ int dsm_add_map_track(const char *device_id, const char *control_id, const char 
  * @return -EINVAL if any required parameter is NULL
  */
 int dsm_add_log_id(const char *device_id, const char *control_id);
+
+/**
+ * @brief Whether a time graph line, map track or event log is registered
+ *
+ * @param control_type The control's type
+ * @param control_id   The control's ID
+ * @param sub_id       The line or track ID; unused for a log
+ */
+bool dsm_is_stored(dashio_dsm_control_type control_type, const char *control_id,
+		   const char *sub_id);
 
 int dsm_retrieve_data_request(time_t timestamp, const char *app_id, const char *device_id, const dashio_dsm_control_type control_type, const char *control_id,
 			      const dashio_connection_t *dash_connection);
@@ -309,6 +322,17 @@ bool dsm_store_event_log_entry(const char *device_id, const char *control_id, co
  * @return true if the data was successfully enqueued; false otherwise.
  */
 bool dsm_store_map_point(const char *device_id, const char *control_id, const char *track_id, double latitude, double longitude);
+
+/**
+ * @brief Queue a delete: the next upload has the server clear everything it holds for the
+ *        time graph line, map track (sub_id) or event log (sub_id NULL)
+ *
+ * A marker in the ring, in order with the values: those stored after it go to the server after
+ * the delete. Needs no clock.
+ *
+ * @return true if queued
+ */
+bool dsm_store_delete(const char *device_id, const char *control_id, const char *sub_id);
 
 int retrieve_from_timestamp(time_t from_timestamp, uint64_t data_id, const dashio_connection_t *dash_connection,
 			    void (*callback)(const dashio_connection_t *dash_connection, const struct dsm_entry *entry, uint32_t count, char *dash_header), char *dash_header);

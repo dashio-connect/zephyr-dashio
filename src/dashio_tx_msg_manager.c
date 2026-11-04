@@ -392,6 +392,33 @@ static struct net_buf *tx_alloc_all(size_t size)
 	return buf;
 }
 
+/*
+ * tx_alloc_all() for a time graph point, event log entry or map waypoint: without the Dash server
+ * while it's behind on the storage manager's values for that line, log or track
+ * (dashio_dsm_hold_from_server()). NULL, with err 0, when no connection is left.
+ */
+static struct net_buf *tx_alloc_logged(dashio_controls_t control_type, const char *control_id,
+				       const char *sub_id, int *err)
+{
+	uint32_t mask = DASHIO_ALL_CONN_BIT;
+
+	if (dashio_dsm_hold_from_server(control_type, control_id, sub_id)) {
+		mask &= ~DASHIO_DASH_SERVER_BITS;
+		if (mask == 0) {
+			*err = 0; // The Dash server is the only connection: the upload carries it
+			return NULL;
+		}
+	}
+	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+
+	if (buf == NULL) {
+		*err = -ENOMEM;
+		return NULL;
+	}
+	dashio_tx_meta(buf)->target_mask = mask;
+	return buf;
+}
+
 /* Publish a message to the transports, then drop the sender's reference to it */
 static int tx_publish(struct net_buf *buf)
 {
@@ -1618,10 +1645,11 @@ int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
 			       dashio_color_t text_color, char axis_side, float value)
 {
-	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	int err;
+	struct net_buf *buf = tx_alloc_logged(DASHIO_CONTROL_TIME_GRAPH, control_id, line_id, &err);
 
 	if (buf == NULL) {
-		return -ENOMEM;
+		return err;
 	}
 	return tx_send(buf, make_time_graph_bar_send_msg(control_id, line_id, line_name, text_color,
 							 axis_side, value, buf->data,
@@ -1631,10 +1659,11 @@ int dashio_send_time_graph_bar(const char *control_id, const char *line_id, cons
 int dashio_send_time_graph_bool(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, bool value)
 {
-	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	int err;
+	struct net_buf *buf = tx_alloc_logged(DASHIO_CONTROL_TIME_GRAPH, control_id, line_id, &err);
 
 	if (buf == NULL) {
-		return -ENOMEM;
+		return err;
 	}
 	return tx_send(buf, make_time_graph_bool_send_msg(control_id, line_id, line_name,
 							  text_color, axis_side, value, buf->data,
@@ -1644,10 +1673,11 @@ int dashio_send_time_graph_bool(const char *control_id, const char *line_id, con
 int dashio_send_time_graph_line(const char *control_id, const char *line_id, const char *line_name,
 				dashio_color_t text_color, char axis_side, float value)
 {
-	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	int err;
+	struct net_buf *buf = tx_alloc_logged(DASHIO_CONTROL_TIME_GRAPH, control_id, line_id, &err);
 
 	if (buf == NULL) {
-		return -ENOMEM;
+		return err;
 	}
 	return tx_send(buf, make_time_graph_line_send_msg(control_id, line_id, line_name,
 							  text_color, axis_side, value, buf->data,
@@ -1683,10 +1713,11 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 int dashio_send_event_log(const char *control_id, dashio_color_t color, const char *const *lines,
 			  size_t line_count)
 {
-	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	int err;
+	struct net_buf *buf = tx_alloc_logged(DASHIO_CONTROL_LOG, control_id, NULL, &err);
 
 	if (buf == NULL) {
-		return -ENOMEM;
+		return err;
 	}
 	return tx_send(buf, make_event_log_msg(control_id, color, lines, line_count, buf->data,
 					       net_buf_tailroom(buf)));
@@ -1695,10 +1726,11 @@ int dashio_send_event_log(const char *control_id, dashio_color_t color, const ch
 int dashio_send_map_waypoint(const char *control_id, const char *track_id, double latitude,
 			     double longitude)
 {
-	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
+	int err;
+	struct net_buf *buf = tx_alloc_logged(DASHIO_CONTROL_MAP, control_id, track_id, &err);
 
 	if (buf == NULL) {
-		return -ENOMEM;
+		return err;
 	}
 	return tx_send(buf, make_map_waypoint_msg(control_id, track_id, latitude, longitude,
 						  buf->data, net_buf_tailroom(buf)));

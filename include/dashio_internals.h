@@ -631,6 +631,21 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 						dashio_connection_t *dash_connection);
 /* The upload to the Dash server is over: dashio_store_uploading() false, then the event */
 void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err);
+/*
+ * Whether a live point for this time graph line, map track (sub_id) or event log must not go to
+ * the Dash server: it's stored, and the server hasn't had everything stored yet
+ */
+bool dashio_dsm_hold_from_server(dashio_controls_t control_type, const char *control_id,
+				 const char *sub_id);
+#else
+static inline bool dashio_dsm_hold_from_server(dashio_controls_t control_type,
+					       const char *control_id, const char *sub_id)
+{
+	ARG_UNUSED(control_type);
+	ARG_UNUSED(control_id);
+	ARG_UNUSED(sub_id);
+	return false;
+}
 #endif
 
 /* The app has set a control: send its state next time even if it hasn't changed, to set it right */

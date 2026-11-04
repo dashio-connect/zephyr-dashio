@@ -63,12 +63,14 @@ dashio_store_event_log("LOG1", "green", lines, ARRAY_SIZE(lines));
 |---|---|
 | `dashio_store_add_time_graph_line(control_id, line_id, name, type, color, axis)` | Registers a time graph line. `type` is the line type as text (`"LINE"`, `"BAR"`, `"BOOL"`...), `color` a colour name (`"red"`) or `""`, `axis` `'L'` or `'R'` |
 | `dashio_store_add_log(control_id)` | Registers an event log |
-| `dashio_store_add_map_track(control_id, track_id, name, color)` | Registers a map track (one) |
+| `dashio_store_add_map_track(control_id, track_id, name, color)` | Registers a map track |
+| `dashio_store_add_map_position(control_id, track_id, name, color)` | Registers a map track for which the server keeps only the latest position: a "where it is now" marker rather than a track log |
 | `dashio_store_time_graph_float(control_id, line_id, value)` | Stores a value, stamped with the current time |
 | `dashio_store_time_graph_bool(control_id, line_id, value)` | Stores a value for a `BOOL` line |
 | `dashio_store_time_graph_array(control_id, line_id, values)` | Stores several values at once, as text, e.g. `"[1,2,3]"` |
 | `dashio_store_event_log(control_id, color, lines, num_lines)` | Stores an event log entry of up to `CONFIG_DASHIO_DSM_MAX_LOG_LINES` lines of text (3 by default) |
 | `dashio_store_map_point(control_id, track_id, latitude, longitude)` | Stores a waypoint, in degrees |
+| `dashio_store_clear_time_graph_line(control_id, line_id)`, `dashio_store_clear_map_track(control_id, track_id)`, `dashio_store_clear_event_log(control_id)` | Clears the history the server holds for it, at the next upload; values stored after the call are kept (see below) |
 
 With LTE and `CONFIG_DASHIO_GNSS_MAP_ID`, the library registers the GNSS track and stores each fix itself.
 
@@ -78,12 +80,18 @@ The `dashio_store_*()` functions return false if the value wasn't stored, most o
 
 1. When the device connects to the Dash server, it tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a restart, nothing is stored until something sets it again: the Dash server when the device reconnects, the Dash app, your application (`dashio_clock_set()`), or at startup a battery-backed RTC (`CONFIG_DASHIO_RTC`). See [api.md](api.md#the-clock).
-3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages), then keeps the server up to date as new values are stored. Each connection's upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
+3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages). Each connection's upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
 4. The Dash app gets the history from the server.
 
 If the connection drops, values are still stored, and the device uploads what the server is missing when it reconnects.
 
+Sending each value live as well (`dashio_send_time_graph_line()` and the like, as above) shows it in apps connected at the time. The server answers the upload's request with the newest value it has of each line, so a live value that reached it before the upload would hide the stored values older than it, for good. So from connecting to the server until an upload has completed, a stored line's, log's or track's live values go to BLE and TCP but not to the server, which gets them in the upload. If the upload fails, they're held from the server until an upload on a later connection completes.
+
 Two events say when values don't make it: `DASHIO_APP_EVT_STORE_DATA_LOST` when the flash filled up and values the server hadn't got were overwritten, and `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` when values are refused because the clock is earlier than the newest one stored.
+
+### Starting a line again
+
+`dashio_store_clear_time_graph_line()`, `dashio_store_clear_map_track()` and `dashio_store_clear_event_log()` clear the history the Dash server holds for a registered line, track or log: use them when the old history no longer belongs with the new, e.g. when a line is reused for another sensor. The clear is stored in order with the values, so it survives a restart and waits for the next upload, which has the server delete what it holds (a line's or track's name and colour stay) and then store the values stored after the call. Values stored before it go too. It doesn't need the clock.
 
 ## A connection that's only on now and then
 

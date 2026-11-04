@@ -15,6 +15,10 @@
  * - Values are only stored once the clock is valid (dashio_clock_valid()), as entries are stamped
  *   with UTC time: set by the Dash server, the Dash app, the application, or a hardware RTC.
  * - SDU messages go to the Dash server on its announce topic.
+ * - The server answers the SDU REQUEST with the newest value it has of each line, track and log,
+ *   and is sent the stored values after it. A live point it got first, ahead of stored values it
+ *   hadn't, would leave those out for good: so a stored control's live points don't go to the
+ *   server from its connecting until an upload has completed (dashio_dsm_hold_from_server()).
  */
 
 #include <string.h>
@@ -62,6 +66,7 @@ bool dashio_dsm_start(void)
 #define UPLOAD_STEP_TIMEOUT K_SECONDS(30)
 
 static atomic_t uploading;
+static atomic_t server_behind = ATOMIC_INIT(1); // No upload completed since the server connected
 static dashio_connection_t upload_conn;
 static bool waiting_clock; // Else waiting for the reply to the SDU REQUEST
 
@@ -73,6 +78,9 @@ bool dashio_store_uploading(void)
 void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err)
 {
 	LOG_INF("Upload to the Dash server ended: %d", err);
+	if (err == 0) {
+		atomic_clear(&server_behind);
+	}
 	atomic_clear(&uploading); // Before the event, so a listener already sees it
 	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, conn, err);
 }
@@ -120,6 +128,7 @@ static void dsm_event(const struct dashio_app_event_msg *evt)
 		break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
+		atomic_set(&server_behind, 1);
 		/* Still waiting for CLK or the reply; a running session ends by itself (no ACKs) */
 		if (k_work_delayable_is_pending(&upload_timeout_work)) {
 			(void)k_work_cancel_delayable(&upload_timeout_work);
@@ -165,6 +174,24 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 	}
 }
 
+bool dashio_dsm_hold_from_server(dashio_controls_t control_type, const char *control_id,
+				 const char *sub_id)
+{
+	if (!atomic_get(&server_behind)) {
+		return false;
+	}
+	switch (control_type) {
+	case DASHIO_CONTROL_TIME_GRAPH:
+		return dsm_is_stored(DASHIO_DSM_TGRPH, control_id, sub_id);
+	case DASHIO_CONTROL_MAP:
+		return dsm_is_stored(DASHIO_DSM_MAP, control_id, sub_id);
+	case DASHIO_CONTROL_LOG:
+		return dsm_is_stored(DASHIO_DSM_LOG, control_id, NULL);
+	default:
+		return false;
+	}
+}
+
 static bool clock_is_set(void)
 {
 	if (!dashio_clock_valid()) {
@@ -195,7 +222,33 @@ int dashio_store_add_map_track(const char *control_id, const char *track_id, con
 {
 	(void)dashio_storage_enable(DASHIO_CONTROL_MAP, control_id);
 	stores_controls = true;
-	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color);
+	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color, false);
+}
+
+int dashio_store_add_map_position(const char *control_id, const char *track_id, const char *name,
+				  const char *color)
+{
+	(void)dashio_storage_enable(DASHIO_CONTROL_MAP, control_id);
+	stores_controls = true;
+	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color, true);
+}
+
+bool dashio_store_clear_time_graph_line(const char *control_id, const char *line_id)
+{
+	return dsm_is_stored(DASHIO_DSM_TGRPH, control_id, line_id) &&
+	       dsm_store_delete(dashio_device.device_id, control_id, line_id);
+}
+
+bool dashio_store_clear_map_track(const char *control_id, const char *track_id)
+{
+	return dsm_is_stored(DASHIO_DSM_MAP, control_id, track_id) &&
+	       dsm_store_delete(dashio_device.device_id, control_id, track_id);
+}
+
+bool dashio_store_clear_event_log(const char *control_id)
+{
+	return dsm_is_stored(DASHIO_DSM_LOG, control_id, NULL) &&
+	       dsm_store_delete(dashio_device.device_id, control_id, NULL);
 }
 
 bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,

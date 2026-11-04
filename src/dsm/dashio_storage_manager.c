@@ -76,6 +76,7 @@ typedef struct {
 	uint64_t data_id; /* pre-computed at dsm_add_map_track() */
 	uint8_t control_info_idx;
 	bool send_info; /* set per-session from request */
+	bool replace;   /* The server keeps only the latest point: "action":"replace" */
 } dsm_map_track_t;
 
 typedef struct {
@@ -266,8 +267,9 @@ static void rebuild_control_info_json(void)
 		dsm_registry.map_tracks[i].control_info_idx = idx++;
 		APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
 		       "\"trackID\":\"%s\",\"name\":\"%s\","
-		       "\"color\":\"%s\"}",
-		       first ? "" : ",", t->control_id, t->track_id, t->name, t->color);
+		       "\"color\":\"%s\"%s}",
+		       first ? "" : ",", t->control_id, t->track_id, t->name, t->color,
+		       t->replace ? ",\"action\":\"replace\"" : "");
 		first = false;
 	}
 
@@ -327,12 +329,14 @@ static void build_session_control_info_json(void)
 		if (t->send_info) {
 			APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
 			       "\"trackID\":\"%s\",\"name\":\"%s\","
-			       "\"color\":\"%s\"}",
-			       first ? "" : ",", t->control_id, t->track_id, t->name, t->color);
+			       "\"color\":\"%s\"%s}",
+			       first ? "" : ",", t->control_id, t->track_id, t->name, t->color,
+			       t->replace ? ",\"action\":\"replace\"" : "");
 		} else {
 			APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
-			       "\"trackID\":\"%s\"}",
-			       first ? "" : ",", t->control_id, t->track_id);
+			       "\"trackID\":\"%s\"%s}",
+			       first ? "" : ",", t->control_id, t->track_id,
+			       t->replace ? ",\"action\":\"replace\"" : "");
 		}
 		first = false;
 	}
@@ -430,9 +434,29 @@ int dsm_build_timestamp_request(char *buf, size_t buf_len)
 		APPEND("%s\"mapList\":[", first_section ? "" : ",");
 		first_section = false;
 
+		/* Each map once, with its tracks: skip a track whose map an earlier track listed */
+		bool first_map = true;
+
 		for (int i = 0; i < dsm_registry.map_count; i++) {
-			APPEND("%s{\"controlID\":\"%s\",\"trackList\":[", i == 0 ? "" : ",", dsm_registry.map_tracks[i].control_id);
-			APPEND("\"%s\"", dsm_registry.map_tracks[i].track_id);
+			const char *control_id = dsm_registry.map_tracks[i].control_id;
+			bool listed = false;
+
+			for (int k = 0; k < i && !listed; k++) {
+				listed = strcmp(dsm_registry.map_tracks[k].control_id, control_id) == 0;
+			}
+			if (listed) {
+				continue;
+			}
+			APPEND("%s{\"controlID\":\"%s\",\"trackList\":[", first_map ? "" : ",", control_id);
+			first_map = false;
+			bool first_track = true;
+
+			for (int k = i; k < dsm_registry.map_count; k++) {
+				if (strcmp(dsm_registry.map_tracks[k].control_id, control_id) == 0) {
+					APPEND("%s\"%s\"", first_track ? "" : ",", dsm_registry.map_tracks[k].track_id);
+					first_track = false;
+				}
+			}
 			APPEND("]}");
 		}
 		APPEND("]");
@@ -527,7 +551,8 @@ int dsm_add_timegraph_line(const char *device_id, const char *control_id, const 
  * @return -ENOMEM if max map controls exceeded
  * @return -EINVAL if any required parameter is NULL
  */
-int dsm_add_map_track(const char *device_id, const char *control_id, const char *track_id, const char *name, const char *color)
+int dsm_add_map_track(const char *device_id, const char *control_id, const char *track_id, const char *name, const char *color,
+		      bool replace)
 {
 	if (!control_id || !track_id || !name || !color) {
 		LOG_ERR("dsm_add_map_track: NULL parameter");
@@ -545,6 +570,7 @@ int dsm_add_map_track(const char *device_id, const char *control_id, const char 
 	strncpy(track->track_id, track_id, sizeof(track->track_id) - 1);
 	strncpy(track->name, name, sizeof(track->name) - 1);
 	strncpy(track->color, color, sizeof(track->color) - 1);
+	track->replace = replace;
 
 	track->data_id = generate_data_id_64(device_id, control_id, track_id);
 
@@ -588,6 +614,45 @@ int dsm_add_log_id(const char *device_id, const char *control_id)
 	rebuild_control_info_json();
 	LOG_INF("Added log control: %s", control_id);
 	return 0;
+}
+
+bool dsm_is_stored(dashio_dsm_control_type control_type, const char *control_id,
+		   const char *sub_id)
+{
+	switch (control_type) {
+	case DASHIO_DSM_TGRPH:
+		for (int i = 0; i < dsm_registry.tgrph_count; i++) {
+			for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
+				const dsm_tgrph_line_t *l = &dsm_registry.tgrph_lines[i][j];
+
+				if (strcmp(l->control_id, control_id) == 0 &&
+				    strcmp(l->line_id, sub_id) == 0) {
+					return true;
+				}
+			}
+		}
+		break;
+	case DASHIO_DSM_MAP:
+		for (int i = 0; i < dsm_registry.map_count; i++) {
+			const dsm_map_track_t *t = &dsm_registry.map_tracks[i];
+
+			if (strcmp(t->control_id, control_id) == 0 &&
+			    strcmp(t->track_id, sub_id) == 0) {
+				return true;
+			}
+		}
+		break;
+	case DASHIO_DSM_LOG:
+		for (int i = 0; i < dsm_registry.log_count; i++) {
+			if (strcmp(dsm_registry.logs[i].control_id, control_id) == 0) {
+				return true;
+			}
+		}
+		break;
+	default:
+		break;
+	}
+	return false;
 }
 
 /*****************--Queue Management->********************************************/
@@ -962,6 +1027,11 @@ static int store_data_with_dsm_entry(struct dsm_storage *data_store, struct dsm_
 		return -EBUSY;
 	}
 
+	/* A delete marker needs no clock: it goes in order, with the newest entry's time */
+	if (entry->control_type == DASHIO_DSM_DELETE && entry->timestamp < data_store->meta.newest_timestamp) {
+		entry->timestamp = data_store->meta.newest_timestamp;
+	}
+
 	/* Clock reset protection */
 	if (data_store->meta.entry_count > 0 && entry->timestamp < data_store->meta.newest_timestamp) {
 		LOG_WRN("Rejecting entry with old timestamp: %lld < %lld (possible clock reset)", (long long)entry->timestamp, (long long)data_store->meta.newest_timestamp);
@@ -1217,30 +1287,16 @@ static bool number_r_to_json_string(const struct number_r *n, char *buf, size_t 
 }
 
 /**
- * @brief Format MapData as JSON with optional fields.
+ * @brief Format MapData as an SDU UPDATE's data object, every value a string:
  *
- * JSON format includes:
- * {
- *   "time": "YYYY-MM-DDTHH:MM:SSZ",
- *   "latitude": val,
- *   "longitude": val,
- *   "altitude": val,
- *   "avgeSpeed": val,
- *   "peakSpeed": val,
- *   "course": val,
- *   "distance": val
- * }
+ * {"latitude": "val", "longitude": "val", "altitude": "val", "avgeSpeed": "val",
+ *  "peakSpeed": "val", "course": "val", "distance": "val"}
  *
- * Only fields with *_present flags are included.
+ * Only fields with *_present flags are included. The point's time is the item's "ts".
  */
-bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_buf, size_t out_buf_len)
+bool dash_format_mapData(const struct MapData *md, char *out_buf, size_t out_buf_len)
 {
 	if (!md || !out_buf || out_buf_len == 0) {
-		return false;
-	}
-
-	char timestamp_str[21]; // "YYYY-MM-DDTHH:MM:SSZ"
-	if (!epoch_to_iso8601(timestamp, timestamp_str, sizeof(timestamp_str))) {
 		return false;
 	}
 
@@ -1271,7 +1327,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 	}
 
 	// Start JSON string
-	int written = snprintf(out_buf, out_buf_len, "{\"time\":\"%s\",\"latitude\":%s,\"longitude\":%s", timestamp_str, lat_buf, lon_buf);
+	int written = snprintf(out_buf, out_buf_len, "{\"latitude\":\"%s\",\"longitude\":\"%s\"", lat_buf, lon_buf);
 	if (written < 0 || (size_t)written >= out_buf_len) {
 		return false;
 	}
@@ -1281,7 +1337,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 
 	// Append optional fields
 	if (md->alt_present) {
-		int n = snprintf(cursor, remaining, ",\"altitude\":%s", alt_buf);
+		int n = snprintf(cursor, remaining, ",\"altitude\":\"%s\"", alt_buf);
 		if (n < 0 || (size_t)n >= remaining) {
 			return false;
 		}
@@ -1289,7 +1345,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 		remaining -= n;
 	}
 	if (md->spd_avg_present) {
-		int n = snprintf(cursor, remaining, ",\"avgeSpeed\":%s", spd_avg_buf);
+		int n = snprintf(cursor, remaining, ",\"avgeSpeed\":\"%s\"", spd_avg_buf);
 		if (n < 0 || (size_t)n >= remaining) {
 			return false;
 		}
@@ -1297,7 +1353,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 		remaining -= n;
 	}
 	if (md->spd_peak_present) {
-		int n = snprintf(cursor, remaining, ",\"peakSpeed\":%s", spd_peak_buf);
+		int n = snprintf(cursor, remaining, ",\"peakSpeed\":\"%s\"", spd_peak_buf);
 		if (n < 0 || (size_t)n >= remaining) {
 			return false;
 		}
@@ -1305,7 +1361,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 		remaining -= n;
 	}
 	if (md->course_present) {
-		int n = snprintf(cursor, remaining, ",\"course\":%s", course_buf);
+		int n = snprintf(cursor, remaining, ",\"course\":\"%s\"", course_buf);
 		if (n < 0 || (size_t)n >= remaining) {
 			return false;
 		}
@@ -1313,7 +1369,7 @@ bool dash_format_mapData(time_t timestamp, const struct MapData *md, char *out_b
 		remaining -= n;
 	}
 	if (md->dist_present) {
-		int n = snprintf(cursor, remaining, ",\"distance\":%s", dist_buf);
+		int n = snprintf(cursor, remaining, ",\"distance\":\"%s\"", dist_buf);
 		if (n < 0 || (size_t)n >= remaining) {
 			return false;
 		}
@@ -1711,6 +1767,15 @@ bool dsm_store_map_point(const char *device_id, const char *control_id, const ch
 	return dsm_queue_entry(&buf, get_time_time_t(), data_id, DASHIO_DSM_MAP, cbor_size) == 0;
 }
 
+bool dsm_store_delete(const char *device_id, const char *control_id, const char *sub_id)
+{
+	union dsm_entry_buf buf;
+	time_t now = dashio_clock_valid() ? get_time_time_t() : 0;
+
+	return dsm_queue_entry(&buf, now, generate_data_id_64(device_id, control_id, sub_id),
+			       DASHIO_DSM_DELETE, 0) == 0;
+}
+
 /**
  * Initialize the NVS backend
  *
@@ -1787,12 +1852,98 @@ void hash_to_str(uint64_t hash, char *key_buf, size_t buf_size)
 	snprintf(key_buf, buf_size, "%08x%08x", high, low);
 }
 
+/* Read the entry at a ring index into sdu_read_buf; NULL if it can't be read */
+static struct dsm_entry *sdu_read_entry(uint32_t index)
+{
+	struct dsm_entry *entry = &sdu_read_buf.entry;
+
+	/* nvs_read() returns the entry's size, which is larger than the buffer only for an entry
+	 * written with a larger CONFIG_DASHIO_DSM_MAX_ENTRY_DATA */
+	int rc = nvs_read(&dsm_store.nvs, entry_nvs_id(index), &sdu_read_buf, sizeof(sdu_read_buf));
+
+	if (rc < (int)sizeof(struct dsm_entry) || rc > (int)sizeof(sdu_read_buf) ||
+	    entry->cbor_data_len > DSM_MAX_ENTRY_DATA) {
+		LOG_WRN("Failed to read entry at index %u: %d", index, rc);
+		return NULL;
+	}
+	return entry;
+}
+
+/*
+ * A delete marker's controlInfo entry ({..., "action":"delete"}) into buf, and the session's
+ * threshold for its line, track or log cleared, so everything stored after the marker goes.
+ * 0 if no registered line, track or log has its data ID.
+ */
+static int sdu_delete_info(uint64_t data_id, char *buf, size_t buf_len)
+{
+	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
+		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
+			const dsm_tgrph_line_t *l = &dsm_registry.tgrph_lines[i][j];
+
+			if (l->data_id != data_id) {
+				continue;
+			}
+			for (size_t k = 0; k < sdu_session.request.tgrphList_len; k++) {
+				struct dashio_ddm_sdu_tgrph_rx *t = &sdu_session.request.tgrphList[k];
+
+				for (size_t m = 0; m < t->lineList_len && strcmp(t->controlID, l->control_id) == 0; m++) {
+					if (strcmp(t->lineList[m].id, l->line_id) == 0) {
+						t->lineList[m].ts = 0;
+					}
+				}
+			}
+			return snprintf(buf, buf_len, "{\"type\":\"TGRPH\",\"id\":\"%s\",\"lineID\":\"%s\",\"action\":\"delete\"}",
+					l->control_id, l->line_id);
+		}
+	}
+	for (int i = 0; i < dsm_registry.map_count; i++) {
+		const dsm_map_track_t *t = &dsm_registry.map_tracks[i];
+
+		if (t->data_id != data_id) {
+			continue;
+		}
+		for (size_t k = 0; k < sdu_session.request.mapList_len; k++) {
+			struct dashio_ddm_sdu_map_rx *m = &sdu_session.request.mapList[k];
+
+			for (size_t n = 0; n < m->trackList_len && strcmp(m->controlID, t->control_id) == 0; n++) {
+				if (strcmp(m->trackList[n].id, t->track_id) == 0) {
+					m->trackList[n].ts = 0;
+				}
+			}
+		}
+		return snprintf(buf, buf_len, "{\"type\":\"MAP\",\"id\":\"%s\",\"trackID\":\"%s\",\"action\":\"delete\"}",
+				t->control_id, t->track_id);
+	}
+	for (int i = 0; i < dsm_registry.log_count; i++) {
+		const dsm_log_t *log = &dsm_registry.logs[i];
+
+		if (log->data_id != data_id) {
+			continue;
+		}
+		for (size_t k = 0; k < sdu_session.request.logList_len; k++) {
+			if (strcmp(sdu_session.request.logList[k].controlID, log->control_id) == 0) {
+				sdu_session.request.logList[k].ts = 0;
+			}
+		}
+		return snprintf(buf, buf_len, "{\"type\":\"LOG\",\"id\":\"%s\",\"action\":\"delete\"}", log->control_id);
+	}
+	return 0;
+}
+
+/*
+ * The next UPDATE: controlInfo, then the stored entries the server hasn't got, from scan_index.
+ * A delete marker leads an UPDATE, as an extra controlInfo entry with no data, so the server
+ * (which applies deletes before storing data) clears the line, track or log before the values
+ * stored after it. A marker after values ends the UPDATE before it.
+ */
 static void dsm_sdu_send_next_packet(void)
 {
 	char *p = tx_buf;
 	size_t remaining = MAX_OUT_BUFFER_SIZE;
 	int len;
 	bool first_entry = true;
+	bool has_deletes = false;
+	char *json_start = NULL; /* The hash covers the JSON from here */
 #define APPEND(...)                                                                                                                                                                                    \
 	do {                                                                                                                                                                                           \
 		len = snprintf(p, remaining, __VA_ARGS__);                                                                                                                                             \
@@ -1807,12 +1958,14 @@ static void dsm_sdu_send_next_packet(void)
 	/* Build packet header */
 	APPEND("\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
 
-	/* Mark where JSON starts — hash computed from here */
-	char *json_start = p;
+	json_start = p;
 
-	/* JSON start with controlInfo */
+rebuild:
+	has_deletes = false;
+
+	/* JSON start with controlInfo, less its closing ']': delete entries may follow */
 	APPEND("{\"controlInfo\":");
-	len = snprintf(p, remaining, "%s", dsm_registry.control_info_json);
+	len = snprintf(p, remaining, "%.*s", (int)dsm_registry.control_info_json_len - 1, dsm_registry.control_info_json);
 	if (len < 0 || (size_t)len >= remaining) {
 		LOG_ERR("controlInfo too large for buffer");
 		sdu_session.state = SDU_SESSION_IDLE;
@@ -1821,7 +1974,31 @@ static void dsm_sdu_send_next_packet(void)
 	}
 	p += len;
 	remaining -= len;
-	APPEND(",\"data\":[");
+
+	/* Delete markers at the start: an entry each */
+	while (sdu_session.scan_index != dsm_store.meta.head_index) {
+		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
+
+		if (entry == NULL || entry->control_type != DASHIO_DSM_DELETE) {
+			break;
+		}
+		char info[2 * DASHIO_MAX_CONTROL_ID_SIZE + 96];
+		int info_len = sdu_delete_info(entry->data_id, info, sizeof(info));
+
+		if (info_len > 0) {
+			if ((size_t)info_len + 64 >= remaining) {
+				break; /* The next UPDATE has it */
+			}
+			APPEND("%s%s", dsm_registry.control_info_json_len > 2 ? "," : "", info);
+			LOG_INF("SDU delete: %s", info);
+			has_deletes = true;
+		} else {
+			LOG_WRN("Delete for an unregistered line, track or log — skipping");
+		}
+		sdu_session.packet_end_ts = entry->timestamp;
+		sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
+	}
+	APPEND("],\"data\":[");
 
 	LOG_INF("After header+controlInfo: used=%u remaining=%u", (uint32_t)(p - tx_buf), remaining);
 
@@ -1830,17 +2007,21 @@ static void dsm_sdu_send_next_packet(void)
 
 		memset(sdu_entry_buf, 0, sizeof(sdu_entry_buf));
 
-		uint16_t nvs_id = entry_nvs_id(sdu_session.scan_index);
+		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
 
-		/* Read the whole entry. nvs_read() returns the entry's size, which is larger than the
-		 * buffer only for an entry written with a larger CONFIG_DASHIO_DSM_MAX_ENTRY_DATA. */
-		struct dsm_entry *entry = &sdu_read_buf.entry;
-		int rc = nvs_read(&dsm_store.nvs, nvs_id, &sdu_read_buf, sizeof(sdu_read_buf));
-		if (rc < (int)sizeof(struct dsm_entry) || rc > (int)sizeof(sdu_read_buf) ||
-		    entry->cbor_data_len > DSM_MAX_ENTRY_DATA) {
-			LOG_WRN("Failed to read entry at index %u: %d", sdu_session.scan_index, rc);
+		if (entry == NULL) {
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
+		}
+
+		if (entry->control_type == DASHIO_DSM_DELETE) {
+			if (first_entry && !has_deletes) {
+				/* Only skipped entries so far: start again, with the delete leading */
+				p = json_start;
+				remaining = MAX_OUT_BUFFER_SIZE - (size_t)(json_start - tx_buf);
+				goto rebuild;
+			}
+			goto send_packet; /* It leads the next UPDATE */
 		}
 
 		/* Skip entries older than or equal to the per-control timestamp */
@@ -1877,7 +2058,8 @@ static void dsm_sdu_send_next_packet(void)
 					for (size_t k = 0; k < sdu_session.request.mapList_len; k++) {
 						if (strcmp(sdu_session.request.mapList[k].controlID, dsm_registry.map_tracks[i].control_id) == 0) {
 							for (size_t l = 0; l < sdu_session.request.mapList[k].trackList_len; l++) {
-								if (entry->timestamp <= sdu_session.request.mapList[k].trackList[l].ts) {
+								if (strcmp(sdu_session.request.mapList[k].trackList[l].id, dsm_registry.map_tracks[i].track_id) == 0 &&
+								    entry->timestamp <= sdu_session.request.mapList[k].trackList[l].ts) {
 									skip = true;
 								}
 							}
@@ -1932,7 +2114,7 @@ static void dsm_sdu_send_next_packet(void)
 				LOG_ERR("Error decoding MapData CBOR at index %u", sdu_session.scan_index);
 				break;
 			}
-			format_ok = dash_format_mapData(entry->timestamp, &sdu_decode.md, sdu_entry_buf, sizeof(sdu_entry_buf));
+			format_ok = dash_format_mapData(&sdu_decode.md, sdu_entry_buf, sizeof(sdu_entry_buf));
 			break;
 		}
 		case DASHIO_DSM_LOG: {
@@ -1985,9 +2167,20 @@ send_packet:
 		}
 	}
 
-	if (first_entry) {
-		LOG_INF("SDU session: no new entries to send");
+	if (first_entry && !has_deletes) {
 		sdu_session.state = SDU_SESSION_IDLE;
+		if (sdu_session.scan_index != dsm_store.meta.head_index) {
+			LOG_ERR("SDU entry too large for an UPDATE at index %u", sdu_session.scan_index);
+			sdu_session_ended(-EMSGSIZE);
+			return;
+		}
+		/* The server has everything that's left: it's synced, or it would be scanned (and
+		 * counted unsent when the ring evicts it) every session */
+		LOG_INF("SDU session: no new entries to send");
+		dsm_store.meta.last_ack_index = sdu_session.scan_index;
+		dsm_store.meta.fully_synced = true;
+		loss_reported = false;
+		save_metadata(&dsm_store);
 		sdu_session_ended(0);
 		return;
 	}
