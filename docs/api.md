@@ -283,6 +283,8 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_STORE_DATA_LOST` | The storage manager's flash was full, and values the Dash server hadn't got yet were overwritten: the history has a gap. Once, until an upload completes | `value`: the first lost value's time, UTC seconds |
 | `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` | Stored values are being refused because the clock is earlier than the newest one stored, e.g. set wrong or reset. They're refused until the clock passes it. Once, until a value is stored | `value`: the newest stored value's time, UTC seconds |
 | `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST`, `DASHIO_REBOOT_OTA` or `DASHIO_REBOOT_FACTORY_RESET` |
+| `DASHIO_APP_EVT_CERT_INSTALLED` | A certificate for the Dash server was checked and installed (`CONFIG_DASHIO_CERT`): from the Dash app, or signed by the server | `conn`: where it came from; `value`: the state now, `enum dashio_cert_state` (`DASHIO_CERT_STATE_PENDING` for a first certificate) |
+| `DASHIO_APP_EVT_CERT_REFUSED` | The Dash server wouldn't sign the device's certificate request | `conn`: the server's transport; `value`: 410 (not the owner's device, or a bad request), 411 (a renewal before the certificate's last year), 412 (a request within a minute of the last) or 413 (the server couldn't sign it) |
 
 To follow them, add an observer to the channel. A listener is the simplest:
 

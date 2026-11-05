@@ -127,7 +127,7 @@ if(CONFIG_DASHIO)
     )
     zephyr_library_sources_ifdef(CONFIG_DASHIO_DASH_SERVER ../src/dashio_server.c)
     if(CONFIG_DASHIO_CERT)
-        zephyr_library_sources(../src/cert/dashio_cert.c)
+        zephyr_library_sources(../src/cert/dashio_cert.c ../src/cert/dashio_crt_msg.c)
         # Zephyr main's TLS sockets can sign with a PSA key (TLS_CREDENTIAL_PRIVATE_KEY_PSA),
         # so the key needn't be exportable; NCS 3.4's can't yet
         file(STRINGS ${ZEPHYR_BASE}/include/zephyr/net/tls_credentials.h dashio_tls_psa_key

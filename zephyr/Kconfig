@@ -1067,6 +1067,7 @@ if DASHIO
 	config DASHIO_CERT
 		bool "Log in to the Dash server with the device's own certificate"
 		select DASHIO_SECURE_STORAGE # The key is a persistent PSA key
+		select BASE64 # Certificates and requests go base64 in CRT messages
 		select MBEDTLS
 		select MBEDTLS_X509_CRT_PARSE_C
 		select MBEDTLS_X509_CSR_WRITE_C
@@ -1095,12 +1096,14 @@ if DASHIO
 
 	config DASHIO_CERT_MAX_SIZE
 		int "Longest certificate or CA (bytes, DER)"
-		default 1024
+		default 768
 		help
 			Room for the device's certificate, and for a DashIO Server CA
 			installed from the app or the server (the built-in one is in
-			flash). A P-256 certificate is about 500 bytes. Each takes this
-			much RAM.
+			flash). A P-256 certificate is about 500 bytes, the Server CA 418.
+			Each is kept in RAM, and again in a received CRT message. The
+			receive buffers (DASHIO_RX_BUF_COUNT) grow to hold a certificate
+			and a CA in base64: about 2.3 KB each at 768.
 
 	endif # DASHIO_CERT
 

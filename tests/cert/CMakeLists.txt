@@ -8,5 +8,5 @@ project(dashio_cert_test)
 set(DASHIO ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 target_sources(app PRIVATE src/main.c ${DASHIO}/src/cert/dashio_cert.c)
 target_include_directories(app PRIVATE ${DASHIO}/include)
-target_compile_definitions(app PRIVATE CONFIG_DASHIO_CERT_LOG_LEVEL=3 CONFIG_DASHIO_CERT_MAX_SIZE=1024
+target_compile_definitions(app PRIVATE CONFIG_DASHIO_CERT_LOG_LEVEL=3 CONFIG_DASHIO_CERT_MAX_SIZE=768
                            DASHIO_TLS_PSA_KEY)

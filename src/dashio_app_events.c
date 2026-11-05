@@ -74,6 +74,8 @@ static const struct debug_event debug_events[] = {
 	[DASHIO_APP_EVT_STORE_DATA_LOST] = {"Unsent data lost from", DASHIO_COLOR_RED},
 	[DASHIO_APP_EVT_STORE_CLOCK_BEHIND] = {"Clock behind stored", DASHIO_COLOR_RED},
 	[DASHIO_APP_EVT_REBOOTING] = {"Rebooting", DASHIO_COLOR_ORANGE},
+	[DASHIO_APP_EVT_CERT_INSTALLED] = {"Certificate installed", DASHIO_COLOR_GREEN},
+	[DASHIO_APP_EVT_CERT_REFUSED] = {"Certificate refused", DASHIO_COLOR_RED},
 };
 
 static const char *const conn_names[] = {

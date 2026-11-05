@@ -15,3 +15,8 @@ tests:
       - native_sim/native/64
     extra_configs:
       - CONFIG_ASAN=y
+  dashio.protocol.serial.cert:
+    platform_allow:
+      - native_sim/native/64
+    extra_args:
+      - EXTRA_CONF_FILE=cert.conf

@@ -15,6 +15,8 @@
 #include <stdint.h>
 #include <psa/crypto.h>
 
+#include <dashio.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -128,6 +130,52 @@ const uint8_t *dashio_cert_ca(size_t *len);
  * dashio_cert_key_id() - The PSA key the certificate is for, PSA_KEY_ID_NULL in PASSWORD.
  */
 psa_key_id_t dashio_cert_key_id(void);
+
+/*
+ * CRT messages (\t<id>\tDATA\tCRT\t<type>\t<JSON>\t<certificate>\n), in dashio_crt_msg.c. The
+ * parser decodes one whole into this, in the message's payload block: a certificate and its CA
+ * don't fit the strings a received message keeps.
+ */
+struct dashio_crt_msg {
+	char action[8];    // REQUEST's action: INFO or CSR
+	char key_type[12]; // REQUEST CSR's keyType, "" for the default
+	bool new_key;      // REQUEST CSR's newKey
+	uint16_t error;    // ERR's code; or DASHIO_CRT_INVALID if the certificate didn't decode
+	size_t crt_len;    // UPDATE's or SVR_CRT's certificate
+	size_t ca_len;     // Its caCert, 0 for none
+	uint8_t crt[CONFIG_DASHIO_CERT_MAX_SIZE];
+	uint8_t ca[CONFIG_DASHIO_CERT_MAX_SIZE];
+};
+
+/* The longest CRT message: a certificate and a CA, base64, and the rest */
+#define DASHIO_BASE64_LEN(n)   (((n) + 2) / 3 * 4)
+#define DASHIO_CRT_MSG_MAX_LEN (2 * DASHIO_BASE64_LEN(CONFIG_DASHIO_CERT_MAX_SIZE) + 256)
+
+/**
+ * dashio_crt_msg_decode() - Decode a CRT message's JSON and certificate into a payload block.
+ * @data: the DATA message, whose data_message_type is set
+ * @json: its JSON (decoded in place), or NULL
+ * @base64: its certificate, or NULL
+ *
+ * Return: 0, or -ENOMEM if the block is in use (the message is dropped).
+ */
+int dashio_crt_msg_decode(dashio_data_msg_t *data, char *json, const char *base64);
+
+/* Handle a CRT message, on the DCM */
+void dashio_crt_message(dashio_rx_msg_t *msg);
+
+/**
+ * dashio_cert_send_server_request() - Send SVR_CSR to the Dash server, on the announce topic.
+ * @renew: renewing over the certificate login
+ *
+ * Makes a key first if there is none. The server answers SVR_CRT or ERR on the control topic.
+ *
+ * Return: 0, or a negative error.
+ */
+int dashio_cert_send_server_request(bool renew);
+
+/* Send SVR_STATUS to the Dash server: the certificate status, as REQUEST INFO's reply */
+int dashio_cert_send_server_status(void);
 
 #ifdef __cplusplus
 }
