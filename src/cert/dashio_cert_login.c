@@ -2,8 +2,9 @@
  * dashio_cert_login.c
  *
  * The device's states around the Dash server connection (CONFIG_DASHIO_CERT), as the spec's
- * "The device's states" has them. The MQTT connection chooses the login for each session
- * (dashio_mqtt_conn.c); this follows its events on the DCM queue:
+ * "The device's states" has them. The connection chooses the login for each session, WiFi MQTT
+ * (dashio_mqtt_conn.c) or LTE (dashio_lte_conn.c, a modem that can); this follows their events
+ * on the DCM queue:
  * - PENDING, the first certificate login: CERT, the stored password erased, SVR_STATUS.
  * - PENDING, back on the password after a refusal: SVR_STATUS with lastError.
  * - PASSWORD, logged in with the password (CONFIG_DASHIO_CERT_AUTO_ISSUE): SVR_CSR, again after
@@ -25,7 +26,12 @@
 
 #include <dashio_cert.h>
 #include <dashio_internals.h>
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
 #include <dashio_mqtt_conn.h>
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+#include <dashio_lte_conn.h>
+#endif
 
 LOG_MODULE_DECLARE(dashio_cert, CONFIG_DASHIO_CERT_LOG_LEVEL);
 
@@ -39,6 +45,45 @@ static bool request_new_key; // The next request is for a new key; its retries u
 static bool renewing;        // The requests are renewals
 static int64_t renew_asked_at; // Uptime of the last renewal, 0 for none
 
+/* Logged in to the Dash server with the certificate, over whichever transport is on */
+static bool cert_login(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	if (dashio_mqtt_cert_login()) {
+		return true;
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (dashio_lte_cert_login()) {
+		return true;
+	}
+#endif
+	return false;
+}
+
+/* A new session on the Dash server connection, which chooses its login afresh */
+static void restart_session(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	dashio_mqtt_restart();
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	dashio_lte_reopen();
+#endif
+}
+
+#if !IS_ENABLED(CONFIG_DASHIO_CERT_KEEP_PASSWORD)
+static void forget_password(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+	dashio_mqtt_forget_password();
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	dashio_lte_forget_password();
+#endif
+}
+#endif
+
 static void request_certificate(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(request_work, request_certificate);
 
@@ -49,8 +94,8 @@ static void request_certificate(struct k_work *work)
 
 	ARG_UNUSED(work);
 	dashio_cert_get_info(&info);
-	if (renewing ? !dashio_mqtt_cert_login() || info.state != DASHIO_CERT_STATE_CERT
-		     : !dashio_mqtt_is_connected() || info.state != DASHIO_CERT_STATE_PASSWORD) {
+	if (renewing ? !cert_login() || info.state != DASHIO_CERT_STATE_CERT
+		     : !dashio_server_connected() || info.state != DASHIO_CERT_STATE_PASSWORD) {
 		return;
 	}
 	(void)dashio_cert_send_server_request(renewing, request_new_key);
@@ -72,7 +117,7 @@ static void enter_cert(void)
 #if IS_ENABLED(CONFIG_DASHIO_CERT_KEEP_PASSWORD)
 	LOG_WRN("Certificate login works; the password is kept (CONFIG_DASHIO_CERT_KEEP_PASSWORD)");
 #else
-	dashio_mqtt_forget_password();
+	forget_password();
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
 	err = dashio_erase_dash_password();
 	if (err) {
@@ -101,7 +146,7 @@ static void check_renewal(void)
 	struct timespec now;
 
 	dashio_cert_get_info(&info);
-	if (!dashio_mqtt_cert_login() || info.state != DASHIO_CERT_STATE_CERT ||
+	if (!cert_login() || info.state != DASHIO_CERT_STATE_CERT ||
 	    !info.has_cert || !dashio_clock_valid() ||
 	    sys_clock_gettime(SYS_CLOCK_REALTIME, &now) != 0) {
 		return;
@@ -119,12 +164,12 @@ static void check_renewal(void)
 	start_requests(true, true);
 }
 
-static void mqtt_connected(void)
+static void server_connected(void)
 {
 	struct dashio_cert_info info;
 
 	dashio_cert_get_info(&info);
-	if (dashio_mqtt_cert_login()) {
+	if (cert_login()) {
 		if (info.state == DASHIO_CERT_STATE_PENDING) {
 			enter_cert();
 			(void)dashio_cert_send_server_status();
@@ -149,17 +194,19 @@ static void cert_event(const struct dashio_app_event_msg *evt)
 {
 	switch (evt->event) {
 	case DASHIO_APP_EVT_MQTT_CONNECTED:
-		mqtt_connected();
+	case DASHIO_APP_EVT_LTE_CONNECTED:
+		server_connected();
 		break;
 	case DASHIO_APP_EVT_CLOCK_SET:
 		check_renewal(); // The server's CLK, just after connecting
 		break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
+	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		(void)k_work_cancel_delayable(&request_work);
 		break;
 	case DASHIO_APP_EVT_CERT_INSTALLED:
 		(void)k_work_cancel_delayable(&request_work);
-		dashio_mqtt_restart(); // Log in with it
+		restart_session(); // Log in with it
 		break;
 	case DASHIO_APP_EVT_CERT_REFUSED:
 		if (evt->value == DASHIO_CRT_REFUSED || evt->value == DASHIO_CRT_NOT_DUE) {

@@ -6,8 +6,12 @@ no account password is kept on the device, and one device can be cut off by revo
 certificate, without changing the owner's password. The protocol is in dash_docs,
 `ClientCertificates/DashIO_Client_Certificates.md`.
 
-So far this is for the Dash server over WiFi or Ethernet (`CONFIG_DASHIO_MQTT`). LTE modems come
-later (#28).
+It works over WiFi or Ethernet (`CONFIG_DASHIO_MQTT`) and over an LTE modem (`CONFIG_DASHIO_LTE`).
+The modems run TLS themselves, and can't make a key: the device makes it and gives it, the
+certificate and the DashIO Server CA to the modem, which keeps them in its own file store (the
+SIM7672's certificate store, the EG800G's UFS) and checks the server against the CA. They're
+written again only when they change. The key passes through the UART, and on the EG800G it can be
+read back with `AT+QFREAD`: on LTE it's only as safe as the board.
 
 ## Turning it on
 
@@ -51,7 +55,7 @@ login (`CONFIG_DASHIO_APP_SET_DASH_LOGIN`) for devices on certificates.
 | Option | Default | |
 |---|---|---|
 | `CONFIG_DASHIO_CERT_AUTO_ISSUE` | y | Ask the server for a certificate over the password login. Without it, only the app installs one |
-| `CONFIG_DASHIO_CERT_KEEP_PASSWORD` | n (y with LTE) | Development only: keep the password once the certificate works. With LTE it's kept until the modems can use certificates |
+| `CONFIG_DASHIO_CERT_KEEP_PASSWORD` | n | Development only: keep the password once the certificate works |
 | `CONFIG_DASHIO_CERT_RENEW_DAYS` | 365 | Renew this many days before expiry. 1830 makes a certificate due at once, to try it (the server answers 411 until the last year) |
 | `CONFIG_DASHIO_CERT_MAX_SIZE` | 768 | The longest certificate or CA, in bytes. The receive buffers grow to hold a certificate and a CA |
 

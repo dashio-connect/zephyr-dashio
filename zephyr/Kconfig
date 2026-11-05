@@ -1066,9 +1066,9 @@ if DASHIO
 
 	config DASHIO_CERT
 		bool "Log in to the Dash server with the device's own certificate"
-		depends on DASHIO_MQTT # LTE: dashio-connect/zephyr-dashio#28
 		select DASHIO_SECURE_STORAGE # The key is a persistent PSA key
 		select BASE64 # Certificates and requests go base64 in CRT messages
+		select CRC if DASHIO_LTE # Telling when the modem's copies need uploading
 		select MBEDTLS
 		select MBEDTLS_X509_CRT_PARSE_C
 		select MBEDTLS_X509_CSR_WRITE_C
@@ -1085,7 +1085,8 @@ if DASHIO
 			a certificate for it signed by DashIO (through the Dash app, or
 			the Dash server over its password login), and logs in with it on
 			the Dash server's certificate listener (port 8885) instead of its
-			owner's password. See dash_docs ClientCertificates.
+			owner's password, over WiFi/Ethernet or an LTE modem (SIM7672,
+			EG800G). See dash_docs ClientCertificates.
 
 	if DASHIO_CERT
 
@@ -1131,7 +1132,6 @@ if DASHIO
 
 	config DASHIO_CERT_KEEP_PASSWORD
 		bool "Keep the Dash password once the certificate login works"
-		default y if DASHIO_LTE # The modems log in with it until #28
 		help
 			For development only. A device whose certificate has worked
 			erases its stored password, so a revoked certificate cuts it off:
