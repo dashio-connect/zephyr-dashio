@@ -368,12 +368,6 @@ static int choose_login(void)
 
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 /* The broker refused the certificate (revoked, expired, or not one it knows), or it can't be used */
-static bool network_error(int err)
-{
-	return err == -ECONNREFUSED || err == -ETIMEDOUT || err == -ENETUNREACH ||
-	       err == -EHOSTUNREACH || err == -ENETDOWN || err == -ECONNRESET;
-}
-
 static void certificate_refused(int err)
 {
 	struct dashio_cert_info info;
@@ -541,10 +535,10 @@ static int mqtt_session(void)
 	if (err) {
 		LOG_WRN("MQTT connect failed: %d", err);
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
-		/* A failed TLS handshake is -ECONNABORTED. In PENDING, anything but the network
-		 * failing falls back to the password: a certificate that can't be used is no
-		 * better than a refused one. */
-		if (session_cert && (err == -ECONNABORTED || !network_error(err))) {
+		/* A failed TLS handshake is -ECONNABORTED, credentials the TLS stack rejects
+		 * -EINVAL. Others, e.g. -ENOENT with no free network context just after a
+		 * restart, are retried like any failed connect. */
+		if (session_cert && (err == -ECONNABORTED || err == -EINVAL)) {
 			certificate_refused(err);
 		}
 #endif
@@ -669,6 +663,9 @@ bool dashio_mqtt_is_connected(void)
 
 void dashio_mqtt_restart(void)
 {
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	cert_retry_at = 0; // A new certificate: try it now, not after an earlier one's hour
+#endif
 	k_event_post(&mqtt_state, MQTT_RESTART | MQTT_RETRY_NOW);
 }
 

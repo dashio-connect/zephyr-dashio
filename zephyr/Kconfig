@@ -755,6 +755,11 @@ if DASHIO
 		default 8192 if DASHIO_CERT # Parsing a certificate, writing a request
 		default 1024 if DASHIO_SECURE_STORAGE
 
+	# TCP's listener and clients, MQTT (whose old connection takes a moment to close when a session
+	# restarts), DNS and the mDNS responder: Zephyr's 6 ran out, and MQTT failed to connect
+	config NET_MAX_CONTEXTS
+		default 10 if DASHIO_TCP && DASHIO_MQTT
+
 	config MBEDTLS_HEAP_CUSTOM_SECTION
 		default y if (DASHIO_MQTT || DASHIO_BLE_SECURITY) && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
 

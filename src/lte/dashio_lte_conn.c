@@ -510,6 +510,10 @@ void dashio_lte_forget_password(void)
 
 void dashio_lte_reopen(void)
 {
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	cert_retry_at = 0; // A new certificate: try it now, not after an earlier one's hour
+	(void)k_work_cancel_delayable(&cert_retry_work);
+#endif
 	dashio_modem_mqtt_reopen();
 }
 
