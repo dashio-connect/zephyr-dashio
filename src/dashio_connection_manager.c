@@ -44,6 +44,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
 #include <dashio_lte_conn.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#include <dashio_cert.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -271,6 +274,13 @@ bool dashio_init(const char *device_type, const char *device_name)
 		strcpy(dashio_device.device_name, dashio_device.default_name);
 	}
 	dashio_prov_load();
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	err = dashio_cert_init(dashio_device.device_id);
+	if (err) {
+		LOG_ERR("Certificates not started: %d", err);
+		ok = false;
+	}
+#endif
 	dashio_button_init();
 
 	dashio_message_system_init();

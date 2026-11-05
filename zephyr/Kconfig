@@ -752,6 +752,7 @@ if DASHIO
 	config MBEDTLS_HEAP_SIZE
 		default DASHIO_MQTT_MBEDTLS_HEAP_SIZE if DASHIO_MQTT
 		default 8192 if DASHIO_BLE_SECURITY # The X25519 key exchange fails with 1 KB (-141)
+		default 8192 if DASHIO_CERT # Parsing a certificate, writing a request
 		default 1024 if DASHIO_SECURE_STORAGE
 
 	config MBEDTLS_HEAP_CUSTOM_SECTION
@@ -1062,6 +1063,46 @@ if DASHIO
 		default ""
 		help
 			Dash MQTT password.
+
+	config DASHIO_CERT
+		bool "Log in to the Dash server with the device's own certificate"
+		select DASHIO_SECURE_STORAGE # The key is a persistent PSA key
+		select MBEDTLS
+		select MBEDTLS_X509_CRT_PARSE_C
+		select MBEDTLS_X509_CSR_WRITE_C
+		select MBEDTLS_PK_WRITE_C
+		select MBEDTLS_ENABLE_HEAP
+		select PSA_WANT_ECC_SECP_R1_256
+		select PSA_WANT_ALG_ECDSA
+		select PSA_WANT_ALG_SHA_256
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+		select PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
+		help
+			The device makes an ECC P-256 key pair, kept in PSA storage, has
+			a certificate for it signed by DashIO (through the Dash app, or
+			the Dash server over its password login), and logs in with it on
+			the Dash server's certificate listener (port 8885) instead of its
+			owner's password. See dash_docs ClientCertificates.
+
+	if DASHIO_CERT
+
+	config DASHIO_CERT_LOG_LEVEL
+		int "DashIO certificate log level"
+		default 0
+		help
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+	config DASHIO_CERT_MAX_SIZE
+		int "Longest certificate or CA (bytes, DER)"
+		default 1024
+		help
+			Room for the device's certificate, and for a DashIO Server CA
+			installed from the app or the server (the built-in one is in
+			flash). A P-256 certificate is about 500 bytes. Each takes this
+			much RAM.
+
+	endif # DASHIO_CERT
 
 	endif # DASHIO_DASH_SERVER
 
