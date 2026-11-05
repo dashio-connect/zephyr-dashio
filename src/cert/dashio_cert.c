@@ -47,6 +47,7 @@ LOG_MODULE_REGISTER(dashio_cert, CONFIG_DASHIO_CERT_LOG_LEVEL);
 #if defined(DASHIO_TLS_PSA_KEY) && !defined(CONFIG_DASHIO_LTE)
 #define KEY_USAGE (PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_SIGN_MESSAGE)
 #else
+#define KEY_EXPORTABLE
 #define KEY_USAGE (PSA_KEY_USAGE_SIGN_HASH | PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_EXPORT)
 #endif
 
@@ -461,4 +462,33 @@ psa_key_id_t dashio_cert_key_id(void)
 		return PSA_KEY_ID_NULL;
 	}
 	return slot_key_id(store.key_slot);
+}
+
+int dashio_cert_export_key(uint8_t *der, size_t size)
+{
+#if defined(KEY_EXPORTABLE)
+	mbedtls_pk_context pk;
+	psa_key_id_t key = dashio_cert_key_id();
+	int ret;
+
+	if (key == PSA_KEY_ID_NULL) {
+		return -ENOENT;
+	}
+	mbedtls_pk_init(&pk);
+	ret = mbedtls_pk_copy_from_psa(key, &pk);
+	if (ret == 0) {
+		ret = mbedtls_pk_write_key_der(&pk, der, size); // At the end of the buffer
+	}
+	mbedtls_pk_free(&pk);
+	if (ret <= 0) {
+		LOG_ERR("Can't export the key: -0x%04x", -ret);
+		return -EIO;
+	}
+	memmove(der, der + size - ret, ret);
+	return ret;
+#else
+	ARG_UNUSED(der);
+	ARG_UNUSED(size);
+	return -ENOTSUP;
+#endif
 }

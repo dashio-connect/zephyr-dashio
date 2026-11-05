@@ -131,6 +131,19 @@ const uint8_t *dashio_cert_ca(size_t *len);
  */
 psa_key_id_t dashio_cert_key_id(void);
 
+/* An exported P-256 key, SEC1 DER: about 121 bytes */
+#define DASHIO_CERT_KEY_DER_MAX_LEN 160
+
+/**
+ * dashio_cert_export_key() - The certificate's private key, DER, for a TLS stack that can't sign
+ * with a PSA key: Zephyr's before TLS_CREDENTIAL_PRIVATE_KEY_PSA, and the LTE modems'.
+ * @der: where to write it
+ * @size: its size, DASHIO_CERT_KEY_DER_MAX_LEN
+ *
+ * Return: its length, or a negative error (-ENOTSUP where the key can't be exported).
+ */
+int dashio_cert_export_key(uint8_t *der, size_t size);
+
 /*
  * CRT messages (\t<id>\tDATA\tCRT\t<type>\t<JSON>\t<certificate>\n), in dashio_crt_msg.c. The
  * parser decodes one whole into this, in the message's payload block: a certificate and its CA

@@ -18,6 +18,9 @@
 #include <errno.h>
 #include <dashio.h>
 #include <isrgrootx1.h>
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#include <dashio_cert.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 
@@ -40,8 +43,17 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define MQTT_ENABLED             BIT(1)
 #define MQTT_CAN_RUN             (MQTT_NETWORK_UP | MQTT_ENABLED)
 #define MQTT_RETRY_NOW           BIT(2) // Something changed: don't wait out the backoff
+#define MQTT_RESTART             BIT(3) // End the session and start another, e.g. with a certificate
 #define CA_CERT_TAG              1
 #define CA_CERT_TAG_INTERMEDIATE 2
+#define CERT_TAG                 3 // The device's certificate login: the DashIO Server CA, the
+				   // certificate and its key
+
+/* The certificate login (CONFIG_DASHIO_CERT): its own listener, which checks the device's
+ * certificate. In PENDING, a refused certificate falls back to the password for an hour. */
+#define DASHIO_CERT_SERVER_PORT  8885
+#define CERT_FALLBACK_MS         (60 * 60 * 1000)
+#define CERT_RETRY_MAX_S         3600
 
 K_THREAD_STACK_DEFINE(mqtt_zbus_stack_area, CONFIG_DASHIO_MQTT_TX_STACK_SIZE);
 K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
@@ -87,6 +99,21 @@ static k_tid_t mqtt_tx_zbus_tid = 0;
 
 /* Setup TLS */
 static sec_tag_t sec_tag_list[] = {CA_CERT_TAG};
+static uint16_t server_port = DASHIO_SERVER_PORT; // This session's
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+static sec_tag_t cert_sec_tag_list[] = {CERT_TAG};
+static char cert_client_id[sizeof("d-") + DASHIO_MAX_DEVICE_ID_LEN];
+static bool session_cert;     // This session logs in with the certificate
+static bool cert_refused;     // The last certificate login's handshake was refused
+static int64_t cert_retry_at; // PENDING, after a refusal: when to try the certificate again
+/* The credentials' buffers: tls_credential_add() keeps a pointer to each, not a copy */
+#if defined(DASHIO_TLS_PSA_KEY)
+static psa_key_id_t cert_key_id;
+#else
+static uint8_t cert_key_der[DASHIO_CERT_KEY_DER_MAX_LEN]; // For TLS sockets that can't use PSA keys
+#endif
+#endif
 
 // int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
@@ -130,6 +157,12 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 
 		if (evt->result == 0) {
 			LOG_DBG("MQTT client connected!");
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+			if (session_cert) {
+				cert_refused = false;
+				LOG_INF("Logged in with the certificate");
+			}
+#endif
 			mqtt_set_connected(true);
 			int ret = dashio_mqtt_subscribe_topic(dash_sub_topic);
 			if (ret != 0) {
@@ -246,6 +279,122 @@ static int dashio_mqtt_setup_tls_credentials(void)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+/* The certificate, its CA and key, for this session: they change when a new one is installed */
+static int load_cert_credentials(void)
+{
+	const uint8_t *crt;
+	const uint8_t *ca;
+	size_t crt_len;
+	size_t ca_len;
+	int ret;
+
+	crt = dashio_cert_crt(&crt_len);
+	ca = dashio_cert_ca(&ca_len);
+	if (crt == NULL) {
+		return -ENOENT;
+	}
+	(void)tls_credential_delete(CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE);
+	(void)tls_credential_delete(CERT_TAG, TLS_CREDENTIAL_PUBLIC_CERTIFICATE);
+#if defined(DASHIO_TLS_PSA_KEY)
+	cert_key_id = dashio_cert_key_id();
+	(void)tls_credential_delete(CERT_TAG, TLS_CREDENTIAL_PRIVATE_KEY_PSA);
+	ret = tls_credential_add(CERT_TAG, TLS_CREDENTIAL_PRIVATE_KEY_PSA, &cert_key_id,
+				 sizeof(cert_key_id));
+#else
+	int key_len = dashio_cert_export_key(cert_key_der, sizeof(cert_key_der));
+
+	(void)tls_credential_delete(CERT_TAG, TLS_CREDENTIAL_PRIVATE_KEY);
+	ret = key_len < 0 ? key_len
+			  : tls_credential_add(CERT_TAG, TLS_CREDENTIAL_PRIVATE_KEY, cert_key_der,
+					       key_len);
+#endif
+	if (ret == 0) {
+		ret = tls_credential_add(CERT_TAG, TLS_CREDENTIAL_CA_CERTIFICATE, ca, ca_len);
+	}
+	if (ret == 0) {
+		ret = tls_credential_add(CERT_TAG, TLS_CREDENTIAL_PUBLIC_CERTIFICATE, crt, crt_len);
+	}
+	return ret;
+}
+#endif
+
+/*
+ * The login for this session: the certificate on its listener in CERT, and in PENDING unless it
+ * was refused in the last hour; otherwise the password. Returns -ENOENT if there's no usable login.
+ */
+static int choose_login(void)
+{
+	struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	struct dashio_cert_info info;
+
+	dashio_cert_get_info(&info);
+	session_cert = info.state == DASHIO_CERT_STATE_CERT ||
+		       (info.state == DASHIO_CERT_STATE_PENDING && k_uptime_get() >= cert_retry_at);
+	if (session_cert) {
+		int err = load_cert_credentials();
+
+		if (err) {
+			LOG_ERR("Certificate login not set up: %d", err);
+			session_cert = false;
+			if (info.state == DASHIO_CERT_STATE_CERT) {
+				return -ENOENT;
+			}
+		}
+	}
+	if (session_cert) {
+		snprintk(cert_client_id, sizeof(cert_client_id), "d-%s", dashio_device.device_id);
+		mqtt_cli.client_id.utf8 = (uint8_t *)cert_client_id;
+		mqtt_cli.client_id.size = strlen(cert_client_id);
+		mqtt_cli.user_name = NULL; // The broker takes the device's identity from the certificate
+		mqtt_cli.password = NULL;
+		tls_config->sec_tag_list = cert_sec_tag_list;
+		tls_config->sec_tag_count = ARRAY_SIZE(cert_sec_tag_list);
+		server_port = DASHIO_CERT_SERVER_PORT;
+		return 0;
+	}
+#endif
+	mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
+	mqtt_cli.client_id.size = strlen(client_id);
+	mqtt_cli.user_name = &mqtt_user_name;
+	mqtt_cli.password = &mqtt_password;
+	tls_config->sec_tag_list = sec_tag_list;
+	tls_config->sec_tag_count = ARRAY_SIZE(sec_tag_list);
+	server_port = DASHIO_SERVER_PORT;
+	return 0;
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+/* The broker refused the certificate (revoked, expired, or not one it knows), or it can't be used */
+static bool network_error(int err)
+{
+	return err == -ECONNREFUSED || err == -ETIMEDOUT || err == -ENETUNREACH ||
+	       err == -EHOSTUNREACH || err == -ENETDOWN || err == -ECONNRESET;
+}
+
+static void certificate_refused(int err)
+{
+	struct dashio_cert_info info;
+
+	dashio_cert_get_info(&info);
+	if (err != -ECONNABORTED) {
+		LOG_ERR("Certificate login can't connect: %d", err);
+	}
+	cert_refused = true;
+	dashio_cert_set_last_error(DASHIO_CRT_HANDSHAKE_REFUSED);
+	send_mqtt_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, DASHIO_CRT_HANDSHAKE_REFUSED);
+	if (info.state == DASHIO_CERT_STATE_PENDING) {
+		LOG_WRN("Certificate refused: the password for an hour");
+		cert_retry_at = k_uptime_get() + CERT_FALLBACK_MS;
+		k_event_post(&mqtt_state, MQTT_RETRY_NOW);
+	} else {
+		LOG_WRN("Certificate refused: it needs a new one");
+	}
+}
+#endif
+
 /* The topic the Dash server sends this device's messages on */
 static int set_subscription_topic(void)
 {
@@ -361,7 +510,7 @@ static int resolve_broker(void)
 	}
 	memset(&broker_addr, 0, sizeof(broker_addr));
 	memcpy(broker4, result->ai_addr, MIN(result->ai_addrlen, sizeof(broker_addr)));
-	broker4->sin_port = htons(DASHIO_SERVER_PORT);
+	broker4->sin_port = htons(server_port);
 	zsock_freeaddrinfo(result);
 	return 0;
 }
@@ -374,8 +523,11 @@ static int mqtt_session(void)
 {
 	int64_t connect_deadline = k_uptime_get() + MQTT_CONNECT_TIMEOUT_MS;
 	bool connected = false;
-	int err = resolve_broker();
+	int err = choose_login();
 
+	if (err == 0) {
+		err = resolve_broker();
+	}
 	if (err) {
 		return err;
 	}
@@ -384,12 +536,29 @@ static int mqtt_session(void)
 	err = mqtt_connect(&mqtt_cli);
 	if (err) {
 		LOG_WRN("MQTT connect failed: %d", err);
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+		/* A failed TLS handshake is -ECONNABORTED. In PENDING, anything but the network
+		 * failing falls back to the password: a certificate that can't be used is no
+		 * better than a refused one. */
+		if (session_cert && (err == -ECONNABORTED || !network_error(err))) {
+			certificate_refused(err);
+		}
+#endif
 		return err;
 	}
 	mqtt_poll_fd.fd = mqtt_cli.transport.tls.sock;
 	mqtt_poll_fd.events = ZSOCK_POLLIN;
 
-	while ((k_event_test(&mqtt_state, MQTT_CAN_RUN) == MQTT_CAN_RUN) && !mqtt_session_over) {
+	while ((k_event_test(&mqtt_state, MQTT_CAN_RUN) == MQTT_CAN_RUN) && !mqtt_session_over &&
+	       !k_event_test(&mqtt_state, MQTT_RESTART)) {
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+		if (!session_cert && connected && cert_retry_at != 0 &&
+		    k_uptime_get() >= cert_retry_at) {
+			LOG_INF("Trying the certificate again");
+			cert_retry_at = 0;
+			break; // Ends on purpose, then a new session tries it
+		}
+#endif
 		/* Wake at least each second, to notice the network going down */
 		int timeout = CLAMP(mqtt_keepalive_time_left(&mqtt_cli), 0, 1000);
 		int ret = zsock_poll(&mqtt_poll_fd, 1, timeout);
@@ -452,7 +621,7 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 	LOG_INF("MQTT thread started");
 	while (1) {
 		k_event_wait_all(&mqtt_state, MQTT_CAN_RUN, false, K_FOREVER);
-		k_event_clear(&mqtt_state, MQTT_RETRY_NOW);
+		k_event_clear(&mqtt_state, MQTT_RETRY_NOW | MQTT_RESTART);
 		k_mutex_lock(&mqtt_session_lock, K_FOREVER);
 		int err = mqtt_session();
 
@@ -465,7 +634,14 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 		if (k_event_wait(&mqtt_state, MQTT_RETRY_NOW, false, K_SECONDS(retry_s))) {
 			retry_s = MQTT_RETRY_MIN_S;
 		} else {
-			retry_s = MIN(retry_s * 2, MQTT_RETRY_MAX_S);
+			uint32_t max_s = MQTT_RETRY_MAX_S;
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+			if (cert_refused) {
+				max_s = CERT_RETRY_MAX_S; // Only a new certificate fixes it
+			}
+#endif
+			retry_s = MIN(retry_s * 2, max_s);
 		}
 		k_event_clear(&mqtt_state, MQTT_RETRY_NOW);
 	}
@@ -486,6 +662,25 @@ bool dashio_mqtt_is_connected(void)
 {
 	return mqtt_connected;
 }
+
+void dashio_mqtt_restart(void)
+{
+	k_event_post(&mqtt_state, MQTT_RESTART | MQTT_RETRY_NOW);
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+bool dashio_mqtt_cert_login(void)
+{
+	return mqtt_connected && session_cert;
+}
+
+void dashio_mqtt_forget_password(void)
+{
+	/* The client reads it only to connect, and this session logged in with the certificate */
+	memset(mqtt_password_buf, 0, sizeof(mqtt_password_buf));
+	mqtt_password.size = 0;
+}
+#endif
 
 int dashio_mqtt_set_login(const char *username, const char *password)
 {

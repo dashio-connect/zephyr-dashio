@@ -1,0 +1,66 @@
+# Certificates
+
+With `CONFIG_DASHIO_CERT`, a device logs in to the Dash server with its own key and a certificate
+DashIO signed for it, instead of its owner's password. Each device then has its own identity:
+no account password is kept on the device, and one device can be cut off by revoking its
+certificate, without changing the owner's password. The protocol is in dash_docs,
+`ClientCertificates/DashIO_Client_Certificates.md`.
+
+So far this is for the Dash server over WiFi or Ethernet (`CONFIG_DASHIO_MQTT`). LTE modems come
+later (#28).
+
+## Turning it on
+
+```
+CONFIG_DASHIO_CERT=y
+```
+
+That's all. The device makes an ECC P-256 key pair, kept in PSA storage (it never leaves the
+device), and the next time it connects with its owner's password it asks the Dash server to sign
+it (`CONFIG_DASHIO_CERT_AUTO_ISSUE`, on by default). The server signs a certificate for a device on
+the account it's logged in as, and from then on the device logs in with that. So a firmware update
+alone moves a device in the field onto certificates. The owner sees the certificate in the
+device's settings in the Dash app, and can revoke it.
+
+The device's login moves through three states:
+
+| State | Logs in with | Moves on when |
+|---|---|---|
+| PASSWORD | the password, port 8883 | a certificate is installed: PENDING |
+| PENDING | the certificate, port 8885; the password if that's refused, trying the certificate again an hour later | the certificate login works: CERT |
+| CERT | the certificate only | (stays) |
+
+On its first certificate login the device **erases the stored Dash password**, so a revoked
+certificate can't be got round with it. A refused certificate in CERT means it was revoked or has
+expired: the device keeps retrying, backing off to once an hour, and needs a new certificate.
+Giving the device a Dash login again from the app (its provisioning menu) moves it back to
+PASSWORD; it then asks for a new certificate, for a new key.
+
+A password built into the firmware (`CONFIG_DASHIO_DASH_PASSWORD`) can't be erased: use the app's
+login (`CONFIG_DASHIO_APP_SET_DASH_LOGIN`) for devices on certificates.
+
+## Options
+
+| Option | Default | |
+|---|---|---|
+| `CONFIG_DASHIO_CERT_AUTO_ISSUE` | y | Ask the server for a certificate over the password login. Without it, only the app installs one |
+| `CONFIG_DASHIO_CERT_KEEP_PASSWORD` | n (y with LTE) | Development only: keep the password once the certificate works. With LTE it's kept until the modems can use certificates |
+| `CONFIG_DASHIO_CERT_MAX_SIZE` | 768 | The longest certificate or CA, in bytes. The receive buffers grow to hold a certificate and a CA |
+
+## Events
+
+- `DASHIO_APP_EVT_CERT_INSTALLED`: a certificate was installed; `value` is the state now.
+- `DASHIO_APP_EVT_CERT_REFUSED`: the server wouldn't sign the request (410 to 413).
+- `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` with `value` 420: the server refused the certificate.
+
+## What it costs
+
+On an ESP32-S3 without PSRAM, about 8 KB of RAM: mostly the larger receive buffers (2.3 KB each,
+`CONFIG_DASHIO_RX_BUF_COUNT` of them), a received certificate and the installed one. Flash is
+little more, as the TLS connection already has the X.509 code.
+
+## The Dash app
+
+The app will also be able to give a device its certificate, over BLE, TCP or MQTT (the CRT
+messages REQUEST and UPDATE, which the library already answers). Over BLE with
+`CONFIG_DASHIO_BLE_SECURITY`, they're taken only on an authenticated link.

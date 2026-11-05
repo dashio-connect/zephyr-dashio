@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Certificates (`CONFIG_DASHIO_CERT`, off by default): the device logs in to the Dash server with its own ECC P-256 key and a certificate DashIO signed for it, on port 8885, instead of its owner's password. It asks the server for its first certificate over the password login (`CONFIG_DASHIO_CERT_AUTO_ISSUE`), and erases the stored password once the certificate login works. The CRT messages for the Dash app (REQUEST INFO and CSR, UPDATE) are answered too. New events `DASHIO_APP_EVT_CERT_INSTALLED` and `_CERT_REFUSED`; `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` gives 420 for a refused certificate. WiFi/Ethernet only so far; see `docs/certificates.md` (#23).
 
 ## 0.14.0 (2026-11-04)
 

@@ -880,6 +880,8 @@ bool dashio_wifi_credentials_stored(void);
 int dashio_store_dash_credentials(const char *username, const char *password);
 int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size);
 int dashio_load_dash_username(char *user_buf, size_t user_size);
+/* Erase the stored Dash password, keeping the username: a certificate login has worked */
+int dashio_erase_dash_password(void);
 #endif
 
 #ifdef CONFIG_DASHIO_DASH_SERVER
