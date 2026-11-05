@@ -16,6 +16,7 @@ zephyr-dashio is a Zephyr module (usually at `modules/lib/dashio` in the west wo
 | `docs/configuration.md` | Kconfig by feature, sizing, RAM costs |
 | `docs/storage.md` | Time graph and event log history on the Dash server |
 | `docs/ble_security.md` | BLE security S1/S2 |
+| `docs/certificates.md` | The device's own certificate for the Dash server (`CONFIG_DASHIO_CERT`) |
 
 The public header is `include/dashio.h`, the ground truth for signatures.
 
@@ -87,6 +88,7 @@ CONFIG_DASHIO_APP_SET_WIFI=y
 CONFIG_DASHIO_APP_SET_DASH_LOGIN=y
 CONFIG_DASHIO_APP_SET_NAME=y
 CONFIG_DASHIO_BLE_SECURITY=y          # Encrypts the credentials over BLE
+CONFIG_DASHIO_CERT=y                  # Then the device's own certificate, not the password
 
 # Or the Dash server through an LTE modem: the modem runs MQTT and TLS; it needs uart0 and an lte_io
 # expander in the devicetree (see samples/mqtt_history/lte.conf). With WiFi + MQTT too, one is on at
