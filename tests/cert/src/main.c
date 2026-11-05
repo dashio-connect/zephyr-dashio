@@ -127,6 +127,7 @@ static void reset_storage(void)
 	(void)settings_delete("dashio_cfg/cert/state");
 	(void)settings_delete("dashio_cfg/cert/crt");
 	(void)settings_delete("dashio_cfg/cert/ca");
+	(void)settings_delete("dashio_cfg/cert/prev");
 }
 
 static void *suite_setup(void)
@@ -266,12 +267,13 @@ ZTEST(dashio_cert, test_a_new_key_waits_for_its_certificate)
 	dashio_cert_get_info(&info);
 	zassert_equal(info.state, DASHIO_CERT_STATE_CERT);
 
-	/* Its certificate switches to it, and the old key goes */
+	/* Its certificate switches to it; the old key goes once it has worked */
 	crt_len = sign_request(csr, len, CN, crt, sizeof(crt));
 	zassert_ok(dashio_cert_install(crt, crt_len, NULL, 0));
 	zassert_not_equal(dashio_cert_key_id(), old_key);
 	public_key_of(dashio_cert_key_id(), new_public);
 	zassert_true(memcmp(old_public, new_public, sizeof(old_public)) != 0);
+	zassert_true(dashio_cert_confirm());
 	zassert_not_equal(psa_export_public_key(old_key, old_public, 65, &len), PSA_SUCCESS,
 			  "the old key is destroyed");
 	dashio_cert_get_info(&info);
@@ -351,6 +353,141 @@ ZTEST(dashio_cert, test_print_a_request)
 
 	zassert_ok(base64_encode(b64, sizeof(b64), &b64_len, csr, len));
 	printk("CSR %s\n", b64);
+}
+
+/* A device in CERT with a certificate; returns its key */
+static psa_key_id_t certified(void)
+{
+	size_t len = request(false);
+	size_t crt_len = sign_request(csr, len, CN, crt, sizeof(crt));
+
+	zassert_ok(dashio_cert_install(crt, crt_len, NULL, 0));
+	zassert_ok(dashio_cert_set_state(DASHIO_CERT_STATE_CERT));
+	zassert_ok(dashio_cert_init(DEVICE_ID)); // As from a restart
+	return dashio_cert_key_id();
+}
+
+/* A renewal for a new key: returns the new certificate's serial */
+static void renew(char *serial)
+{
+	static uint8_t renewed[1024];
+	struct dashio_cert_info info;
+	size_t len = request(true);
+	size_t crt_len = sign_request(csr, len, CN, renewed, sizeof(renewed));
+
+	zassert_ok(dashio_cert_install(renewed, crt_len, NULL, 0));
+	dashio_cert_get_info(&info);
+	strcpy(serial, info.serial);
+}
+
+ZTEST(dashio_cert, test_a_renewal_keeps_its_predecessor_until_it_works)
+{
+	uint8_t pub[65];
+	char serial[DASHIO_CERT_SERIAL_LEN];
+	size_t len;
+	psa_key_id_t old_key = certified();
+	psa_key_id_t new_key;
+
+	zassert_false(dashio_cert_renewal_untried());
+	renew(serial);
+	new_key = dashio_cert_key_id();
+	zassert_not_equal(new_key, old_key);
+	zassert_true(dashio_cert_renewal_untried());
+	public_key_of(old_key, pub); // Still there
+
+	zassert_true(dashio_cert_confirm());
+	zassert_false(dashio_cert_renewal_untried());
+	zassert_false(dashio_cert_confirm(), "only once");
+	zassert_not_equal(psa_export_public_key(old_key, pub, sizeof(pub), &len), PSA_SUCCESS,
+			  "the old key goes once the new certificate works");
+	zassert_equal(dashio_cert_key_id(), new_key);
+	zassert_equal(dashio_cert_rollback(), -ENOENT);
+}
+
+ZTEST(dashio_cert, test_a_refused_renewal_rolls_back)
+{
+	struct dashio_cert_info info;
+	char serial[DASHIO_CERT_SERIAL_LEN];
+	static uint8_t old_crt[1024];
+	size_t old_len;
+	size_t len;
+	uint8_t pub[65];
+	psa_key_id_t old_key = certified();
+	psa_key_id_t new_key;
+
+	const uint8_t *installed = dashio_cert_crt(&old_len);
+
+	memcpy(old_crt, installed, old_len);
+	renew(serial);
+	new_key = dashio_cert_key_id();
+
+	zassert_ok(dashio_cert_rollback());
+	zassert_equal(dashio_cert_key_id(), old_key);
+	zassert_mem_equal(dashio_cert_crt(&len), old_crt, old_len);
+	zassert_equal(len, old_len);
+	zassert_false(dashio_cert_renewal_untried());
+	zassert_not_equal(psa_export_public_key(new_key, pub, sizeof(pub), &len), PSA_SUCCESS,
+			  "the refused certificate's key goes");
+	dashio_cert_get_info(&info);
+	zassert_equal(info.state, DASHIO_CERT_STATE_CERT);
+
+	zassert_ok(dashio_cert_init(DEVICE_ID)); // Kept across a restart
+	zassert_equal(dashio_cert_key_id(), old_key);
+	zassert_mem_equal(dashio_cert_crt(&len), old_crt, old_len);
+}
+
+ZTEST(dashio_cert, test_an_untried_renewal_survives_a_restart)
+{
+	char serial[DASHIO_CERT_SERIAL_LEN];
+	psa_key_id_t old_key = certified();
+
+	renew(serial);
+	zassert_ok(dashio_cert_init(DEVICE_ID));
+	zassert_true(dashio_cert_renewal_untried());
+	zassert_ok(dashio_cert_rollback());
+	zassert_equal(dashio_cert_key_id(), old_key);
+}
+
+ZTEST(dashio_cert, test_a_renewal_for_the_same_key)
+{
+	static const uint8_t serial[] = {0x07};
+	size_t len = request(false);
+	size_t crt_len = sign_request(csr, len, CN, crt, sizeof(crt));
+	static uint8_t again[1024];
+	size_t again_len;
+	mbedtls_x509_csr req;
+	psa_key_id_t key;
+
+	zassert_ok(dashio_cert_install(crt, crt_len, NULL, 0));
+	zassert_ok(dashio_cert_set_state(DASHIO_CERT_STATE_CERT));
+	key = dashio_cert_key_id();
+
+	/* The same request again: a certificate with another serial, for the same key */
+	len = request(false);
+	mbedtls_x509_csr_init(&req);
+	zassert_ok(mbedtls_x509_csr_parse_der(&req, csr, len));
+	again_len = issue(&req.pk, CN, serial, sizeof(serial), again, sizeof(again));
+	mbedtls_x509_csr_free(&req);
+	zassert_ok(dashio_cert_install(again, again_len, NULL, 0));
+	zassert_equal(dashio_cert_key_id(), key);
+	zassert_true(dashio_cert_renewal_untried());
+	zassert_ok(dashio_cert_rollback());
+	zassert_equal(dashio_cert_key_id(), key, "the key is both certificates'");
+	public_key_of(key, (uint8_t[65]){0});
+}
+
+ZTEST(dashio_cert, test_a_second_renewal_replaces_an_untried_one)
+{
+	char first[DASHIO_CERT_SERIAL_LEN], second[DASHIO_CERT_SERIAL_LEN];
+	psa_key_id_t old_key = certified();
+
+	renew(first);
+	renew(second); // Its new key goes in the old key's slot: that predecessor is dropped
+	zassert_true(dashio_cert_renewal_untried());
+	zassert_ok(dashio_cert_rollback());
+	zassert_not_equal(dashio_cert_key_id(), old_key);
+	zassert_not_equal(dashio_cert_key_id(), PSA_KEY_ID_NULL);
+	public_key_of(dashio_cert_key_id(), (uint8_t[65]){0});
 }
 
 ZTEST(dashio_cert, test_cert_needs_a_certificate)

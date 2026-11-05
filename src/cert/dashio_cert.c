@@ -4,7 +4,8 @@
  * The device's own certificate for the Dash server (CONFIG_DASHIO_CERT). The key pairs are
  * persistent PSA keys in two slots, so a new key made for a request sits beside the one in use
  * until its certificate arrives. The certificate, an installed CA and the state are in settings:
- * they're public.
+ * they're public. A renewal keeps the certificate it replaces, and its key, until the new one has
+ * logged in (dashio_cert_confirm()), so a new certificate the broker refuses can be rolled back.
  * Copyright (c) DashIO Connect Ltd
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -34,6 +35,7 @@ LOG_MODULE_REGISTER(dashio_cert, CONFIG_DASHIO_CERT_LOG_LEVEL);
 #define STATE_KEY "dashio_cfg/cert/state"
 #define CRT_KEY   "dashio_cfg/cert/crt"
 #define CA_KEY    "dashio_cfg/cert/ca"
+#define PREV_KEY  "dashio_cfg/cert/prev" // A renewed certificate's predecessor, until it has worked
 
 /* The two key slots' persistent PSA key IDs, in the user range (PSA_KEY_ID_USER_MAX 0x3fffffff) */
 #define KEY_ID_BASE 0x0da50000
@@ -59,7 +61,7 @@ struct cert_store {
 	uint8_t state;     // enum dashio_cert_state
 	uint8_t key_slot;  // The key the certificate is for, NO_SLOT for none
 	uint8_t new_slot;  // A key made for a request, not yet certified, NO_SLOT for none
-	uint8_t reserved;
+	uint8_t prev_slot; // A renewal's predecessor's key (with PREV_KEY), NO_SLOT for none
 	uint16_t last_error;
 };
 
@@ -68,6 +70,7 @@ static struct cert_store store = {
 	.state = DASHIO_CERT_STATE_PASSWORD,
 	.key_slot = NO_SLOT,
 	.new_slot = NO_SLOT,
+	.prev_slot = NO_SLOT,
 };
 static char common_name[sizeof("d-") + DASHIO_MAX_DEVICE_ID_LEN];
 
@@ -81,6 +84,28 @@ static int64_t crt_not_after;
 static psa_key_id_t slot_key_id(uint8_t slot)
 {
 	return KEY_ID_BASE + slot;
+}
+
+/* Destroy a slot's key unless the certificate, a request or a renewal's predecessor uses it */
+static void destroy_unused_key(uint8_t slot)
+{
+	if (slot != NO_SLOT && slot != store.key_slot && slot != store.new_slot &&
+	    slot != store.prev_slot) {
+		(void)psa_destroy_key(slot_key_id(slot));
+	}
+}
+
+/* Forget a renewal's predecessor, and its key */
+static void drop_prev(void)
+{
+	uint8_t slot = store.prev_slot;
+
+	if (slot == NO_SLOT) {
+		return;
+	}
+	store.prev_slot = NO_SLOT;
+	destroy_unused_key(slot);
+	(void)settings_delete(PREV_KEY);
 }
 
 static int save_store(void)
@@ -200,6 +225,7 @@ static void load_crt(void)
 int dashio_cert_init(const char *device_id)
 {
 	ssize_t len;
+	uint8_t probe;
 
 	if (psa_crypto_init() != PSA_SUCCESS) {
 		return -EIO;
@@ -212,7 +238,11 @@ int dashio_cert_init(const char *device_id)
 			.state = DASHIO_CERT_STATE_PASSWORD,
 			.key_slot = NO_SLOT,
 			.new_slot = NO_SLOT,
+			.prev_slot = NO_SLOT,
 		};
+	}
+	if (store.prev_slot != NO_SLOT && settings_load_one(PREV_KEY, &probe, sizeof(probe)) <= 0) {
+		store.prev_slot = NO_SLOT; // Saved before this field was used, or the save didn't finish
 	}
 	load_crt();
 	len = settings_load_one(CA_KEY, ca_der, sizeof(ca_der));
@@ -307,6 +337,9 @@ int dashio_cert_make_request(bool new_key, uint8_t *der, size_t size)
 	if (new_key || (store.key_slot == NO_SLOT && store.new_slot == NO_SLOT)) {
 		uint8_t slot = store.key_slot == 0 ? 1 : 0;
 
+		if (slot == store.prev_slot) {
+			drop_prev(); // Only two slots: an untried renewal's predecessor goes
+		}
 		ret = generate_key(slot);
 		if (ret == 0) {
 			store.new_slot = slot;
@@ -378,10 +411,24 @@ int dashio_cert_install(const uint8_t *crt, size_t crt_len_in, const uint8_t *ca
 	}
 
 	was = store;
+	/* A renewal: keep the certificate in use until the new one has worked */
+	bool renewal = store.state == DASHIO_CERT_STATE_CERT && crt_len > 0 &&
+		       !(crt_len == crt_len_in && memcmp(crt_der, crt, crt_len) == 0);
+
+	if (ret == 0 && renewal) {
+		drop_prev(); // An earlier renewal's, never tried
+		was.prev_slot = NO_SLOT;
+		if (settings_save_one(PREV_KEY, crt_der, crt_len) != 0) {
+			ret = -DASHIO_CRT_STORE_ERR;
+		}
+	}
 	if (ret == 0 && settings_save_one(CRT_KEY, crt, crt_len_in) != 0) {
 		ret = -DASHIO_CRT_STORE_ERR;
 	}
 	if (ret == 0) {
+		if (renewal) {
+			store.prev_slot = was.key_slot;
+		}
 		store.key_slot = slot;
 		if (slot == store.new_slot) {
 			store.new_slot = NO_SLOT;
@@ -400,10 +447,8 @@ int dashio_cert_install(const uint8_t *crt, size_t crt_len_in, const uint8_t *ca
 		crt_len = crt_len_in;
 		format_serial(&parsed.serial, crt_serial);
 		crt_not_after = x509_time_to_epoch(&parsed.valid_to);
-		/* The key the old certificate was for, which nothing uses now */
-		if (was.key_slot != NO_SLOT && was.key_slot != slot) {
-			(void)psa_destroy_key(slot_key_id(was.key_slot));
-		}
+		/* The key the old certificate was for, unless a renewal keeps it */
+		destroy_unused_key(was.key_slot);
 		LOG_INF("Certificate %s installed, until %lld", crt_serial, crt_not_after);
 	} else {
 		/* The stored certificate may be the new one now: read back whichever it is */
@@ -491,4 +536,52 @@ int dashio_cert_export_key(uint8_t *der, size_t size)
 	ARG_UNUSED(size);
 	return -ENOTSUP;
 #endif
+}
+
+bool dashio_cert_confirm(void)
+{
+	bool had_prev;
+
+	k_mutex_lock(&cert_lock, K_FOREVER);
+	had_prev = store.prev_slot != NO_SLOT;
+	if (had_prev) {
+		drop_prev();
+		(void)save_store();
+		LOG_INF("Renewed certificate %s works", crt_serial);
+	}
+	k_mutex_unlock(&cert_lock);
+	return had_prev;
+}
+
+int dashio_cert_rollback(void)
+{
+	static uint8_t DASHIO_PSRAM_BSS prev_der[CONFIG_DASHIO_CERT_MAX_SIZE];
+	uint8_t refused_slot;
+	ssize_t len;
+
+	k_mutex_lock(&cert_lock, K_FOREVER);
+	if (store.prev_slot == NO_SLOT) {
+		k_mutex_unlock(&cert_lock);
+		return -ENOENT;
+	}
+	len = settings_load_one(PREV_KEY, prev_der, sizeof(prev_der));
+	if (len <= 0 || settings_save_one(CRT_KEY, prev_der, len) != 0) {
+		k_mutex_unlock(&cert_lock);
+		return -EIO;
+	}
+	refused_slot = store.key_slot;
+	store.key_slot = store.prev_slot;
+	store.prev_slot = NO_SLOT;
+	(void)save_store();
+	(void)settings_delete(PREV_KEY);
+	destroy_unused_key(refused_slot);
+	load_crt();
+	LOG_WRN("Renewed certificate refused: back to %s", crt_serial);
+	k_mutex_unlock(&cert_lock);
+	return 0;
+}
+
+bool dashio_cert_renewal_untried(void)
+{
+	return store.prev_slot != NO_SLOT;
 }

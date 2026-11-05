@@ -382,9 +382,13 @@ static void certificate_refused(int err)
 	if (err != -ECONNABORTED) {
 		LOG_ERR("Certificate login can't connect: %d", err);
 	}
-	cert_refused = true;
 	dashio_cert_set_last_error(DASHIO_CRT_HANDSHAKE_REFUSED);
 	send_mqtt_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, DASHIO_CRT_HANDSHAKE_REFUSED);
+	if (info.state == DASHIO_CERT_STATE_CERT && dashio_cert_rollback() == 0) {
+		k_event_post(&mqtt_state, MQTT_RETRY_NOW); // The certificate it renewed
+		return;
+	}
+	cert_refused = true;
 	if (info.state == DASHIO_CERT_STATE_PENDING) {
 		LOG_WRN("Certificate refused: the password for an hour");
 		cert_retry_at = k_uptime_get() + CERT_FALLBACK_MS;

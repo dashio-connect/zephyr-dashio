@@ -36,6 +36,13 @@ expired: the device keeps retrying, backing off to once an hour, and needs a new
 Giving the device a Dash login again from the app (its provisioning menu) moves it back to
 PASSWORD; it then asks for a new certificate, for a new key.
 
+**Renewal.** Certificates last 5 years. In the last year
+(`CONFIG_DASHIO_CERT_RENEW_DAYS`, by the clock the Dash server sets on each connection) the device
+asks for a new certificate, for a new key, at each connection and at most once a day. The new
+certificate is tried at once; the old one and its key are kept until it has logged in, and if the
+server refuses it the device goes back to the old one. If renewal keeps failing, the device keeps
+using its certificate until it expires.
+
 A password built into the firmware (`CONFIG_DASHIO_DASH_PASSWORD`) can't be erased: use the app's
 login (`CONFIG_DASHIO_APP_SET_DASH_LOGIN`) for devices on certificates.
 
@@ -45,12 +52,14 @@ login (`CONFIG_DASHIO_APP_SET_DASH_LOGIN`) for devices on certificates.
 |---|---|---|
 | `CONFIG_DASHIO_CERT_AUTO_ISSUE` | y | Ask the server for a certificate over the password login. Without it, only the app installs one |
 | `CONFIG_DASHIO_CERT_KEEP_PASSWORD` | n (y with LTE) | Development only: keep the password once the certificate works. With LTE it's kept until the modems can use certificates |
+| `CONFIG_DASHIO_CERT_RENEW_DAYS` | 365 | Renew this many days before expiry. 1830 makes a certificate due at once, to try it (the server answers 411 until the last year) |
 | `CONFIG_DASHIO_CERT_MAX_SIZE` | 768 | The longest certificate or CA, in bytes. The receive buffers grow to hold a certificate and a CA |
 
 ## Events
 
 - `DASHIO_APP_EVT_CERT_INSTALLED`: a certificate was installed; `value` is the state now.
-- `DASHIO_APP_EVT_CERT_REFUSED`: the server wouldn't sign the request (410 to 413).
+- `DASHIO_APP_EVT_CERT_INSTALLED` also follows a renewal.
+- `DASHIO_APP_EVT_CERT_REFUSED`: the server wouldn't sign the request (410 to 413; 411 is a renewal before the last year).
 - `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` with `value` 420: the server refused the certificate.
 
 ## What it costs

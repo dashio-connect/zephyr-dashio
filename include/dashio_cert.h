@@ -93,7 +93,9 @@ int dashio_cert_make_request(bool new_key, uint8_t *der, size_t size);
  * @ca_len: its length
  *
  * The certificate must parse, carry one of the device's keys, and name d-<device id>. A device
- * in PASSWORD moves to PENDING; one in PENDING or CERT stays there, with the new certificate.
+ * in PASSWORD moves to PENDING; one in PENDING or CERT stays there, with the new certificate. In
+ * CERT it's a renewal: the certificate it replaces is kept until dashio_cert_confirm(), and
+ * dashio_cert_rollback() goes back to it.
  *
  * Return: 0, or -DASHIO_CRT_INVALID or -DASHIO_CRT_STORE_ERR.
  */
@@ -111,6 +113,24 @@ int dashio_cert_set_state(enum dashio_cert_state state);
  * @code: an enum dashio_crt_err, or 0
  */
 void dashio_cert_set_last_error(uint16_t code);
+
+/**
+ * dashio_cert_confirm() - The certificate has logged in: a renewal's predecessor, kept until now,
+ * goes with its key.
+ *
+ * Return: true if there was one, i.e. a renewed certificate has just worked.
+ */
+bool dashio_cert_confirm(void);
+
+/**
+ * dashio_cert_rollback() - The broker refused a renewed certificate: go back to its predecessor.
+ *
+ * Return: 0, -ENOENT if there's none (the certificate isn't an untried renewal), or -EIO.
+ */
+int dashio_cert_rollback(void);
+
+/* A renewed certificate is installed but hasn't logged in yet */
+bool dashio_cert_renewal_untried(void);
 
 /**
  * dashio_cert_crt() - The certificate, DER, for the TLS connection.
@@ -180,12 +200,13 @@ void dashio_crt_message(dashio_rx_msg_t *msg);
 /**
  * dashio_cert_send_server_request() - Send SVR_CSR to the Dash server, on the announce topic.
  * @renew: renewing over the certificate login
+ * @new_key: for a new key (a retry uses the one the last request was for)
  *
  * Makes a key first if there is none. The server answers SVR_CRT or ERR on the control topic.
  *
  * Return: 0, or a negative error.
  */
-int dashio_cert_send_server_request(bool renew);
+int dashio_cert_send_server_request(bool renew, bool new_key);
 
 /* Send SVR_STATUS to the Dash server: the certificate status, as REQUEST INFO's reply */
 int dashio_cert_send_server_status(void);

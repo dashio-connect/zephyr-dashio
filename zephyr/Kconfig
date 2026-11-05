@@ -1116,6 +1116,19 @@ if DASHIO
 			update alone moves a device onto certificates. Without it, only
 			the Dash app installs certificates.
 
+	config DASHIO_CERT_RENEW_DAYS
+		int "Renew the certificate this many days before it expires"
+		default 365
+		range 1 1830
+		help
+			The device asks the Dash server for a new certificate once its
+			certificate is within this many days of expiry, by the clock: at
+			each connection, at most once a day. The server signs renewals in
+			a certificate's last year (365 days) and answers CRT_NOT_DUE
+			before that. Certificates last 5 years: 1830 makes a new
+			certificate due at once, to try the renewal (the server answers
+			CRT_NOT_DUE).
+
 	config DASHIO_CERT_KEEP_PASSWORD
 		bool "Keep the Dash password once the certificate login works"
 		default y if DASHIO_LTE # The modems log in with it until #28

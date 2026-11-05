@@ -274,17 +274,11 @@ void dashio_crt_message(dashio_rx_msg_t *msg)
 	}
 }
 
-int dashio_cert_send_server_request(bool renew)
+int dashio_cert_send_server_request(bool renew, bool new_key)
 {
 	const char *json = renew ? "{\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\",\"renew\":true}"
 				 : "{\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\",\"renew\":false}";
-	struct dashio_cert_info info;
-	int len;
-
-	/* A first certificate after one was given up for a new login: a new key, as the old
-	 * certificate may have been revoked for it */
-	dashio_cert_get_info(&info);
-	len = format_request("SVR_CSR", json, !renew && info.has_cert);
+	int len = format_request("SVR_CSR", json, new_key);
 
 	if (len < 0) {
 		dashio_cert_set_last_error(-len);
