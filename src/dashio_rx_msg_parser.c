@@ -12,6 +12,9 @@
 #include <dashio_rx_msg_parser.h>
 #include <dashio_internals.h>
 #include <rtc_utils.h>
+#if defined(CONFIG_DASHIO_CERT)
+#include <dashio_cert.h>
+#endif
 #include <string.h>
 #include <errno.h>
 #include <stdint.h>
@@ -19,7 +22,12 @@
 
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
+#if defined(CONFIG_DASHIO_CERT)
+/* A CRT message carries a certificate and a CA */
+#define DASHIO_RX_BASE_SIZE MAX(1024, ROUND_UP(DASHIO_CRT_MSG_MAX_LEN, 4))
+#else
 #define DASHIO_RX_BASE_SIZE 1024
+#endif
 #if defined(CONFIG_DASHIO_DATA_OTA)
 /* Base message + base64 encoded OTA chunk, 4-byte aligned */
 #define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE + 2) / 3 * 4)
@@ -248,6 +256,14 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		if (dm->token_len >= 5) {
 			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
 		}
+#if defined(CONFIG_DASHIO_CERT)
+		if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_CRT) {
+			rx_msg->control_data.dashio_data.json_str = NULL; // Decoded here
+			return dashio_crt_msg_decode(&rx_msg->control_data.dashio_data,
+						     dm->token_len >= 5 ? dm->msg_tokens[4] : NULL,
+						     dm->token_len >= 6 ? dm->msg_tokens[5] : NULL);
+		}
+#endif
 		if (dm->token_len > 5 &&
 		    rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
 			return dashio_data_payload_decode(&rx_msg->control_data.dashio_data,

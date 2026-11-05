@@ -76,7 +76,10 @@ typedef enum {
 	DASHIO_DATA_MSG_CANCEL,
 	DASHIO_DATA_ACTION_INFO,
 	DASHIO_DATA_ACTION_UPD,
-	DASHIO_DATA_ACTION_DASH
+	DASHIO_DATA_ACTION_DASH,
+	DASHIO_DATA_TYPE_CRT,     // CRT: the device's certificate (CONFIG_DASHIO_CERT)
+	DASHIO_DATA_MSG_SVR_CRT,  // The Dash server's signed certificate
+	DASHIO_DATA_MSG_ERR,      // An error code, e.g. the server refusing to sign
 } dashio_controls_t;
 
 /**

@@ -618,12 +618,22 @@ int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf
 	}
 	user_buf[actual_len] = '\0';
 
+	/* None once a certificate login has worked (CONFIG_DASHIO_CERT) */
 	status = psa_ps_get(DASH_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
-	if (status != PSA_SUCCESS) {
+	if (status == PSA_ERROR_DOES_NOT_EXIST) {
+		actual_len = 0;
+	} else if (status != PSA_SUCCESS) {
 		return -1;
 	}
 	pwd_buf[actual_len] = '\0';
 	return 0;
+}
+
+int dashio_erase_dash_password(void)
+{
+	psa_status_t status = psa_ps_remove(DASH_PASSWORD_UID);
+
+	return (status == PSA_SUCCESS || status == PSA_ERROR_DOES_NOT_EXIST) ? 0 : -EIO;
 }
 
 /* The Dash username the app set, without its password */

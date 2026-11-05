@@ -168,3 +168,147 @@ def test_several_messages_in_one_write(dash):
 def test_bad_message_is_dropped_and_the_next_one_works(dash, bad):
     dash.send_raw(bad.format(id=dash.device_id).encode())
     assert find(dash.ask("WHO"), "WHO")
+
+
+# Certificates (CONFIG_DASHIO_CERT: the cert scenario). The test is the CA: it signs the device's
+# request and sends the certificate back, as the Dash app does with the server's signature.
+
+def crt_ask(dash, *fields, timeout=2.0):
+    """A CRT message, paced like a 115200-baud UART: the serial connection's ring is 256 bytes."""
+    data = ("\t" + "\t".join((dash.device_id, "DATA", "CRT", *fields)) + "\n").encode()
+    for i in range(0, len(data), 64):
+        dash.send_raw(data[i:i + 64])
+        time.sleep(0.006)
+    return dash.replies(timeout)
+
+
+def crt_reply(replies, kind):
+    """A CRT reply: ["", <id>, "DATA", "CRT", <kind>, <payload 2>, <payload 3>]"""
+    reply = find(replies, "DATA", "CRT", kind)
+    assert reply, f"no CRT {kind} in {replies}"
+    return reply
+
+
+def crt_info(dash):
+    import json
+    return json.loads(crt_reply(crt_ask(dash, "REQUEST", '{"action":"INFO"}'), "REQUEST")[5])
+
+
+@pytest.fixture(scope="module")
+def ca():
+    """A CA key and certificate, and a function that signs a request's key as a certificate"""
+    x509 = pytest.importorskip("cryptography.x509")
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    import datetime
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test Device CA")])
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(1)
+            .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=3650))
+            .sign(key, hashes.SHA256()))
+
+    def sign(public_key, cn, serial):
+        return (x509.CertificateBuilder()
+                .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)]))
+                .issuer_name(name).public_key(public_key).serial_number(serial)
+                .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=5 * 365))
+                .sign(key, hashes.SHA256()))
+
+    return cert, sign
+
+
+@pytest.fixture(scope="module")
+def certs(dash):
+    if not find(crt_ask(dash, "REQUEST", '{"action":"INFO"}'), "DATA", "CRT", "REQUEST"):
+        pytest.skip("built without CONFIG_DASHIO_CERT")
+
+
+def der_b64(cert):
+    import base64
+    from cryptography.hazmat.primitives.serialization import Encoding
+    return base64.b64encode(cert.public_bytes(Encoding.DER)).decode()
+
+
+def request_key(dash, new_key=False):
+    """REQUEST CSR: the request, checked, and its public key"""
+    import base64
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+
+    reply = crt_reply(crt_ask(dash, "REQUEST",
+                              '{"action":"CSR","newKey":%s}' % ("true" if new_key else "false"),
+                              timeout=5), "REQUEST")
+    assert reply[5] == '{"action":"CSR","keyType":"EC-P256"}'
+    csr = x509.load_der_x509_csr(base64.b64decode(reply[6]))
+    assert csr.is_signature_valid
+    assert csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == \
+        "d-" + dash.device_id
+    return csr.public_key()
+
+
+def test_crt_info(dash, certs):
+    info = crt_info(dash)
+    assert info["action"] == "INFO"
+    assert info["state"] in ("PASSWORD", "PENDING", "CERT")
+    assert info["keyTypes"] == ["EC-P256"]
+
+
+def test_crt_request_and_update(dash, certs, ca):
+    import secrets
+    ca_cert, sign = ca
+    was = crt_info(dash)["state"]
+    serial = secrets.randbits(63)
+    cert = sign(request_key(dash, new_key=True), "d-" + dash.device_id, serial)
+
+    replies = crt_ask(dash, "UPDATE", '{"caCert":"%s"}' % der_b64(ca_cert), der_b64(cert))
+    assert crt_reply(replies, "STATUS")[5] == "SUCCESS"
+    info = crt_info(dash)
+    assert info["state"] == ("PENDING" if was == "PASSWORD" else was)
+    assert info["keyType"] == "EC-P256"
+    assert info["serial"] == format(serial, "x")
+    assert info["notAfter"] == int(cert.not_valid_after_utc.timestamp())
+    assert info["lastError"] == 0
+
+
+def test_crt_same_key_without_new_key(dash, certs):
+    assert request_key(dash) == request_key(dash)
+
+
+@pytest.mark.parametrize("cn", ["d-000000000000", "{id}", "d-{id}x"])
+def test_crt_update_for_another_device(dash, certs, ca, cn):
+    _, sign = ca
+    cert = sign(request_key(dash), cn.format(id=dash.device_id), 2)
+    assert crt_reply(crt_ask(dash, "UPDATE", "{}", der_b64(cert)), "ERR")[5] == "403"
+    assert crt_info(dash)["lastError"] == 403
+
+
+def test_crt_update_for_another_key(dash, certs, ca):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    _, sign = ca
+    other = ec.generate_private_key(ec.SECP256R1()).public_key()
+    cert = sign(other, "d-" + dash.device_id, 3)
+    assert crt_reply(crt_ask(dash, "UPDATE", "{}", der_b64(cert)), "ERR")[5] == "403"
+
+
+@pytest.mark.parametrize("payload", ["not*base64", "MIIB", ""])
+def test_crt_update_that_isnt_a_certificate(dash, certs, payload):
+    assert crt_reply(crt_ask(dash, "UPDATE", "{}", payload), "ERR")[5] == "403"
+
+
+def test_crt_unsupported_key_type(dash, certs):
+    reply = crt_ask(dash, "REQUEST", '{"action":"CSR","keyType":"RSA-2048"}')
+    assert crt_reply(reply, "ERR")[5] == "400"
+
+
+def test_crt_server_messages_only_from_the_server(dash, certs, ca):
+    """SVR_CRT and ERR come from the Dash server; over serial they're ignored"""
+    _, sign = ca
+    before = crt_info(dash)
+    cert = sign(request_key(dash), "d-" + dash.device_id, 4)
+    assert crt_ask(dash, "SVR_CRT", "{}", der_b64(cert)) == []
+    assert crt_ask(dash, "ERR", "410") == []
+    assert crt_info(dash)["serial"] == before["serial"]

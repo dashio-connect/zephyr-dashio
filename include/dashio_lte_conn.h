@@ -8,6 +8,7 @@
 #define DASHIO_LTE_CONN_H
 
 #include <stdbool.h>
+#include <zephyr/sys/util.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,6 +32,17 @@ int dashio_lte_retry(void);
 int dashio_lte_set_login(const char *username, const char *password);
 
 bool dashio_lte_is_connected(void);
+
+/* End the MQTT session and open it again: a new certificate is used */
+void dashio_lte_reopen(void);
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+/* Connected, and logged in with the device's certificate (not the password) */
+bool dashio_lte_cert_login(void);
+
+/* Clear the password the modem holds, once the certificate login has worked */
+void dashio_lte_forget_password(void);
+#endif
 
 #ifdef __cplusplus
 }

@@ -325,7 +325,10 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message);
  */
 int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64);
 
-/* Free what a received message owns (its OTA chunk), once whoever took it is done with it */
+/* A block for a DATA message's payload (OTA, CERT), in data->payload. -ENOMEM while one is in use */
+int dashio_data_payload_alloc(dashio_data_msg_t *data);
+
+/* Free what a received message owns (its OTA chunk or CRT payload), once whoever took it is done */
 void dashio_rx_msg_release(dashio_rx_msg_t *msg);
 
 void format_float(char *buffer, size_t buffer_len, float value);
@@ -877,6 +880,8 @@ bool dashio_wifi_credentials_stored(void);
 int dashio_store_dash_credentials(const char *username, const char *password);
 int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size);
 int dashio_load_dash_username(char *user_buf, size_t user_size);
+/* Erase the stored Dash password, keeping the username: a certificate login has worked */
+int dashio_erase_dash_password(void);
 #endif
 
 #ifdef CONFIG_DASHIO_DASH_SERVER

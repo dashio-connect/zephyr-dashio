@@ -31,6 +31,18 @@ int dashio_mqtt_set_login(const char *username, const char *password);
 
 bool dashio_mqtt_is_connected(void);
 
+/* End the session and start another at once: a new certificate is used, even within an hour of a
+ * refused one */
+void dashio_mqtt_restart(void);
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+/* Connected, and logged in with the device's certificate (not the password) */
+bool dashio_mqtt_cert_login(void);
+
+/* Clear the password the client holds, once the certificate login has worked */
+void dashio_mqtt_forget_password(void);
+#endif
+
 int dashio_mqtt_subscribe_topic(const char *topic);
 
 #ifdef __cplusplus

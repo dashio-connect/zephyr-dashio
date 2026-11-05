@@ -406,7 +406,8 @@ typedef struct dashio_data_msg {
 	dashio_controls_t data_message_type;
 	char *json_str;
 	dashio_connection_t dash_connection;
-	uint8_t *payload;   // OTA: the decoded chunk, owned by the message (dashio_rx_msg_release())
+	uint8_t *payload;   // OTA: the decoded chunk; CRT: struct dashio_crt_msg. Owned by the
+	                    // message (dashio_rx_msg_release())
 	size_t payload_len; // Its length in bytes
 } dashio_data_msg_t;
 
@@ -515,6 +516,10 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_STORE_CLOCK_BEHIND, /**< Values are refused: the clock is before the newest
 					    *   stored; value: its UTC seconds */
 	DASHIO_APP_EVT_REBOOTING,         /**< About to reboot; value: enum dashio_reboot_reason */
+	DASHIO_APP_EVT_CERT_INSTALLED,    /**< A certificate for the Dash server was installed;
+					    *   value: the state now (enum dashio_cert_state) */
+	DASHIO_APP_EVT_CERT_REFUSED,      /**< The Dash server wouldn't sign the device's request;
+					    *   value: the error code (410 to 413) */
 };
 
 /**

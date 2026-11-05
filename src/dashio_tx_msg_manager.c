@@ -15,6 +15,10 @@
 #include <dashio_ble_keys.h>
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#include <dashio_cert.h>
+#endif
+
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
@@ -819,6 +823,11 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 		LOG_ERR("Dash login store failed: %d", err);
 		return err;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	/* The owner gave a password to use: the certificate is left until a new one is issued.
+	 * Before the event, which reconnects with the new login. */
+	(void)dashio_cert_set_state(DASHIO_CERT_STATE_PASSWORD);
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
 	if (account_changed) {
 		LOG_INF("New Dash account: S2 BLE keys cleared");

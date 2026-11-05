@@ -5,6 +5,11 @@
 #include <dashio_data.h>
 #include <dashio_internals.h>
 #include <zephyr/sys/base64.h>
+#include <zephyr/sys/util.h>
+
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#include <dashio_cert.h>
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	#include <dashio_ota_flash_manager.h>
@@ -23,33 +28,35 @@ dashio_data_process_state_t data_control_process_state;
 
 char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE+1];
 
-#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA) || IS_ENABLED(CONFIG_DASHIO_CERT)
 /*
- * An OTA chunk, the only data a DATA message carries so far. The parser decodes it into a block
- * that goes with the message, and it's freed once the DCM has written it to flash. One is enough:
- * the app sends the next chunk once the device has acknowledged this one, and a chunk that comes
- * while one is still being written is dropped, which the app's retry covers.
+ * What a DATA message carries beyond its strings: an OTA chunk, or a CRT message's certificate
+ * (struct dashio_crt_msg). The parser decodes it into a block that goes with the message, freed
+ * once the DCM is done with it. One is enough: the app sends the next chunk once the device has
+ * acknowledged this one, and a chunk that comes while one is still being written is dropped,
+ * which the app's retry covers.
  */
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 BUILD_ASSERT(CONFIG_DASHIO_OTA_CHUNK_SIZE % 4 == 0, "CONFIG_DASHIO_OTA_CHUNK_SIZE: a multiple of 4");
-DASHIO_MEM_SLAB_DEFINE_STATIC(data_payload_slab, CONFIG_DASHIO_OTA_CHUNK_SIZE, 1, 4);
+#define OTA_PAYLOAD_SIZE CONFIG_DASHIO_OTA_CHUNK_SIZE
+#else
+#define OTA_PAYLOAD_SIZE 0
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#define CRT_PAYLOAD_SIZE sizeof(struct dashio_crt_msg)
+#else
+#define CRT_PAYLOAD_SIZE 0
+#endif
+#define DATA_PAYLOAD_SIZE ROUND_UP(MAX(OTA_PAYLOAD_SIZE, CRT_PAYLOAD_SIZE), 4)
 
-int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
+DASHIO_MEM_SLAB_DEFINE_STATIC(data_payload_slab, DATA_PAYLOAD_SIZE, 1, 4);
+
+int dashio_data_payload_alloc(dashio_data_msg_t *data)
 {
-	uint8_t *chunk;
-	size_t len;
-
-	if (k_mem_slab_alloc(&data_payload_slab, (void **)&chunk, K_NO_WAIT) != 0) {
+	if (k_mem_slab_alloc(&data_payload_slab, (void **)&data->payload, K_NO_WAIT) != 0) {
+		data->payload = NULL;
 		return -ENOMEM; // A chunk is still being written
 	}
-	int err = base64_decode(chunk, CONFIG_DASHIO_OTA_CHUNK_SIZE, &len, (const uint8_t *)base64,
-				strlen(base64));
-
-	if (err != 0) {
-		k_mem_slab_free(&data_payload_slab, chunk);
-		return err; // -EINVAL not base64, -ENOMEM longer than a chunk
-	}
-	data->payload = chunk;
-	data->payload_len = len;
 	return 0;
 }
 
@@ -61,6 +68,32 @@ void dashio_rx_msg_release(dashio_rx_msg_t *msg)
 		k_mem_slab_free(&data_payload_slab, data->payload);
 		data->payload = NULL;
 	}
+}
+#else
+void dashio_rx_msg_release(dashio_rx_msg_t *msg)
+{
+	ARG_UNUSED(msg);
+}
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
+int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
+{
+	size_t len;
+	int err = dashio_data_payload_alloc(data);
+
+	if (err != 0) {
+		return err;
+	}
+	err = base64_decode(data->payload, CONFIG_DASHIO_OTA_CHUNK_SIZE, &len,
+			    (const uint8_t *)base64, strlen(base64));
+	if (err != 0) {
+		k_mem_slab_free(&data_payload_slab, data->payload);
+		data->payload = NULL;
+		return err; // -EINVAL not base64, -ENOMEM longer than a chunk
+	}
+	data->payload_len = len;
+	return 0;
 }
 #else
 bool dashio_ota_in_progress(void)
@@ -83,11 +116,6 @@ int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
 	ARG_UNUSED(data);
 	ARG_UNUSED(base64);
 	return 0; // Nothing takes it
-}
-
-void dashio_rx_msg_release(dashio_rx_msg_t *msg)
-{
-	ARG_UNUSED(msg);
 }
 #endif
 
@@ -258,7 +286,7 @@ dashio_data_error_code_t parse_cfg(dashio_controls_t data_message_type, const ch
 }
 
 
-/* DATA: OTA, a layout download, or the storage manager's upload to the Dash server */
+/* DATA: OTA, a layout download, the storage manager's upload to the Dash server, certificates */
 static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 {
 	dashio_data_error_code_t err = DASHIO_DATA_MESSAGE_ERROR;
@@ -270,6 +298,11 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 			dashio_send_ota_error(&data_msg->dashio_from_connection, err);
 			dashio_ota_end(-EIO);
 		}
+		break;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	case DASHIO_DATA_TYPE_CRT:
+		dashio_crt_message(data_msg);
 		break;
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)

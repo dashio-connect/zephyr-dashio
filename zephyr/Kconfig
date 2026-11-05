@@ -752,7 +752,13 @@ if DASHIO
 	config MBEDTLS_HEAP_SIZE
 		default DASHIO_MQTT_MBEDTLS_HEAP_SIZE if DASHIO_MQTT
 		default 8192 if DASHIO_BLE_SECURITY # The X25519 key exchange fails with 1 KB (-141)
+		default 8192 if DASHIO_CERT # Parsing a certificate, writing a request
 		default 1024 if DASHIO_SECURE_STORAGE
+
+	# TCP's listener and clients, MQTT (whose old connection takes a moment to close when a session
+	# restarts), DNS and the mDNS responder: Zephyr's 6 ran out, and MQTT failed to connect
+	config NET_MAX_CONTEXTS
+		default 10 if DASHIO_TCP && DASHIO_MQTT
 
 	config MBEDTLS_HEAP_CUSTOM_SECTION
 		default y if (DASHIO_MQTT || DASHIO_BLE_SECURITY) && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
@@ -1062,6 +1068,81 @@ if DASHIO
 		default ""
 		help
 			Dash MQTT password.
+
+	config DASHIO_CERT
+		bool "Log in to the Dash server with the device's own certificate"
+		select DASHIO_SECURE_STORAGE # The key is a persistent PSA key
+		select BASE64 # Certificates and requests go base64 in CRT messages
+		select CRC if DASHIO_LTE # Telling when the modem's copies need uploading
+		select MBEDTLS
+		select MBEDTLS_X509_CRT_PARSE_C
+		select MBEDTLS_X509_CSR_WRITE_C
+		select MBEDTLS_PK_WRITE_C
+		select MBEDTLS_ENABLE_HEAP
+		select PSA_WANT_ECC_SECP_R1_256
+		select PSA_WANT_ALG_ECDSA
+		select PSA_WANT_ALG_SHA_256
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+		select PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
+		help
+			The device makes an ECC P-256 key pair, kept in PSA storage, has
+			a certificate for it signed by DashIO (through the Dash app, or
+			the Dash server over its password login), and logs in with it on
+			the Dash server's certificate listener (port 8885) instead of its
+			owner's password, over WiFi/Ethernet or an LTE modem (SIM7672,
+			EG800G). See dash_docs ClientCertificates.
+
+	if DASHIO_CERT
+
+	config DASHIO_CERT_LOG_LEVEL
+		int "DashIO certificate log level"
+		default 0
+		help
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+	config DASHIO_CERT_MAX_SIZE
+		int "Longest certificate or CA (bytes, DER)"
+		default 768
+		help
+			Room for the device's certificate, and for a DashIO Server CA
+			installed from the app or the server (the built-in one is in
+			flash). A P-256 certificate is about 500 bytes, the Server CA 418.
+			Each is kept in RAM, and again in a received CRT message. The
+			receive buffers (DASHIO_RX_BUF_COUNT) grow to hold a certificate
+			and a CA in base64: about 2.3 KB each at 768.
+
+	config DASHIO_CERT_AUTO_ISSUE
+		bool "Ask the Dash server for a certificate over the password login"
+		default y
+		help
+			A device without a certificate asks the Dash server for one
+			(SVR_CSR) each time it connects with its owner's password. The
+			server signs it for a device on that account, so a firmware
+			update alone moves a device onto certificates. Without it, only
+			the Dash app installs certificates.
+
+	config DASHIO_CERT_RENEW_DAYS
+		int "Renew the certificate this many days before it expires"
+		default 365
+		range 1 1830
+		help
+			The device asks the Dash server for a new certificate once its
+			certificate is within this many days of expiry, by the clock: at
+			each connection, at most once a day. The server signs renewals in
+			a certificate's last year (365 days) and answers CRT_NOT_DUE
+			before that. Certificates last 5 years: 1830 makes a new
+			certificate due at once, to try the renewal (the server answers
+			CRT_NOT_DUE).
+
+	config DASHIO_CERT_KEEP_PASSWORD
+		bool "Keep the Dash password once the certificate login works"
+		help
+			For development only. A device whose certificate has worked
+			erases its stored password, so a revoked certificate cuts it off:
+			with the password kept, it could log in with that instead.
+
+	endif # DASHIO_CERT
 
 	endif # DASHIO_DASH_SERVER
 

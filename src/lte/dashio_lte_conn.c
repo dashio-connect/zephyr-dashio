@@ -10,6 +10,10 @@
  * straight to the library's parser; the library sends everything, ONLINE and the WHO announce
  * included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has OFFLINE as
  * its will.
+ *
+ * With CONFIG_DASHIO_CERT, a modem that can (dashio_modem_cert_supported()) logs in with the
+ * device's certificate, as WiFi MQTT does (dashio_mqtt_conn.c): cert_login() chooses before each
+ * open, and gives the driver the CA, certificate and key as PEM for its TLS stack.
  */
 
 #include <string.h>
@@ -24,6 +28,11 @@
 #include <dashio_modem_common.h>
 #include <dashio_lte_conn.h>
 #include <dashio_rx_msg_parser.h>
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#include <zephyr/sys/base64.h>
+#include <zephyr/sys/crc.h>
+#include <dashio_cert.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
 
@@ -353,6 +362,161 @@ static void on_login_refused(int ret_code)
 	lte_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, ret_code);
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+/* PENDING: a refused certificate falls back to the password for an hour */
+#define CERT_FALLBACK_MS (60 * 60 * 1000)
+#define PEM_MAX_LEN(der) (DASHIO_BASE64_LEN(der) + DASHIO_BASE64_LEN(der) / 64 + 64)
+
+static char DASHIO_PSRAM_BSS ca_pem[PEM_MAX_LEN(CONFIG_DASHIO_CERT_MAX_SIZE)];
+static char DASHIO_PSRAM_BSS crt_pem[PEM_MAX_LEN(CONFIG_DASHIO_CERT_MAX_SIZE)];
+static char DASHIO_PSRAM_BSS key_pem[PEM_MAX_LEN(DASHIO_CERT_KEY_DER_MAX_LEN)];
+static char cert_client_id[sizeof("d-") + DASHIO_MAX_DEVICE_ID_LEN];
+static dashio_modem_cert_t modem_cert = {
+	.client_id = cert_client_id,
+	.ca_pem = ca_pem,
+	.crt_pem = crt_pem,
+	.key_pem = key_pem,
+};
+static atomic_t session_cert;   // This session logs in with the certificate
+static int64_t cert_retry_at;   // PENDING, after a refusal: when to try the certificate again
+
+/* DER as PEM, the 64-character lines between BEGIN and END. Returns its length, or -ENOMEM. */
+static int to_pem(const char *label, const uint8_t *der, size_t len, char *out, size_t size)
+{
+	int at = snprintk(out, size, "-----BEGIN %s-----\n", label);
+
+	for (size_t i = 0; i < len; i += 48) {
+		size_t line_len;
+
+		if (base64_encode(out + at, size - at, &line_len, der + i, MIN(48, len - i)) != 0 ||
+		    at + line_len + 1 >= size) {
+			return -ENOMEM;
+		}
+		at += line_len;
+		out[at++] = '\n';
+	}
+	at += snprintk(out + at, size - at, "-----END %s-----\n", label);
+	return at < (int)size ? at : -ENOMEM;
+}
+
+/* The CA, certificate and key as PEM, if they've changed since last time */
+static int build_pems(void)
+{
+	uint8_t key_der[DASHIO_CERT_KEY_DER_MAX_LEN];
+	const uint8_t *crt;
+	const uint8_t *ca;
+	size_t crt_len;
+	size_t ca_len;
+	uint32_t generation;
+	int key_len;
+	int len;
+
+	crt = dashio_cert_crt(&crt_len);
+	ca = dashio_cert_ca(&ca_len);
+	if (crt == NULL) {
+		return -ENOENT;
+	}
+	generation = crc32_ieee_update(crc32_ieee(crt, crt_len), ca, ca_len) | 1; // Never 0
+	if (generation == modem_cert.generation) {
+		return 0;
+	}
+	len = to_pem("CERTIFICATE", ca, ca_len, ca_pem, sizeof(ca_pem));
+	if (len < 0) {
+		return len;
+	}
+	modem_cert.ca_len = len;
+	len = to_pem("CERTIFICATE", crt, crt_len, crt_pem, sizeof(crt_pem));
+	if (len < 0) {
+		return len;
+	}
+	modem_cert.crt_len = len;
+	key_len = dashio_cert_export_key(key_der, sizeof(key_der));
+	len = key_len < 0 ? key_len : to_pem("EC PRIVATE KEY", key_der, key_len, key_pem,
+					      sizeof(key_pem));
+	memset(key_der, 0, sizeof(key_der));
+	if (len < 0) {
+		return len;
+	}
+	modem_cert.key_len = len;
+	modem_cert.generation = generation;
+	return 0;
+}
+
+/* From the driver's thread, before each MQTT open: the certificate in CERT, and in PENDING unless
+ * it was refused in the last hour; otherwise the password */
+static const dashio_modem_cert_t *cert_login(void)
+{
+	struct dashio_cert_info info;
+	bool use_cert;
+
+	dashio_cert_get_info(&info);
+	use_cert = info.state == DASHIO_CERT_STATE_CERT ||
+		   (info.state == DASHIO_CERT_STATE_PENDING && k_uptime_get() >= cert_retry_at);
+	if (use_cert) {
+		int err = build_pems();
+
+		if (err) {
+			LOG_ERR("Certificate login not set up: %d", err);
+			use_cert = false;
+		}
+	}
+	snprintk(cert_client_id, sizeof(cert_client_id), "d-%s", dashio_device.device_id);
+	atomic_set(&session_cert, use_cert);
+	if (use_cert) {
+		LOG_INF("Logging in with the certificate");
+	}
+	return use_cert ? &modem_cert : NULL;
+}
+
+static void cert_retry(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	LOG_INF("Trying the certificate again");
+	dashio_modem_mqtt_reopen();
+}
+static K_WORK_DELAYABLE_DEFINE(cert_retry_work, cert_retry);
+
+/* From the driver's thread: an open with the certificate failed */
+static void cert_failed(int status)
+{
+	struct dashio_cert_info info;
+
+	dashio_cert_get_info(&info);
+	LOG_WRN("Certificate login failed: %d", status);
+	dashio_cert_set_last_error(DASHIO_CRT_HANDSHAKE_REFUSED);
+	lte_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, DASHIO_CRT_HANDSHAKE_REFUSED);
+	if (info.state == DASHIO_CERT_STATE_CERT && dashio_cert_rollback() == 0) {
+		return; // The next open uses the certificate it renewed
+	}
+	if (info.state == DASHIO_CERT_STATE_PENDING) {
+		LOG_WRN("Certificate refused: the password for an hour");
+		cert_retry_at = k_uptime_get() + CERT_FALLBACK_MS;
+		(void)dashio_work_reschedule(&cert_retry_work, K_MSEC(CERT_FALLBACK_MS));
+	}
+}
+
+bool dashio_lte_cert_login(void)
+{
+	return atomic_get(&lte_connected) && atomic_get(&session_cert);
+}
+
+void dashio_lte_forget_password(void)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	memset(password, 0, sizeof(password));
+	k_mutex_unlock(&lte_lock);
+}
+#endif
+
+void dashio_lte_reopen(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	cert_retry_at = 0; // A new certificate: try it now, not after an earlier one's hour
+	(void)k_work_cancel_delayable(&cert_retry_work);
+#endif
+	dashio_modem_mqtt_reopen();
+}
+
 /* The device keeps its hardware ID, whichever connection it uses */
 static void on_imei(const char *imei)
 {
@@ -464,6 +628,9 @@ bool lte_conn_init(const char *user, const char *pass)
 	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei, on_publish, NULL,
 				   on_error);
 	dashio_modem_set_login_refused_cb(on_login_refused);
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+	dashio_modem_set_cert_cbs(cert_login, cert_failed);
+#endif
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");
