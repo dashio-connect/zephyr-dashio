@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Store and forward: on each connection to the Dash server, the states it keeps go in PKG messages, as a STATUS reply's do, instead of as plain messages one after another. The server now stores the reports in a PKG (dashio-connect/dash#47).
 
 ## 0.15.0 (2026-11-05)
 
