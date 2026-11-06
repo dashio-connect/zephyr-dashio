@@ -60,6 +60,7 @@ static const struct debug_event debug_events[] = {
 	[DASHIO_APP_EVT_SERVER_APP_ACTIVE] = {"Server app active", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SERVER_APP_INACTIVE] = {"Server app inactive", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SERVER_LOGIN_REFUSED] = {"Server login refused", DASHIO_COLOR_RED},
+	[DASHIO_APP_EVT_SAF_ENDED] = {"Store and forward ended", DASHIO_COLOR_WHITE, true},
 	[DASHIO_APP_EVT_CLOCK_SET] = {"Clock set", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_DEVICE_NAME_SET] = {"Device name set", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_WIFI_LOGIN_SET] = {"WiFi login set", DASHIO_COLOR_WHITE},

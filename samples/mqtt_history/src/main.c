@@ -12,7 +12,8 @@
  * With storage.conf the readings are kept in flash, and the logger connects to the Dash server
  * every 10 minutes ("Connect every" in the app): the server takes the readings stored since the
  * last time, the logger picks up the settings changed in the app meanwhile (store and forward:
- * SAF in the layout), and it disconnects once the upload has finished. It connects at once to
+ * SAF in the layout), and it disconnects once the upload has finished and the server has sent
+ * those settings. It connects at once to
  * send an alarm. Without storage.conf it has nowhere to keep readings, so it stays connected.
  *
  * Bluetooth, for setting the logger up from the app, only runs after the board's BLE button is
@@ -84,6 +85,7 @@ enum command_type {
 	CMD_CONNECTED,
 	CMD_DISCONNECTED,
 	CMD_UPLOAD_ENDED,
+	CMD_SAF_ENDED, /* The Dash server's held settings have been handled */
 	CMD_LOG_RATE,
 	CMD_UPLOAD_RATE,
 	CMD_ALARM_ABOVE,
@@ -127,6 +129,9 @@ static void start_timer(struct k_timer *timer, enum command_type type, k_timeout
 static bool server_on = true; /* dashio_init() turns it on */
 static bool server_connected;
 static bool uploading; /* Connected, or connecting, until the stored readings are uploaded */
+/* On this connection: the upload has ended, the held settings have been handled */
+static bool upload_ended;
+static bool saf_ended;
 
 static void server_enable(bool on)
 {
@@ -239,6 +244,8 @@ static void handle(const struct command *cmd)
 		break;
 	case CMD_CONNECTED:
 		server_connected = true;
+		upload_ended = false;
+		saf_ended = false;
 		if (alarm_pending) {
 			send_alarm();
 		}
@@ -247,7 +254,11 @@ static void handle(const struct command *cmd)
 		server_connected = false;
 		break;
 	case CMD_UPLOAD_ENDED:
-		if (uploading) {
+	case CMD_SAF_ENDED:
+		/* Both come once per connection; the settings' replies are sent by now */
+		upload_ended |= (cmd->type == CMD_UPLOAD_ENDED);
+		saf_ended |= (cmd->type == CMD_SAF_ENDED);
+		if (uploading && upload_ended && saf_ended) {
 			upload_done();
 		}
 		break;
@@ -338,6 +349,10 @@ static void dashio_events(const struct zbus_channel *chan)
 	case DASHIO_APP_EVT_STORE_UPLOAD_ENDED:
 		LOG_INF("Upload ended: %d", (int)evt->value);
 		post(&(struct command){.type = CMD_UPLOAD_ENDED});
+		break;
+	case DASHIO_APP_EVT_SAF_ENDED:
+		LOG_INF("Held settings handled: %d", (int)evt->value);
+		post(&(struct command){.type = CMD_SAF_ENDED});
 		break;
 	case DASHIO_APP_EVT_WIFI_LOGIN_SET:
 	case DASHIO_APP_EVT_DASH_LOGIN_SET: /* Try the new login now */

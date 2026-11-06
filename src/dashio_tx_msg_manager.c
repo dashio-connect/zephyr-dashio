@@ -239,9 +239,9 @@ static bool is_menu_only(uint64_t key)
 
 /*
  * Store and forward (SAF in a layout's deviceSetup): the Dash server keeps the state of these
- * control types from the device's plain messages on the data topic (not PKG), so the Dash app can
- * show it while the device is offline. Their states always go to the server, whether or not an app
- * is watching, and all of them each time the device connects (saf_send_states()).
+ * control types from the device's messages on the data topic, so the Dash app can show it while
+ * the device is offline. Their states always go to the server, whether or not an app is watching,
+ * and all of them each time the device connects (saf_send_states()).
  */
 static bool saf_stored(uint64_t key)
 {
@@ -612,87 +612,6 @@ void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 	}
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-/*
- * Send the store and forward controls' states to the Dash server on its data topic, as many to a
- * message as fit, so its store catches up with changes made while the device was off the server
- */
-static void saf_send_states(const dashio_connection_t *server)
-{
-	struct net_buf *buf = NULL;
-
-	/* Lock per control, as STATUS replies do */
-	for (int i = 0;; i++) {
-		k_mutex_lock(&pool_lock, K_FOREVER);
-		if (i >= state_slot_count) {
-			k_mutex_unlock(&pool_lock);
-			break;
-		}
-		const struct state_slot *s = &state_slots[i];
-		int err = 0;
-
-		if (s->length > 0 && saf_stored(s->key)) {
-			if (buf != NULL && net_buf_tailroom(buf) < s->length) {
-				err = tx_publish(buf);
-				buf = NULL;
-			}
-			if (err == 0 && buf == NULL) {
-				buf = tx_alloc(MAX(DASHIO_PKG_SIZE, s->length), server);
-				if (buf == NULL) {
-					err = -ENOMEM;
-				} else {
-					dashio_tx_meta(buf)->to.connection_id.dash_msg_type =
-						DASHIO_MQTT_MSG_DATA;
-				}
-			}
-			if (err == 0) {
-				net_buf_add_mem(buf, s->message, s->length);
-			}
-		}
-		k_mutex_unlock(&pool_lock);
-		if (err) {
-			return; // tx_publish() dropped the buffer
-		}
-	}
-	if (buf != NULL) {
-		(void)tx_publish(buf);
-	}
-}
-
-void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
-{
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf != NULL) {
-		dashio_tx_meta(buf)->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
-		tx_send(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tONLINE\n",
-				      dashio_device.device_id));
-	}
-	buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
-	if (buf == NULL) {
-		return;
-	}
-	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-
-	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
-	tx_send(buf,
-		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.config_revision_str, buf->data, net_buf_tailroom(buf)));
-
-	/*
-	 * After WHO, the server sends the app's stored commands; the device handles them after
-	 * these, on this work queue, so its replies are the last states the store gets
-	 */
-	if (DASHIO_LAYOUT_SAF) {
-		saf_send_states(dashio_to_connection);
-	}
-}
-#endif
-
 /* The name is changed on the DCM thread and read by dashio_device_name() from any */
 static struct k_spinlock name_lock;
 
@@ -973,6 +892,76 @@ static int pkg_finish(struct net_buf *pkg)
 	}
 	return pkg_send(pkg);
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+/*
+ * Send the store and forward controls' states to the Dash server on its data topic, in PKG
+ * messages, so its store catches up with changes made while the device was off the server
+ */
+static void saf_send_states(const dashio_connection_t *server)
+{
+	dashio_connection_t data = *server;
+	struct net_buf *pkg = NULL;
+
+	data.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
+
+	/* Lock per control, as STATUS replies do */
+	for (int i = 0;; i++) {
+		k_mutex_lock(&pool_lock, K_FOREVER);
+		if (i >= state_slot_count) {
+			k_mutex_unlock(&pool_lock);
+			break;
+		}
+		const struct state_slot *s = &state_slots[i];
+		int err = 0;
+
+		if (s->length > 0 && saf_stored(s->key)) {
+			err = status_add(&pkg, s, &data);
+		}
+		k_mutex_unlock(&pool_lock);
+		if (err) {
+			if (pkg != NULL) {
+				net_buf_unref(pkg);
+			}
+			return;
+		}
+	}
+	(void)pkg_finish(pkg);
+}
+
+void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
+{
+	if (dashio_to_connection == NULL) {
+		return;
+	}
+	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
+
+	if (buf != NULL) {
+		dashio_tx_meta(buf)->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
+		tx_send(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tONLINE\n",
+				      dashio_device.device_id));
+	}
+	buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
+	if (buf == NULL) {
+		return;
+	}
+	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
+
+	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
+	tx_send(buf,
+		make_who_msg(dashio_device.device_type, dashio_device.device_name,
+			     dashio_device.config_revision_str, buf->data, net_buf_tailroom(buf)));
+
+	/*
+	 * After WHO, the server sends the app's stored commands; the device handles them after
+	 * these, on this work queue, so its replies are the last states the store gets
+	 */
+	if (DASHIO_LAYOUT_SAF) {
+		saf_send_states(dashio_to_connection);
+	}
+}
+#endif
 
 /* Reply to STATUS with the device name, then the controls' states in PKG messages */
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
