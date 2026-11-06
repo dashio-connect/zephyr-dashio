@@ -100,6 +100,7 @@ A device on a battery may turn its connection to the Dash server on only now and
 - Every connection to the Dash server gives one `DASHIO_APP_EVT_STORE_UPLOAD_ENDED`: when the server has everything, when there was nothing to send, or when it gave up (the server didn't answer within 30 s, or the connection dropped). So waiting for it never waits for ever.
 - `dashio_store_uploading()` is true from connecting until then.
 - Give the connection a limit of your own too, for when it never connects: no network, or the modem can't register.
+- With store and forward (`SAF` in a layout), wait for `DASHIO_APP_EVT_SAF_ENDED` too, so the Dash app's held commands aren't lost ([api.md](api.md#store-and-forward)). It also comes once per connection.
 
 ```c
 #define UPLOAD_EVERY K_HOURS(1)

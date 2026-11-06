@@ -71,6 +71,9 @@ CASES = [
     ("\tDEV1\tPROV\tAPN\tinternet\n", [msg("PROV", "PROV", setting="APN", value="internet", value2="(null)")]),
     ("\tDEV1\tPROV\tPLMN\t\n", [msg("PROV", "PROV", setting="PLMN", value="", value2="(null)")]),  # Cleared
     ("\tDEV1\tPROV\tGNSS\tONE\t30\n", [msg("PROV", "PROV", setting="GNSS", value="ONE", value2="30")]),
+    # Store and forward: the Dash server's end of the held commands, with or without a count
+    ("\tDEV1\tSAF\tEND\n", [msg("SAF", "END")]),
+    ("\tDEV1\tSAF\tEND\t2\n", [msg("SAF", "END")]),
     ("\tDEV1\tRST\n", [msg("RST")]),
     ("\tDEV1\tRST\tFRST\n", [msg("FRST")]),  # A factory reset, as the Dash app asks for it
     ("\tDEV1\tC64\tR1\t8\n", [msg("C64", req="R1", width=8)]),

@@ -1057,6 +1057,18 @@ if DASHIO
 			replies, time graphs, event logs, map points, alarms and the
 			storage manager's messages still are. 0 always publishes them.
 
+	config DASHIO_SAF_END_TIMEOUT
+		int "Seconds to wait for the Dash server's SAF END"
+		default 5
+		range 1 300
+		help
+			With SAF (store and forward) in a layout's deviceSetup, the
+			Dash server answers the device's WHO with the Dash app's held
+			commands, then SAF END. DASHIO_APP_EVT_SAF_ENDED comes with
+			-ETIMEDOUT if no END arrives within this many seconds of
+			connecting: store and forward is off for the device, or the
+			server is older than SAF END.
+
 	config DASHIO_DASH_USERNAME
 		string "Dash server username"
 		default ""

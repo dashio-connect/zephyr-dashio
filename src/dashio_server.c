@@ -18,6 +18,7 @@
 
 #include <dashio.h>
 #include <dashio_internals.h>
+#include "dashio_layout.h"
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 #include <dashio_mqtt_conn.h>
 #endif
@@ -383,6 +384,66 @@ bool dashio_server_app_active(void)
 }
 #endif
 
+#if DASHIO_LAYOUT_SAF
+/*
+ * Store and forward: the Dash server answers the device's WHO with the Dash app's held commands
+ * followed by "\t<device_id>\tSAF\tEND", in one publish. They're handled in order on the DCM queue,
+ * so at END every held command has been to the application's handlers. DASHIO_APP_EVT_SAF_ENDED
+ * follows each connection to the server: on END, or when none comes in time or the connection
+ * drops first. A device that only connects now and then waits for it before disconnecting.
+ */
+static dashio_connection_t saf_conn;
+
+static void saf_ended(int err)
+{
+	LOG_INF("Store and forward ended: %d", err);
+	dashio_app_event(DASHIO_APP_EVT_SAF_ENDED, &saf_conn, err);
+}
+
+static void saf_timeout(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	LOG_WRN("No SAF END from the Dash server");
+	saf_ended(-ETIMEDOUT);
+}
+static K_WORK_DELAYABLE_DEFINE(saf_timeout_work, saf_timeout);
+
+static void saf_wait(const dashio_connection_t *conn)
+{
+	saf_conn = *conn;
+	dashio_work_reschedule(&saf_timeout_work, K_SECONDS(CONFIG_DASHIO_SAF_END_TIMEOUT));
+}
+
+/* Ends the wait with err, if it's still waiting */
+static void saf_stop(int err)
+{
+	if (k_work_delayable_is_pending(&saf_timeout_work)) {
+		(void)k_work_cancel_delayable(&saf_timeout_work);
+		saf_ended(err);
+	}
+}
+
+static enum dashio_msg_result saf_msg(dashio_rx_msg_t *msg)
+{
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection) && msg->control_id != NULL &&
+	    strcmp(msg->control_id, "END") == 0) {
+		saf_stop(0);
+	}
+	return DASHIO_MSG_DONE;
+}
+DASHIO_MSG_HANDLER_DEFINE(server_saf, DASHIO_CONTROL_STORE_AND_FORWARD, saf_msg);
+#else
+static void saf_wait(const dashio_connection_t *conn)
+{
+	ARG_UNUSED(conn);
+}
+
+static void saf_stop(int err)
+{
+	ARG_UNUSED(err);
+}
+#endif
+
 static void server_event(const struct dashio_app_event_msg *evt)
 {
 	switch (evt->event) {
@@ -391,12 +452,14 @@ static void server_event(const struct dashio_app_event_msg *evt)
 		dashio_connection_t conn = evt->conn;
 
 		dashio_send_mqtt_on_connect_message(&conn);
+		saf_wait(&conn); // The held commands follow WHO
 		send_server_stores(); // STE for the controls the server keeps
 		request_clock();
 	} break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		server_app_reset(); // The transport reconnects by itself
+		saf_stop(-ENOTCONN);
 		break;
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_APP_EVT_NETWORK_UP: {

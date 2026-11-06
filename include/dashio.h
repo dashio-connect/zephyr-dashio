@@ -499,6 +499,10 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, /**< The Dash server refused the login; conn: the
 					      *   transport; value: the CONNACK code, 0 unknown */
+	DASHIO_APP_EVT_SAF_ENDED,         /**< Store and forward: the Dash server's held commands
+					    *   have been handled, one per connection to it with SAF in
+					    *   a layout; conn: the transport; value: 0, -ETIMEDOUT or
+					    *   -ENOTCONN */
 	DASHIO_APP_EVT_CLOCK_SET,         /**< The clock was set; value: UTC seconds; conn: from where */
 	DASHIO_APP_EVT_DEVICE_NAME_SET,   /**< The Dash app renamed the device: see dashio_device_name() */
 	DASHIO_APP_EVT_WIFI_LOGIN_SET,    /**< The Dash app set the WiFi credentials */

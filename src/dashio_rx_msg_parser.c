@@ -112,6 +112,13 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			}
 		}
 		break;
+	case DASHIO_CONTROL_STORE_AND_FORWARD:
+		// Format: device_id + control + END [+ count], from the Dash server after the held
+		// commands
+		if (dm->token_len >= 3) {
+			set_control_id(rx_msg, dm->msg_tokens[2]);
+		}
+		break;
 	case DASHIO_CONTROL_CONNECT:
 		// Format: device_id + control [+ nonce + public_key], the BLE security handshake
 		if (dm->token_len >= 4) {
