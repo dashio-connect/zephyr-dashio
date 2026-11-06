@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.16.0 (2026-11-06)
+
 - Store and forward: on each connection to the Dash server, the states it keeps go in PKG messages, as a STATUS reply's do, instead of as plain messages one after another. The server now stores the reports in a PKG (dashio-connect/dash#47).
 - `DASHIO_APP_EVT_SAF_ENDED`: with `SAF` in a layout, the Dash server ends the commands it held for the device with `SAF END`, and the event says they've all been to the application's handlers, so a device that only connects now and then knows when it can disconnect without losing them. One per connection to the server: `value` 0, `-ETIMEDOUT` when no `SAF END` comes within `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds (5) of connecting, or `-ENOTCONN`. `samples/mqtt_history` disconnects once both it and `STORE_UPLOAD_ENDED` have come (dashio-connect/dash#49).
 
