@@ -326,7 +326,29 @@ struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t t
 {
 	struct net_buf *buf;
 
-	return (k_msgq_get(queue->msgq, &buf, timeout) == 0) ? buf : NULL;
+	if (k_msgq_get(queue->msgq, &buf, timeout) != 0) {
+		return NULL;
+	}
+	if (buf == NULL) {
+		k_sem_give(queue->flushed); // A flush's marker: the messages before it are done
+	}
+	return buf;
+}
+
+int dashio_tx_queue_flush(struct dashio_tx_queue *queue, k_timeout_t timeout)
+{
+	k_timepoint_t end = sys_timepoint_calc(timeout);
+	struct net_buf *marker = NULL;
+
+	if (!atomic_get(&queue->active)) {
+		return 0;
+	}
+	k_sem_reset(queue->flushed);
+	/* The thread gets back to the queue only once it has sent the message before */
+	if (k_msgq_put(queue->msgq, &marker, sys_timepoint_timeout(end)) != 0) {
+		return -EAGAIN;
+	}
+	return k_sem_take(queue->flushed, sys_timepoint_timeout(end));
 }
 
 struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue)

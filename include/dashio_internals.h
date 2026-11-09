@@ -199,8 +199,9 @@ ZBUS_CHAN_DECLARE(dashio_outbound_chan);
 /* A transport's queue of outbound messages */
 struct dashio_tx_queue {
 	struct k_msgq *msgq;
-	uint32_t conn_bit; // The transport's DASHIO_*_CONN_BIT
-	atomic_t active;   // Set once the transport's thread takes messages
+	struct k_sem *flushed; // Given when the transport's thread reaches a flush's marker
+	uint32_t conn_bit;     // The transport's DASHIO_*_CONN_BIT
+	atomic_t active;       // Set once the transport's thread takes messages
 };
 
 /* Queue a published message if the transport is active and the message is for it */
@@ -209,8 +210,17 @@ void dashio_tx_queue_put(struct dashio_tx_queue *queue, struct net_buf *buf);
 /* Start queueing messages for a transport, once its thread is ready to take them */
 void dashio_tx_queue_start(struct dashio_tx_queue *queue);
 
-/* The next message for a transport, or NULL on timeout. net_buf_unref() it once sent. */
+/*
+ * The next message for a transport, or NULL on timeout or at a flush's marker. net_buf_unref() it
+ * once sent.
+ */
 struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t timeout);
+
+/*
+ * Wait until the transport's thread has finished with every message queued before the call, e.g.
+ * before it disconnects on purpose. Not from that thread. 0, or -EAGAIN on timeout.
+ */
+int dashio_tx_queue_flush(struct dashio_tx_queue *queue, k_timeout_t timeout);
 
 /* The message dashio_tx_queue_get() would return next, left in the queue; NULL if there's none */
 struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue);
@@ -221,7 +231,9 @@ struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue);
  */
 #define DASHIO_TX_QUEUE_DEFINE(_name, _conn_bit)                                                   \
 	K_MSGQ_DEFINE(_name##_msgq, sizeof(struct net_buf *), CONFIG_DASHIO_TX_BUF_COUNT, 4);      \
-	static struct dashio_tx_queue _name = {.msgq = &_name##_msgq, .conn_bit = (_conn_bit)};   \
+	K_SEM_DEFINE(_name##_flushed, 0, 1);                                                       \
+	static struct dashio_tx_queue _name = {                                                    \
+		.msgq = &_name##_msgq, .flushed = &_name##_flushed, .conn_bit = (_conn_bit)};      \
 	static void _name##_listener_cb(const struct zbus_channel *chan)                           \
 	{                                                                                          \
 		dashio_tx_queue_put(&_name, *(struct net_buf *const *)zbus_chan_const_msg(chan));  \

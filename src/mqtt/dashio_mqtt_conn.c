@@ -37,6 +37,7 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define MQTT_CONNECT_TIMEOUT_MS  30000
 #define MQTT_RETRY_MIN_S         1
 #define MQTT_RETRY_MAX_S         300
+#define MQTT_FLUSH_TIMEOUT_S     5 // Sending what's queued before a deliberate disconnect
 
 /* What the MQTT thread waits for before connecting */
 #define MQTT_NETWORK_UP          BIT(0)
@@ -593,8 +594,12 @@ static int mqtt_session(void)
 	}
 	if (mqtt_connected && !err && !mqtt_session_over &&
 	    k_event_test(&mqtt_state, MQTT_NETWORK_UP)) {
-		/* Ended on purpose (MQTT turned off, or a new login): say so, then disconnect
-		 * cleanly, so the server doesn't also publish the will */
+		/* Ended on purpose (MQTT turned off, or a new login): send what's queued (e.g. the
+		 * layout the server asked for), say so, then disconnect cleanly, so the server
+		 * doesn't also publish the will */
+		if (dashio_tx_queue_flush(&mqtt_tx_queue, K_SECONDS(MQTT_FLUSH_TIMEOUT_S)) != 0) {
+			LOG_WRN("MQTT messages still queued at the disconnect");
+		}
 		(void)dashio_mqtt_send(offline_topic, offline_msg, strlen(offline_msg),
 				       MQTT_QOS_0_AT_MOST_ONCE);
 		(void)mqtt_disconnect(&mqtt_cli, NULL);

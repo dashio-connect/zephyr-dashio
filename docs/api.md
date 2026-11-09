@@ -202,8 +202,8 @@ Everything enabled in Kconfig starts on, except that only one Dash server connec
 | `dashio_ble_enable(bool)` | Stops advertising and disconnects every phone. The Bluetooth stack stays enabled | Advertises again |
 | `dashio_tcp_enable(bool)` | Closes the listening socket and every client, within a second | Listens again |
 | `dashio_serial_enable(bool)` | Ignores what the host sends and sends it nothing | Takes it up again |
-| `dashio_mqtt_enable(bool)` | Disconnects from the Dash server within a second, and stays off. Messages meant for the server are dropped | Connects again once the network is up |
-| `dashio_lte_enable(bool)` | Says OFFLINE, disconnects from the Dash server and powers the modem down | Powers the modem up, registers and connects |
+| `dashio_mqtt_enable(bool)` | Sends the messages already queued, says OFFLINE and disconnects from the Dash server, within a second or so, and stays off. Messages meant for the server after that are dropped | Connects again once the network is up |
+| `dashio_lte_enable(bool)` | Sends the messages already queued, says OFFLINE, disconnects from the Dash server and powers the modem down | Powers the modem up, registers and connects |
 | `dashio_wifi_enable(bool)` | Disconnects from WiFi and stops reconnecting | Connects with the stored credentials, and reconnects if it drops |
 
 Each returns 0, or `-ENOTSUP` if that connection isn't in the build. They can be called from any thread, including handlers and event listeners.
@@ -233,7 +233,7 @@ A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the de
 - Over BLE or TCP, the Dash app forwards stored commands itself and passes the device's states on to the store. The device does nothing more.
 - The app stores commands only from Knobs, Sliders, Selectors and Text Boxes. A button press while the device is offline isn't stored: it's lost. Controls in the provisioning menu are only changed over BLE or TCP.
 - Tables, charts and the other controls aren't kept.
-- The server can keep a copy of the layout, so a phone that hasn't seen the device yet gets it while the device is offline. When its copy is missing or out of date it asks with a `CFG` from `DASH` before `SAF END`, and the library replies with the 1 column layout on the announce topic, before the event. (Planned on the server, dash_docs `StoreAndForward.md`.)
+- The server keeps a copy of the layout, so a phone that hasn't seen the device yet gets it while the device is offline. When its copy is missing or out of date (it compares the layout field of WHO), it asks with a `CFG` from `DASH` before `SAF END`, and the library replies with the 1 column layout on the announce topic, before the event. Turning the connection off after the event still sends that reply first. Devices of one type with the same layout hash share one copy across accounts; with several layouts (WHO's field `4,5`) the server doesn't ask yet (dashio-connect/dash#52, #56).
 
 The build reads `deviceSetup` from the layouts (`dashio_layout_gen.py`), and warns if `SAF` is offered without a Dash server connection.
 

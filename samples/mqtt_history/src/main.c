@@ -255,7 +255,8 @@ static void handle(const struct command *cmd)
 		break;
 	case CMD_UPLOAD_ENDED:
 	case CMD_SAF_ENDED:
-		/* Both come once per connection; the settings' replies are sent by now */
+		/* Both come once per connection. Turning the connection off sends what's queued first:
+		 * the settings' replies, and the layout if the server asked for it */
 		upload_ended |= (cmd->type == CMD_UPLOAD_ENDED);
 		saf_ended |= (cmd->type == CMD_SAF_ENDED);
 		if (uploading && upload_ended && saf_ended) {
