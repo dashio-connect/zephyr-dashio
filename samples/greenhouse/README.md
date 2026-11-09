@@ -77,7 +77,7 @@ Any sensor with a Zephyr driver that gives `SENSOR_CHAN_AMBIENT_TEMP` and `SENSO
 west build -b <board> modules/lib/dashio/samples/greenhouse -- -DEXTRA_CONF_FILE=storage.conf
 ```
 
-Without the storage manager the Dash server keeps what the device sends while it's connected (`dashio_storage_enable()`). With it, the climate graph and event log are also kept in flash and uploaded when the device reconnects, so the history has no gaps while it was offline. It needs a flash partition labelled `dsm_data_partition` in the board's devicetree, as `esp32s3_dash_device_base` has: see [mqtt_history](../mqtt_history/README.md#storing-history) and [docs/storage.md](../../docs/storage.md). `storage.conf` sizes the storage manager for this sample's one graph of three lines.
+Without the storage manager the Dash server keeps what the device sends while it's connected (`dashio_storage_enable()`). With it, the climate graph and event log are also kept in flash and uploaded when the device reconnects, so the history has no gaps while it was offline. It needs a flash partition labelled `dsm_data_partition` in the board's devicetree, as `esp32s3_dash_device_mini` has: see [mqtt_history](../mqtt_history/README.md#storing-history) and [docs/storage.md](../../docs/storage.md). `storage.conf` sizes the storage manager for this sample's one graph of three lines.
 
 ## Changing the layout
 
