@@ -31,9 +31,9 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #endif
 #define DASHIO_MSG_SIZE_DATA  (CONFIG_DASHIO_TX_CHUNK_SIZE + 256)
 #define DASHIO_MSG_SIZE_SMALL 100 // Most common
-/* WHO: the ID, type and name, the revision (11), the security level (2), the tabs and newline */
+/* WHO: the ID, type and name, the layout ID (17), the security level (2), the tabs and newline */
 #define DASHIO_MSG_SIZE_WHO                                                                        \
-	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN + 24)
+	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN + 30)
 
 /* The controls placed in Menus and ButtonGroups, and the state buffers the controls need,
  * generated from the application's layouts */
@@ -595,7 +595,7 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 
 	if (buf != NULL) {
 		tx_send(buf, make_who_msg(dashio_device.device_type, dashio_device.device_name,
-					  dashio_device.config_revision_str, buf->data,
+					  dashio_device.layout_id, buf->data,
 					  net_buf_tailroom(buf)));
 	}
 }
@@ -951,7 +951,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	tx_send(buf,
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.config_revision_str, buf->data, net_buf_tailroom(buf)));
+			     dashio_device.layout_id, buf->data, net_buf_tailroom(buf)));
 
 	/*
 	 * After WHO, the server sends the app's stored commands; the device handles them after
@@ -1105,6 +1105,48 @@ uint8_t dashio_map_screen_number(uint8_t config_number)
 	}
 	return 0;
 }
+
+const char *dashio_layout_c64(uint8_t column)
+{
+	static const unsigned char *const layouts[] = {config_1, config_2, config_3};
+	const bool present[] = {has_cfg_1, has_cfg_2, has_cfg_3};
+
+	if (column < 1 || column > ARRAY_SIZE(layouts) || !present[column - 1] ||
+	    layouts[column - 1][0] == '\0') {
+		return NULL;
+	}
+	return (const char *)layouts[column - 1];
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+void dashio_send_config_to_server(uint8_t columns)
+{
+	const char *c64 = dashio_layout_c64(dashio_map_screen_number(columns ? columns : 1));
+
+	if (c64 == NULL) {
+		return; // The server stores nothing
+	}
+	/* The CFG reply an app gets, whole, on the announce topic */
+	size_t len = strlen(c64);
+	dashio_connection_t conn;
+
+	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL + len, &conn);
+
+	if (buf == NULL) {
+		LOG_WRN("No room to send the layout to the Dash server");
+		return;
+	}
+	int ret = make_cfg_msg_hdr(DASHIO_SERVER_CFG_ID, buf->data, net_buf_tailroom(buf));
+
+	if (ret > 0) {
+		memcpy(buf->data + ret, c64, len);
+		buf->data[ret + len] = '\n';
+		ret += len + 1;
+	}
+	tx_send(buf, ret);
+}
+#endif
 
 /*
  * Control state messages. Each control's dashio_init_ function sets its state, which is sent in

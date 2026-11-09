@@ -233,6 +233,7 @@ A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the de
 - Over BLE or TCP, the Dash app forwards stored commands itself and passes the device's states on to the store. The device does nothing more.
 - The app stores commands only from Knobs, Sliders, Selectors and Text Boxes. A button press while the device is offline isn't stored: it's lost. Controls in the provisioning menu are only changed over BLE or TCP.
 - Tables, charts and the other controls aren't kept.
+- The server can keep a copy of the layout, so a phone that hasn't seen the device yet gets it while the device is offline. When its copy is missing or out of date it asks with a `CFG` from `DASH` before `SAF END`, and the library replies with the 1 column layout on the announce topic, before the event. (Planned on the server, dash_docs `StoreAndForward.md`.)
 
 The build reads `deviceSetup` from the layouts (`dashio_layout_gen.py`), and warns if `SAF` is offered without a Dash server connection.
 

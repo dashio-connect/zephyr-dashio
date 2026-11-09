@@ -34,11 +34,11 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 {
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 	/* The security level goes at the end, on every connection */
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.11s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.17s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision,
 			   dashio_ble_sec_level());
 #else
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.11s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.17s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
 #endif
 	if (ret > 0 && (ssize_t)ret < result_msg_len) {
@@ -113,7 +113,7 @@ int make_dashio_msg(char *result_msg, ssize_t result_msg_len)
 	return make_base_dash_reply("DASHIO", result_msg, result_msg_len);
 }
 
-// TODO: remove once CFGDU Done
+/* A CFG reply with the layout in it, up to the layout: for the Dash server, which keeps a copy */
 int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_len)
 {
 	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCFG\t%.25s\tC64\t",

@@ -4,7 +4,9 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- WHO names the layout by its hash: with one layout, the layout field is `#` and the 64-bit FNV-1a of the C64 as 16 hex digits, in place of its cfgRev, so the Dash app sees a changed layout without the revision being raised (dashio-connect/dash#35). `CONFIG_DASHIO_LAYOUT_HASH`, on by default. With two or three layouts WHO still sends their revisions, as the app compares the hash with the layout for its own number of columns. Breaking for Dash app releases before November 2026: they take a hash as no layout, and older Android ones leave the device out of BLE and TCP scans; turn the option off for them.
+- A `CFG` request from the Dash server (ID `DASH`) is answered with the layout itself on the announce topic, so the server can keep a copy for phones to fetch while a store and forward device is offline (dash_docs `StoreAndForward.md`, "layouts stored on the server").
+- Fixed: `fnv1a_hash()` took strings of 16 bytes or fewer last byte first, so it wasn't FNV-1a for them: a layout download or firmware update whose last chunk was 1 to 16 bytes long got a hash the app or the device refused.
 
 ## 0.16.1 (2026-11-09)
 

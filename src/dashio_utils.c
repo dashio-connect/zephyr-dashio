@@ -31,69 +31,14 @@ LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 #define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
 
 
-// Switch-based version that can handle up to 16 chars with length parameter
+/* 64-bit FNV-1a, as the Dash app and server use for chunk hashes and the layout hash in WHO */
 uint64_t fnv1a_hash(const char *str, size_t len)
 {
 	uint64_t hash = FNV_OFFSET_BASIS_64;
 
-	switch (len) {
-	case 16:
-		hash ^= (uint8_t)str[15];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 15:
-		hash ^= (uint8_t)str[14];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 14:
-		hash ^= (uint8_t)str[13];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 13:
-		hash ^= (uint8_t)str[12];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 12:
-		hash ^= (uint8_t)str[11];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 11:
-		hash ^= (uint8_t)str[10];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 10:
-		hash ^= (uint8_t)str[9];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 9:
-		hash ^= (uint8_t)str[8];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 8:
-		hash ^= (uint8_t)str[7];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 7:
-		hash ^= (uint8_t)str[6];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 6:
-		hash ^= (uint8_t)str[5];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 5:
-		hash ^= (uint8_t)str[4];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 4:
-		hash ^= (uint8_t)str[3];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 3:
-		hash ^= (uint8_t)str[2];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 2:
-		hash ^= (uint8_t)str[1];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 1:
-		hash ^= (uint8_t)str[0];
-		hash *= FNV_PRIME_64; // fallthrough
-	case 0:
-		break;
-	default:
-		// For strings longer than 16, fall back to loop
-		for (size_t i = 0; i < len; ++i) {
-			hash ^= (uint8_t)str[i];
-			hash *= FNV_PRIME_64;
-		}
-		break;
+	for (size_t i = 0; i < len; ++i) {
+		hash ^= (uint8_t)str[i];
+		hash *= FNV_PRIME_64;
 	}
 	return hash;
 }

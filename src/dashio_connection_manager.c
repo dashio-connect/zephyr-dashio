@@ -172,9 +172,11 @@ static void bt_ready(int err)
 #endif
 
 /**
- * @brief Creates a formatted string with DashIO column layout revisions
+ * @brief Creates WHO's layout field
  *
- * The layouts' cfgRev values (from the config_N.c64 files), comma separated, with an empty field
+ * With CONFIG_DASHIO_LAYOUT_HASH and one layout, "#" and the 64-bit FNV-1a of the layout as 16
+ * hex digits (dashio-connect/dash#35): the C64 exactly as the app downloads it. Otherwise the
+ * layouts' cfgRev values (from the config_N.c64 files), comma separated, with an empty field
  * for a missing layout before the last one:
  * - All defined: 'c1,c2,c3'
  * - Only c1: 'c1'
@@ -185,8 +187,28 @@ static void bt_ready(int err)
  * @param buffer_size Size of the output buffer
  * @return Length of the formatted string, or -1 on error
  */
-int dashio_format_layout_revisions(char *buffer, size_t buffer_size)
+static int format_layout_id(char *buffer, size_t buffer_size)
 {
+	if (IS_ENABLED(CONFIG_DASHIO_LAYOUT_HASH)) {
+		const char *c64 = NULL;
+		int layouts = 0;
+
+		for (uint8_t column = 1; column <= 3; column++) {
+			if (dashio_layout_c64(column) != NULL) {
+				c64 = dashio_layout_c64(column);
+				layouts++;
+			}
+		}
+		if (layouts == 1) {
+			uint64_t hash = fnv1a_hash(c64, strlen(c64));
+			int len = snprintk(buffer, buffer_size, "#%08x%08x", (uint32_t)(hash >> 32),
+					   (uint32_t)hash);
+
+			return (len > 0 && (size_t)len < buffer_size) ? len : -1;
+		}
+	}
+
+
 	/* Each layout's cfgRev, from the config_N.c64 files (dashio_layout.h); -1 for no layout */
 	static const int revisions[] = {
 #ifdef DASHIO_LAYOUT_COLUMN_1_REVISION
@@ -252,10 +274,10 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 	snprintk(dashio_device.device_type, DASHIO_MAX_DEVICE_TYPE_LEN, "%s", device_type);
 
-	if (dashio_format_layout_revisions(dashio_device.config_revision_str,
-					   DASHIO_MAX_CFG_REV_LEN) <= 0) {
-		snprintk(dashio_device.config_revision_str, DASHIO_MAX_CFG_REV_LEN, "%d", 0);
+	if (format_layout_id(dashio_device.layout_id, DASHIO_MAX_LAYOUT_ID_LEN) <= 0) {
+		snprintk(dashio_device.layout_id, DASHIO_MAX_LAYOUT_ID_LEN, "%d", 0);
 	}
+	LOG_INF("Layout ID %s", dashio_device.layout_id);
 	dashio_device.device_id_hash = fnv1a_hash(
 		dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN - 1); // Don't include the null
 
@@ -439,6 +461,14 @@ DASHIO_MSG_HANDLER_DEFINE(connect, DASHIO_CONTROL_CONNECT, connect_msg);
 
 static enum dashio_msg_result config_msg(dashio_rx_msg_t *msg)
 {
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	/* The Dash server keeps a copy of a store and forward device's layout for the apps */
+	if (dashio_conn_is_dash_server(&msg->dashio_from_connection) &&
+	    strcmp(msg->control_data.cfg_request.req_id, DASHIO_SERVER_CFG_ID) == 0) {
+		dashio_send_config_to_server(msg->control_data.cfg_request.screen_width);
+		return DASHIO_MSG_DONE;
+	}
+#endif
 	dashio_send_config_du(&msg->dashio_from_connection,
 			      msg->control_data.cfg_request.req_id);
 	return DASHIO_MSG_DONE;

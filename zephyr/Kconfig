@@ -360,6 +360,19 @@ if DASHIO
 			applications that set it still build; the build warns if it's set
 			and differs from the layout.
 
+	config DASHIO_LAYOUT_HASH
+		bool "Identify the layout in WHO by its hash"
+		default y
+		help
+			With one layout (config_1.c64 alone, say), WHO identifies it by
+			"#" and the 64-bit FNV-1a of the layout, in place of its cfgRev,
+			so the Dash app sees a changed layout without the revision being
+			raised. With several layouts WHO sends their revisions, as the
+			app compares the hash with the layout it downloaded for its own
+			number of columns. Needs Dash app releases from November 2026 or
+			later: older ones take a hash as no layout, and older Android
+			ones leave the device out of BLE and TCP scans.
+
 	config DASHIO_DATA_LOG_LEVEL
 		int "DashIO DATA control log level"
 		default 0
