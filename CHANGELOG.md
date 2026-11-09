@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.17.1 (2026-11-10)
+
 - Turning the Dash server connection off (`dashio_mqtt_enable(false)`, `dashio_lte_enable(false)`) sends the messages already queued for it before OFFLINE and the disconnect. Before, a device that disconnected on `DASHIO_APP_EVT_SAF_ENDED` could lose its reply to the server's `CFG` request for the layout (a few KB, queued just before), and over LTE anything not yet handed to the modem; MQTT waits up to 5 s for them (dashio-connect/dash#52).
 
 ## 0.17.0 (2026-11-10)
