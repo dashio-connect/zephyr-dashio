@@ -654,6 +654,10 @@ bool lte_conn_init(const char *user, const char *pass)
 
 int dashio_lte_set_enabled(bool enable)
 {
+	/* The driver refuses messages once it's stopping: hand it those already queued */
+	if (!enable && dashio_tx_queue_flush(&lte_tx_queue, K_SECONDS(1)) != 0) {
+		LOG_WRN("LTE messages still queued at the stop");
+	}
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	lte_wanted = enable;
 	if (lte_initialized && enable && !lte_running) {

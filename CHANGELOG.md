@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.17.1 (2026-11-10)
+
+- Turning the Dash server connection off (`dashio_mqtt_enable(false)`, `dashio_lte_enable(false)`) sends the messages already queued for it before OFFLINE and the disconnect. Before, a device that disconnected on `DASHIO_APP_EVT_SAF_ENDED` could lose its reply to the server's `CFG` request for the layout (a few KB, queued just before), and over LTE anything not yet handed to the modem; MQTT waits up to 5 s for them (dashio-connect/dash#52).
+
 ## 0.17.0 (2026-11-10)
 
 - WHO names the layout by its hash: with one layout, the layout field is `#` and the 64-bit FNV-1a of the C64 as 16 hex digits, in place of its cfgRev, so the Dash app sees a changed layout without the revision being raised (dashio-connect/dash#35). `CONFIG_DASHIO_LAYOUT_HASH`, on by default. With two or three layouts WHO still sends their revisions, as the app compares the hash with the layout for its own number of columns. Breaking for Dash app releases before November 2026: they take a hash as no layout, and older Android ones leave the device out of BLE and TCP scans; turn the option off for them.
