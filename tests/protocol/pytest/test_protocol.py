@@ -81,9 +81,18 @@ def dash(request) -> DashLink:
     return link
 
 
+def layout_hash():
+    """WHO's layout field for the app's one layout: "#" and the 64-bit FNV-1a of its C64."""
+    source = open(os.path.join(os.path.dirname(__file__), "..", "config_1.c64")).read()
+    h = 0xCBF29CE484222325
+    for b in "".join(re.findall(r'"([^"]*)"', source)).encode():
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"#{h:016x}"
+
+
 def test_who(dash):
     reply = find(dash.ask("WHO"), "WHO")
-    assert reply == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test", "1"]
+    assert reply == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test", layout_hash()]
 
 
 def test_connect(dash):

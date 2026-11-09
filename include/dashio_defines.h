@@ -13,7 +13,7 @@
 #define DASHIO_MAX_ALARM_BDY_LEN          256
 #define DASHIO_MAX_BUTTON_CAPTION_LEN     48
 #define DASHIO_MAX_TEXT_CAPTION_LEN       48
-#define DASHIO_MAX_CFG_REV_LEN            12
+#define DASHIO_MAX_LAYOUT_ID_LEN          18
 #define DASHIO_MAX_HASH_LEN               20
 #define DASHIO_MAX_JSON_ENCODED_LEN       256
 #define DASHIO_MAX_JSON_DECODE_LEN        1024 // Holds the Dash server's SDU REQUEST

@@ -254,7 +254,7 @@ typedef struct {
 	char device_id[DASHIO_MAX_DEVICE_ID_LEN];
 	uint64_t device_id_hash;
 	char device_type[DASHIO_MAX_DEVICE_TYPE_LEN];
-	char config_revision_str[DASHIO_MAX_CFG_REV_LEN]; // nnn,nnn,nnn + null
+	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN]; // WHO's: #<16 hex digits>, or nnn,nnn,nnn
 	char device_name[DASHIO_MAX_DEVICE_NAME_LEN];
 	char default_name[DASHIO_MAX_DEVICE_NAME_LEN]; // dashio_init()'s, for a NAME of "?"
 } dashio_device_t;
@@ -504,7 +504,16 @@ void dashio_send_status(const dashio_connection_t *dashio_to_connection);
 
 uint8_t dashio_map_screen_number(uint8_t config_number);
 
+/* The built-in layout (config_N.c64) for a number of columns, or NULL if there's none */
+const char *dashio_layout_c64(uint8_t column);
+
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id);
+
+/* The ID the Dash server asks for a layout with (CFG), where an app puts its dashboard ID */
+#define DASHIO_SERVER_CFG_ID "DASH"
+
+/* Reply to the Dash server's CFG with the layout for that many columns, on the announce topic */
+void dashio_send_config_to_server(uint8_t columns);
 
 /* Send a ready-made message, e.g. from the storage manager */
 int dashio_send_message(const char *message, size_t length,

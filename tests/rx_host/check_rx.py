@@ -27,10 +27,9 @@ CTRL = {name: ENUM[symbol] for name, symbol in re.findall(r"^(\w+),\s*(\w+)", gp
 
 
 def fnv1a(text):
-    """The library's fnv1a_hash(): bytes in reverse order up to 16 bytes, in order beyond"""
-    data = text.encode()
+    """The library's fnv1a_hash(): 64-bit FNV-1a"""
     h = 0xCBF29CE484222325
-    for b in reversed(data) if len(data) <= 16 else data:
+    for b in text.encode():
         h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
     return h
 

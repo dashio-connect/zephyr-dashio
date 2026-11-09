@@ -117,7 +117,7 @@ python layout.py            # Or write config_1.c64 straight from the Python
 
 <img src="images/layout-edit.png" width="250" alt="The Dash app in edit mode, with a dial and a time graph, and Edit Device View and Add Control in the toolbar">
 
-**Raise the layout's revision (`cfgRev`) every time you change it**, or the app keeps the one it has. [layouts.md](layouts.md) has the details: the prototype, generating layouts in Python, larger screens, and what the layout must agree on with your Kconfig.
+With one layout, the app sees when it changes: WHO carries a hash of it. **With two or three, raise their revision (`cfgRev`) every time you change one**, or the app keeps the one it has. [layouts.md](layouts.md) has the details: the prototype, generating layouts in Python, larger screens, and what the layout must agree on with your Kconfig.
 
 ## 6. Reach it from anywhere
 
@@ -151,7 +151,7 @@ To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf
 | Symptom | Likely cause |
 |---|---|
 | The app shows the device, but no controls | No layout: check that `config_1.c64` is next to `prj.conf` |
-| The app shows an old layout | `cfgRev` wasn't raised. Raise it, or delete the device in the app and add it again |
+| The app shows an old layout | With several layouts, `cfgRev` wasn't raised: raise it. With one, the app may be older than November 2026 (it doesn't read the hash). Or delete the device in the app and add it again |
 | A control does nothing | Its type or ID in the firmware differs from the layout's (IDs are case sensitive), or no handler is defined for it |
 | A control shows no value until it's touched | It has no `dashio_init_*()` call, so the device has no state to report |
 | The app doesn't offer WiFi or Dash login settings | The layout's `deviceSetup` doesn't list `WIFI` or `DASH` |
