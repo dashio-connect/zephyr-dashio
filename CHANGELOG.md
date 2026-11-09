@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- The Dash Device boards in dashio-boards are renamed: `esp32s3_dash_device_base` is now `esp32s3_dash_device_mini`, and `_can` is `_mini_can`, with new `_mini_lora` and `_mini_rs485` boards and a `dio_sensor` shield. `modbus_gateway_din` has revisions `@1` and `@2` (the default). The greenhouse sample builds for `esp32s3_dash_device_mini`. Breaking for builds that name the old boards.
 
 ## 0.16.0 (2026-11-06)
 

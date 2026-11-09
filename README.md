@@ -15,8 +15,8 @@ It's the Zephyr counterpart of [python-dashio](https://github.com/dashio-connect
 
 ## The Dash app
 
-| Apple | Android |
-| :---: | :---: |
+|                                                                                          Apple                                                                                           |                                                                                                    Android                                                                                                     |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
 | [<img src=https://raw.githubusercontent.com/dashio-connect/python-dashio/master/Documents/download-on-the-app-store.svg width=200>](https://apps.apple.com/us/app/dash-iot/id1574116689) | [<img src=https://raw.githubusercontent.com/dashio-connect/python-dashio/master/Documents/Google_Play_Store_badge_EN.svg width=223>](https://play.google.com/store/apps/details?id=com.dashio.dashiodashboard) |
 
 BLE and TCP are free. To reach your device from anywhere (MQTT), create an account on [www.dashio.io](https://dashio.io/account-create/). More at [dashio.io](https://dashio.io), and on [Discord](https://discord.gg/fqvhNV3GQB).
@@ -95,18 +95,18 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 
 ## Documentation
 
-| | |
-|---|---|
-| [Getting started](docs/getting-started.md) | From an empty application to a phone controlling your board |
-| [Layouts](docs/layouts.md) | Designing, generating and adding layouts; Menus and the provisioning menu |
-| [Controls](docs/controls.md) | Every control: its functions, and what its handler receives |
-| [Application API](docs/api.md) | Starting, handlers, events, turning connections on and off, reset |
-| [Configuration](docs/configuration.md) | Kconfig by feature, and what each feature costs in RAM |
-| [Storing history](docs/storage.md) | Time graph and event log history on the Dash server |
-| [BLE security](docs/ble_security.md) | S1 and S2 BLE session security |
-| [Certificates](docs/certificates.md) | Logging in to the Dash server with the device's own certificate |
-| [Firmware updates](docs/ota.md) | Updating a device's firmware from the Dash app, and making the update file |
-| [Samples](samples) | Small applications that build, to start from |
+|                                            |                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------- |
+| [Getting started](docs/getting-started.md) | From an empty application to a phone controlling your board                |
+| [Layouts](docs/layouts.md)                 | Designing, generating and adding layouts; Menus and the provisioning menu  |
+| [Controls](docs/controls.md)               | Every control: its functions, and what its handler receives                |
+| [Application API](docs/api.md)             | Starting, handlers, events, turning connections on and off, reset          |
+| [Configuration](docs/configuration.md)     | Kconfig by feature, and what each feature costs in RAM                     |
+| [Storing history](docs/storage.md)         | Time graph and event log history on the Dash server                        |
+| [BLE security](docs/ble_security.md)       | S1 and S2 BLE session security                                             |
+| [Certificates](docs/certificates.md)       | Logging in to the Dash server with the device's own certificate            |
+| [Firmware updates](docs/ota.md)            | Updating a device's firmware from the Dash app, and making the update file |
+| [Samples](samples)                         | Small applications that build, to start from                               |
 
 ### For Claude Code users
 

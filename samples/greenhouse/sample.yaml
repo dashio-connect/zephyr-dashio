@@ -12,4 +12,4 @@ tests:
   sample.dashio.greenhouse.storage:
     extra_args: EXTRA_CONF_FILE=storage.conf
     platform_allow:
-      - esp32s3_dash_device_base/esp32s3/procpu
+      - esp32s3_dash_device_mini/esp32s3/procpu
