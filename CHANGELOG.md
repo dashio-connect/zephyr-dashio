@@ -5,6 +5,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 ## Unreleased
 
 - Fixed (#29): on the ESP32-S3, an LTE modem's replies could arrive a line late, so its AT commands timed out and the modem was power-reset over and over without ever connecting. A modem left running while the ESP32 resets (after a firmware update, say) echoes the ROM's boot text into the modem UART's 128-byte receive FIFO before the library starts, and after that overflow the FIFO held back its last bytes until more arrived. The library now empties the FIFO when it starts the UART and before each modem start. Once it happened, it kept happening on every later reset until the gateway was unplugged.
+- Fixed: the LTE modem's model check took an unsolicited line arriving during `AT+CGMM` (the EG800G's `+QIND: SMS DONE`) for the model, and turned LTE off until the next restart with `DASHIO_APP_EVT_LTE_ERROR` -ENODEV.
+- Fixed: the modem drivers took `+CPIN: READY`, which the modem also sends unprompted at start-up, as the end of the command in progress, and started the next one before its reply. Every later reply was then matched to the command after its own, until a command timed out and the modem was reset.
 
 ## 0.17.1 (2026-11-10)
 
