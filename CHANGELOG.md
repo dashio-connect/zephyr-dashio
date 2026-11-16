@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Fixed: an LTE modem's `+CME ERROR` was logged with the wrong text for every code the library names (`SIM busy`, `PLMN not allowed`, ...): whatever was left in the buffer, often part of an earlier reply. It now logs the code and its name, e.g. `CME error: 14, SIM busy`.
 
 ## 0.17.2 (2026-11-16)
 
