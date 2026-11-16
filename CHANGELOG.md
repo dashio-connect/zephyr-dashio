@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.17.3 (2026-11-16)
+
+- Fixed: an LTE modem's `+CME ERROR` was logged with the wrong text for every code the library names (`SIM busy`, `PLMN not allowed`, ...): whatever was left in the buffer, often part of an earlier reply. It now logs the code and its name, e.g. `CME error: 14, SIM busy`.
+
 ## 0.17.2 (2026-11-16)
 
 - Fixed (#29): on the ESP32-S3, an LTE modem's replies could arrive a line late, so its AT commands timed out and the modem was power-reset over and over without ever connecting. A modem left running while the ESP32 resets (after a firmware update, say) echoes the ROM's boot text into the modem UART's 128-byte receive FIFO before the library starts, and after that overflow the FIFO held back its last bytes until more arrived. The library now empties the FIFO when it starts the UART and before each modem start. Once it happened, it kept happening on every later reset until the gateway was unplugged.
