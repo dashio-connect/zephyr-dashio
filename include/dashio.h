@@ -524,6 +524,11 @@ enum dashio_app_event {
 					    *   value: the state now (enum dashio_cert_state) */
 	DASHIO_APP_EVT_CERT_REFUSED,      /**< The Dash server wouldn't sign the device's request;
 					    *   value: the error code (410 to 413) */
+	DASHIO_APP_EVT_INSTALLATION_SET,  /**< The device joined, moved, went back or left an
+					    *   installation; value: enum dashio_ins_change. It
+					    *   reconnects under the new prefix. */
+	DASHIO_APP_EVT_INSTALLATION_STATUS, /**< The Dash server answered the role report; value:
+					      *   enum dashio_ins_status */
 };
 
 /**

@@ -21,6 +21,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 
@@ -38,6 +41,7 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 #define MQTT_RETRY_MIN_S         1
 #define MQTT_RETRY_MAX_S         300
 #define MQTT_FLUSH_TIMEOUT_S     5 // Sending what's queued before a deliberate disconnect
+#define SUB_REFUSED_RETRY_MAX_S  3600 // The control topic refused, with no prefix to go back to
 
 /* What the MQTT thread waits for before connecting */
 #define MQTT_NETWORK_UP          BIT(0)
@@ -71,6 +75,8 @@ static struct zsock_pollfd mqtt_poll_fd;
 static bool mqtt_connected = false;
 static bool mqtt_session_over;  // Set by the event handler when the session can't go on
 static bool mqtt_socket_closed; // Set by the event handler once the client has disconnected
+static bool mqtt_sub_refused;   // The broker refused the control topic
+static bool mqtt_sub_stranded;  // ... with no prefix to go back to: back off to an hour
 static K_EVENT_DEFINE(mqtt_state);
 static bool mqtt_wanted = true;           // dashio_mqtt_enable()
 static bool mqtt_configured;              // mqtt_conn_init() has set up the client
@@ -82,6 +88,8 @@ static uint8_t DASHIO_PSRAM_BSS mqtt_rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENG
 static uint8_t DASHIO_PSRAM_BSS mqtt_tx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
 static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 
+/* This session's topics go under the owner's username, or an installation's account */
+static char topic_prefix[MQTT_CREDENTIAL_MAX_LEN];
 static char dash_sub_topic[128];  /* Buffer for subscription topic */
 static char dash_send_topic[128]; /* Buffer for data topic */
 
@@ -92,6 +100,8 @@ static struct mqtt_topic will_topic;
 static struct mqtt_utf8 will_message;
 
 void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
+static int set_session_topics(const char *prefix);
+static int set_owner_topics(void);
 static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t payload_len,
 			    uint8_t qos);
 void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
@@ -247,10 +257,26 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 		LOG_DBG("MQTT PUBACK received");
 		break;
 
-	case MQTT_EVT_SUBACK:
+	case MQTT_EVT_SUBACK: {
+		const struct mqtt_suback_param *suback = &evt->param.suback;
+
 		LOG_DBG("MQTT SUBACK received");
+		if (evt->result != 0 || (suback->return_codes.len > 0 &&
+					 suback->return_codes.data[0] == MQTT_SUBACK_FAILURE)) {
+			/* No rows for the topic under this prefix: during a move, go back */
+			LOG_WRN("The broker refused %s (%d, 0x%02x)", dash_sub_topic, evt->result,
+				suback->return_codes.len > 0 ? suback->return_codes.data[0] : 0);
+			mqtt_sub_refused = true;
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+			mqtt_sub_stranded = !dashio_installation_topic_refused();
+#else
+			mqtt_sub_stranded = true;
+#endif
+			break;
+		}
+		mqtt_sub_stranded = false;
 		send_mqtt_event(DASHIO_APP_EVT_MQTT_CONNECTED, 0);
-		break;
+	} break;
 
 	case MQTT_EVT_PINGRESP:
 		LOG_DBG("MQTT PINGRESP received");
@@ -354,7 +380,15 @@ static int choose_login(void)
 		tls_config->sec_tag_list = cert_sec_tag_list;
 		tls_config->sec_tag_count = ARRAY_SIZE(cert_sec_tag_list);
 		server_port = DASHIO_CERT_SERVER_PORT;
-		return 0;
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+		char prefix[DASHIO_INS_PREFIX_LEN];
+
+		if (dashio_installation_topic_prefix(prefix, sizeof(prefix)) == 0) {
+			LOG_INF("Topics under installation %s", prefix);
+			return set_session_topics(prefix);
+		}
+#endif
+		return set_owner_topics();
 	}
 #endif
 	mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
@@ -364,7 +398,7 @@ static int choose_login(void)
 	tls_config->sec_tag_list = sec_tag_list;
 	tls_config->sec_tag_count = ARRAY_SIZE(sec_tag_list);
 	server_port = DASHIO_SERVER_PORT;
-	return 0;
+	return set_owner_topics();
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
@@ -394,17 +428,32 @@ static void certificate_refused(int err)
 }
 #endif
 
-/* The topic the Dash server sends this device's messages on */
-static int set_subscription_topic(void)
+/*
+ * The topics the Dash server sends this device's messages on, and the will's, under @prefix: the
+ * owner's username, or the installation's account for a certificate session in one
+ */
+static int set_session_topics(const char *prefix)
 {
-	int ret = snprintf(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control",
-			   (char *)mqtt_user_name.utf8, dashio_device.device_id);
+	int ret = snprintk(dash_sub_topic, sizeof(dash_sub_topic), "%s/%s/control", prefix,
+			   dashio_device.device_id);
+	int len = snprintk(offline_topic, sizeof(offline_topic), "%s/%s/data", prefix,
+			   dashio_device.device_id);
 
-	if (ret < 0 || ret >= (int)sizeof(dash_sub_topic)) {
-		LOG_ERR("Subscription topic too long");
-		return -ENOMEM;
+	if (ret < 0 || ret >= (int)sizeof(dash_sub_topic) || len < 0 ||
+	    len >= (int)sizeof(offline_topic) || strlen(prefix) >= sizeof(topic_prefix)) {
+		LOG_ERR("MQTT topic prefix too long");
+		return -EINVAL;
 	}
+	strcpy(topic_prefix, prefix);
+	will_topic.topic.utf8 = (uint8_t *)offline_topic;
+	will_topic.topic.size = strlen(offline_topic);
 	return 0;
+}
+
+/* Topics under the owner's username: a password login, or a certificate outside an installation */
+static int set_owner_topics(void)
+{
+	return set_session_topics((char *)mqtt_user_name.utf8);
 }
 
 /* Initialize MQTT client configuration */
@@ -439,17 +488,9 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	mqtt_cli.user_name = &mqtt_user_name;
 	mqtt_cli.password = &mqtt_password;
 
-	/* If the connection is lost, the Dash server publishes OFFLINE for the device */
-	int len = snprintk(offline_topic, sizeof(offline_topic), "%s/%s/data", username,
-			   dashio_device.device_id);
-
-	if (len < 0 || len >= (int)sizeof(offline_topic)) {
-		LOG_ERR("MQTT username too long for its topics");
-		return -EINVAL;
-	}
+	/* If the connection is lost, the Dash server publishes OFFLINE for the device, on the data
+	 * topic (set_session_topics()) */
 	snprintk(offline_msg, sizeof(offline_msg), "\t%s\tOFFLINE\n", dashio_device.device_id);
-	will_topic.topic.utf8 = (uint8_t *)offline_topic;
-	will_topic.topic.size = strlen(offline_topic);
 	will_topic.qos = MQTT_QOS_1_AT_LEAST_ONCE;
 	will_message.utf8 = (uint8_t *)offline_msg;
 	will_message.size = strlen(offline_msg);
@@ -532,6 +573,7 @@ static int mqtt_session(void)
 	}
 	mqtt_session_over = false;
 	mqtt_socket_closed = false;
+	mqtt_sub_refused = false;
 	err = mqtt_connect(&mqtt_cli);
 	if (err) {
 		LOG_WRN("MQTT connect failed: %d", err);
@@ -580,6 +622,13 @@ static int mqtt_session(void)
 				break;
 			}
 		}
+		if (mqtt_sub_refused) {
+			/* Nothing reaches the device: end cleanly (no will), and back off unless
+			 * it goes back to the prefix it came from */
+			(void)mqtt_disconnect(&mqtt_cli, NULL);
+			err = -EACCES;
+			break;
+		}
 		if (mqtt_connected) {
 			connected = true;
 		} else if (k_uptime_get() > connect_deadline) {
@@ -609,6 +658,9 @@ static int mqtt_session(void)
 	}
 	if (err) {
 		LOG_WRN("MQTT connection ended: %d", err);
+	}
+	if (err == -EACCES) {
+		return err; // Connected, but the control topic was refused: back off
 	}
 	return connected ? 0 : (err ? err : -ECONNREFUSED);
 }
@@ -644,6 +696,9 @@ void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 				max_s = CERT_RETRY_MAX_S; // Only a new certificate fixes it
 			}
 #endif
+			if (mqtt_sub_stranded) {
+				max_s = SUB_REFUSED_RETRY_MAX_S; // Fixed on the server or site
+			}
 			retry_s = MIN(retry_s * 2, max_s);
 		}
 		k_event_clear(&mqtt_state, MQTT_RETRY_NOW);
@@ -697,7 +752,7 @@ int dashio_mqtt_set_login(const char *username, const char *password)
 	k_mutex_lock(&mqtt_session_lock, K_FOREVER);
 	err = dashio_mqtt_client_configure(username, password);
 	if (err == 0) {
-		err = set_subscription_topic();
+		err = set_owner_topics();
 	}
 	k_mutex_unlock(&mqtt_session_lock);
 	if (err) {
@@ -786,8 +841,8 @@ int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t 
 
 int set_send_topic(char *dest)
 {
-	int ret = snprintk(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s",
-			   (char *)mqtt_user_name.utf8, dashio_device.device_id, dest);
+	int ret = snprintk(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s", topic_prefix,
+			   dashio_device.device_id, dest);
 	if (ret >= (int)sizeof(dash_send_topic)) {
 		return -1;
 	}
@@ -919,7 +974,7 @@ bool mqtt_conn_init(const char *username, const char *password)
 		return false;
 	}
 
-	if (set_subscription_topic() != 0) {
+	if (set_owner_topics() != 0) {
 		return false;
 	}
 

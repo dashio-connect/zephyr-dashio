@@ -321,3 +321,126 @@ def test_crt_server_messages_only_from_the_server(dash, certs, ca):
     assert crt_ask(dash, "SVR_CRT", "{}", der_b64(cert)) == []
     assert crt_ask(dash, "ERR", "410") == []
     assert crt_info(dash)["serial"] == before["serial"]
+
+
+# Installations (CONFIG_DASHIO_INSTALLATION: the cert scenario). The device has no Dash server here,
+# so the test app's CERTSTATE text control puts it in CERT, which an installation needs.
+
+PREFIX = "inst-3f9a01c2b7de"
+
+
+def ins_ask(dash, *fields, timeout=2.0):
+    data = ("\t" + "\t".join((dash.device_id, "DATA", "INS", *fields)) + "\n").encode()
+    for i in range(0, len(data), 64):
+        dash.send_raw(data[i:i + 64])
+        time.sleep(0.006)
+    return dash.replies(timeout)
+
+
+def ins_reply(replies, kind):
+    """An INS reply: ["", <id>, "DATA", "INS", <kind>, <payload 2>]"""
+    reply = find(replies, "DATA", "INS", kind)
+    assert reply, f"no INS {kind} in {replies}"
+    return reply
+
+
+def ins_info(dash):
+    import json
+    return json.loads(ins_reply(ins_ask(dash, "REQUEST", '{"action":"INFO"}'), "REQUEST")[5])
+
+
+@pytest.fixture(scope="module")
+def installations(dash, certs):
+    if not find(ins_ask(dash, "REQUEST", '{"action":"INFO"}'), "DATA", "INS", "REQUEST"):
+        pytest.skip("built without CONFIG_DASHIO_INSTALLATION")
+
+
+def test_ins_info_outside_an_installation(dash, installations):
+    info = ins_info(dash)
+    assert info["action"] == "INFO"
+    assert info["role"] == ""
+    assert info["status"] == ""
+    assert "movingFrom" not in info and "lat" not in info
+
+
+@pytest.mark.parametrize("payload", [
+    '{"prefix":"inst-3F9A01C2B7DE","role":"pump-1"}',     # Uppercase
+    '{"prefix":"inst-3f9a01c2b7d","role":"pump-1"}',      # 11 digits
+    '{"prefix":"inst-3f9a01c2b7dex","role":"pump-1"}',
+    '{"prefix":"craig","role":"pump-1"}',
+    '{"prefix":"inst-3f9a01c2b7dg","role":"pump-1"}',     # Not hex
+    '{"prefix":"inst-3f9a01c2b7de","role":""}',
+    '{"prefix":"inst-3f9a01c2b7de"}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump 1"}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"' + "r" * 33 + '"}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump-1","lat":-36.8}',            # lat without lon
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump-1","lat":91,"lon":174.7}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump-1","lat":-36.8,"lon":181}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump-1","metadata":[1,2]}',
+    '{"prefix":"inst-3f9a01c2b7de","role":"pump-1","metadata":{"n":"' + "x" * 520 + '"}}',
+    'not json',
+])
+def test_ins_update_bad_value(dash, installations, payload):
+    assert ins_reply(ins_ask(dash, "UPDATE", payload), "ERR")[5] == "421"
+
+
+def test_ins_update_needs_cert(dash, installations):
+    """Before CERT (the CRT tests leave the device in PENDING)"""
+    reply = ins_ask(dash, "UPDATE", '{"prefix":"%s","role":"pump-1"}' % PREFIX)
+    assert ins_reply(reply, "ERR")[5] == "420"
+    assert ins_info(dash)["role"] == ""
+
+
+def test_ins_update(dash, installations):
+    dash.ask("TEXT", "CERTSTATE", "go", timeout=0.5)
+    before = ins_info(dash)["prefix"]
+    payload = ('{"prefix":"%s","role":"pump-1","lat":-36.8485,"lon":174.7633,'
+               '"metadata":{"site":"North \\"A\\"","depth":[1,{"m":2}]}}' % PREFIX)
+    assert ins_reply(ins_ask(dash, "UPDATE", payload), "STATUS")[5] == "SUCCESS"
+    info = ins_info(dash)
+    assert info["prefix"] == PREFIX
+    assert info["role"] == "pump-1"
+    assert info["lat"] == pytest.approx(-36.8485)
+    assert info["lon"] == pytest.approx(174.7633)
+    assert info["status"] == ""
+    assert info["movingFrom"] == before  # Until the server answers under the new prefix
+
+
+def test_ins_update_during_a_move(dash, installations):
+    """While a move is unconfirmed, another keeps the confirmed prefix to go back to"""
+    before = ins_info(dash)["movingFrom"]
+    other = '{"prefix":"inst-a07c55e10b42","role":"pump-2"}'
+    assert ins_reply(ins_ask(dash, "UPDATE", other), "STATUS")[5] == "SUCCESS"
+    info = ins_info(dash)
+    assert info["prefix"] == "inst-a07c55e10b42" and info["movingFrom"] == before
+    back = '{"prefix":"%s","role":"pump-1"}' % PREFIX
+    assert ins_reply(ins_ask(dash, "UPDATE", back), "STATUS")[5] == "SUCCESS"
+    assert ins_info(dash)["movingFrom"] == before
+
+
+def test_ins_update_same_installation(dash, installations):
+    """A new role in the same installation, which the server hasn't confirmed yet: still a move"""
+    before = ins_info(dash)["movingFrom"]
+    payload = '{"prefix":"%s","role":"level"}' % PREFIX
+    assert ins_reply(ins_ask(dash, "UPDATE", payload), "STATUS")[5] == "SUCCESS"
+    info = ins_info(dash)
+    assert info["prefix"] == PREFIX and info["role"] == "level"
+    assert info["movingFrom"] == before and "lat" not in info
+
+
+def test_ins_server_messages_only_from_the_server(dash, installations):
+    """SVR_ROLE and SVR_MOVE come from the Dash server; over serial they're ignored"""
+    assert ins_ask(dash, "SVR_ROLE", '{"status":"ASSIGNED","role":"level"}') == []
+    assert ins_ask(dash, "SVR_MOVE",
+                   '{"prefix":"inst-a07c55e10b42","role":"pump-2","moveID":"m-1"}') == []
+    info = ins_info(dash)
+    assert info["prefix"] == PREFIX and info["status"] == ""
+
+
+def test_ins_new_dash_login_leaves_the_installation(dash, installations):
+    dash.ask("DASHIO", "owner", "a-password", timeout=1.0)
+    info = ins_info(dash)
+    assert info["prefix"] == "owner"
+    assert info["role"] == ""
+    reply = ins_ask(dash, "UPDATE", '{"prefix":"%s","role":"pump-1"}' % PREFIX)
+    assert ins_reply(reply, "ERR")[5] == "420"  # Back to PASSWORD

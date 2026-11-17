@@ -33,6 +33,9 @@
 #include <zephyr/sys/crc.h>
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_lte_conn, CONFIG_DASHIO_MODEM_LOG_LEVEL);
 
@@ -45,11 +48,13 @@ DASHIO_TX_QUEUE_DEFINE(lte_tx_queue, DASHIO_LTE_CONN_BIT);
 /* The modem driver keeps a pointer to the config, and reads it each time it starts */
 static char username[DASHIO_MODEM_USERNAME_MAX_LEN];
 static char password[DASHIO_MODEM_PASSWORD_MAX_LEN];
+static char topic_prefix[DASHIO_MODEM_USERNAME_MAX_LEN]; // This session's: see cert_login()
 static char apn[DASHIO_MODEM_APN_MAX_LEN];
 static char plmn[16];
 static dashio_modem_config_t modem_config = {
 	.username = username,
 	.password = password,
+	.topic_prefix = topic_prefix,
 	.apn = apn,
 	.network = plmn,
 	.gnss_mode = DASHIO_LTS_GNSS_DISABLED,
@@ -462,6 +467,15 @@ static const dashio_modem_cert_t *cert_login(void)
 	}
 	snprintk(cert_client_id, sizeof(cert_client_id), "d-%s", dashio_device.device_id);
 	atomic_set(&session_cert, use_cert);
+	/* The topics: an installation's account (a certificate session), else the owner's */
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	snprintk(topic_prefix, sizeof(topic_prefix), "%s", username);
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	if (use_cert && dashio_installation_topic_prefix(topic_prefix, sizeof(topic_prefix)) == 0) {
+		LOG_INF("Topics under installation %s", topic_prefix);
+	}
+#endif
+	k_mutex_unlock(&lte_lock);
 	if (use_cert) {
 		LOG_INF("Logging in with the certificate");
 	}
@@ -619,9 +633,20 @@ static void lte_tx_thread(void *p1, void *p2, void *p3)
 K_THREAD_DEFINE(dashio_lte_tx, LTE_TX_STACK_SIZE, lte_tx_thread, NULL, NULL, NULL, LTE_TX_PRIORITY,
 		0, 0);
 
+/* From the driver's thread: the broker refused the control topic. True if it goes back. */
+static bool sub_refused(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	return dashio_installation_topic_refused();
+#else
+	return false;
+#endif
+}
+
 bool lte_conn_init(const char *user, const char *pass)
 {
 	snprintk(username, sizeof(username), "%s", user);
+	snprintk(topic_prefix, sizeof(topic_prefix), "%s", user);
 	snprintk(password, sizeof(password), "%s", pass);
 	dashio_rx_message_init(&lte_parser);
 	dashio_conn_lte_init(&lte_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
@@ -631,6 +656,7 @@ bool lte_conn_init(const char *user, const char *pass)
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 	dashio_modem_set_cert_cbs(cert_login, cert_failed);
 #endif
+	dashio_modem_set_sub_refused_cb(sub_refused);
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");
@@ -686,6 +712,8 @@ int dashio_lte_set_login(const char *user, const char *pass)
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	snprintk(username, sizeof(username), "%s", user);
 	snprintk(password, sizeof(password), "%s", pass);
+	/* Until cert_login() chooses for the next session */
+	snprintk(topic_prefix, sizeof(topic_prefix), "%s", user);
 	k_mutex_unlock(&lte_lock);
 	LOG_INF("Reconnecting with the new Dash login");
 	restart();

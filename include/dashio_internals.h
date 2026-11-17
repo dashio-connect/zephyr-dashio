@@ -20,7 +20,7 @@
 #endif
 
 #if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-#include <psa/protected_storage.h>
+/* Kept with PSA protected storage (dashio_settings.c): its header's stubs aren't -Wextra clean */
 
 // Define UIDs only when needed
 #ifdef CONFIG_DASHIO_APP_SET_WIFI
@@ -626,6 +626,10 @@ void dashio_server_suspend(bool suspend);
 
 /* Connected to the Dash server, over either transport */
 bool dashio_server_connected(void);
+
+/* The owner's Dash username, which topics go under outside an installation */
+#define DASHIO_SERVER_USERNAME_LEN 64
+int dashio_server_username(char *out, size_t size);
 #endif
 
 #ifdef CONFIG_DASHIO_BLE_SECURITY

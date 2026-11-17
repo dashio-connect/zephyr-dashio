@@ -47,6 +47,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -303,6 +306,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 		ok = false;
 	}
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	dashio_installation_init();
+#endif
 	dashio_button_init();
 
 	dashio_message_system_init();
@@ -422,6 +428,11 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		}
 #endif
 	}
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	if (dashio_conn_is_dash_server(&rx_message->dashio_from_connection)) {
+		dashio_installation_server_heard(); // The prefix works: during a move, confirms it
+	}
+#endif
 
 	bool handled = false;
 	bool to_app = false;

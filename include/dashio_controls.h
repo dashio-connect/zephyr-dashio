@@ -80,6 +80,9 @@ typedef enum {
 	DASHIO_DATA_TYPE_CRT,     // CRT: the device's certificate (CONFIG_DASHIO_CERT)
 	DASHIO_DATA_MSG_SVR_CRT,  // The Dash server's signed certificate
 	DASHIO_DATA_MSG_ERR,      // An error code, e.g. the server refusing to sign
+	DASHIO_DATA_TYPE_INS,     // INS: the device's installation (CONFIG_DASHIO_INSTALLATION)
+	DASHIO_DATA_MSG_SVR_ROLE, // The role report, and the Dash server's answer
+	DASHIO_DATA_MSG_SVR_MOVE, // The Dash server moving the device to another installation
 } dashio_controls_t;
 
 /**
