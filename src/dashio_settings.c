@@ -8,6 +8,13 @@
 #include <dashio_internals.h>
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
+#if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+/* Its stubs for psa_ps_create() and psa_ps_set_extended() leave their parameters unused */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#include <psa/protected_storage.h>
+#pragma GCC diagnostic pop
+#endif
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
