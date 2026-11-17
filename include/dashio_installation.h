@@ -108,6 +108,15 @@ int dashio_installation_topic_prefix(char *out, size_t size);
  */
 bool dashio_installation_topic_refused(void);
 
+/*
+ * A message from the Dash server, on the DCM: the control topic under the prefix works. Some modems
+ * can't report a refused subscription (the SIM7672's +CMQTTSUB gives only an operation error), so
+ * during a move, nothing from the server within DASHIO_INS_MOVE_SILENCE_S of connecting counts as a
+ * refusal. The server answers the device's CLK request at once on every connection.
+ */
+#define DASHIO_INS_MOVE_SILENCE_S 60
+void dashio_installation_server_heard(void);
+
 /* A new Dash login from the app: the owner has taken the device back */
 void dashio_installation_clear(void);
 

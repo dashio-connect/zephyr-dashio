@@ -428,6 +428,11 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		}
 #endif
 	}
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	if (dashio_conn_is_dash_server(&rx_message->dashio_from_connection)) {
+		dashio_installation_server_heard(); // The prefix works: during a move, confirms it
+	}
+#endif
 
 	bool handled = false;
 	bool to_app = false;

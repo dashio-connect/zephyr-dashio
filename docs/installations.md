@@ -46,7 +46,10 @@ another move meanwhile keeps that same account. If the server refuses the device
 under the new one, because it never gave the device that installation, the device goes back to the
 confirmed account, reconnects, and tells the server (ERR 423). The app's `REQUEST INFO` then shows
 the status `MOVE_FAILED`. The same happens if the server answers the role report under the new
-account with `NOT_INSTALLATION` (the installation was retired during the move).
+account with `NOT_INSTALLATION` (the installation was retired during the move), and if nothing at
+all comes from the server within 60 s of connecting under the new account. The server answers the
+device's clock request at once on every connection, and some modems (the SIM7672) report a refused
+subscription as accepted, so silence is the only sign there.
 
 **Refused with nowhere to go back to.** If the broker refuses the device's own account with no move
 being checked (its installation rows were removed while it was offline, say), the device stays: it
@@ -71,7 +74,7 @@ answer; nothing else depends on it.
 
 **Leaving.** When an administrator unassigns the device, or retires its installation, the server
 sends it home to its owner's account (`SVR_MOVE` with no account). It reconnects under its owner's
-username, and once it's connected there it clears its role, coordinates and metadata. Giving the
+username, and once it hears from the server there it clears its role, coordinates and metadata. Giving the
 device a Dash login again from the app (its provisioning menu) also takes it out of its
 installation: the owner has taken it back. A factory reset does too. A device in an installation
 never falls back to its owner's password: a refused or lost certificate keeps it off the server

@@ -350,7 +350,8 @@ static void go_back(struct k_work *work)
 	ARG_UNUSED(work);
 	k_mutex_lock(&ins_lock, K_FOREVER);
 	if (store.moving) {
-		LOG_WRN("The broker refused %s: back to %s", store.cur.prefix,
+		LOG_WRN("%s doesn't work: back to %s",
+			store.cur.prefix[0] != '\0' ? store.cur.prefix : "The owner's account",
 			store.prev.prefix[0] != '\0' ? store.prev.prefix : "the owner's account");
 		store.cur = store.prev;
 		memset(&store.prev, 0, sizeof(store.prev));
@@ -504,10 +505,46 @@ void dashio_installation_clear(void)
 	}
 }
 
+static void move_silent(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(silence_work, move_silent);
+
+/* Connected during a move, and nothing from the server since: the broker refused the topic */
+static void move_silent(struct k_work *work)
+{
+	bool moving;
+
+	ARG_UNUSED(work);
+	k_mutex_lock(&ins_lock, K_FOREVER);
+	moving = store.moving;
+	k_mutex_unlock(&ins_lock);
+	if (moving && installation_session()) {
+		LOG_WRN("Nothing from the server for %d s under the new prefix: taken as refused",
+			DASHIO_INS_MOVE_SILENCE_S);
+		go_back(NULL);
+	}
+}
+
+void dashio_installation_server_heard(void)
+{
+	bool going_home;
+
+	if (!k_work_delayable_is_pending(&silence_work)) {
+		return; // Not checking a move
+	}
+	(void)k_work_cancel_delayable(&silence_work);
+	k_mutex_lock(&ins_lock, K_FOREVER);
+	going_home = store.moving && store.cur.prefix[0] == '\0';
+	k_mutex_unlock(&ins_lock);
+	if (going_home && leave()) {
+		/* Home, and the server hears it there: there's no role to report */
+		LOG_INF("Moved home: left the installation");
+	}
+}
+
 static void server_connected(void)
 {
 	bool report_failed;
-	bool going_home;
+	bool moving;
 	bool has_role;
 
 	if (!installation_session()) {
@@ -516,13 +553,10 @@ static void server_connected(void)
 	k_mutex_lock(&ins_lock, K_FOREVER);
 	report_failed = store.report_failed;
 	has_role = store.cur.role[0] != '\0';
-	going_home = store.moving && store.cur.prefix[0] == '\0';
+	moving = store.moving;
 	k_mutex_unlock(&ins_lock);
-	if (going_home) {
-		/* Home, and the WHO there confirms it: there's no role to report */
-		(void)leave();
-		LOG_INF("Moved home: left the installation");
-		return;
+	if (moving) {
+		(void)dashio_work_reschedule(&silence_work, K_SECONDS(DASHIO_INS_MOVE_SILENCE_S));
 	}
 	if (report_failed && dashio_ins_send_move_failed() == 0) {
 		k_mutex_lock(&ins_lock, K_FOREVER);
@@ -546,6 +580,7 @@ static void installation_event(const struct dashio_app_event_msg *evt)
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		(void)k_work_cancel_delayable(&role_work);
+		(void)k_work_cancel_delayable(&silence_work);
 		break;
 	default:
 		break;
