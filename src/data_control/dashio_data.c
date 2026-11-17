@@ -10,6 +10,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	#include <dashio_ota_flash_manager.h>
@@ -47,7 +50,13 @@ BUILD_ASSERT(CONFIG_DASHIO_OTA_CHUNK_SIZE % 4 == 0, "CONFIG_DASHIO_OTA_CHUNK_SIZ
 #else
 #define CRT_PAYLOAD_SIZE 0
 #endif
-#define DATA_PAYLOAD_SIZE ROUND_UP(MAX(OTA_PAYLOAD_SIZE, CRT_PAYLOAD_SIZE), 4)
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#define INS_PAYLOAD_SIZE sizeof(struct dashio_ins_msg)
+#else
+#define INS_PAYLOAD_SIZE 0
+#endif
+#define DATA_PAYLOAD_SIZE                                                                          \
+	ROUND_UP(MAX(MAX(OTA_PAYLOAD_SIZE, CRT_PAYLOAD_SIZE), INS_PAYLOAD_SIZE), 4)
 
 DASHIO_MEM_SLAB_DEFINE_STATIC(data_payload_slab, DATA_PAYLOAD_SIZE, 1, 4);
 
@@ -303,6 +312,11 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 	case DASHIO_DATA_TYPE_CRT:
 		dashio_crt_message(data_msg);
+		break;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	case DASHIO_DATA_TYPE_INS:
+		dashio_ins_message(data_msg);
 		break;
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)

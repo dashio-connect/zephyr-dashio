@@ -15,6 +15,9 @@
 #if defined(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 #include <string.h>
 #include <errno.h>
 #include <stdint.h>
@@ -269,6 +272,13 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			return dashio_crt_msg_decode(&rx_msg->control_data.dashio_data,
 						     dm->token_len >= 5 ? dm->msg_tokens[4] : NULL,
 						     dm->token_len >= 6 ? dm->msg_tokens[5] : NULL);
+		}
+#endif
+#if defined(CONFIG_DASHIO_INSTALLATION)
+		if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_INS) {
+			rx_msg->control_data.dashio_data.json_str = NULL; // Decoded here
+			return dashio_ins_msg_decode(&rx_msg->control_data.dashio_data,
+						     dm->token_len >= 5 ? dm->msg_tokens[4] : NULL);
 		}
 #endif
 		if (dm->token_len > 5 &&

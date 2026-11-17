@@ -105,6 +105,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 | [Storing history](docs/storage.md)         | Time graph and event log history on the Dash server                        |
 | [BLE security](docs/ble_security.md)       | S1 and S2 BLE session security                                             |
 | [Certificates](docs/certificates.md)       | Logging in to the Dash server with the device's own certificate            |
+| [Installations](docs/installations.md)     | A device filling a role in a business's installation                        |
 | [Firmware updates](docs/ota.md)            | Updating a device's firmware from the Dash app, and making the update file |
 | [Samples](samples)                         | Small applications that build, to start from                               |
 

@@ -288,6 +288,8 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_REBOOTING` | The device is about to reboot | `value`: `DASHIO_REBOOT_APP_REQUEST`, `DASHIO_REBOOT_OTA` or `DASHIO_REBOOT_FACTORY_RESET` |
 | `DASHIO_APP_EVT_CERT_INSTALLED` | A certificate for the Dash server was checked and installed (`CONFIG_DASHIO_CERT`): from the Dash app, or signed by the server | `conn`: where it came from; `value`: the state now, `enum dashio_cert_state` (`DASHIO_CERT_STATE_PENDING` for a first certificate) |
 | `DASHIO_APP_EVT_CERT_REFUSED` | The Dash server wouldn't sign the device's certificate request | `conn`: the server's transport; `value`: 410 (not the owner's device, or a bad request), 411 (a renewal before the certificate's last year), 412 (a request within a minute of the last) or 413 (the server couldn't sign it) |
+| `DASHIO_APP_EVT_INSTALLATION_SET` | The device joined an installation from the Dash app, was moved by the Dash server, went back from an account the server refused, or left with a new Dash login (`CONFIG_DASHIO_INSTALLATION`, [installations.md](installations.md)). It reconnects under the new account | `conn`: where it came from; `value`: `enum dashio_ins_change` |
+| `DASHIO_APP_EVT_INSTALLATION_STATUS` | The Dash server answered the device's role report | `conn`: the server's transport; `value`: `enum dashio_ins_status` (`DASHIO_INS_STATUS_ASSIGNED`, `_TAKEN`, `_NO_ROLE`, `_NOT_INSTALLATION`) |
 
 To follow them, add an observer to the channel. A listener is the simplest:
 

@@ -162,6 +162,21 @@ static bool load_login(const char **username, const char **password)
 	return true;
 }
 
+int dashio_server_username(char *out, size_t size)
+{
+	const char *username;
+	const char *password;
+
+	if (!load_login(&username, &password)) {
+		return -ENOENT;
+	}
+	if (strlen(username) >= size) {
+		return -ENOMEM;
+	}
+	strcpy(out, username);
+	return 0;
+}
+
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
 static bool lte_is_initialized;
 

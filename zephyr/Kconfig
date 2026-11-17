@@ -1167,6 +1167,24 @@ if DASHIO
 			erases its stored password, so a revoked certificate cuts it off:
 			with the password kept, it could log in with that instead.
 
+	config DASHIO_INSTALLATION
+		bool "Installations: fill a role in a business's installation"
+		default y
+		help
+			A device on certificates can be put in an installation (a pump
+			station, a vehicle) by the Dash app on site (INS UPDATE), or moved
+			to another by the Dash server (SVR_MOVE). Its topics then go under
+			the installation's account (inst-<12 hex>) instead of its owner's
+			username, and it reports its role (SVR_ROLE) each time it
+			connects. See dash_docs Installations and docs/installations.md.
+
+	config DASHIO_INSTALLATION_LOG_LEVEL
+		int "DashIO installation log level"
+		depends on DASHIO_INSTALLATION
+		default 0
+		help
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
 	endif # DASHIO_CERT
 
 	endif # DASHIO_DASH_SERVER

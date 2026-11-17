@@ -47,6 +47,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -302,6 +305,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 		LOG_ERR("Certificates not started: %d", err);
 		ok = false;
 	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	dashio_installation_init();
 #endif
 	dashio_button_init();
 

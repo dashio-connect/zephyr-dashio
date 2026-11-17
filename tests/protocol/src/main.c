@@ -15,6 +15,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include <dashio.h>
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_cert.h>
+#endif
 
 static const char *selections[] = {"Red", "Green", "Blue"};
 static bool button_on;
@@ -66,6 +69,19 @@ static void selector_handler(const dashio_rx_msg_t *msg)
 	}
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SELECTOR, "SLCT", selector_handler);
+
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+/*
+ * Test only: a certificate that has logged in (CERT), which an installation needs. Here there's no
+ * Dash server to log in to.
+ */
+static void cert_state_handler(const dashio_rx_msg_t *msg)
+{
+	ARG_UNUSED(msg);
+	(void)dashio_cert_set_state(DASHIO_CERT_STATE_CERT);
+}
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "CERTSTATE", cert_state_handler);
+#endif
 
 int main(void)
 {

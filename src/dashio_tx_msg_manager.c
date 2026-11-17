@@ -18,6 +18,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+#include <dashio_installation.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
@@ -768,6 +771,9 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 	/* The owner gave a password to use: the certificate is left until a new one is issued.
 	 * Before the event, which reconnects with the new login. */
 	(void)dashio_cert_set_state(DASHIO_CERT_STATE_PASSWORD);
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
+	dashio_installation_clear(); // A password session can't use an installation's topics
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
 	if (account_changed) {
