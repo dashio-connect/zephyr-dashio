@@ -58,6 +58,21 @@ login (`CONFIG_DASHIO_APP_SET_DASH_LOGIN`) for devices on certificates.
 | `CONFIG_DASHIO_CERT_KEEP_PASSWORD` | n | Development only: keep the password once the certificate works |
 | `CONFIG_DASHIO_CERT_RENEW_DAYS` | 365 | Renew this many days before expiry. 1830 makes a certificate due at once, to try it (the server answers 411 until the last year) |
 | `CONFIG_DASHIO_CERT_MAX_SIZE` | 768 | The longest certificate or CA, in bytes. The receive buffers grow to hold a certificate and a CA |
+| `CONFIG_DASHIO_CERT_KEY_EXPORTABLE` | y on a board with a modem (`lte_io`) | Make the key exportable, so a later firmware with LTE can log in with it. Builds with LTE always do |
+
+## Moving between WiFi and LTE firmware
+
+WiFi and Ethernet sign with the key inside PSA, but an LTE modem has to be given the key, so a build
+with LTE needs one that can be exported. A key's usage is fixed when it's made. So on a board with a
+modem (the devicetree's `lte_io`), even a build without LTE makes an exportable key, and a firmware
+update to a build with LTE logs in with the same certificate. Both connections use the same key and
+certificate: the server keeps one live certificate per device.
+
+A key made before 0.19.0 by a build without LTE can't be exported. An LTE build then logs `The key
+was made by a build that can't export it` and can't log in with the certificate. Give the device a
+Dash login from the app: it goes back to PASSWORD, makes a new key that can be exported, and gets a
+certificate for it. For a device in an installation that means a visit, as it has no password to
+fall back to.
 
 ## Events
 

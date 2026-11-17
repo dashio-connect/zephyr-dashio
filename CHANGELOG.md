@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Certificates (#34): on a board with an LTE modem (the devicetree's `lte_io`), the key is exportable even in a build without LTE (`CONFIG_DASHIO_CERT_KEY_EXPORTABLE`), so a firmware update from WiFi to LTE logs in with the same certificate. Before, a key made by a WiFi build couldn't be exported, and an LTE build couldn't use it. Such a key now gives a log line saying the device needs a Dash login from the app, instead of `Can't export the key: -0x3f00`.
 
 ## 0.18.0 (2026-11-17)
 

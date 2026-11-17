@@ -1167,6 +1167,20 @@ if DASHIO
 			erases its stored password, so a revoked certificate cuts it off:
 			with the password kept, it could log in with that instead.
 
+	config DASHIO_CERT_KEY_EXPORTABLE
+		bool "Make the certificate's key exportable"
+		default y if $(dt_nodelabel_enabled,lte_io)
+		help
+			The key can be exported, for a TLS stack that has to be given
+			it: an LTE modem's. WiFi/Ethernet on Zephyr main signs inside
+			PSA and never exports it. A key's usage can't change once it's
+			made, so on a board with a modem (the devicetree's lte_io) the
+			key is exportable even in a build without LTE: a later firmware
+			with LTE can then log in with the same certificate. Builds with
+			LTE, and Zephyr trees without TLS_CREDENTIAL_PRIVATE_KEY_PSA,
+			always make an exportable key. Only code on the device can
+			export it either way.
+
 	config DASHIO_INSTALLATION
 		bool "Installations: fill a role in a business's installation"
 		default y
