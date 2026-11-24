@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.21.0 (2026-11-24)
+
 - `dashio_init()` keeps the CPU busy for a tenth of the time it did (dashio-connect/dash#139): on an ESP32-S3 gateway with WiFi, LTE, TCP, BLE and certificates, 0.1 s instead of 1.2 s, and it returns after 1.7 s instead of 2.5 s. Threads of lower priority than the caller no longer starve at boot. With NVS, each `settings_load_one()` read every stored name again, and so did each `psa_ps_get()` of the WiFi and Dash credentials. Now:
   - the library turns on NVS's lookup cache (`CONFIG_NVS_LOOKUP_CACHE`, 512 bytes of RAM), which makes every settings read several times faster, Bluetooth's and protected storage's included;
   - the layouts' sizes and hashes, the device name and type, and the provisioning settings are picked up by settings handlers during the one `settings_load()`, instead of being read again one by one.
