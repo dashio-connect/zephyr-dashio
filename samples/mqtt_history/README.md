@@ -64,11 +64,11 @@ With `lte.conf`, the device reaches the Dash server through an LTE modem (SIMCom
 
 ```sh
 west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/samples/mqtt_history -- \
-  -DSB_CONFIG_BOOTLOADER_MCUBOOT=y -Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n -DEXTRA_CONF_FILE=lte.conf
+  -DSB_CONFIG_BOOTLOADER_MCUBOOT=y -DEXTRA_CONF_FILE=lte.conf
 west flash
 ```
 
-(MCUboot can't use that board's GPIO expander driver, hence `CONFIG_GPIO_PI4IOE5V6408=n` for it.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE` and sets `CONFIG_DASHIO_LAYOUT_DIR` to `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
+(The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE` and sets `CONFIG_DASHIO_LAYOUT_DIR` to `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
 
 With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_ESP_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
 
