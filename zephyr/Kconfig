@@ -1268,6 +1268,18 @@ if DASHIO
 			data is longer isn't stored. The default follows
 			CONFIG_DASHIO_DSM_MAX_LOG_LINES.
 
+	config DASHIO_DSM_SDU_PACKET_SIZE
+		int "Largest SDU UPDATE message (bytes)"
+		default 4096
+		range 1024 4096
+		help
+			Stored values go to the Dash server in UPDATE messages of up to
+			this size, each acknowledged before the next. Set it to what the
+			connection to the server can publish at once, e.g. 1500 for a
+			Quectel EG800 modem. Smaller means more round trips, nothing
+			else: each UPDATE lists only its own lines, tracks and logs. Two
+			buffers of this size are kept (in PSRAM where there is some).
+
 	config DASHIO_DSM_MAX_TIME_GRAPHS
 		int "Most time graphs with stored lines"
 		default 6

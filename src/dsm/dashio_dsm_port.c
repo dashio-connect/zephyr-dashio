@@ -35,9 +35,10 @@ BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >=
 
 static bool stores_controls; // A time graph line, log or map track has been added
 
-/* An SDU UPDATE packet is up to 4 KB, sent as one message */
-BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > 4096 + 256,
-	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet (4 KB)");
+/* An SDU UPDATE packet is sent as one message */
+BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > CONFIG_DASHIO_DSM_SDU_PACKET_SIZE + 256,
+	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet "
+	     "(CONFIG_DASHIO_DSM_SDU_PACKET_SIZE)");
 
 /* The storage manager's sender: replies go back on the connection the request came from */
 static void dsm_send(const char *message, const dashio_connection_t *dash_connection)

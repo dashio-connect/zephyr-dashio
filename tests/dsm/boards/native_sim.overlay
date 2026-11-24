@@ -1,0 +1,12 @@
+/* The storage manager's partition, in place of MCUboot's scratch */
+/delete-node/ &scratch_partition;
+
+&flash0 {
+	partitions {
+		dsm_data_partition: partition@de000 {
+			compatible = "zephyr,mapped-partition";
+			label = "dsm";
+			reg = <0x000de000 0x0001e000>;
+		};
+	};
+};

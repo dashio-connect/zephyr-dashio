@@ -15,7 +15,10 @@
 #define DASHIO_MAX_LINE_ID_SIZE    12
 #define DASHIO_MAX_LINE_TYPE_SIZE  12
 
-#define MAX_OUT_BUFFER_SIZE 4096
+/* An SDU UPDATE, '\n' included */
+#define SDU_PACKET_SIZE CONFIG_DASHIO_DSM_SDU_PACKET_SIZE
+/* What an UPDATE ends with after controlInfo's entries: `],"data":[`, `]}`, a tab, the hash, '\n' */
+#define SDU_TRAILER_LEN (10 + 2 + 1 + 16 + 1)
 
 #define MAX_NVS_INIT_ATTEMPTS 3
 #define NVS_INIT_TIMEOUT_MS   10000
@@ -56,6 +59,16 @@ K_SEM_DEFINE(dsm_sdu_sem_nack, 0, 1);
 static char DASHIO_PSRAM_BSS sdu_request_json[DASHIO_MAX_JSON_DECODE_LEN];
 static atomic_t sdu_request_pending = ATOMIC_INIT(0);
 
+/*
+ * A line's, track's or log's place in the UPDATE being built. Each UPDATE's controlInfo lists only
+ * the controls with data in it (or that it deletes), in the order their first data goes in.
+ */
+struct sdu_info_slot {
+	int16_t idx;    /* Its index in this UPDATE's controlInfo; -1 while it isn't in it */
+	bool send_info; /* The server asked for its full info, and hasn't acknowledged it */
+	bool full_sent; /* Its full info is in this UPDATE */
+};
+
 typedef struct {
 	char control_id[DASHIO_MAX_CONTROL_ID_SIZE];
 	char line_id[DASHIO_MAX_LINE_ID_SIZE];
@@ -63,9 +76,8 @@ typedef struct {
 	char type[DASHIO_MAX_LINE_TYPE_SIZE];
 	char color[DASHIO_MAX_LINE_COLOR_SIZE];
 	char axis;
-	uint64_t data_id;         /* pre-computed at dsm_add_timegraph_line() */
-	uint8_t control_info_idx; /* index into controlInfo array in TX packet */
-	bool send_info;           /* set per-session from request */
+	uint64_t data_id; /* pre-computed at dsm_add_timegraph_line() */
+	struct sdu_info_slot info;
 } dsm_tgrph_line_t;
 
 typedef struct {
@@ -74,15 +86,14 @@ typedef struct {
 	char name[DASHIO_MAX_LINE_NAME_SIZE];
 	char color[DASHIO_MAX_LINE_COLOR_SIZE];
 	uint64_t data_id; /* pre-computed at dsm_add_map_track() */
-	uint8_t control_info_idx;
-	bool send_info; /* set per-session from request */
+	struct sdu_info_slot info;
 	bool replace;   /* The server keeps only the latest point: "action":"replace" */
 } dsm_map_track_t;
 
 typedef struct {
 	char control_id[DASHIO_MAX_CONTROL_ID_SIZE];
 	uint64_t data_id; /* pre-computed at dsm_add_log_id() */
-	uint8_t control_info_idx;
+	struct sdu_info_slot info;
 } dsm_log_t;
 
 /* Registry held in RAM */
@@ -96,10 +107,6 @@ typedef struct {
 
 	dsm_log_t logs[DASHIO_MAX_LOG_CONTROLS];
 	uint8_t log_count;
-
-	/* Pre-built controlInfo fragment, rebuilt on each dsm_add_* call */
-	char control_info_json[MAX_OUT_BUFFER_SIZE];
-	size_t control_info_json_len;
 } dsm_registry_t;
 
 typedef enum {
@@ -138,7 +145,12 @@ static struct dsm_storage dsm_store;
 
 static const uint16_t DSM_ENTRY_BASE_ID = NVS_ID_METADATA + 1;
 
-static char DASHIO_PSRAM_BSS tx_buf[MAX_OUT_BUFFER_SIZE];
+/* The UPDATE being sent: header and controlInfo while it's built, the data copied in at the end */
+static char DASHIO_PSRAM_BSS tx_buf[SDU_PACKET_SIZE + 1];
+/* The UPDATE's data items while it's built */
+static char DASHIO_PSRAM_BSS sdu_data_buf[SDU_PACKET_SIZE];
+/* One controlInfo entry, after a byte for its comma: the full info of a line with the longest name */
+static char DASHIO_PSRAM_BSS sdu_info_buf[1 + DASHIO_MAX_LINE_NAME_SIZE + DASHIO_MAX_LINE_COLOR_SIZE + 3 * DASHIO_MAX_CONTROL_ID_SIZE + 128];
 
 //#define MAX_NVS_ID 200  // Test value
 #define MAX_NVS_ID 0x7FFF // About 2M Bytes = ~1000hrs or 42 days before rollover
@@ -224,133 +236,6 @@ static int find_or_add_tgrph_control(const char *control_id)
 		return -ENOMEM;
 	}
 	return dsm_registry.tgrph_count++;
-}
-
-static void rebuild_control_info_json(void)
-{
-	char *buf = dsm_registry.control_info_json;
-	size_t remaining = sizeof(dsm_registry.control_info_json);
-	int len;
-	uint8_t idx = 0; /* running controlInfo index */
-
-#define APPEND(...)                                                                                                                                                                                    \
-	do {                                                                                                                                                                                           \
-		len = snprintf(buf, remaining, __VA_ARGS__);                                                                                                                                          \
-		if (len < 0 || (size_t)len >= remaining) {                                                                                                                                            \
-			LOG_ERR("rebuild_control_info_json: buffer full — controlInfo truncated");                                                                                                   \
-			return;                                                                                                                                                                        \
-		}                                                                                                                                                                                      \
-		buf += len;                                                                                                                                                                            \
-		remaining -= len;                                                                                                                                                                      \
-	} while (0)
-
-	APPEND("[");
-	bool first = true;
-
-	/* tgrph lines */
-	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
-		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
-			dsm_tgrph_line_t *l = &dsm_registry.tgrph_lines[i][j];
-			dsm_registry.tgrph_lines[i][j].control_info_idx = idx++;
-			APPEND("%s{\"type\":\"TGRPH\",\"id\":\"%s\","
-			       "\"lineID\":\"%s\",\"name\":\"%s\","
-			       "\"lineType\":\"%s\","
-			       "\"color\":\"%s\",\"axis\":\"%c\"}",
-			       first ? "" : ",", l->control_id, l->line_id, l->name, l->type, l->color, l->axis);
-			first = false;
-		}
-	}
-
-	/* map tracks */
-	for (int i = 0; i < dsm_registry.map_count; i++) {
-		dsm_map_track_t *t = &dsm_registry.map_tracks[i];
-		dsm_registry.map_tracks[i].control_info_idx = idx++;
-		APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
-		       "\"trackID\":\"%s\",\"name\":\"%s\","
-		       "\"color\":\"%s\"%s}",
-		       first ? "" : ",", t->control_id, t->track_id, t->name, t->color,
-		       t->replace ? ",\"action\":\"replace\"" : "");
-		first = false;
-	}
-
-	/* logs */
-	for (int i = 0; i < dsm_registry.log_count; i++) {
-		dsm_registry.logs[i].control_info_idx = idx++;
-		APPEND("%s{\"type\":\"LOG\",\"id\":\"%s\"}", first ? "" : ",", dsm_registry.logs[i].control_id);
-		first = false;
-	}
-
-	APPEND("]");
-
-#undef APPEND
-
-	dsm_registry.control_info_json_len = sizeof(dsm_registry.control_info_json) - remaining;
-}
-
-static void build_session_control_info_json(void)
-{
-	char *p = dsm_registry.control_info_json;
-	size_t remaining = sizeof(dsm_registry.control_info_json);
-	int len;
-
-#define APPEND(...)                                                                                                                                                                                    \
-	do {                                                                                                                                                                                           \
-		len = snprintf(p, remaining, __VA_ARGS__);                                                                                                                                             \
-		if (len < 0 || (size_t)len >= remaining) {                                                                                                                                             \
-			return;                                                                                                                                                                        \
-		}                                                                                                                                                                                      \
-		p += len;                                                                                                                                                                              \
-		remaining -= len;                                                                                                                                                                      \
-	} while (0)
-
-	APPEND("[");
-	bool first = true;
-
-	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
-		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
-			dsm_tgrph_line_t *l = &dsm_registry.tgrph_lines[i][j];
-			if (l->send_info) {
-				APPEND("%s{\"type\":\"TGRPH\",\"id\":\"%s\","
-				       "\"lineID\":\"%s\",\"name\":\"%s\","
-				       "\"lineType\":\"%s\","
-				       "\"color\":\"%s\",\"axis\":\"%c\"}",
-				       first ? "" : ",", l->control_id, l->line_id, l->name, l->type, l->color, l->axis);
-			} else {
-				APPEND("%s{\"type\":\"TGRPH\",\"id\":\"%s\","
-				       "\"lineID\":\"%s\"}",
-				       first ? "" : ",", l->control_id, l->line_id);
-			}
-			first = false;
-		}
-	}
-
-	for (int i = 0; i < dsm_registry.map_count; i++) {
-		dsm_map_track_t *t = &dsm_registry.map_tracks[i];
-		if (t->send_info) {
-			APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
-			       "\"trackID\":\"%s\",\"name\":\"%s\","
-			       "\"color\":\"%s\"%s}",
-			       first ? "" : ",", t->control_id, t->track_id, t->name, t->color,
-			       t->replace ? ",\"action\":\"replace\"" : "");
-		} else {
-			APPEND("%s{\"type\":\"MAP\",\"id\":\"%s\","
-			       "\"trackID\":\"%s\"%s}",
-			       first ? "" : ",", t->control_id, t->track_id,
-			       t->replace ? ",\"action\":\"replace\"" : "");
-		}
-		first = false;
-	}
-
-	for (int i = 0; i < dsm_registry.log_count; i++) {
-		APPEND("%s{\"type\":\"LOG\",\"id\":\"%s\"}", first ? "" : ",", dsm_registry.logs[i].control_id);
-		first = false;
-	}
-
-	APPEND("]");
-
-#undef APPEND
-
-	dsm_registry.control_info_json_len = sizeof(dsm_registry.control_info_json) - remaining;
 }
 
 dashio_ddm_error_code_t ddm_data_sdu_request_handler(const char *json_str, dashio_connection_t *dash_connection)
@@ -486,8 +371,7 @@ int dsm_build_timestamp_request(char *buf, size_t buf_len)
 /**
  * @brief Register a timegraph line at boot
  *
- * Adds a timegraph line to the registry and rebuilds the controlInfo
- * JSON fragment. Must be called before any upload session starts.
+ * Adds a timegraph line to the registry. Must be called before any upload session starts.
  * Multiple lines can be registered under the same control_id.
  *
  * @param control_id  Timegraph control ID
@@ -519,7 +403,6 @@ int dsm_add_timegraph_line(const char *device_id, const char *control_id, const 
 		return -ENOMEM;
 	}
 	dsm_tgrph_line_t *line = &dsm_registry.tgrph_lines[i][j];
-	line->send_info = true;
 	strncpy(line->control_id, control_id, sizeof(line->control_id) - 1);
 	strncpy(line->line_id, line_id, sizeof(line->line_id) - 1);
 	strncpy(line->name, name, sizeof(line->name) - 1);
@@ -531,7 +414,6 @@ int dsm_add_timegraph_line(const char *device_id, const char *control_id, const 
 	line->axis = axis;
 	dsm_registry.tgrph_line_counts[i]++;
 
-	rebuild_control_info_json();
 	LOG_INF("Added tgrph line: %s/%s", control_id, line_id);
 	return 0;
 }
@@ -539,8 +421,7 @@ int dsm_add_timegraph_line(const char *device_id, const char *control_id, const 
 /**
  * @brief Register a map track at boot
  *
- * Adds a map track to the registry and rebuilds the controlInfo
- * JSON fragment. Must be called before any upload session starts.
+ * Adds a map track to the registry. Must be called before any upload session starts.
  *
  * @param control_id  Map control ID
  * @param track_id    Track ID within the control
@@ -565,7 +446,6 @@ int dsm_add_map_track(const char *device_id, const char *control_id, const char 
 	}
 
 	dsm_map_track_t *track = &dsm_registry.map_tracks[dsm_registry.map_count];
-	track->send_info = true;
 	strncpy(track->control_id, control_id, sizeof(track->control_id) - 1);
 	strncpy(track->track_id, track_id, sizeof(track->track_id) - 1);
 	strncpy(track->name, name, sizeof(track->name) - 1);
@@ -576,7 +456,6 @@ int dsm_add_map_track(const char *device_id, const char *control_id, const char 
 
 	dsm_registry.map_count++;
 
-	rebuild_control_info_json();
 	LOG_INF("Added map track: %s/%s", control_id, track_id);
 	return 0;
 }
@@ -584,8 +463,7 @@ int dsm_add_map_track(const char *device_id, const char *control_id, const char 
 /**
  * @brief Register a log control at boot
  *
- * Adds a log control ID to the registry and rebuilds the controlInfo
- * JSON fragment. Must be called before any upload session starts.
+ * Adds a log control ID to the registry. Must be called before any upload session starts.
  *
  * @param control_id  Log control ID
  *
@@ -611,7 +489,6 @@ int dsm_add_log_id(const char *device_id, const char *control_id)
 
 	dsm_registry.log_count++;
 
-	rebuild_control_info_json();
 	LOG_INF("Added log control: %s", control_id);
 	return 0;
 }
@@ -1930,8 +1807,180 @@ static int sdu_delete_info(uint64_t data_id, char *buf, size_t buf_len)
 	return 0;
 }
 
+/* A stored entry's line, track or log in the registry */
+struct sdu_control {
+	struct sdu_info_slot *slot;
+	const dsm_tgrph_line_t *line;
+	const dsm_map_track_t *track;
+	const dsm_log_t *log;
+};
+
+/*
+ * The registered line, track or log an entry belongs to, if the server hasn't got the entry
+ * (it's newer than the server's newest value for it). False to skip the entry.
+ */
+static bool sdu_entry_control(const struct dsm_entry *entry, struct sdu_control *ctrl)
+{
+	*ctrl = (struct sdu_control){0};
+
+	switch (entry->control_type) {
+	case DASHIO_DSM_TGRPH:
+		for (int i = 0; i < dsm_registry.tgrph_count; i++) {
+			for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
+				dsm_tgrph_line_t *l = &dsm_registry.tgrph_lines[i][j];
+
+				if (entry->data_id != l->data_id) {
+					continue;
+				}
+				for (size_t k = 0; k < sdu_session.request.tgrphList_len; k++) {
+					struct dashio_ddm_sdu_tgrph_rx *t = &sdu_session.request.tgrphList[k];
+
+					if (strcmp(t->controlID, l->control_id) != 0) {
+						continue;
+					}
+					for (size_t m = 0; m < t->lineList_len; m++) {
+						if (strcmp(t->lineList[m].id, l->line_id) == 0 &&
+						    entry->timestamp <= t->lineList[m].ts) {
+							return false;
+						}
+					}
+				}
+				ctrl->slot = &l->info;
+				ctrl->line = l;
+				return true;
+			}
+		}
+		return false;
+
+	case DASHIO_DSM_MAP:
+		for (int i = 0; i < dsm_registry.map_count; i++) {
+			dsm_map_track_t *t = &dsm_registry.map_tracks[i];
+
+			if (entry->data_id != t->data_id) {
+				continue;
+			}
+			for (size_t k = 0; k < sdu_session.request.mapList_len; k++) {
+				struct dashio_ddm_sdu_map_rx *m = &sdu_session.request.mapList[k];
+
+				if (strcmp(m->controlID, t->control_id) != 0) {
+					continue;
+				}
+				for (size_t n = 0; n < m->trackList_len; n++) {
+					if (strcmp(m->trackList[n].id, t->track_id) == 0 &&
+					    entry->timestamp <= m->trackList[n].ts) {
+						return false;
+					}
+				}
+			}
+			ctrl->slot = &t->info;
+			ctrl->track = t;
+			return true;
+		}
+		return false;
+
+	case DASHIO_DSM_LOG:
+		for (int i = 0; i < dsm_registry.log_count; i++) {
+			dsm_log_t *log = &dsm_registry.logs[i];
+
+			if (entry->data_id != log->data_id) {
+				continue;
+			}
+			for (size_t k = 0; k < sdu_session.request.logList_len; k++) {
+				if (strcmp(sdu_session.request.logList[k].controlID, log->control_id) == 0 &&
+				    entry->timestamp <= sdu_session.request.logList[k].ts) {
+					return false;
+				}
+			}
+			ctrl->slot = &log->info;
+			ctrl->log = log;
+			return true;
+		}
+		return false;
+
+	default:
+		return false;
+	}
+}
+
+/* A control's controlInfo entry: the full info if the server asked for it, else just its IDs */
+static int sdu_control_info(const struct sdu_control *ctrl, char *buf, size_t buf_len)
+{
+	bool full = ctrl->slot->send_info;
+
+	if (ctrl->line != NULL) {
+		const dsm_tgrph_line_t *l = ctrl->line;
+
+		if (full) {
+			return snprintf(buf, buf_len,
+					"{\"type\":\"TGRPH\",\"id\":\"%s\",\"lineID\":\"%s\",\"name\":\"%s\","
+					"\"lineType\":\"%s\",\"color\":\"%s\",\"axis\":\"%c\"}",
+					l->control_id, l->line_id, l->name, l->type, l->color, l->axis);
+		}
+		return snprintf(buf, buf_len, "{\"type\":\"TGRPH\",\"id\":\"%s\",\"lineID\":\"%s\"}",
+				l->control_id, l->line_id);
+	}
+	if (ctrl->track != NULL) {
+		const dsm_map_track_t *t = ctrl->track;
+		const char *action = t->replace ? ",\"action\":\"replace\"" : "";
+
+		if (full) {
+			return snprintf(buf, buf_len,
+					"{\"type\":\"MAP\",\"id\":\"%s\",\"trackID\":\"%s\",\"name\":\"%s\","
+					"\"color\":\"%s\"%s}",
+					t->control_id, t->track_id, t->name, t->color, action);
+		}
+		return snprintf(buf, buf_len, "{\"type\":\"MAP\",\"id\":\"%s\",\"trackID\":\"%s\"%s}",
+				t->control_id, t->track_id, action);
+	}
+	return snprintf(buf, buf_len, "{\"type\":\"LOG\",\"id\":\"%s\"}", ctrl->log->control_id);
+}
+
+/* Every registered line, track and log out of the UPDATE being built */
+static void sdu_info_slots_reset(void)
+{
+	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
+		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
+			dsm_registry.tgrph_lines[i][j].info.idx = -1;
+			dsm_registry.tgrph_lines[i][j].info.full_sent = false;
+		}
+	}
+	for (int i = 0; i < dsm_registry.map_count; i++) {
+		dsm_registry.map_tracks[i].info.idx = -1;
+		dsm_registry.map_tracks[i].info.full_sent = false;
+	}
+	for (int i = 0; i < dsm_registry.log_count; i++) {
+		dsm_registry.logs[i].info.idx = -1;
+		dsm_registry.logs[i].info.full_sent = false;
+	}
+}
+
+/* The server has the full info that went in the acknowledged UPDATE */
+static void sdu_info_acked(void)
+{
+	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
+		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
+			struct sdu_info_slot *slot = &dsm_registry.tgrph_lines[i][j].info;
+
+			slot->send_info = slot->send_info && !slot->full_sent;
+		}
+	}
+	for (int i = 0; i < dsm_registry.map_count; i++) {
+		struct sdu_info_slot *slot = &dsm_registry.map_tracks[i].info;
+
+		slot->send_info = slot->send_info && !slot->full_sent;
+	}
+}
+
 /*
  * The next UPDATE: controlInfo, then the stored entries the server hasn't got, from scan_index.
+ *
+ * controlInfo lists only the lines, tracks and logs this UPDATE has data for or deletes (the
+ * Data Updater spec's rule), so it never takes more of the packet than its own data needs. A
+ * control's entry goes in with its first data item: the header and controlInfo are built in
+ * tx_buf, the data items in sdu_data_buf, and the data is copied after controlInfo at the end.
+ * An item goes in only if the whole packet still fits CONFIG_DASHIO_DSM_SDU_PACKET_SIZE, with
+ * its control's entry if it's the control's first; otherwise it waits for the next UPDATE.
+ *
  * A delete marker leads an UPDATE, as an extra controlInfo entry with no data, so the server
  * (which applies deletes before storing data) clears the line, track or log before the values
  * stored after it. A marker after values ends the UPDATE before it.
@@ -1939,74 +1988,22 @@ static int sdu_delete_info(uint64_t data_id, char *buf, size_t buf_len)
 static void dsm_sdu_send_next_packet(void)
 {
 	char *p = tx_buf;
-	size_t remaining = MAX_OUT_BUFFER_SIZE;
+	char *json_start;
+	size_t data_len = 0;
+	int n_info = 0; /* controlInfo entries, deletes included */
+	int n_data = 0;
 	int len;
-	bool first_entry = true;
-	bool has_deletes = false;
-	char *json_start = NULL; /* The hash covers the JSON from here */
-#define APPEND(...)                                                                                                                                                                                    \
-	do {                                                                                                                                                                                           \
-		len = snprintf(p, remaining, __VA_ARGS__);                                                                                                                                             \
-		if (len < 0 || (size_t)len >= remaining) {                                                                                                                                             \
-			LOG_ERR("dsm_sdu_send_next_packet: buffer full");                                                                                                                              \
-			goto send_packet;                                                                                                                                                              \
-		}                                                                                                                                                                                      \
-		p += len;                                                                                                                                                                              \
-		remaining -= len;                                                                                                                                                                      \
-	} while (0)
 
-	/* Build packet header */
-	APPEND("\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
+	sdu_info_slots_reset();
 
+	p += snprintf(p, SDU_PACKET_SIZE, "\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
 	json_start = p;
-
-rebuild:
-	has_deletes = false;
-
-	/* JSON start with controlInfo, less its closing ']': delete entries may follow */
-	APPEND("{\"controlInfo\":");
-	len = snprintf(p, remaining, "%.*s", (int)dsm_registry.control_info_json_len - 1, dsm_registry.control_info_json);
-	if (len < 0 || (size_t)len >= remaining) {
-		LOG_ERR("controlInfo too large for buffer");
-		sdu_session.state = SDU_SESSION_IDLE;
-		sdu_session_ended(-EMSGSIZE);
-		return;
-	}
-	p += len;
-	remaining -= len;
-
-	/* Delete markers at the start: an entry each */
-	while (sdu_session.scan_index != dsm_store.meta.head_index) {
-		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
-
-		if (entry == NULL || entry->control_type != DASHIO_DSM_DELETE) {
-			break;
-		}
-		char info[2 * DASHIO_MAX_CONTROL_ID_SIZE + 96];
-		int info_len = sdu_delete_info(entry->data_id, info, sizeof(info));
-
-		if (info_len > 0) {
-			if ((size_t)info_len + 64 >= remaining) {
-				break; /* The next UPDATE has it */
-			}
-			APPEND("%s%s", dsm_registry.control_info_json_len > 2 ? "," : "", info);
-			LOG_INF("SDU delete: %s", info);
-			has_deletes = true;
-		} else {
-			LOG_WRN("Delete for an unregistered line, track or log — skipping");
-		}
-		sdu_session.packet_end_ts = entry->timestamp;
-		sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
-	}
-	APPEND("],\"data\":[");
-
-	LOG_INF("After header+controlInfo: used=%u remaining=%u", (uint32_t)(p - tx_buf), remaining);
+	p += snprintf(p, SDU_PACKET_SIZE - (size_t)(p - tx_buf), "{\"controlInfo\":[");
 
 	/* Walk NVS from scan_index to head_index */
 	while (sdu_session.scan_index != dsm_store.meta.head_index) {
-
-		memset(sdu_entry_buf, 0, sizeof(sdu_entry_buf));
-
+		/* The packet's room for what's added next, with the closing text and the hash */
+		size_t room = SDU_PACKET_SIZE - SDU_TRAILER_LEN - (size_t)(p - tx_buf) - data_len;
 		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
 
 		if (entry == NULL) {
@@ -2015,84 +2012,35 @@ rebuild:
 		}
 
 		if (entry->control_type == DASHIO_DSM_DELETE) {
-			if (first_entry && !has_deletes) {
-				/* Only skipped entries so far: start again, with the delete leading */
-				p = json_start;
-				remaining = MAX_OUT_BUFFER_SIZE - (size_t)(json_start - tx_buf);
-				goto rebuild;
+			if (n_data > 0) {
+				break; /* It leads the next UPDATE */
 			}
-			goto send_packet; /* It leads the next UPDATE */
+			len = sdu_delete_info(entry->data_id, sdu_info_buf + 1, sizeof(sdu_info_buf) - 1);
+			if (len > 0) {
+				char *info = sdu_info_buf + 1;
+
+				if (n_info > 0) {
+					*--info = ',';
+					len++;
+				}
+				if ((size_t)len > room) {
+					break; /* The next UPDATE has it */
+				}
+				memcpy(p, info, len);
+				p += len;
+				n_info++;
+				LOG_INF("SDU delete: %.*s", len, info);
+			} else {
+				LOG_WRN("Delete for an unregistered line, track or log — skipping");
+			}
+			sdu_session.packet_end_ts = entry->timestamp;
+			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
+			continue;
 		}
 
-		/* Skip entries older than or equal to the per-control timestamp */
-		bool skip = false;
-		int ctrl_info_idx = -1;
+		struct sdu_control ctrl;
 
-		switch (entry->control_type) {
-		case DASHIO_DSM_TGRPH:
-			for (int i = 0; i < dsm_registry.tgrph_count && !skip; i++) {
-				for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
-					if (entry->data_id == dsm_registry.tgrph_lines[i][j].data_id) {
-						for (size_t k = 0; k < sdu_session.request.tgrphList_len; k++) {
-							if (strcmp(sdu_session.request.tgrphList[k].controlID, dsm_registry.tgrph_lines[i][j].control_id) == 0) {
-								for (size_t l = 0; l < sdu_session.request.tgrphList[k].lineList_len; l++) {
-									if (strcmp(sdu_session.request.tgrphList[k].lineList[l].id, dsm_registry.tgrph_lines[i][j].line_id) == 0) {
-										if (entry->timestamp <= sdu_session.request.tgrphList[k].lineList[l].ts) {
-											skip = true;
-										}
-										break;
-									}
-								}
-							}
-						}
-						ctrl_info_idx = dsm_registry.tgrph_lines[i][j].control_info_idx;
-						break;
-					}
-				}
-			}
-			break;
-
-		case DASHIO_DSM_MAP:
-			for (int i = 0; i < dsm_registry.map_count; i++) {
-				if (entry->data_id == dsm_registry.map_tracks[i].data_id) {
-					for (size_t k = 0; k < sdu_session.request.mapList_len; k++) {
-						if (strcmp(sdu_session.request.mapList[k].controlID, dsm_registry.map_tracks[i].control_id) == 0) {
-							for (size_t l = 0; l < sdu_session.request.mapList[k].trackList_len; l++) {
-								if (strcmp(sdu_session.request.mapList[k].trackList[l].id, dsm_registry.map_tracks[i].track_id) == 0 &&
-								    entry->timestamp <= sdu_session.request.mapList[k].trackList[l].ts) {
-									skip = true;
-								}
-							}
-						}
-					}
-					ctrl_info_idx = dsm_registry.map_tracks[i].control_info_idx;
-					break;
-				}
-			}
-			break;
-
-		case DASHIO_DSM_LOG:
-			for (int i = 0; i < dsm_registry.log_count; i++) {
-				if (entry->data_id == dsm_registry.logs[i].data_id) {
-					for (size_t k = 0; k < sdu_session.request.logList_len; k++) {
-						if (strcmp(sdu_session.request.logList[k].controlID, dsm_registry.logs[i].control_id) == 0) {
-							if (entry->timestamp <= sdu_session.request.logList[k].ts) {
-								skip = true;
-							}
-						}
-					}
-					ctrl_info_idx = dsm_registry.logs[i].control_info_idx;
-					break;
-				}
-			}
-			break;
-
-		default:
-			skip = true;
-			break;
-		}
-
-		if (skip || ctrl_info_idx < 0) {
+		if (!sdu_entry_control(entry, &ctrl)) {
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
 		}
@@ -2100,74 +2048,88 @@ rebuild:
 		/* Format entry data to string */
 		bool format_ok = false;
 
+		memset(sdu_entry_buf, 0, sizeof(sdu_entry_buf));
 		switch (entry->control_type) {
-		case DASHIO_DSM_TGRPH: {
+		case DASHIO_DSM_TGRPH:
 			if (cbor_decode_TimegraphData(entry->cbor_data, entry->cbor_data_len, &sdu_decode.tgd, NULL) != ZCBOR_SUCCESS) {
 				LOG_ERR("Error decoding TimegraphData CBOR at index %u", sdu_session.scan_index);
 				break;
 			}
 			format_ok = timegraph_data_to_string(&sdu_decode.tgd, sdu_entry_buf, sizeof(sdu_entry_buf));
 			break;
-		}
-		case DASHIO_DSM_MAP: {
+		case DASHIO_DSM_MAP:
 			if (cbor_decode_MapData(entry->cbor_data, entry->cbor_data_len, &sdu_decode.md, NULL) != ZCBOR_SUCCESS) {
 				LOG_ERR("Error decoding MapData CBOR at index %u", sdu_session.scan_index);
 				break;
 			}
 			format_ok = dash_format_mapData(&sdu_decode.md, sdu_entry_buf, sizeof(sdu_entry_buf));
 			break;
-		}
-		case DASHIO_DSM_LOG: {
+		case DASHIO_DSM_LOG:
 			if (cbor_decode_LogData(entry->cbor_data, entry->cbor_data_len, &sdu_decode.ld, NULL) != ZCBOR_SUCCESS) {
 				LOG_ERR("Error decoding LogData CBOR at index %u", sdu_session.scan_index);
 				break;
 			}
 			format_ok = dash_format_logData(&sdu_decode.ld, sdu_entry_buf, sizeof(sdu_entry_buf));
 			break;
-		}
 		default:
 			break;
 		}
 
-		if (!format_ok || strlen(sdu_entry_buf) == 0) {
+		if (!format_ok || sdu_entry_buf[0] == '\0') {
 			LOG_WRN("Failed to format entry at index %u type=%d — skipping", sdu_session.scan_index, entry->control_type);
 			sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 			continue;
 		}
 
-		/* Check if entry fits in remaining buffer space */
-		size_t entry_json_len = strlen(sdu_entry_buf) + 64;
-		if (entry_json_len >= remaining) {
-			goto send_packet;
+		/* The control's controlInfo entry, the first time it has data in this UPDATE */
+		int info_len = 0;
+		int idx = ctrl.slot->idx;
+
+		if (idx < 0) {
+			idx = n_info;
+			info_len = sdu_control_info(&ctrl, sdu_info_buf + 1, sizeof(sdu_info_buf) - 1);
+			if (info_len <= 0 || (size_t)info_len >= sizeof(sdu_info_buf) - 1) {
+				LOG_ERR("controlInfo entry too long at index %u — skipping", sdu_session.scan_index);
+				sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
+				continue;
+			}
+			if (n_info > 0) {
+				info_len++; /* Its comma */
+			}
+		}
+		if ((size_t)info_len >= room) {
+			break;
 		}
 
-		/* Append entry to data array */
+		/* The data item, straight into sdu_data_buf if it fits what's left */
+		size_t item_room = room - info_len;
 		char ts_buf[21]; /* max 20 digits + null terminator */
 		char *ts_str = u64toa((uint64_t)entry->timestamp, ts_buf);
-
 		/* LOG and MAP data are already JSON objects — no quotes */
-		if (entry->control_type == DASHIO_DSM_LOG || entry->control_type == DASHIO_DSM_MAP) {
-			APPEND("%s{\"idx\":%d,\"ts\":%s,\"data\":%s}", first_entry ? "" : ",", ctrl_info_idx, ts_str, sdu_entry_buf);
-		} else {
-			APPEND("%s{\"idx\":%d,\"ts\":%s,\"data\":\"%s\"}", first_entry ? "" : ",", ctrl_info_idx, ts_str, sdu_entry_buf);
+		const char *quote = (entry->control_type == DASHIO_DSM_TGRPH) ? "\"" : "";
+
+		len = snprintf(sdu_data_buf + data_len, item_room + 1, "%s{\"idx\":%d,\"ts\":%s,\"data\":%s%s%s}",
+			       n_data > 0 ? "," : "", idx, ts_str, quote, sdu_entry_buf, quote);
+		if (len < 0 || (size_t)len > item_room) {
+			break; /* The next UPDATE has it */
+		}
+		data_len += len;
+		n_data++;
+
+		if (info_len > 0) {
+			sdu_info_buf[0] = ',';
+			memcpy(p, n_info > 0 ? sdu_info_buf : sdu_info_buf + 1, info_len);
+			p += info_len;
+			ctrl.slot->idx = idx;
+			ctrl.slot->full_sent = ctrl.slot->send_info;
+			n_info++;
 		}
 
-		first_entry = false;
 		sdu_session.packet_end_ts = entry->timestamp;
 		sdu_session.scan_index = (sdu_session.scan_index + 1) % MAX_ENTRIES;
 	}
 
-send_packet:
-	/* Close JSON — write directly, truncate if necessary */
-	if (remaining >= 3) {
-		len = snprintf(p, remaining, "]}");
-		if (len > 0 && (size_t)len < remaining) {
-			p += len;
-			remaining -= len;
-		}
-	}
-
-	if (first_entry && !has_deletes) {
+	if (n_data == 0 && n_info == 0) {
 		sdu_session.state = SDU_SESSION_IDLE;
 		if (sdu_session.scan_index != dsm_store.meta.head_index) {
 			LOG_ERR("SDU entry too large for an UPDATE at index %u", sdu_session.scan_index);
@@ -2185,15 +2147,21 @@ send_packet:
 		return;
 	}
 
+	/* controlInfo's end, the data, the JSON's end: SDU_TRAILER_LEN kept room for them */
+	p += snprintf(p, SDU_TRAILER_LEN, "],\"data\":[");
+	memcpy(p, sdu_data_buf, data_len);
+	p += data_len;
+	*p++ = ']';
+	*p++ = '}';
+
 	/* Compute hash over JSON portion only */
 	sdu_session.tx_hash = fnv1a_hash(json_start, p - json_start);
 
 	/* Append tab, hex hash and newline */
-	char hash_str[17];
-	hash_to_str(sdu_session.tx_hash, hash_str, sizeof(hash_str));
-	APPEND("\t%s\n", hash_str);
-
-	/* Explicit null terminator */
+	*p++ = '\t';
+	hash_to_str(sdu_session.tx_hash, p, 17);
+	p += 16;
+	*p++ = '\n';
 	*p = '\0';
 	sdu_session.tx_len = p - tx_buf;
 
@@ -2201,12 +2169,11 @@ send_packet:
 	sdu_session.packet_start_index = sdu_session.scan_index;
 	sdu_session.packet_start_ts = sdu_session.scan_timestamp;
 
-	LOG_INF("Sending packet: %u bytes, hash=%08x%08x", sdu_session.tx_len, (uint32_t)(sdu_session.tx_hash >> 32), (uint32_t)(sdu_session.tx_hash & 0xFFFFFFFF));
+	LOG_INF("Sending packet: %u bytes, %d controls, %d items, hash=%08x%08x", sdu_session.tx_len, n_info, n_data,
+		(uint32_t)(sdu_session.tx_hash >> 32), (uint32_t)(sdu_session.tx_hash & 0xFFFFFFFF));
 
 	dash_dsm_send_cb(tx_buf, &sdu_session.connection);
 	k_timer_start(&sdu_ack_timer, K_SECONDS(10), K_NO_WAIT);
-
-#undef APPEND
 }
 
 static void dsm_sdu_send_current_packet(void)
@@ -2263,17 +2230,16 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 			sdu_session.request.logList[i].sendAll);
 	}
 
-	/* Reset all send_info flags */
+	/* The full info goes for the lines and tracks the server asks it for, once each */
 	for (int i = 0; i < dsm_registry.tgrph_count; i++) {
 		for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
-			dsm_registry.tgrph_lines[i][j].send_info = false;
+			dsm_registry.tgrph_lines[i][j].info.send_info = false;
 		}
 	}
 	for (int i = 0; i < dsm_registry.map_count; i++) {
-		dsm_registry.map_tracks[i].send_info = false;
+		dsm_registry.map_tracks[i].info.send_info = false;
 	}
 
-	/* Set send_info flags from request */
 	for (size_t i = 0; i < sdu_session.request.tgrphList_len; i++) {
 		for (size_t j = 0; j < sdu_session.request.tgrphList[i].lineList_len; j++) {
 			if (sdu_session.request.tgrphList[i].lineList[j].sendInfo) {
@@ -2281,7 +2247,7 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 					for (int rj = 0; rj < dsm_registry.tgrph_line_counts[ri]; rj++) {
 						if (strcmp(dsm_registry.tgrph_lines[ri][rj].control_id, sdu_session.request.tgrphList[i].controlID) == 0 &&
 						    strcmp(dsm_registry.tgrph_lines[ri][rj].line_id, sdu_session.request.tgrphList[i].lineList[j].id) == 0) {
-							dsm_registry.tgrph_lines[ri][rj].send_info = true;
+							dsm_registry.tgrph_lines[ri][rj].info.send_info = true;
 						}
 					}
 				}
@@ -2295,15 +2261,12 @@ void dsm_sdu_session_start(dashio_connection_t *connection)
 				for (int ri = 0; ri < dsm_registry.map_count; ri++) {
 					if (strcmp(dsm_registry.map_tracks[ri].control_id, sdu_session.request.mapList[i].controlID) == 0 &&
 					    strcmp(dsm_registry.map_tracks[ri].track_id, sdu_session.request.mapList[i].trackList[j].id) == 0) {
-						dsm_registry.map_tracks[ri].send_info = true;
+						dsm_registry.map_tracks[ri].info.send_info = true;
 					}
 				}
 			}
 		}
 	}
-
-	/* Build controlInfo JSON for first packet — full where sendInfo set */
-	build_session_control_info_json();
 
 	/* Find oldest timestamp across all controls — scan start point */
 	int64_t scan_from_ts = INT64_MAX;
@@ -2400,20 +2363,8 @@ void dsm_sdu_session_ack(void)
 		return;
 	}
 
-	/* After first ACK — rebuild controlInfo with minimal entries only.
-	 * Server already has full metadata from first packet. */
-	if (sdu_session.state == SDU_SESSION_WAITING_ACK) {
-		/* Clear all send_info flags */
-		for (int i = 0; i < dsm_registry.tgrph_count; i++) {
-			for (int j = 0; j < dsm_registry.tgrph_line_counts[i]; j++) {
-				dsm_registry.tgrph_lines[i][j].send_info = false;
-			}
-		}
-		for (int i = 0; i < dsm_registry.map_count; i++) {
-			dsm_registry.map_tracks[i].send_info = false;
-		}
-		build_session_control_info_json();
-	}
+	/* The full info in the acknowledged UPDATE isn't sent again, after a retry too */
+	sdu_info_acked();
 
 	/* Send next packet */
 	sdu_session.state = SDU_SESSION_WAITING_ACK;
