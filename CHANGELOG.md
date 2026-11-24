@@ -6,6 +6,11 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.22.1 (2026-11-24)
+
+- `modbus_gateway_din` (dashio-boards `55ff6c3`) builds MCUboot without its GPIO expander's driver, so a `--sysbuild` with MCUboot links without `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n` or an app-level `sysbuild/mcuboot.conf` (dashio-connect/dash#136). The `mqtt_history` README no longer passes it.
+- The same board sets the LC76G GNSS's UART buffers (512 / 128 bytes) itself, so a GNSS application without LTE starts the GNSS (dashio-connect/dash#137). The library keeps its defaults for other boards with an EG800G.
+
 ## 0.22.0 (2026-11-24)
 
 - Uploads of stored values (DATA SDU UPDATE) list only their own lines, tracks and logs in `controlInfo`, as the Data Updater spec says, not every stored control (dashio-connect/dash#122). Before, every UPDATE repeated every control's entry, so a packet with many lines had little room for values, and the full info with names and colours could fill the packet by itself, which ended the upload with `-EMSGSIZE` at every connection. A control's entry now goes in with its first value in each UPDATE, and its full info (when the server asks for it) only until an UPDATE carrying it is acknowledged, after a retry too. Only the Kconfig limits now refuse a control.
