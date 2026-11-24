@@ -1019,6 +1019,9 @@ if DASHIO
 	endif # DASHIO_LTE
 
 	if DASHIO_MODEM_EG800G_SUPPORT
+	# The LC76G sends every NMEA sentence each second until its driver has set it up, which
+	# overruns the driver's 256-byte default. Boards with one should set these themselves (the
+	# modbus_gateway_din does, for apps without LTE too); these cover boards that don't.
 	config GNSS_QUECTEL_LCX6G_UART_RX_BUF_SIZE
 		default 512
 
