@@ -99,6 +99,8 @@ In the BLE build, the library's 24 KB or so is:
 | BLE thread stack | 2 KB | `CONFIG_DASHIO_BLE_STACK_SIZE` |
 | Layout and data transfer buffers | 2.5 KB | `CONFIG_DASHIO_TX_CHUNK_SIZE`, the rest fixed |
 
+Outside the library, it turns on NVS's lookup cache (`CONFIG_NVS_LOOKUP_CACHE`, 512 bytes for Zephyr's 128 entries, `CONFIG_NVS_LOOKUP_CACHE_SIZE`). Without it every settings read, the library's and protected storage's, scans the whole settings store: on a gateway with certificates, `dashio_init()` kept the CPU busy for 1.2 s instead of 0.1 s.
+
 With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storage manager's line registry is 17 KB with the default 6 time graphs of 6 lines.
 
 ### Cutting RAM

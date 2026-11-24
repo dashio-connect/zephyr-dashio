@@ -108,33 +108,49 @@ static void flight_mode_changed(struct k_work *work)
 static K_WORK_DELAYABLE_DEFINE(flight_mode_work, flight_mode_changed);
 #define FLIGHT_MODE_REPLY_TIME K_SECONDS(1)
 
-static void load_string(const char *key, char *value, size_t size)
+/* The stored settings, during dashio_init()'s settings_load(): one read of the store for all */
+static int prov_settings_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
-	ssize_t len = settings_load_one(key, value, size - 1);
+	const char *next;
+	int err = 0;
 
-	value[(len > 0) ? len : 0] = '\0';
+	k_mutex_lock(&prov_lock, K_FOREVER);
+	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON) && settings_name_steq(key, "bbe", &next) &&
+	    next == NULL) {
+		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.ble_button,
+						 sizeof(prov.ble_button));
+	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE) && settings_name_steq(key, "plmn", &next) &&
+		   next == NULL) {
+		err = dashio_settings_read_string(len, read_cb, cb_arg, prov.plmn, sizeof(prov.plmn));
+	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE) && settings_name_steq(key, "apn", &next) &&
+		   next == NULL) {
+		err = dashio_settings_read_string(len, read_cb, cb_arg, prov.apn, sizeof(prov.apn));
+	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS) &&
+		   settings_name_steq(key, "gnss_mode", &next) && next == NULL) {
+		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.gnss_mode,
+						 sizeof(prov.gnss_mode));
+	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS) &&
+		   settings_name_steq(key, "gnss_interval", &next) && next == NULL) {
+		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.gnss_interval_s,
+						 sizeof(prov.gnss_interval_s));
+	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_FLIGHT_MODE) &&
+		   settings_name_steq(key, "flmd", &next) && next == NULL) {
+		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.flight_mode,
+						 sizeof(prov.flight_mode));
+	}
+	k_mutex_unlock(&prov_lock);
+	return err;
 }
 
+SETTINGS_STATIC_HANDLER_DEFINE(dashio_prov, "dashio_cfg/prov", NULL, prov_settings_set, NULL,
+			       NULL);
+
+/* After settings_load(), which read the settings in */
 void dashio_prov_load(void)
 {
 	k_mutex_lock(&prov_lock, K_FOREVER);
-	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON)) {
-		(void)settings_load_one(BBE_KEY, &prov.ble_button, sizeof(prov.ble_button));
-	}
-	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE)) {
-		load_string(PLMN_KEY, prov.plmn, sizeof(prov.plmn));
-		load_string(APN_KEY, prov.apn, sizeof(prov.apn));
-	}
-	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS)) {
-		(void)settings_load_one(GNSS_MODE_KEY, &prov.gnss_mode, sizeof(prov.gnss_mode));
-		(void)settings_load_one(GNSS_INTERVAL_KEY, &prov.gnss_interval_s,
-					sizeof(prov.gnss_interval_s));
-		if (prov.gnss_mode >= ARRAY_SIZE(gnss_modes)) {
-			prov.gnss_mode = DASHIO_GNSS_OFF;
-		}
-	}
-	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_FLIGHT_MODE)) {
-		(void)settings_load_one(FLMD_KEY, &prov.flight_mode, sizeof(prov.flight_mode));
+	if (prov.gnss_mode >= ARRAY_SIZE(gnss_modes)) {
+		prov.gnss_mode = DASHIO_GNSS_OFF;
 	}
 	k_mutex_unlock(&prov_lock);
 	if (IS_ENABLED(CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF) && dashio_flight_mode()) {
