@@ -116,7 +116,10 @@ const char *dashio_line_type_to_str(dashio_chart_line_type_t line_type)
 {
 	static const char *line_type_strings[] = {"DEL", "LINE", "BAR", "SEGBAR", "PEAKBAR"};
 
-	if (line_type >= 0 && line_type <= DASHIO_CHART_LINE_TYPE_PEAKBAR) {
+	BUILD_ASSERT(ARRAY_SIZE(line_type_strings) == DASHIO_CHART_LINE_TYPE_PEAKBAR + 1);
+
+	/* Unsigned: the enum is unsigned with -fshort-enums (NCS), so ">= 0" warns */
+	if ((size_t)line_type < ARRAY_SIZE(line_type_strings)) {
 		return line_type_strings[line_type];
 	}
 	return "LINE"; // Default to LINE for invalid values

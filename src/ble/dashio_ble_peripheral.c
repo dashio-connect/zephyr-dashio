@@ -406,50 +406,6 @@ int bond_count()
 	return count;
 }
 
-static void auth_cancel(struct bt_conn *conn)
-{
-	char addr[BT_ADDR_LE_STR_LEN];
-	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	LOG_DBG("Pairing cancelled by peer: %s", addr);
-
-	// Optional: Clear any bond for this device since pairing was cancelled
-	bt_unpair(BT_ID_DEFAULT, bt_conn_get_dst(conn));
-}
-
-static struct bt_conn_auth_cb conn_auth_cb = {.pairing_confirm = NULL,
-					      .cancel = auth_cancel,
-					      .passkey_display = NULL,
-					      .passkey_confirm = NULL,
-					      .oob_data_request = NULL};
-
-static void pairing_complete(struct bt_conn *conn, bool bonded)
-{
-	char addr[BT_ADDR_LE_STR_LEN];
-
-	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	LOG_DBG("Pairing completed: %s, bonded: %d", addr, bonded);
-
-	if (bonded) {
-		LOG_DBG("Device should be stored in bond database");
-		// Force settings save
-		settings_save();
-	} else {
-		LOG_DBG("WARNING: Device paired but NOT bonded!");
-	}
-}
-
-static void pairing_failed(struct bt_conn *conn, enum bt_security_err reason)
-{
-	char addr[BT_ADDR_LE_STR_LEN];
-
-	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
-	LOG_ERR("Pairing failed conn: %s, reason %d %s", addr, reason,
-		bt_security_err_to_str(reason));
-}
-
-static struct bt_conn_auth_info_cb conn_auth_info_cb = {.pairing_complete = pairing_complete,
-							.pairing_failed = pairing_failed};
-
 int ble_notify_message(uint16_t handle, const char *message, uint16_t len)
 {
 
@@ -614,18 +570,6 @@ bool ble_client_init(uint8_t max_num_clients)
 	initialise_client_holders();
 
 	k_work_init(&adv_work, adv_start_handler);
-
-	// int err = bt_conn_auth_cb_register(&conn_auth_cb);
-	// if (err) {
-	//     LOG_ERR("Failed to register authorization callbacks: %d", err);
-	//     return false;
-	// }
-
-	// err = bt_conn_auth_info_cb_register(&conn_auth_info_cb);
-	// if (err) {
-	//     LOG_ERR("Failed to register authorization info callbacks: %d", err);
-	//     return false;
-	// }
 
 	ble_task_tid =
 		k_thread_create(&ble_task_thread_data, ble_task_stack_area,

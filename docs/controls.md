@@ -10,6 +10,7 @@ Every control the library supports: the functions that set its state, and what i
 - **`_na` variants** send "not available": the app shows the control greyed out, for example when a sensor has failed.
 - Some controls in the layout have two parts with separate states, set by separate functions under the same ID: a Knob's knob and its dial (`dashio_send_knob()`, `dashio_send_knob_dial()`), a Slider's slider and its bar (`dashio_send_slider()`, `dashio_send_single_bar()`), a TextBox's text and its caption.
 - When the app changes a control, the handler defined for its type and ID is called (see [api.md](api.md#handling-messages-from-the-dash-app)). **Send the new state back from the handler**, as the examples do: that tells the app the device took the change, and shows it in every other app connected to the device.
+- **Keep text ASCII.** The Dash apps currently drop every non-ASCII byte from what a device sends, so `21.5°C` shows as `21.5C` and `µ` or an accented letter disappears (dashio-connect/dash#128). The library passes UTF-8 through unchanged, so nothing warns you. This applies to all text: text boxes and their captions, titles, Direction text, event log lines, alarms, and table and chart labels. Write `deg C` or `C` in place of `°C`.
 - Controls inside Menus, ButtonGroups and the provisioning menu work the same way. The library sends their states when one is opened ([layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
 ## Summary
@@ -127,6 +128,7 @@ DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "LABEL", label_handler);
 - `dashio_send_text_box_caption()` sets the caption, shown with the text, as the layout's caption mode decides.
 - A TextBox is editable in the app unless the layout sets its keyboard to none (`Keyboard.NONE`), which makes it a display. The keyboard type (text, numbers, date, time...) is in the layout. The handler always gets text: parse numbers yourself.
 - `msg->control_data.text` is only valid during the handler: copy it.
+- Send ASCII text: the apps drop non-ASCII characters, such as `°` ([How controls work](#how-controls-work)).
 - **Date/Time text boxes** (python-dashio: `text_format=TextFormat.DATETIME`, with a `TIME` keyboard to enter a time): the app sends a time in ISO 8601 with the phone's UTC offset, e.g. `16:30:00+1300`, and shows what the device sends in the phone's time zone, so send times in the same form. The device's clock is UTC (the Dash server sets it), so to act on a local time, keep the offset from the app's text. [samples/greenhouse](../samples/greenhouse) does this for its lights times (`time_parse()` and `time_format()` in `src/settings.c`).
 
 ### ColorPicker

@@ -120,7 +120,7 @@ ssize_t dashio_load_device_name(char *name, size_t name_len)
 		settings_load_one(key, name, name_len - 1); // Reserve space for null terminator
 
 	if (len <= 0) {
-		LOG_ERR("Failed to load settings for key: %s", key);
+		LOG_DBG("No %s stored", key);
 		return -ENOENT;
 	}
 
@@ -160,7 +160,7 @@ ssize_t dashio_load_device_type(char *device_type, size_t device_type_len)
 					device_type_len - 1); // Reserve space for null terminator
 
 	if (len <= 0) {
-		LOG_ERR("Failed to load settings for key: %s", key);
+		LOG_DBG("No %s stored", key);
 		return -ENOENT;
 	}
 

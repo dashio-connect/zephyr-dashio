@@ -6,6 +6,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.20.0 (2026-11-24)
+
+- The device's name is forgotten when firmware with another device type starts (dashio-connect/dash#134). A name set from the app used to outlive a change of product, so new firmware showed the old product's name until the app sent `?`. The type is stored in settings (`dashio_cfg/device_type`) when it changes. A device with no type stored, such as one updated from an earlier release, keeps its name. Other settings (WiFi, the Dash login, BLE keys, provisioning) are kept.
+- No error is logged at boot for a device with no name set from the app.
+- The library builds without warnings, except the OTA manager's deprecated MCUboot macros (dashio-connect/dash#133). Removed: the unused BLE pairing callbacks, which were never registered (BLE security is S1/S2). Fixed: `-Wtype-limits` with a layout that has no Menus or ButtonGroups, and in the colour and chart line type names on NCS; unused table parameters.
+- Docs: text sent to the Dash app should be ASCII, as the apps currently drop non-ASCII characters such as `°` (dashio-connect/dash#135, `docs/controls.md`).
+
 ## 0.19.0 (2026-11-17)
 
 - Certificates (#34): on a board with an LTE modem (the devicetree's `lte_io`), the key is exportable even in a build without LTE (`CONFIG_DASHIO_CERT_KEY_EXPORTABLE`), so a firmware update from WiFi to LTE logs in with the same certificate. Before, a key made by a WiFi build couldn't be exported, and an LTE build couldn't use it. Such a key now gives a log line saying the device needs a Dash login from the app, instead of `Can't export the key: -0x3f00`.
