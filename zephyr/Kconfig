@@ -754,6 +754,13 @@ if DASHIO
 		help
 			Store credentials for wifi and dash login securely
 
+	# NVS finds an entry by scanning its allocation table, and the settings backend has no
+	# lookup of one key: every settings_load_one() and psa_ps_get() reads every stored name.
+	# dashio_init() spent 0.9 s of a 2.5 s start in them on a gateway with certificates and an
+	# installation, and the cache cut those reads to a sixth (#139). 4 bytes an entry.
+	config NVS_LOOKUP_CACHE
+		default y if SETTINGS_NVS
+
 	# Don't hold up startup waiting for the network: WiFi only connects once dashio_init() has
 	# started it, and the library waits for the network itself (conn_mgr). With Zephyr's default
 	# of 30 s, every boot waited that long before main().

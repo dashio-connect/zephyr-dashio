@@ -11,6 +11,7 @@
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net_buf.h>
+#include <zephyr/settings/settings.h>
 #include <zephyr/zbus/zbus.h>
 #include <time.h>
 #include <dashio_controls.h>
@@ -850,6 +851,14 @@ int get_config_info_from_settings(uint8_t config_id, config_info_t *info);
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_number, char *buffer);
 
 int config_settings_init(void);
+/*
+ * For the library's settings handlers: read a stored value of exactly `size` bytes (another size
+ * is ignored), or a string of up to size - 1 bytes, NUL-terminated.
+ */
+int dashio_settings_read_value(size_t len, settings_read_cb read_cb, void *cb_arg, void *value,
+			       size_t size);
+int dashio_settings_read_string(size_t len, settings_read_cb read_cb, void *cb_arg, char *value,
+				size_t size);
 int dashio_save_username(const char *new_addr, const size_t new_addr_len);
 ssize_t dashio_load_username(char *addr, size_t addr_len);
 int dashio_save_password(const char *new_addr, const size_t new_addr_len);

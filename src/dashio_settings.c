@@ -101,33 +101,53 @@ ssize_t dashio_load_password(char *addr, size_t addr_len)
 	return len;
 }
 
-int dashio_save_device_name(const char *new_name, const size_t new_name_len)
+/*
+ * The stored name and type, picked up by the handler during config_settings_init()'s
+ * settings_load(): with NVS each settings_load_one() reads every stored name again (#139).
+ */
+static char stored_name[DASHIO_MAX_DEVICE_NAME_LEN];
+static char stored_type[DASHIO_MAX_DEVICE_TYPE_LEN];
+
+/* Copy a cached string out, as settings_load_one() would have */
+static ssize_t copy_stored(const char *stored, const char *key, char *out, size_t out_len)
 {
-	const char key[] = DEVICE_NAME_KEY;
-	int ret = settings_save_one(key, new_name, new_name_len);
+	size_t len = strlen(stored);
+
+	if (len == 0) {
+		LOG_DBG("No %s stored", key);
+		return -ENOENT;
+	}
+	len = MIN(len, out_len - 1);
+	memcpy(out, stored, len);
+	out[len] = '\0';
+	return len;
+}
+
+/* Save a string setting, and keep it in its cache */
+static int save_stored(char *stored, size_t stored_size, const char *key, const char *value,
+		       size_t len)
+{
+	int ret = settings_save_one(key, value, len);
 
 	if (ret != 0) {
-		LOG_ERR("Failed to store device name %s, error: %d", new_name, ret);
+		LOG_ERR("Failed to store %s %.*s, error: %d", key, (int)len, value, ret);
+		return ret;
 	}
+	len = MIN(len, stored_size - 1);
+	memcpy(stored, value, len);
+	stored[len] = '\0';
+	return 0;
+}
 
-	return ret;
+int dashio_save_device_name(const char *new_name, const size_t new_name_len)
+{
+	return save_stored(stored_name, sizeof(stored_name), DEVICE_NAME_KEY, new_name,
+			   new_name_len);
 }
 
 ssize_t dashio_load_device_name(char *name, size_t name_len)
 {
-	const char key[] = DEVICE_NAME_KEY;
-	ssize_t len =
-		settings_load_one(key, name, name_len - 1); // Reserve space for null terminator
-
-	if (len <= 0) {
-		LOG_DBG("No %s stored", key);
-		return -ENOENT;
-	}
-
-	// Null-terminate the string
-	name[len] = '\0';
-
-	return len;
+	return copy_stored(stored_name, DEVICE_NAME_KEY, name, name_len);
 }
 
 /* Forget the name the app set, so dashio_init()'s is used */
@@ -137,38 +157,78 @@ int dashio_delete_device_name(void)
 
 	if (ret != 0) {
 		LOG_ERR("Failed to delete device name, error: %d", ret);
+		return ret;
 	}
-
-	return ret;
+	stored_name[0] = '\0';
+	return 0;
 }
 
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len)
 {
-	const char key[] = DEVICE_TYPE_KEY;
-	int ret = settings_save_one(key, new_device_type, new_device_type_len);
-
-	if (ret != 0) {
-		LOG_ERR("Failed to store device type %s, error: %d", new_device_type, ret);
-	}
-	return ret;
+	return save_stored(stored_type, sizeof(stored_type), DEVICE_TYPE_KEY, new_device_type,
+			   new_device_type_len);
 }
 
 ssize_t dashio_load_device_type(char *device_type, size_t device_type_len)
 {
-	const char key[] = DEVICE_TYPE_KEY;
-	ssize_t len = settings_load_one(key, device_type,
-					device_type_len - 1); // Reserve space for null terminator
-
-	if (len <= 0) {
-		LOG_DBG("No %s stored", key);
-		return -ENOENT;
-	}
-
-	// Null-terminate the string
-	device_type[len] = '\0';
-
-	return len;
+	return copy_stored(stored_type, DEVICE_TYPE_KEY, device_type, device_type_len);
 }
+
+int dashio_settings_read_value(size_t len, settings_read_cb read_cb, void *cb_arg, void *value,
+			       size_t size)
+{
+	if (len != size) {
+		LOG_WRN("A stored setting is %u bytes, not %u: ignored", (unsigned)len,
+			(unsigned)size);
+		return 0;
+	}
+	ssize_t rc = read_cb(cb_arg, value, size);
+
+	return (rc < 0) ? (int)rc : 0;
+}
+
+int dashio_settings_read_string(size_t len, settings_read_cb read_cb, void *cb_arg, char *value,
+				size_t size)
+{
+	ssize_t rc = read_cb(cb_arg, value, MIN(len, size - 1));
+
+	value[(rc > 0) ? rc : 0] = '\0';
+	return (rc < 0) ? (int)rc : 0;
+}
+
+/* Keys under dashio_cfg that are read at startup; the rest are read when they're needed */
+static int dashio_cfg_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
+{
+	const char *next;
+
+	if (settings_name_steq(key, "device_name", &next) && next == NULL) {
+		return dashio_settings_read_string(len, read_cb, cb_arg, stored_name,
+						   sizeof(stored_name));
+	}
+	if (settings_name_steq(key, "device_type", &next) && next == NULL) {
+		return dashio_settings_read_string(len, read_cb, cb_arg, stored_type,
+						   sizeof(stored_type));
+	}
+	/* config<N>/size and config<N>/hash */
+	for (size_t i = 0; i < ARRAY_SIZE(config_infos); i++) {
+		char name[16];
+		config_info_t *info = &config_infos[i];
+
+		snprintk(name, sizeof(name), "config%d/size", (int)i + 1);
+		if (settings_name_steq(key, name, &next) && next == NULL) {
+			return dashio_settings_read_value(len, read_cb, cb_arg, &info->stored_size,
+							  sizeof(info->stored_size));
+		}
+		snprintk(name, sizeof(name), "config%d/hash", (int)i + 1);
+		if (settings_name_steq(key, name, &next) && next == NULL) {
+			return dashio_settings_read_value(len, read_cb, cb_arg, &info->stored_hash,
+							  sizeof(info->stored_hash));
+		}
+	}
+	return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, dashio_cfg_set, NULL, NULL);
 
 // Check if config needs to be updated
 static bool config_needs_update(uint32_t config_id, const char *data, size_t len)
@@ -318,12 +378,10 @@ int config_settings_init(void)
 {
 	LOG_INF("Initializing config system...");
 
-	// Clear all config_info first
-	for (int i = 0; i < 3; i++) {
-		config_infos[i].has_stored_data = false;
-		config_infos[i].stored_size = 0;
-		config_infos[i].stored_hash = 0;
-	}
+	/* The handler fills these in during settings_load() */
+	memset(config_infos, 0, sizeof(config_infos));
+	stored_name[0] = '\0';
+	stored_type[0] = '\0';
 
 	// Initialize settings subsystem
 	int rc = settings_subsys_init();
@@ -332,33 +390,24 @@ int config_settings_init(void)
 		return rc;
 	}
 
-	// Load settings (ignore errors - they're from corrupted entries)
+	/*
+	 * Everything stored, once: the library's handlers keep what it needs at startup (and the
+	 * application's its own). Errors are from corrupted entries, which are skipped.
+	 */
 	rc = settings_load();
 	LOG_DBG("Settings load returned: %d (ignoring errors)", rc);
 
-	// Manually populate config_infos by loading each config
-	const char *size_keys[] = {"dashio_cfg/config1/size", "dashio_cfg/config2/size",
-				   "dashio_cfg/config3/size"};
-	const char *hash_keys[] = {"dashio_cfg/config1/hash", "dashio_cfg/config2/hash",
-				   "dashio_cfg/config3/hash"};
+	for (size_t i = 0; i < ARRAY_SIZE(config_infos); i++) {
+		config_info_t *info = &config_infos[i];
 
-	for (int i = 0; i < 3; i++) {
-		size_t size_val = 0;
-		uint64_t hash_val = 0;
-
-		int size_rc = settings_load_one(size_keys[i], &size_val, sizeof(size_val));
-		int hash_rc = settings_load_one(hash_keys[i], &hash_val, sizeof(hash_val));
-
-		// If both size and hash load successfully, we have stored data
-		if (size_rc > 0 && hash_rc > 0) {
-			config_infos[i].stored_size = size_val;
-			config_infos[i].stored_hash = hash_val;
-			config_infos[i].has_stored_data = true;
-			LOG_INF("Config%d loaded: size=%d, hash=0x%016llx", i + 1, size_val,
-				hash_val);
+		/* Both size and hash stored. A layout is never empty, nor its hash 0. */
+		info->has_stored_data = info->stored_size > 0 && info->stored_hash != 0;
+		if (info->has_stored_data) {
+			LOG_INF("Config%d loaded: size=%d, hash=0x%016llx", (int)i + 1,
+				info->stored_size, info->stored_hash);
 		} else {
-			LOG_DBG("Config%d not found in settings (size_rc=%d, hash_rc=%d)", i + 1,
-				size_rc, hash_rc);
+			info->stored_size = 0;
+			info->stored_hash = 0;
 		}
 	}
 

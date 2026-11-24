@@ -50,6 +50,7 @@ int main(void)
 ## Rules that matter
 
 - **IDs and types must match the layout exactly.** A control is `(type, ID)`; IDs are case sensitive, up to 8 characters. `dashio_send_knob("KNB", ...)` is the Knob `KNB` in `config_1.c64`. If a control does nothing in the app, check this first.
+- `dashio_init()` takes up to a couple of seconds (an LTE modem's power-on, mostly sleeping) and keeps the CPU busy for about 0.1 s (settings, the Bluetooth controller). Call it before starting time-critical threads, or give those a higher priority than `main`. Keep `CONFIG_NVS_LOOKUP_CACHE` on (the library's default): without it every settings read scans the whole store, and startup is busy for over a second.
 - **`dashio_init_*()` every control at startup.** The library keeps each control's state and replies to the app's STATUS with them all; a control without a state shows nothing. `dashio_send_*()` sets the state and sends it to every connection.
 - **Echo changes back from handlers** with `dashio_send_*()`, so every connected app shows the new state.
 - **Handlers run on the library's connection manager thread.** Don't block or sleep in them; hand long work to a work queue or thread. `msg` and its strings (`msg->control_data.text`, `msg->control_id`) are only valid during the call: copy them.
