@@ -122,6 +122,7 @@ int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx)
 
 int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx)
 {
+	ARG_UNUSED(row_indx);
 	for (int i = 0; i < CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS; i++) {
 		dashio_table_clear_row_data(table, i);
 	}
@@ -131,6 +132,7 @@ int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx)
 int make_table_clear_msg(dashio_table_control_t *table, char *buffer, size_t buffer_size,
 			 uint8_t pool_index)
 {
+	ARG_UNUSED(pool_index);
 	return snprintf(buffer, buffer_size, "\t%s\tTBL\t%s\n", dashio_device.device_id,
 			table->control_id);
 }

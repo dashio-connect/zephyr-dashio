@@ -256,6 +256,26 @@ static int format_layout_id(char *buffer, size_t buffer_size)
 	return len;
 }
 
+/*
+ * Firmware of another product keeps the old product's name, so forget it when the device type
+ * changes. A device with no type stored (from a release before this) keeps its name.
+ */
+static void forget_other_products_name(void)
+{
+	char stored_type[DASHIO_MAX_DEVICE_TYPE_LEN];
+	const char *type = dashio_device.device_type;
+
+	if (dashio_load_device_type(stored_type, sizeof(stored_type)) > 0) {
+		if (strcmp(stored_type, type) == 0) {
+			return;
+		}
+		LOG_INF("Device type %s, was %s: the name is back to the default", type,
+			stored_type);
+		(void)dashio_delete_device_name();
+	}
+	(void)dashio_save_device_type(type, strlen(type));
+}
+
 /* Start the library and all its connections */
 bool dashio_init(const char *device_type, const char *device_name)
 {
@@ -293,6 +313,8 @@ bool dashio_init(const char *device_type, const char *device_name)
 		snprintk(dashio_device.default_name, DASHIO_MAX_DEVICE_NAME_LEN, "%.*s%s%s",
 			 (int)(id_at - device_name), device_name, dashio_device.device_id, id_at + 2);
 	}
+
+	forget_other_products_name();
 
 	/* The name the app has set, or else the default */
 	if (dashio_load_device_name(dashio_device.device_name, DASHIO_MAX_DEVICE_NAME_LEN) <= 0) {

@@ -289,8 +289,9 @@ int dashio_message_system_init(void)
 		save_config3_if_changed(config_3);
 	}
 
-	for (size_t i = 0; i < DASHIO_LAYOUT_CHILD_COUNT; i++) {
-		const struct layout_child *child = &layout_children[i];
+	/* Up to the {0} that ends the table (a count of 0 warns with -Wtype-limits) */
+	for (const struct layout_child *child = layout_children; child->control_type != NULL;
+	     child++) {
 
 		if (child->menu_only) {
 			dashio_controls_t type = parse_dashio_control(child->control_type);
@@ -1059,8 +1060,9 @@ void dashio_send_container_states(const dashio_connection_t *dashio_to_connectio
 	uint64_t container_key = make_combined_key(container_type, container_id_hash);
 	struct net_buf *pkg = NULL;
 
-	for (size_t i = 0; i < DASHIO_LAYOUT_CHILD_COUNT; i++) {
-		const struct layout_child *child = &layout_children[i];
+	/* Up to the {0} that ends the table (a count of 0 warns with -Wtype-limits) */
+	for (const struct layout_child *child = layout_children; child->control_type != NULL;
+	     child++) {
 
 		if (control_key(parse_dashio_control(child->container_type), child->container_id) !=
 		    container_key) {

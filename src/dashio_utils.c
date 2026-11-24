@@ -389,7 +389,10 @@ const char *dashio_color_to_str(dashio_color_t color)
 		"120", "121", "122", "123", "124", "125", "126", "127", "128", "129", "130", "131",
 		"132", "133", "134", "135", "136", "137", "138"};
 
-	if (color >= 0 && color <= DASHIO_COLOR_SNOW) {
+	BUILD_ASSERT(ARRAY_SIZE(color_strings) == DASHIO_COLOR_SNOW + 1);
+
+	/* Unsigned: the enum is unsigned with -fshort-enums (NCS), so ">= 0" warns */
+	if ((size_t)color < ARRAY_SIZE(color_strings)) {
 		return color_strings[color];
 	}
 	return "0"; // Default to BLACK for invalid values
