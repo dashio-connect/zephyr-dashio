@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.22.0 (2026-11-24)
+
 - Uploads of stored values (DATA SDU UPDATE) list only their own lines, tracks and logs in `controlInfo`, as the Data Updater spec says, not every stored control (dashio-connect/dash#122). Before, every UPDATE repeated every control's entry, so a packet with many lines had little room for values, and the full info with names and colours could fill the packet by itself, which ended the upload with `-EMSGSIZE` at every connection. A control's entry now goes in with its first value in each UPDATE, and its full info (when the server asks for it) only until an UPDATE carrying it is acknowledged, after a retry too. Only the Kconfig limits now refuse a control.
 - `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` (default 4096, as before) sets the largest UPDATE, e.g. 1500 for a Quectel EG800 modem's publish limit (dashio-connect/dash#55). Smaller means more round trips, nothing else.
 - `tests/dsm` (Twister, `native_sim`): uploads under a 1500-byte limit, with seven lines' full info, a NACK and a cleared line, checking each UPDATE's size, hash and JSON.
