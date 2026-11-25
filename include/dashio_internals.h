@@ -765,6 +765,10 @@ bool dashio_conn_is_mqtt(const dashio_connection_t *conn);
  */
 bool dashio_conn_is_dash_server(const dashio_connection_t *conn);
 
+/* The longest message the connection takes in one go (an LTE modem's publish limit), or 0 for
+ * no limit below the library's own */
+size_t dashio_conn_max_message_len(const dashio_connection_t *conn);
+
 /**
  * @brief Check if connection is serial type
  * @param conn Pointer to connection structure

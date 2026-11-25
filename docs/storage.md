@@ -141,7 +141,7 @@ Build with `CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE`, or turn the default connecti
 | `CONFIG_DASHIO_DSM_MAX_LOG_LINES` | 3 | Lines in a stored event log entry, up to 10, of up to 63 characters. More lines raise the default entry size below |
 | `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored entry, in bytes (an array, or an event log entry) |
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
-| `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` | 4096 | The largest upload message, from 1024. Set it to what the connection to the server publishes at once, e.g. 1500 for a Quectel EG800 modem. Two buffers of this size |
+| `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` | 4096 | The largest upload message, from 1024. Over LTE, uploads are also no larger than the modem's publish limit (`CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500; `_SIM7672_`, 4095), so there's no need to set it for the modem. Two buffers of this size |
 
 One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
 

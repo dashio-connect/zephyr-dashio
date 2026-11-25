@@ -6,6 +6,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.24.0 (2026-11-25)
+
+- LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095), ported from DashIO's earlier embedded library (#30, dashio-connect/dash#55). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:
+  - stored-history uploads over LTE are no larger than the limit, whatever `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` says (WiFi and BLE keep 4096);
+  - queued messages are published in groups of whole messages up to the limit, and one message longer than it is refused with `-EMSGSIZE` as it's queued. A queued payload is no longer published twice when the AT channel was busy at its first try;
+  - an EG800G payload the module answers with `ERROR` three times is dropped. Before, it was resent every second, and after 10 errors the module was reset, indefinitely;
+  - payloads are logged from their first 60 characters: Zephyr's deferred logging drops a message over its buffer, so logging a whole 4 KB payload lost the line.
+- The modem's firmware revision is logged at startup (`Modem firmware EG800QEULCR01A11M04`), from `AT+GMR` on the EG800G and `AT+CGMR` on the SIM7672, beside the model.
+- A layout longer than the limit (the C64 reply to the server's `CFG DASH`) is refused with `-EMSGSIZE`; sending it in pieces is #35. The LTE sample's layouts fit (`mqtt_history`, 936 bytes); the greenhouse's (about 1.6 KB, a WiFi sample) would not over an EG800G.
+
 ## 0.23.1 (2026-11-25)
 
 - `modbus_gateway_din` (dashio-boards `0c621c9`): LTE builds with the EG800G link again (dashio-connect/dash#157). The board's GNSS power domain (dash#138) broke them: the library selects `PM_DEVICE`, and with it Zephyr's default power-domain support referred to a domain driver that wasn't built. The board now turns power-domain support on only with `CONFIG_PM_DEVICE_RUNTIME`, so without it the hog keeps the GNSS off at boot. Don't add `CONFIG_POWER_DOMAIN=y` to get past the error: without runtime PM it powers the GNSS on at boot.

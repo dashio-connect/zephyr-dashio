@@ -1978,15 +1978,25 @@ static void sdu_info_acked(void)
  * Data Updater spec's rule), so it never takes more of the packet than its own data needs. A
  * control's entry goes in with its first data item: the header and controlInfo are built in
  * tx_buf, the data items in sdu_data_buf, and the data is copied after controlInfo at the end.
- * An item goes in only if the whole packet still fits CONFIG_DASHIO_DSM_SDU_PACKET_SIZE, with
+ * An item goes in only if the whole packet still fits sdu_packet_size(), with
  * its control's entry if it's the control's first; otherwise it waits for the next UPDATE.
  *
  * A delete marker leads an UPDATE, as an extra controlInfo entry with no data, so the server
  * (which applies deletes before storing data) clears the line, track or log before the values
  * stored after it. A marker after values ends the UPDATE before it.
  */
+/* The largest UPDATE for this session: CONFIG_DASHIO_DSM_SDU_PACKET_SIZE, or less if the
+ * connection takes less in one publish (an LTE modem, dash#55) */
+static size_t sdu_packet_size(void)
+{
+	size_t max = dashio_conn_max_message_len(&sdu_session.connection);
+
+	return (max > 0 && max < SDU_PACKET_SIZE) ? max : SDU_PACKET_SIZE;
+}
+
 static void dsm_sdu_send_next_packet(void)
 {
+	const size_t size = sdu_packet_size();
 	char *p = tx_buf;
 	char *json_start;
 	size_t data_len = 0;
@@ -1996,14 +2006,15 @@ static void dsm_sdu_send_next_packet(void)
 
 	sdu_info_slots_reset();
 
-	p += snprintf(p, SDU_PACKET_SIZE, "\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
+	p += snprintf(p, size, "\t%s\tDATA\tSDU\tUPDATE\t", dashio_device.device_id);
 	json_start = p;
-	p += snprintf(p, SDU_PACKET_SIZE - (size_t)(p - tx_buf), "{\"controlInfo\":[");
+	p += snprintf(p, size - (size_t)(p - tx_buf), "{\"controlInfo\":[");
 
 	/* Walk NVS from scan_index to head_index */
 	while (sdu_session.scan_index != dsm_store.meta.head_index) {
 		/* The packet's room for what's added next, with the closing text and the hash */
-		size_t room = SDU_PACKET_SIZE - SDU_TRAILER_LEN - (size_t)(p - tx_buf) - data_len;
+		size_t used = SDU_TRAILER_LEN + (size_t)(p - tx_buf) + data_len;
+		size_t room = (used < size) ? size - used : 0;
 		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
 
 		if (entry == NULL) {
