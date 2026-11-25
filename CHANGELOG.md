@@ -4,7 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- A control ID longer than 8 characters (`DASHIO_CONTROL_ID_LEN`) is refused with `-EINVAL` and an error naming it, and a layout with one fails the build (`dashio_layout_gen.py`), as python-dashio refuses it (#16). Before, the ID was cut to 8 characters, so the app never matched the messages to its control and the update was silently lost. Other fields were cut too and now go whole, or the send fails with `-ENOMEM`: the NAME reply cut the device name to 24 characters (WHO sends up to 47), time graph line IDs to 8 and line names to 48, and a CFG reply's app ID to 25.
+- Numbers go as python-dashio's `format_value()` sends them, to 5 significant digits (6 in tables): `7`, `42.5`, `0.75`, `123456` is `1.2346e+05` (#21). Before, they were padded and had two decimal places (` 7.00`, `42.50`), and anything below 1 was sent with an exponent (`7.50e-01`). **Behaviour change:** a value with more than 5 significant digits is rounded to 5 (12345.67 goes as `12346`). Values below 1e-11 go as `0` (it was 1e-10).
+- Formatters whose message didn't fit the buffer returned the length it would have had, not `-ENOMEM`, for dials, knobs, sliders, bars, selectors, time graph deletes and DATA messages. The fields' old limits kept these from overflowing; they all check now.
+- Removed unused internal formatters (LOG, MAP and TGRPH history headers and time graph request messages).
 
 ## 0.22.1 (2026-11-24)
 

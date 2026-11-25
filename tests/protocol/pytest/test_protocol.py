@@ -55,7 +55,7 @@ def find(replies, *fields):
 
 
 def value_of(replies, control, control_id):
-    """A control's value from a reply, as a number (the library pads it: " 7.00")."""
+    """A control's value from a reply, as a number."""
     reply = find(replies, control, control_id)
     assert reply, f"no {control} {control_id} in {replies}"
     return float(reply[4])
@@ -103,7 +103,7 @@ def test_status_sends_name_then_view_states(dash):
     replies = dash.ask("STATUS")
     assert replies[0][2:] == ["NAME", "Protocol test"]
     pkg = "\t".join(find(replies, "PKG"))
-    for state in ('KNOB\\tKNB\\t', 'SLDR\\tSLDR\\t', 'DIAL\\tDIAL\\t12.50', 'BTTN\\tBTN\\t',
+    for state in ('KNOB\\tKNB\\t', 'SLDR\\tSLDR\\t', '"DIAL\\tDIAL\\t12.5"', 'BTTN\\tBTN\\t',
                   'TEXT\\tTXT\\t', 'SLCTR\\tSLCT\\t'):
         assert state in pkg, f"{state} not in {pkg}"
     # Menu-only controls go with their Menu or ButtonGroup, not STATUS
@@ -112,13 +112,18 @@ def test_status_sends_name_then_view_states(dash):
 
 
 @pytest.mark.parametrize("control, control_id, value", [
-    ("KNOB", "KNB", 42.5),
-    ("SLDR", "SLDR", 17),
-    ("SLDR", "MSLDR", 88.25),
-    ("KNOB", "KNB", 7),
+    ("KNOB", "KNB", "42.5"),
+    ("SLDR", "SLDR", "17"),
+    ("SLDR", "MSLDR", "88.25"),
+    ("KNOB", "KNB", "7"),
+    ("KNOB", "KNB", "0.75"),
+    ("SLDR", "SLDR", "-0.5"),
+    ("KNOB", "KNB", "123456"),
 ])
 def test_value_round_trip(dash, control, control_id, value):
-    assert value_of(dash.ask(control, control_id, str(value)), control, control_id) == value
+    # Sent as python-dashio's format_value() sends it: 5 significant digits, no padding
+    reply = find(dash.ask(control, control_id, value), control, control_id)
+    assert reply and reply[4] == f"{float(value):.5g}"
 
 
 def test_text_round_trip(dash):

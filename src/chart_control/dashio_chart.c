@@ -34,6 +34,7 @@ int dashio_register_chart(dashio_chart_control_t *chart)
 void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 {
 	chart->line_count = 0;
+	(void)dashio_control_id_valid(control_id); /* Logs one too long to send */
 	sanitize_string(chart->control_id, control_id, sizeof(chart->control_id));
 	dashio_register_chart(chart);
 }

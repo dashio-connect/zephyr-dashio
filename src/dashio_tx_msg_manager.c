@@ -432,6 +432,10 @@ static struct net_buf *tx_alloc_logged(dashio_controls_t control_type, const cha
 {
 	uint32_t mask = DASHIO_ALL_CONN_BIT;
 
+	if (!dashio_control_id_valid(control_id)) {
+		*err = -EINVAL;
+		return NULL;
+	}
 	if (dashio_dsm_hold_from_server(control_type, control_id, sub_id)) {
 		mask &= ~DASHIO_DASH_SERVER_BITS;
 		if (mask == 0) {
@@ -519,12 +523,33 @@ static struct state_slot *find_state_slot(uint64_t key)
 }
 
 /*
+ * A control ID is 1 to DASHIO_CONTROL_ID_LEN characters, as python-dashio allows. A longer one used
+ * to be cut short, so the app never matched its messages to the control.
+ */
+bool dashio_control_id_valid(const char *control_id)
+{
+	if (control_id == NULL || control_id[0] == '\0') {
+		LOG_ERR("A control ID is missing");
+		return false;
+	}
+	if (strlen(control_id) > DASHIO_CONTROL_ID_LEN) {
+		LOG_ERR("Control ID %s is longer than %d characters", control_id,
+			DASHIO_CONTROL_ID_LEN);
+		return false;
+	}
+	return true;
+}
+
+/*
  * Get the slot holding a control's state, with room for a message from the tier, and lock the
  * slots until state_slot_set(). A new slot is created the first time a control is used.
  */
 static int state_slot_get(dashio_controls_t control_type, const char *control_id,
 			  msg_pool_tier_t tier, struct state_slot **slot)
 {
+	if (!dashio_control_id_valid(control_id)) {
+		return -EINVAL;
+	}
 	uint64_t key = control_key(control_type, control_id);
 
 	k_mutex_lock(&pool_lock, K_FOREVER);
@@ -1757,6 +1782,9 @@ int dashio_send_time_graph_line(const char *control_id, const char *line_id, con
 int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 				  const char *line_name)
 {
+	if (!dashio_control_id_valid(control_id)) {
+		return -EINVAL;
+	}
 	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
@@ -1769,6 +1797,9 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 int dashio_send_alarm(const char *control_id, const char *header, const char *body)
 {
+	if (!dashio_control_id_valid(control_id)) {
+		return -EINVAL;
+	}
 	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {

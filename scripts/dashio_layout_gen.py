@@ -15,6 +15,8 @@ Run at build time by zephyr/CMakeLists.txt with the application's config_N.c64 l
   with the states of the controls in all of them. Tapping one of the Menus works as for any Menu.
 - The device keeps each control's state to reply to STATUS, in a small or a long buffer, so the number
   of each comes from the controls in the layouts.
+- A control ID is at most 8 characters (DASHIO_CONTROL_ID_LEN), as python-dashio allows, so a layout
+  with a longer one fails the build: the device would refuse to send to it.
 - The layout's deviceSetup lists the connections and settings the Dash app offers, and the device
   sends the layout as it is, so a warning is given where it and the build's Kconfig disagree: a
   setting the app offers that the device ignores, or one the device takes that the app never offers.
@@ -96,6 +98,17 @@ def layout_children(layouts):
             if parent in prov_menus:
                 rows.add((PROVISIONING, PROVISIONING, control_type, control_id, menu_only))
     return sorted(rows)
+
+
+MAX_CONTROL_ID_LEN = 8  # DASHIO_CONTROL_ID_LEN in include/dashio.h
+
+
+def long_control_ids(layout):
+    """"<type> '<controlID>'" for each control whose ID is too long to send"""
+    return [f"{control_type} '{entry['controlID']}'"
+            for control_type, entries in layout.items() if isinstance(entries, list)
+            for entry in entries
+            if isinstance(entry, dict) and len(entry.get("controlID") or "") > MAX_CONTROL_ID_LEN]
 
 
 def state_buffers(layouts):
@@ -197,6 +210,10 @@ def main():
         rev = layout.get("CFG", {}).get("cfgRev")
         if not match or not isinstance(rev, int):
             sys.exit(f"dashio_layout_gen: {path} has no column number in its name, or no cfgRev")
+        long_ids = long_control_ids(layout)
+        if long_ids:
+            sys.exit(f"dashio_layout_gen: {path}: control IDs must be at most {MAX_CONTROL_ID_LEN} characters: "
+                     f"{', '.join(long_ids)}")
         column = match.group(1)
         revisions[column] = rev
         if kconfig.get(column, "0") not in ("0", str(rev)):

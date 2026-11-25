@@ -344,7 +344,15 @@ int dashio_data_payload_alloc(dashio_data_msg_t *data);
 /* Free what a received message owns (its OTA chunk or CRT payload), once whoever took it is done */
 void dashio_rx_msg_release(dashio_rx_msg_t *msg);
 
+/* Significant digits in a control's value and in a table's, as python-dashio sends them */
+#define DASHIO_FLOAT_DIGITS       5
+#define DASHIO_TABLE_FLOAT_DIGITS 6
+
+/* Whether a control ID can be sent (1 to DASHIO_CONTROL_ID_LEN characters); logs why not */
+bool dashio_control_id_valid(const char *control_id);
+
 void format_float(char *buffer, size_t buffer_len, float value);
+void format_float_digits(char *buffer, size_t buffer_len, float value, int digits);
 
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 char *result_msg, ssize_t result_msg_len);
@@ -363,18 +371,8 @@ int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_le
 
 int make_cfg_du_msg(const char *app_id, char *result_msg, ssize_t result_msg_len);
 
-int make_log_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
-		     ssize_t result_msg_len);
-
 int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char *wifi_ssid,
 		    const char *wifi_password);
-
-int make_time_graph_msg_hdr(const char *control_id, const char *app_id, const char *line_id,
-			    const char *line_name, const char *line_type, const char *color,
-			    const char *axis, char *result_msg, ssize_t result_msg_len);
-
-int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
-		     ssize_t result_msg_len);
 
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
 		   ssize_t result_msg_len);
@@ -443,20 +441,6 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 
 int make_text_box_caption_msg(const char *control_id, const char *caption,
 			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len);
-
-int make_time_graph_bar_request_msg(const char *control_id, const char *app_id, const char *line_id,
-				    const char *line_name, dashio_color_t text_color,
-				    char axis_side, char *result_msg, ssize_t result_msg_len);
-
-int make_time_graph_bool_request_msg(const char *control_id, const char *app_id,
-				     const char *line_id, const char *line_name,
-				     dashio_color_t text_color, char axis_side, char *result_msg,
-				     ssize_t result_msg_len);
-
-int make_time_graph_line_request_msg(const char *control_id, const char *app_id,
-				     const char *line_id, const char *line_name,
-				     dashio_color_t text_color, char axis_side, char *result_msg,
-				     ssize_t result_msg_len);
 
 int make_time_graph_bar_send_msg(const char *control_id, const char *line_id, const char *line_name,
 				 dashio_color_t text_color, char axis_side, float value,
