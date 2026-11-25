@@ -10,10 +10,16 @@
 #include <time.h>
 #include <zephyr/sys/clock.h>
 
-#define SMALLEST_FLOAT_VALUE 1.0e-10f
+#define SMALLEST_FLOAT_VALUE 1.0e-11f
 #define DASHIO_UTC_TIME_LEN  sizeof("2026-10-20T01:02:03Z")
 
 extern dashio_device_t dashio_device;
+
+/* snprintf()'s result as a message length: -ENOMEM if it didn't fit the buffer */
+static int fit(int ret, ssize_t len)
+{
+	return (ret >= 0 && (ssize_t)ret < len) ? ret : -ENOMEM;
+}
 
 /* The time now as "2026-10-20T01:02:03Z". False, and "", until the Dash server has set the clock. */
 static bool format_utc_now(char *buf, size_t len)
@@ -34,58 +40,35 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 {
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 	/* The security level goes at the end, on every connection */
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.17s\t%s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision,
 			   dashio_ble_sec_level());
 #else
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tWHO\t%s\t%.48s\t%.17s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\n",
 			   dashio_device.device_id, device_type, device_name, revision);
 #endif
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tSTE\t%.8s\t%.8s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\t%s\n",
 			   dashio_device.device_id, control_type, control_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_clk_request_msg(char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCLK\n", dashio_device.device_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCLK\n", dashio_device.device_id);
+	return fit(ret, result_msg_len);
 }
 
 int make_base_dash_reply(const char *cmd, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\t%.12s\n", dashio_device.device_id,
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\t%s\n", dashio_device.device_id,
 			   cmd);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
-}
-
-int _make_control_hdr(const char *control_type, const char *control_id, char *result_msg,
-		      ssize_t result_msg_len)
-{
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\t%.8s\t%.8s\t",
-			   dashio_device.device_id, control_type, control_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_connect_msg(char *result_msg, ssize_t result_msg_len)
@@ -95,12 +78,9 @@ int make_connect_msg(char *result_msg, ssize_t result_msg_len)
 
 int make_name_msg(const char *device_name, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tNAME\t%.24s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tNAME\t%s\n",
 			   dashio_device.device_id, device_name);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_wifi_msg(char *result_msg, ssize_t result_msg_len)
@@ -116,60 +96,16 @@ int make_dashio_msg(char *result_msg, ssize_t result_msg_len)
 /* A CFG reply with the layout in it, up to the layout: for the Dash server, which keeps a copy */
 int make_cfg_msg_hdr(const char *app_id, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCFG\t%.25s\tC64\t",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCFG\t%s\tC64\t",
 			   dashio_device.device_id, app_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_cfg_du_msg(const char *app_id, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tCFG\t%.25s\tC64DU\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tCFG\t%s\tC64DU\n",
 			   dashio_device.device_id, app_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
-}
-
-int make_log_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
-		     ssize_t result_msg_len)
-{
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tLOG\t%.8s\t%.25s\t",
-			   dashio_device.device_id, control_id, app_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
-}
-
-int make_time_graph_msg_hdr(const char *control_id, const char *app_id, const char *line_id,
-			    const char *line_name, const char *line_type, const char *color,
-			    const char *axis, char *result_msg, ssize_t result_msg_len)
-{
-
-	int ret = snprintk(result_msg, result_msg_len,
-			   "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.8s\t%.25s\t%.8s\t%.3s\t%3s\t",
-			   dashio_device.device_id, control_id, app_id, line_id, line_name,
-			   line_type, color, axis);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
-}
-
-int make_map_msg_hdr(const char *control_id, const char *app_id, char *result_msg,
-		     ssize_t result_msg_len)
-{
-
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tMAP\t%.8s\t%.25s\t",
-			   dashio_device.device_id, control_id, app_id);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_alarm_msg(const char *alarm_id, const char *header, const char *body, char *result_msg,
@@ -179,7 +115,7 @@ int make_alarm_msg(const char *alarm_id, const char *header, const char *body, c
 	char *ptr = result_msg;
 	int ret;
 
-	ret = snprintk(ptr, remaining, "\t%.12s\tALM\t%.8s\t", dashio_device.device_id, alarm_id);
+	ret = snprintk(ptr, remaining, "\t%s\tALM\t%s\t", dashio_device.device_id, alarm_id);
 	if (ret < 0 || ret >= remaining) {
 		return -ENOMEM;
 	}
@@ -228,7 +164,7 @@ int make_event_log_msg(const char *control_id, dashio_color_t color, const char 
 	char *ptr = result_msg;
 
 	(void)format_utc_now(time, sizeof(time));
-	int ret = snprintk(ptr, remaining, "\t%.12s\tLOG\t%.8s\t%s\t%s", dashio_device.device_id,
+	int ret = snprintk(ptr, remaining, "\t%s\tLOG\t%s\t%s\t%s", dashio_device.device_id,
 			   control_id, time, dashio_color_to_str(color));
 	if (ret < 0 || ret >= remaining) {
 		return -ENOMEM;
@@ -257,21 +193,18 @@ int make_event_log_msg(const char *control_id, dashio_color_t color, const char 
 int make_map_waypoint_msg(const char *control_id, const char *track_id, double latitude,
 			  double longitude, char *result_msg, ssize_t result_msg_len)
 {
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tMAP\t%.8s\t%.48s\t%.6f,%.6f\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tMAP\t%s\t%s\t%.6f,%.6f\n",
 			   dashio_device.device_id, control_id, track_id, latitude, longitude);
 
-	return (ret > 0 && ret < result_msg_len) ? ret : -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_audio_visual_display_msg(const char *control_id, const char *url, char *result_msg,
 				  ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tAVD\t%.8s\t%.256s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tAVD\t%s\t%s\n",
 			   dashio_device.device_id, control_id, url);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 static char *get_button_state_str(dashio_button_state btn_state)
@@ -295,12 +228,9 @@ int make_button_state(const char *control_id, dashio_button_state btn_state, cha
 	if (state_str == NULL) {
 		return -EINVAL; // Invalid button state
 	}
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\n",
 			   dashio_device.device_id, control_id, state_str);
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 static const char *get_icon_str(dashio_icon icon)
@@ -445,13 +375,10 @@ int make_button_state_icon(const char *control_id, dashio_button_state btn_state
 	if (state_str == NULL) {
 		return -EINVAL; // Invalid button state
 	}
-	int ret = snprintk(result_msg, result_msg_len, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\n",
+	int ret = snprintk(result_msg, result_msg_len, "\t%s\tBTTN\t%s\t%s\t%s\n",
 			   dashio_device.device_id, control_id, state_str, icon_str);
 
-	if (ret > 0 && (ssize_t)ret < result_msg_len) {
-		return ret;
-	}
-	return -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_button_state_icon_text(const char *control_id, const dashio_button_state btn_state,
@@ -468,7 +395,7 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
 	char *ptr = result_msg;
 	int ret;
 
-	ret = snprintk(ptr, remaining, "\t%.12s\tBTTN\t%.8s\t%.5s\t%.16s\t",
+	ret = snprintk(ptr, remaining, "\t%s\tBTTN\t%s\t%s\t%s\t",
 		       dashio_device.device_id, control_id, state_str, icon_str);
 	if (ret < 0 || ret >= remaining) {
 		return -ENOMEM;
@@ -495,45 +422,38 @@ int make_button_state_icon_text(const char *control_id, const dashio_button_stat
 int make_color_picker_rgb(const char *control_id, uint8_t red, uint8_t green, uint8_t blue,
 			  char *result_msg, ssize_t result_msg_len)
 {
-	char color_value[8]; // "#rrggbb\0"
-	int required_len;
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tCLR\t%s\t#%02x%02x%02x\n",
+			   dashio_device.device_id, control_id, red, green, blue);
 
-	snprintf(color_value, sizeof(color_value), "#%02x%02x%02x", red, green, blue);
+	return fit(ret, result_msg_len);
+}
 
-	required_len =
-		strlen(dashio_device.device_id) + strlen(control_id) + strlen(color_value) + 9;
-
-	if (result_msg_len < required_len) {
-		return -ENOMEM;
+/*
+ * A number as python-dashio's format_value() sends it: digits significant digits, in exponent
+ * notation only when very large or small ("7", "42.5", "0.75", "1.2346e+05"), 0 below 1e-11.
+ */
+void format_float_digits(char *buffer, size_t buffer_len, float value, int digits)
+{
+	if (isnan(value)) {
+		snprintf(buffer, buffer_len, "nan");
+	} else if (fabsf(value) < SMALLEST_FLOAT_VALUE) {
+		snprintf(buffer, buffer_len, "0");
+	} else {
+		snprintf(buffer, buffer_len, "%.*g", digits, (double)value);
 	}
-
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tCLR\t%.8s\t%.8s\n",
-			   dashio_device.device_id, control_id, color_value);
-
-	return ret;
 }
 
 void format_float(char *buffer, size_t buffer_len, float value)
 {
-	float abs_val = fabsf(value);
-
-	if (isnan(value)) {
-		snprintf(buffer, buffer_len, "nan");
-	} else if (abs_val < SMALLEST_FLOAT_VALUE) {
-		snprintf(buffer, buffer_len, "0");
-	} else if ((abs_val < 1.0f) || (abs_val >= 100000.0f)) {
-		snprintf(buffer, buffer_len, "%5.2e", (double)value);
-	} else {
-		snprintf(buffer, buffer_len, "%5.2f", (double)value);
-	}
+	format_float_digits(buffer, buffer_len, value, DASHIO_FLOAT_DIGITS);
 }
 
 int make_inactive_msg(const char *control_id, const char *control_type, char *result_msg,
 		      ssize_t result_msg_len)
 {
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\t%.8s\t%.8s\tna\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\t%s\t%s\tna\n",
 			   dashio_device.device_id, control_type, control_id);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_dial_msg(const char *control_id, float dial_value, char *result_msg,
@@ -541,9 +461,9 @@ int make_dial_msg(const char *control_id, float dial_value, char *result_msg,
 {
 	char dial_value_str[16];
 	format_float(dial_value_str, sizeof(dial_value_str), dial_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tDIAL\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tDIAL\t%s\t%s\n",
 			   dashio_device.device_id, control_id, dial_value_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -560,11 +480,11 @@ int make_direction_msg(const char *control_id, float direction_value, const char
 
 	format_float(direction_value_str, sizeof(direction_value_str), direction_value);
 	(void)sanitize_string(text_str, text, sizeof(text_str));
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tDIR\t%.8s\t%.16s%s%s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tDIR\t%s\t%s%s%s\n",
 			   dashio_device.device_id, control_id, direction_value_str,
 			   text_str[0] != '\0' ? "\t" : "", text_str);
 
-	return (ret > 0 && ret < result_msg_len) ? ret : -ENOMEM;
+	return fit(ret, result_msg_len);
 }
 
 int make_direction_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -577,9 +497,9 @@ int make_knob_msg(const char *control_id, float knob_value, char *result_msg,
 {
 	char knob_value_str[16];
 	format_float(knob_value_str, sizeof(knob_value_str), knob_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tKNOB\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tKNOB\t%s\t%s\n",
 			   dashio_device.device_id, control_id, knob_value_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_knob_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -592,9 +512,9 @@ int make_knob_dial_msg(const char *control_id, float knob_dial_value, char *resu
 {
 	char knob_dial_value_str[16];
 	format_float(knob_dial_value_str, sizeof(knob_dial_value_str), knob_dial_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tKBDL\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tKBDL\t%s\t%s\n",
 			   dashio_device.device_id, control_id, knob_dial_value_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_knob_dial_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -605,9 +525,9 @@ int make_knob_dial_msg_na(const char *control_id, char *result_msg, ssize_t resu
 int make_selector_position_msg(const char *control_id, uint8_t position, char *result_msg,
 			       ssize_t result_msg_len)
 {
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tSLCTR\t%.8s\t%d\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d\n",
 			   dashio_device.device_id, control_id, position);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_selector_list_msg(const char *control_id, uint8_t position, const char **selection_list,
@@ -615,19 +535,19 @@ int make_selector_list_msg(const char *control_id, uint8_t position, const char 
 {
 	int offset;
 
-	offset = snprintf(result_msg, result_msg_len, "\t%.12s\tSLCTR\t%.8s\t%d",
+	offset = snprintf(result_msg, result_msg_len, "\t%s\tSLCTR\t%s\t%d",
 			  dashio_device.device_id, control_id, position);
 
 	if (offset < 0 || offset >= result_msg_len) {
-		return -1; // Buffer overflow
+		return -ENOMEM;
 	}
 
 	for (size_t i = 0; i < list_size; i++) {
-		offset += snprintf(result_msg + offset, result_msg_len - offset, "\t%.48s",
+		offset += snprintf(result_msg + offset, result_msg_len - offset, "\t%s",
 				   selection_list[i]);
 
 		if (offset >= result_msg_len) {
-			return -1; // Buffer overflow
+			return -ENOMEM;
 		}
 	}
 
@@ -635,7 +555,7 @@ int make_selector_list_msg(const char *control_id, uint8_t position, const char 
 	offset += snprintf(result_msg + offset, result_msg_len - offset, "\n");
 
 	if (offset >= result_msg_len) {
-		return -1; // Buffer overflow
+		return -ENOMEM;
 	}
 
 	return offset;
@@ -646,9 +566,9 @@ int make_slider_msg(const char *control_id, float slider_value, char *result_msg
 {
 	char slider_value_str[16];
 	format_float(slider_value_str, sizeof(slider_value_str), slider_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tSLDR\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tSLDR\t%s\t%s\n",
 			   dashio_device.device_id, control_id, slider_value_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_slider_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -661,9 +581,9 @@ int make_single_bar_msg(const char *control_id, float bar_value, char *result_ms
 {
 	char slider_value_str[16];
 	format_float(slider_value_str, sizeof(slider_value_str), bar_value);
-	int ret = snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\t%.16s\n",
+	int ret = snprintf(result_msg, result_msg_len, "\t%s\tBAR\t%s\t%s\n",
 			   dashio_device.device_id, control_id, slider_value_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_single_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
@@ -679,21 +599,22 @@ int make_double_bar_msg(const char *control_id, float bar1_value, float bar2_val
 	format_float(slider_value1_str, sizeof(slider_value1_str), bar1_value);
 	format_float(slider_value2_str, sizeof(slider_value2_str), bar2_value);
 	int ret =
-		snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\t%.16s\t%.16s\n",
+		snprintf(result_msg, result_msg_len, "\t%s\tBAR\t%s\t%s\t%s\n",
 			 dashio_device.device_id, control_id, slider_value1_str, slider_value2_str);
-	return ret;
+	return fit(ret, result_msg_len);
 }
 
 int make_double_bar_msg_na(const char *control_id, char *result_msg, ssize_t result_msg_len)
 {
-	return snprintf(result_msg, result_msg_len, "\t%.12s\tBAR\t%.8s\tna\tna\n",
-			dashio_device.device_id, control_id);
+	return fit(snprintf(result_msg, result_msg_len, "\t%s\tBAR\t%s\tna\tna\n",
+			     dashio_device.device_id, control_id),
+		   result_msg_len);
 }
 
 int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t text_color,
 		      char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintf(result_msg, result_msg_len, "\t%.12s\tTEXT\t%.8s\t",
+	int written = snprintf(result_msg, result_msg_len, "\t%s\tTEXT\t%s\t",
 			       dashio_device.device_id, control_id);
 
 	if (written >= result_msg_len) {
@@ -720,7 +641,7 @@ int make_text_box_msg(const char *control_id, char *textbox_text, dashio_color_t
 	}
 	written += color_written;
 
-	return written;
+	return fit(written, result_msg_len);
 }
 int make_text_box_caption_msg(const char *control_id, const char *caption,
 			      dashio_color_t text_color, char *result_msg, ssize_t result_msg_len)
@@ -729,7 +650,7 @@ int make_text_box_caption_msg(const char *control_id, const char *caption,
 	char *ptr = result_msg;
 	int ret;
 
-	ret = snprintf(ptr, remaining, "\t%.12s\tTXTC\t%.8s\t", dashio_device.device_id,
+	ret = snprintf(ptr, remaining, "\t%s\tTXTC\t%s\t", dashio_device.device_id,
 		       control_id);
 	if (ret < 0 || ret >= remaining) {
 		return -ENOMEM;
@@ -768,23 +689,6 @@ static const char *time_graph_axis(char axis_side)
 	}
 }
 
-int make_time_graph_base_request_msg(const char *control_id, const char *app_id,
-				     const char *line_id, const char *line_name,
-				     const char *line_type, dashio_color_t text_color,
-				     char axis_side, char *result_msg, ssize_t result_msg_len)
-{
-	const char *axis = time_graph_axis(axis_side);
-
-	if (axis == NULL) {
-		return -EINVAL;
-	}
-	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\t%.25s\t%.48s\t%.48s\t%s\t%s\t%s",
-			       dashio_device.device_id, control_id, app_id, line_id, line_name,
-			       line_type, dashio_color_to_str(text_color), axis);
-	return (written > 0 && written < result_msg_len) ? written : -ENOMEM;
-}
-
 /*
  * A time graph line with one new point:
  * "\t<id>\tTGRPH\t<control>\tBRDCST\t<line>\t<name>\t<type>\t<color>\t<axis>\t<time>,<value>\n".
@@ -805,36 +709,10 @@ int make_time_graph_base_ssv_msg(const char *control_id, const char *line_id, co
 		snprintf(point, sizeof(point), "\t%s,%s", time, value);
 	}
 	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\t%s\t%s\t%s%s\n",
+			       "\t%s\tTGRPH\t%s\tBRDCST\t%s\t%s\t%s\t%s\t%s%s\n",
 			       dashio_device.device_id, control_id, line_id, line_name, line_type,
 			       dashio_color_to_str(text_color), axis, point);
-	return (written > 0 && written < result_msg_len) ? written : -ENOMEM;
-}
-
-int make_time_graph_bar_request_msg(const char *control_id, const char *app_id, const char *line_id,
-				    const char *line_name, dashio_color_t text_color,
-				    char axis_side, char *result_msg, ssize_t result_msg_len)
-{
-	return make_time_graph_base_request_msg(control_id, app_id, line_id, line_name, "BAR",
-						text_color, axis_side, result_msg, result_msg_len);
-}
-
-int make_time_graph_bool_request_msg(const char *control_id, const char *app_id,
-				     const char *line_id, const char *line_name,
-				     dashio_color_t text_color, char axis_side, char *result_msg,
-				     ssize_t result_msg_len)
-{
-	return make_time_graph_base_request_msg(control_id, app_id, line_id, line_name, "BOOL",
-						text_color, axis_side, result_msg, result_msg_len);
-}
-
-int make_time_graph_line_request_msg(const char *control_id, const char *app_id,
-				     const char *line_id, const char *line_name,
-				     dashio_color_t text_color, char axis_side, char *result_msg,
-				     ssize_t result_msg_len)
-{
-	return make_time_graph_base_request_msg(control_id, app_id, line_id, line_name, "LINE",
-						text_color, axis_side, result_msg, result_msg_len);
+	return fit(written, result_msg_len);
 }
 
 int make_time_graph_bar_send_msg(const char *control_id, const char *line_id, const char *line_name,
@@ -870,17 +748,17 @@ int make_time_graph_delete_send_msg(const char *control_id, const char *line_id,
 				    const char *line_name, char *result_msg, ssize_t result_msg_len)
 {
 	int written = snprintf(result_msg, result_msg_len,
-			       "\t%.12s\tTGRPH\t%.8s\tBRDCST\t%.48s\t%.48s\tDEL\n",
+			       "\t%s\tTGRPH\t%s\tBRDCST\t%s\t%s\tDEL\n",
 			       dashio_device.device_id, control_id, line_id, line_name);
-	return written;
+	return fit(written, result_msg_len);
 }
 
 int make_data_msg(const char *data_type, const char *message_type, const char *json,
 		  char *result_msg, ssize_t result_msg_len)
 {
 	int written = snprintk(result_msg, result_msg_len,
-			       "\t%.12s\tDATA\t%s\t%s\t%s\n", dashio_device.device_id, data_type, message_type, json);
-	return written;
+			       "\t%s\tDATA\t%s\t%s\t%s\n", dashio_device.device_id, data_type, message_type, json);
+	return fit(written, result_msg_len);
 }
 
 int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_len)
@@ -891,15 +769,16 @@ int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_le
 /* The progress as the Dash app reads it, e.g. "1.5", as DashIO's earlier embedded library sends it */
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len)
 {
-	return snprintk(result_msg, result_msg_len, "\t%.12s\tDATA\tOTA\tSTATUS\t%.1f\n",
-			dashio_device.device_id, (double)percent);
+	return fit(snprintk(result_msg, result_msg_len, "\t%s\tDATA\tOTA\tSTATUS\t%.1f\n",
+			     dashio_device.device_id, (double)percent),
+		   result_msg_len);
 }
 
 int make_ota_err_msg(dashio_data_error_code_t err, char *result_msg, ssize_t result_msg_len)
 {
 	int written = snprintk(result_msg, result_msg_len,
-			       "\t%.12s\tDATA\tOTA\tERR\t%d\n", dashio_device.device_id, err);
-	return written;
+			       "\t%s\tDATA\tOTA\tERR\t%d\n", dashio_device.device_id, err);
+	return fit(written, result_msg_len);
 }
 
 int make_ota_svr_upd_msg(const char *json, char *result_msg, ssize_t result_msg_len)
@@ -924,7 +803,7 @@ int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_l
 
 int make_cfg_get_msg(const char *json, const char *data, char *result_msg, ssize_t result_msg_len)
 {
-	int written = snprintk(result_msg, result_msg_len, "\t%.12s\tDATA\tCFG\tGET\t%s\t%s\n",
+	int written = snprintk(result_msg, result_msg_len, "\t%s\tDATA\tCFG\tGET\t%s\t%s\n",
 			       dashio_device.device_id, json, data);
-	return written;
+	return fit(written, result_msg_len);
 }

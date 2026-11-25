@@ -36,6 +36,7 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id,
 {
 	table->row_count = 0;
 	table->number_data_columns = number_data_columns;
+	(void)dashio_control_id_valid(control_id); /* Logs one too long to send */
 	sanitize_string(table->control_id, control_id, sizeof(table->control_id));
 	dashio_register_table(table);
 }
@@ -104,8 +105,8 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
 	    (row_indx > CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS)) {
 		return -1;
 	}
-	format_float(table->rows[row_indx].row_data[column_index].str_data,
-		     DASHIO_TABLE_MAX_ITEM_LEN, data);
+	format_float_digits(table->rows[row_indx].row_data[column_index].str_data,
+			    DASHIO_TABLE_MAX_ITEM_LEN, data, DASHIO_TABLE_FLOAT_DIGITS);
 	if (table->row_count <= row_indx) {
 		table->row_count = row_indx + 1;
 	}

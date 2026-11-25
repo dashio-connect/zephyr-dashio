@@ -151,6 +151,8 @@ A Direction's text is shown with its pointer, e.g. `"NNE"` or `"12 kn"`, up to 4
 
 Each has an `init` function too. Ranges, units, colours and styles are in the layout, and so is the precision a Dial or Table shows. It's the number of **significant digits**, not decimal places: 20.34 shows as 20 with `Precision.ONE` or `TWO`, and 20.3 with `THREE`. Without one (`Precision.OFF`) the app chooses.
 
+Values are sent to 5 significant digits (tables to 6), as python-dashio sends them: `7`, `42.5`, `0.75`, and an exponent only for very large or small values (`1.2346e+05`).
+
 ## Time graphs
 
 A time graph shows lines of values over time. Each line has an ID, a name, a colour and an axis (`'L'` or `'R'`), and is sent with each value:
