@@ -7,6 +7,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include <dashio_internals.h>
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+#include <dashio_modem.h>
+#endif
 
 /**
  * @brief Copy dashio_connection
@@ -197,6 +200,18 @@ bool dashio_conn_is_dash_server(const dashio_connection_t *conn)
 {
 	return (conn != NULL) &&
 	       (conn->connection == DASHIO_MQTT_CONN || conn->connection == DASHIO_LTE_CONN);
+}
+
+size_t dashio_conn_max_message_len(const dashio_connection_t *conn)
+{
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (conn != NULL && conn->connection == DASHIO_LTE_CONN) {
+		return dashio_modem_max_publish_len();
+	}
+#else
+	ARG_UNUSED(conn);
+#endif
+	return 0;
 }
 
 /**

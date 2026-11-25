@@ -934,6 +934,30 @@ if DASHIO
 			# from a work item there (one-shot fix, fix timeout) deadlocks it.
 			select MODEM_DEDICATED_WORKQUEUE
 
+		config DASHIO_SIM7672_MAX_PUBLISH_LEN
+			int "Largest MQTT publish through a SIM7672 (bytes)"
+			depends on DASHIO_MODEM_SIM7672_SUPPORT
+			default 4095
+			range 512 4095
+			help
+				The most one AT+CMQTTPAYLOAD carries. A message longer than this
+				is refused (-EMSGSIZE), and queued messages are published in
+				groups of whole messages up to it. The storage manager's SDU
+				packets over LTE are no larger.
+
+		config DASHIO_EG800G_MAX_PUBLISH_LEN
+			int "Largest MQTT publish through an EG800G (bytes)"
+			depends on DASHIO_MODEM_EG800G_SUPPORT
+			default 1500
+			range 512 4095
+			help
+				The most one AT+QMTPUBEX carries. Quectel's MQTT note gives 1500
+				bytes; one EG800G took about 2000 (dashio-connect/dash#55).
+				The module doesn't report its limit. A message longer than this
+				is refused (-EMSGSIZE), and queued messages are published in
+				groups of whole messages up to it. The storage manager's SDU
+				packets over LTE are no larger.
+
 		config DASHIO_LTE_APN
 			string "LTE APN, unless the app sets one"
 			default ""
@@ -1277,10 +1301,11 @@ if DASHIO
 		range 1024 4096
 		help
 			Stored values go to the Dash server in UPDATE messages of up to
-			this size, each acknowledged before the next. Set it to what the
-			connection to the server can publish at once, e.g. 1500 for a
-			Quectel EG800 modem. Smaller means more round trips, nothing
-			else: each UPDATE lists only its own lines, tracks and logs. Two
+			this size, each acknowledged before the next. Over LTE they're no
+			larger than the modem's publish limit
+			(CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN, _SIM7672_), whatever this
+			says. Smaller means more round trips, nothing else: each UPDATE
+			lists only its own lines, tracks and logs. Two
 			buffers of this size are kept (in PSRAM where there is some).
 
 	config DASHIO_DSM_MAX_TIME_GRAPHS
