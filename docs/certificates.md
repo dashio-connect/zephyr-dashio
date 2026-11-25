@@ -32,11 +32,14 @@ The device's login moves through three states:
 |---|---|---|
 | PASSWORD | the password, port 8883 | a certificate is installed: PENDING |
 | PENDING | the certificate, port 8885; the password if that's refused, trying the certificate again an hour later | the certificate login works: CERT |
-| CERT | the certificate only | (stays) |
+| CERT | the certificate only, never the password | (stays) |
 
 On its first certificate login the device **erases the stored Dash password**, so a revoked
 certificate can't be got round with it. A refused certificate in CERT means it was revoked or has
 expired: the device keeps retrying, backing off to once an hour, and needs a new certificate.
+The same goes for a certificate the device can't use: over LTE, a key the modem can't be given
+(see below). It doesn't connect rather than log in with a password, which a device in an
+installation must never do, and which has usually been erased.
 Giving the device a Dash login again from the app (its provisioning menu) moves it back to
 PASSWORD; it then asks for a new certificate, for a new key.
 
@@ -69,7 +72,9 @@ update to a build with LTE logs in with the same certificate. Both connections u
 certificate: the server keeps one live certificate per device.
 
 A key made before 0.19.0 by a build without LTE can't be exported. An LTE build then logs `The key
-was made by a build that can't export it` and can't log in with the certificate. Give the device a
+was made by a build that can't export it` and can't log in with the certificate; in CERT it
+doesn't connect (`Certificate login not set up ... Not connecting`), backing off to once an hour,
+and a new certificate or login is tried at once. Give the device a
 Dash login from the app: it goes back to PASSWORD, makes a new key that can be exported, and gets a
 certificate for it. For a device in an installation that means a visit, as it has no password to
 fall back to.

@@ -54,11 +54,11 @@ Don't call `settings_load()` yourself. Each save writes flash, so for a value th
 
 ## Controls
 
-Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` function, for example `dashio_init_slider("SLDR", 0)` and `dashio_send_slider("SLDR", value)`. Control IDs are up to 8 characters, and must match the IDs in the layout (`config_N.c64`).
+Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` function, for example `dashio_init_slider("SLDR", 0)` and `dashio_send_slider("SLDR", value)`. Control IDs are up to 8 characters (`DASHIO_CONTROL_ID_LEN`), and must match the IDs in the layout (`config_N.c64`). A send with a longer ID fails with `-EINVAL` and logs the ID, and a layout with one fails the build: the app couldn't match the messages to its control.
 
 - `dashio_init_*()` sets the control's state without sending it. The library keeps each control's latest state, and sends them all when a Dash app asks for the device's status, so the app always shows current values.
 - `dashio_send_*()` sets the state and sends it to every connection. If the state is the one last sent, it sends nothing: every connected app already shows it. So it's fine to send every control from a timer, and only the changes go out. The exception is a control the app has just changed: its next send always goes, so a handler can put the app's control back (e.g. refuse a slider move by sending the old value). `CONFIG_DASHIO_SKIP_UNCHANGED_STATES=n` sends every time.
-- The comparison is of the message, so a reading that's sent to more decimal places than it changes by is sent every time. Round noisy readings to the precision worth showing before sending them.
+- The comparison is of the message, and values are sent to 5 significant digits (`21.575`, `0.75`; [controls.md](controls.md#display-controls)), so a change in the sixth digit sends nothing. A noisy reading that changes within those 5 digits is sent every time: round it to the precision worth showing before sending it.
 - The library makes room for the states of the controls in the layouts, and no others. To send to a control that isn't in a layout, add room with `CONFIG_DASHIO_EXTRA_STATES` (or `_EXTRA_LONG_STATES` for a Selector, TextBox or AudioVisual).
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
 

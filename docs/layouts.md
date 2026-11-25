@@ -107,7 +107,7 @@ A layout exported from the app can be decoded, edited (to raise `cfgRev`, rename
 
 ## What a layout must agree on with your firmware
 
-**Control types and IDs.** The app sends a control's messages using the type and ID in the layout, and your handlers are defined by type and ID, so they must match exactly (`"KNB"` is not `"Knb"`). Control IDs are at most 8 characters.
+**Control types and IDs.** The app sends a control's messages using the type and ID in the layout, and your handlers are defined by type and ID, so they must match exactly (`"KNB"` is not `"Knb"`). Control IDs are at most 8 characters, as python-dashio allows: a layout with a longer one fails the build (`dashio_layout_gen: ... control IDs must be at most 8 characters`).
 
 **The settings the app offers.** The layout's `CFG.deviceSetup` lists the device's connections and the settings the Dash app may change, e.g. `BLE,MQTT,NAME,WIFI,DASH,RST`. The device sends the layout as it is, so turn on the matching options in Kconfig, or remove them from `deviceSetup`. The build warns (`dashio_layout_gen: warning: ...`) where they disagree, both ways: a setting the app offers that the device ignores, and one the device takes that the app never offers. Builds of one application that offer different settings each need their own layouts: put them in a directory each, and set `CONFIG_DASHIO_LAYOUT_DIR` (relative to the application directory) in each build's conf file, as [samples/mqtt_history](../samples/mqtt_history) does for its LTE builds.
 
