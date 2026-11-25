@@ -6,6 +6,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.23.1 (2026-11-25)
+
+- `modbus_gateway_din` (dashio-boards `0c621c9`): LTE builds with the EG800G link again (dashio-connect/dash#157). The board's GNSS power domain (dash#138) broke them: the library selects `PM_DEVICE`, and with it Zephyr's default power-domain support referred to a domain driver that wasn't built. The board now turns power-domain support on only with `CONFIG_PM_DEVICE_RUNTIME`, so without it the hog keeps the GNSS off at boot. Don't add `CONFIG_POWER_DOMAIN=y` to get past the error: without runtime PM it powers the GNSS on at boot.
+- LTE with certificates: in CERT, a certificate the modem can't be given (e.g. a key that can't be exported) no longer falls back to the password login (#32). As over WiFi, a device with a certificate logs in only with it: an installation's device must never log in under the owner's topics, and the password has usually been erased. The modem doesn't connect, logs why, and backs off as for a refused login (up to an hour, without module resets). PENDING still falls back to the password for an hour, as before.
+- A new certificate or login asked for while the modem is backing off (disconnected) is tried at once, not after the rest of the backoff. Before, a reopen while disconnected was dropped.
+
 ## 0.23.0 (2026-11-25)
 
 - A control ID longer than 8 characters (`DASHIO_CONTROL_ID_LEN`) is refused with `-EINVAL` and an error naming it, and a layout with one fails the build (`dashio_layout_gen.py`), as python-dashio refuses it (#16). Before, the ID was cut to 8 characters, so the app never matched the messages to its control and the update was silently lost. Other fields were cut too and now go whole, or the send fails with `-ENOMEM`: the NAME reply cut the device name to 24 characters (WHO sends up to 47), time graph line IDs to 8 and line names to 48, and a CFG reply's app ID to 25.
