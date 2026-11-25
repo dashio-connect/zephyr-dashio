@@ -448,7 +448,10 @@ static int build_pems(void)
 }
 
 /* From the driver's thread, before each MQTT open: the certificate in CERT, and in PENDING unless
- * it was refused in the last hour; otherwise the password */
+ * it was refused in the last hour; otherwise the password. In CERT a certificate that can't be set
+ * up gives no login, as the WiFi connection: a device with a certificate never falls back to the
+ * password (an installation's must not log in under the owner's topics), and the password may
+ * have been erased. */
 static const dashio_modem_cert_t *cert_login(void)
 {
 	struct dashio_cert_info info;
@@ -460,6 +463,12 @@ static const dashio_modem_cert_t *cert_login(void)
 	if (use_cert) {
 		int err = build_pems();
 
+		if (err && info.state == DASHIO_CERT_STATE_CERT) {
+			LOG_ERR("Certificate login not set up: %d. Not connecting: the certificate "
+				"login only", err);
+			atomic_set(&session_cert, false);
+			return DASHIO_MODEM_NO_LOGIN;
+		}
 		if (err) {
 			LOG_ERR("Certificate login not set up: %d", err);
 			use_cert = false;
