@@ -33,7 +33,7 @@ Then, in the Dash app:
 |:---:|:---:|:---:|
 | <img src="../../docs/images/greenhouse-climate.png" width="250" alt="Temperature and humidity dials, the target temperature knob with the temperature on its dial, and the status Auto: Heating"> | <img src="../../docs/images/greenhouse-controls.png" width="250" alt="The mode selector, the heater, fan and lights buttons, and the device table: uptime, firmware, sensor, IP address, WiFi signal and Dash server"> | <img src="../../docs/images/greenhouse-history.png" width="250" alt="The climate time graph over the last hour, temperature and target on the left axis and humidity on the right, and the event log's latest entry"> |
 
-On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM. Without it the build uses about 89% of the ESP32-S3's internal RAM, and 94% with `storage.conf`.
+On an ESP32 with PSRAM, add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM. Without it the build uses about 89% of the ESP32-S3's internal RAM, and 94% with `storage.conf`.
 
 ## What it does
 

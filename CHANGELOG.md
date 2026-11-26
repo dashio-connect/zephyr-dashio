@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- `CONFIG_DASHIO_BUFFERS_IN_PSRAM` follows `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM`, the name Zephyr main now uses for ESP32 PSRAM. Before, it depended on `CONFIG_ESP_SPIRAM`, which main deprecates, so an app that set the new name lost the library's PSRAM buffers without a warning. Apps that set `CONFIG_ESP_SPIRAM=y` still get them (it turns the new symbol on), with Zephyr's deprecation warning; the docs and samples use the new name.
 
 ## 0.24.0 (2026-11-25)
 

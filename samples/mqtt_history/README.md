@@ -56,7 +56,7 @@ The layouts offer `SAF` in their `deviceSetup`, so the Dash app can change the l
 |:---:|:---:|
 | <img src="../../docs/images/wifi-login.png" width="250" alt="The provisioning screen: device name, WiFi network and password, and Dash username"> | <img src="../../docs/images/timegraph-history.png" width="250" alt="The logger in the Dash app: a temperature dial, the Alarm above knob, the Log every and Connect every selectors, and a time graph of the last hour's readings"> |
 
-On an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.
+On an ESP32 with PSRAM, add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y` (and your module's PSRAM settings): the library then keeps its large buffers, and the TLS heap, in PSRAM.
 
 ## Over LTE
 
@@ -70,7 +70,7 @@ west flash
 
 (The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE` and sets `CONFIG_DASHIO_LAYOUT_DIR` to `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
 
-With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_ESP_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
+With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
 
 ## Over Ethernet (Teensy 4.1)
 
