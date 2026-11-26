@@ -83,7 +83,7 @@ These were measured when the control states were a fixed 13 KB. They're now size
 
 The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the network stack, the system heap the ESP32's WiFi and Bluetooth drivers need, and the TLS heap (24 KB when this was measured, 32 KB now). On the nRF52840, BLE alone is 77 KB of RAM and 176 KB of flash; BLE security adds 6 KB of RAM and 27 KB of flash.
 
-**With PSRAM** (`CONFIG_ESP_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
+**With PSRAM** (`CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
 
 **LTE**, `samples/mqtt_history` with the storage manager on the modbus_gateway_din (ESP32-S3, with PSRAM): WiFi + MQTT 305 KB, LTE instead 210 KB, both (`wifi_lte.conf`) 337 KB, so LTE adds about 31 KB of internal RAM to a WiFi build: the modem thread's stack (8 KB), the UART buffers and the tx thread. The modem's message buffers go in PSRAM. Without PSRAM, both together don't fit the ESP32-S3's internal RAM.
 
@@ -107,7 +107,7 @@ With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storag
 ### Cutting RAM
 
 - Leave out what you don't use: TCP alongside MQTT, the storage manager, BLE security.
-- On an ESP32 with PSRAM, turn on `CONFIG_ESP_SPIRAM`.
+- On an ESP32 with PSRAM, turn on `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM`.
 - Size the storage manager's registry to your time graphs: `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` and `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH`.
 - Lower `CONFIG_DASHIO_TX_POOL_SIZE` if you send few messages at once (keep it above `CONFIG_DASHIO_TX_CHUNK_SIZE` + 256, and above 4352 with the storage manager; the build checks).
 - Lower `CONFIG_DASHIO_MAX_STATE_LENGTH` if your Selectors' lists, TextBoxes' text and AudioVisuals' URLs are short: each one keeps that much.

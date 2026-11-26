@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.24.1 (2026-11-27)
+
+- `CONFIG_DASHIO_BUFFERS_IN_PSRAM` follows `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM`, the name Zephyr main now uses for ESP32 PSRAM. Before, it depended on `CONFIG_ESP_SPIRAM`, which main deprecates, so an app that set the new name lost the library's PSRAM buffers without a warning. Apps that set `CONFIG_ESP_SPIRAM=y` still get them (it turns the new symbol on), with Zephyr's deprecation warning; the docs and samples use the new name.
+
 ## 0.24.0 (2026-11-25)
 
 - LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095), ported from DashIO's earlier embedded library (#30, dashio-connect/dash#55). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:

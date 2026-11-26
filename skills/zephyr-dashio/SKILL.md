@@ -106,7 +106,7 @@ CONFIG_DASHIO_STORAGE_MANAGER=y
 CONFIG_DASHIO_TCP=y
 ```
 
-WiFi + MQTT costs about 150 KB of RAM on an ESP32-S3 (mostly the WiFi driver, network stack and TLS); on an ESP32 with PSRAM, add `CONFIG_ESP_SPIRAM=y` so the library's buffers move there. See `docs/configuration.md` before cutting sizes. Logging is off by default: `CONFIG_DASHIO_LOG_LEVEL=3`, `CONFIG_DASHIO_BLE_LOG_LEVEL=3`, `CONFIG_DASHIO_MQTT_LOG_LEVEL=3`, `CONFIG_DASHIO_NETWORK_LOG_LEVEL=3` to see what it does.
+WiFi + MQTT costs about 150 KB of RAM on an ESP32-S3 (mostly the WiFi driver, network stack and TLS); on an ESP32 with PSRAM, add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y` so the library's buffers move there. See `docs/configuration.md` before cutting sizes. Logging is off by default: `CONFIG_DASHIO_LOG_LEVEL=3`, `CONFIG_DASHIO_BLE_LOG_LEVEL=3`, `CONFIG_DASHIO_MQTT_LOG_LEVEL=3`, `CONFIG_DASHIO_NETWORK_LOG_LEVEL=3` to see what it does.
 
 ## Events
 

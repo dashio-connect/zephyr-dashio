@@ -230,7 +230,7 @@ if DASHIO
 	config DASHIO_BUFFERS_IN_PSRAM
 		bool "Put the library's large buffers in PSRAM"
 		default y
-		depends on ESP_SPIRAM
+		depends on SOC_FAMILY_ESPRESSIF_SPIRAM
 		help
 			On an ESP32 with PSRAM, put the library's large data buffers in
 			it: control states, the send pool, received messages, the storage
