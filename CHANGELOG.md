@@ -4,7 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
-Nothing yet.
+- Tasks (`CONFIG_DASHIO_TASKS`, off by default; #36, dashio-connect/dash#166): the Dash app sends the device small pieces of logic (`DATA TSK`), each triggered by one control's messages (the device's state, the app's message, or both) or by a `CLK` schedule. A task's nodes only take inputs from earlier ones, so it can't loop: inputs, constants, other controls' states, the time, arithmetic, comparisons with a reset (hysteresis), logic, edges, median, the Modbus maps' adaptive gate, rate limits and text, and outputs that send alarms, event log entries, time graph points and other controls' read-backs, or call the firmware's functions. New: `include/dashio_tasks.h`, with `DASHIO_TASK_CALL_DEFINE()` to give tasks a function by name, and `docs/tasks.md`. The tasks are kept in settings and replaced as a set, so a failed update leaves the old ones running. With the defaults they cost about 23 KB of RAM and 26 KB of flash (nRF5340); received messages grow to carry a task's JSON (`CONFIG_DASHIO_TASK_JSON_SIZE`). The specification is dash_docs `Tasks/DashIO_Tasks.md`. Sending to another device isn't in this version.
 
 ## 0.24.1 (2026-11-27)
 
