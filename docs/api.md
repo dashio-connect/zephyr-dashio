@@ -62,10 +62,18 @@ Each control has a `dashio_init_<control>()` and a `dashio_send_<control>()` fun
 - The library makes room for the states of the controls in the layouts, and no others. To send to a control that isn't in a layout, add room with `CONFIG_DASHIO_EXTRA_STATES` (or `_EXTRA_LONG_STATES` for a Selector, TextBox or AudioVisual).
 - Both return 0, or a negative error. A send waits up to 500 ms for a buffer when the connections are slow, then fails with an error rather than blocking.
 
-States are kept, but **time graph points, event log entries, map waypoints and alarms are only sent**: they go to the connections there are at the time, and one sent while nothing is connected is lost. That includes anything sent at startup, before a phone connects and before MQTT is up, and anything sent while MQTT is down. They also need the clock: until the Dash server sets it, a time graph point isn't sent and an event log entry has no time. To keep them:
+States are kept, but **time graph points, event log entries and map waypoints are only sent**: they go to the connections there are at the time, and one sent while nothing is connected is lost. That includes anything sent at startup, before a phone connects and before MQTT is up, and anything sent while MQTT is down. They also need the clock: until the Dash server sets it, a time graph point isn't sent and an event log entry has no time. To keep them:
 
 - Send the first ones on `DASHIO_APP_EVT_CLOCK_SET` (see [the clock](#the-clock)), rather than at startup.
 - Store them with the storage manager, which uploads what the server missed when MQTT reconnects ([storage.md](storage.md)). It also needs the clock set before it stores anything.
+
+**Alarms are held** (`CONFIG_DASHIO_CONNECT_ON_ALARM`, on by default). `dashio_send_alarm()` sends an alarm at once while the Dash server is connected. Otherwise it keeps it (up to `CONFIG_DASHIO_ALARM_QUEUE_LEN`, 4; then the oldest is dropped, with a warning) and brings the connection up:
+
+- If the application has turned the server connection off (`dashio_mqtt_enable(false)` or `dashio_lte_enable(false)`), the library turns the transport it last had on back on, and off again once the alarms are sent. If the application turns a transport on or off meanwhile, it takes over: the library leaves the connection as the application set it.
+- If the connection is on but waiting to reconnect, it tries again at once.
+- In flight mode, the alarms wait until flight mode ends.
+
+Held alarms go each time the connection comes up, after the device's ONLINE and WHO; that also holds an alarm sent on `DASHIO_APP_EVT_MQTT_CONNECTED` for the moment it takes the library to send those. A connection the library brings up for an alarm ends as soon as the alarm is sent, so the storage manager's upload doesn't run then. A title or text longer than `CONFIG_DASHIO_ALARM_TEXT_LEN` (96) is cut when it's held. With the option off, an alarm sent while nothing is connected is lost, as before.
 
 ### Menus, ButtonGroups and the provisioning menu
 

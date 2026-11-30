@@ -1825,6 +1825,16 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 	if (!dashio_control_id_valid(control_id)) {
 		return -EINVAL;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
+	if (!dashio_server_alarm_ready()) {
+		return dashio_server_hold_alarm(control_id, header, body);
+	}
+#endif
+	return dashio_send_alarm_now(control_id, header, body);
+}
+
+int dashio_send_alarm_now(const char *control_id, const char *header, const char *body)
+{
 	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {

@@ -68,7 +68,7 @@ only valid during the call.
 
 | Output | The library calls |
 |---|---|
-| `alarm` | `dashio_send_alarm()`: needs the Dash server (MQTT or LTE); without one it's logged |
+| `alarm` | `dashio_send_alarm()`: needs the Dash server (MQTT or LTE); a build without one logs it. While the server isn't connected, the alarm is held and the device connects for it (`CONFIG_DASHIO_CONNECT_ON_ALARM`, [api.md](api.md#controls)) |
 | `log` | `dashio_send_event_log()`, and with the storage manager `dashio_store_event_log()` if you registered the log |
 | `set` | The control's read-back: `dashio_send_button()`, `dashio_send_text_box()`, `dashio_send_single_bar()` (Slider), `dashio_send_knob_dial()` (Knob), `dashio_send_selector_position()`, `dashio_send_dial()`, `dashio_send_direction()` |
 | `store` | `dashio_send_time_graph_line()`, and with the storage manager `dashio_store_time_graph_float()` if you registered the line |

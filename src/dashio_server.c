@@ -83,6 +83,170 @@ static bool transport_connected(dashio_connection_type transport)
 	return false;
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
+/*
+ * Alarms held until the Dash server is connected (CONFIG_DASHIO_CONNECT_ON_ALARM). They're sent on
+ * the DCM's queue after ONLINE and WHO (server_event()), and an alarm brings the connection up:
+ * the transport the app last enabled, turned on if both are off and off again once they're sent.
+ */
+struct held_alarm {
+	char id[DASHIO_CONTROL_ID_LEN + 1];
+	char header[CONFIG_DASHIO_ALARM_TEXT_LEN + 1];
+	char body[CONFIG_DASHIO_ALARM_TEXT_LEN + 1];
+};
+
+K_MSGQ_DEFINE(held_alarms, sizeof(struct held_alarm), CONFIG_DASHIO_ALARM_QUEUE_LEN, 4);
+static atomic_t alarm_ready; /* Connected, ONLINE and WHO sent */
+static bool alarm_forced;    /* The library turned alarm_transport on, for alarms */
+static dashio_connection_type alarm_transport =
+	IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE) || !IS_ENABLED(CONFIG_DASHIO_MQTT)
+		? DASHIO_LTE_CONN
+		: DASHIO_MQTT_CONN;
+
+/* Call with transport_lock held */
+static void alarm_transport_set_by_app(dashio_connection_type transport, bool enable)
+{
+	if (enable) {
+		alarm_transport = transport;
+	}
+	alarm_forced = false; /* The app's choice from now on */
+}
+
+static bool *transport_enabled(dashio_connection_type transport)
+{
+	return (transport == DASHIO_LTE_CONN) ? &lte_enabled : &mqtt_enabled;
+}
+
+static void alarm_work_handler(struct k_work *work);
+static K_WORK_DEFINE(alarm_work, alarm_work_handler);
+
+static void alarms_kick(void)
+{
+	if (k_msgq_num_used_get(&held_alarms) > 0) {
+		dashio_work_submit(&alarm_work);
+	}
+}
+
+bool dashio_server_alarm_ready(void)
+{
+	return atomic_get(&alarm_ready) && dashio_server_connected();
+}
+
+int dashio_server_hold_alarm(const char *control_id, const char *header, const char *body)
+{
+	struct held_alarm alarm;
+
+	snprintk(alarm.id, sizeof(alarm.id), "%s", control_id);
+	int header_len = snprintk(alarm.header, sizeof(alarm.header), "%s", header);
+	int body_len = snprintk(alarm.body, sizeof(alarm.body), "%s", body);
+
+	if (header_len >= (int)sizeof(alarm.header) || body_len >= (int)sizeof(alarm.body)) {
+		LOG_WRN("Alarm %s cut to CONFIG_DASHIO_ALARM_TEXT_LEN to hold it", control_id);
+	}
+	while (k_msgq_put(&held_alarms, &alarm, K_NO_WAIT) != 0) {
+		struct held_alarm oldest;
+
+		if (k_msgq_get(&held_alarms, &oldest, K_NO_WAIT) == 0) {
+			LOG_WRN("Held alarm %s dropped: CONFIG_DASHIO_ALARM_QUEUE_LEN held", oldest.id);
+		}
+	}
+	LOG_INF("Alarm %s held until the Dash server is connected", control_id);
+	dashio_work_submit(&alarm_work);
+	return 0;
+}
+
+/* On the DCM's queue, once ONLINE and WHO have gone */
+static void send_held_alarms(void)
+{
+	struct held_alarm alarm;
+
+	while (k_msgq_get(&held_alarms, &alarm, K_NO_WAIT) == 0) {
+		int err = dashio_send_alarm_now(alarm.id, alarm.header, alarm.body);
+
+		if (err != 0) {
+			LOG_WRN("Held alarm %s not sent: %d", alarm.id, err);
+		} else {
+			LOG_INF("Held alarm %s sent", alarm.id);
+		}
+	}
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	if (alarm_forced) {
+		/* Stopping sends what's queued first, then OFFLINE */
+		alarm_forced = false;
+		*transport_enabled(alarm_transport) = false;
+		apply_transports();
+		LOG_INF("Alarms sent: the Dash server connection off again");
+	}
+	k_mutex_unlock(&transport_lock);
+}
+
+static void alarm_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	if (k_msgq_num_used_get(&held_alarms) == 0) {
+		return;
+	}
+	if (atomic_get(&alarm_ready)) {
+		send_held_alarms();
+		return;
+	}
+	if (dashio_server_connected()) {
+		return; /* ONLINE and WHO first: server_event() sends them */
+	}
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	if (suspended) {
+		k_mutex_unlock(&transport_lock);
+		LOG_INF("Alarms held until flight mode ends");
+		return;
+	}
+	if (!mqtt_enabled && !lte_enabled) {
+		alarm_forced = true;
+		*transport_enabled(alarm_transport) = true;
+		apply_transports();
+		k_mutex_unlock(&transport_lock);
+		LOG_INF("Connecting to the Dash server for an alarm");
+		return;
+	}
+	bool lte = lte_enabled;
+
+	k_mutex_unlock(&transport_lock);
+	/* Enabled but not connected: don't wait out a reconnect's backoff */
+	if (lte) {
+		(void)dashio_lte_retry_now();
+	} else {
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+		dashio_mqtt_retry_now();
+#endif
+	}
+}
+
+static void alarms_connected(bool connected)
+{
+	atomic_set(&alarm_ready, connected);
+	if (connected) {
+		send_held_alarms();
+	} else {
+		alarms_kick(); /* Held ones: reconnect now */
+	}
+}
+#else
+static void alarm_transport_set_by_app(dashio_connection_type transport, bool enable)
+{
+	ARG_UNUSED(transport);
+	ARG_UNUSED(enable);
+}
+
+static void alarms_kick(void)
+{
+}
+
+static void alarms_connected(bool connected)
+{
+	ARG_UNUSED(connected);
+}
+#endif
+
 /*
  * The other transport must be off and disconnected: turned off, it takes a few seconds to say
  * OFFLINE and disconnect, and a login meanwhile would end its session and publish its will.
@@ -110,6 +274,7 @@ int dashio_server_enable(dashio_connection_type transport, bool enable)
 		return -EBUSY;
 	}
 	*mine = enable;
+	alarm_transport_set_by_app(transport, enable);
 	apply_transports();
 	k_mutex_unlock(&transport_lock);
 	return 0;
@@ -121,6 +286,9 @@ void dashio_server_suspend(bool suspend)
 	suspended = suspend;
 	apply_transports();
 	k_mutex_unlock(&transport_lock);
+	if (!suspend) {
+		alarms_kick(); /* Alarms held through flight mode */
+	}
 }
 
 dashio_connection_type dashio_server_transport(void)
@@ -470,11 +638,13 @@ static void server_event(const struct dashio_app_event_msg *evt)
 		saf_wait(&conn); // The held commands follow WHO
 		send_server_stores(); // STE for the controls the server keeps
 		request_clock();
+		alarms_connected(true); // After ONLINE and WHO
 	} break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		server_app_reset(); // The transport reconnects by itself
 		saf_stop(-ENOTCONN);
+		alarms_connected(false);
 		break;
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_APP_EVT_NETWORK_UP: {

@@ -1116,6 +1116,34 @@ if DASHIO
 			connecting: store and forward is off for the device, or the
 			server is older than SAF END.
 
+	config DASHIO_CONNECT_ON_ALARM
+		bool "Hold alarms until the Dash server is connected, and connect for them"
+		default y
+		help
+			An alarm (dashio_send_alarm(), a task's alarm output) sent while
+			the Dash server isn't connected used to be lost. With this, it's
+			held, and the library connects: it turns the server connection
+			on if it's off (and off again once the held alarms are sent),
+			or cuts a reconnect's wait short. In flight mode it waits for
+			flight mode to end. Held alarms go after ONLINE and WHO, each
+			time the connection comes up.
+
+	config DASHIO_ALARM_QUEUE_LEN
+		int "Alarms held until the Dash server is connected"
+		depends on DASHIO_CONNECT_ON_ALARM
+		default 4
+		range 1 32
+		help
+			When it's full, the oldest held alarm is dropped, with a warning.
+
+	config DASHIO_ALARM_TEXT_LEN
+		int "The longest held alarm's title and text, each"
+		depends on DASHIO_CONNECT_ON_ALARM
+		default 96
+		range 16 512
+		help
+			A longer title or text is cut to this when the alarm is held.
+
 	config DASHIO_DASH_USERNAME
 		string "Dash server username"
 		default ""

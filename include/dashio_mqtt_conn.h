@@ -31,6 +31,9 @@ int dashio_mqtt_set_login(const char *username, const char *password);
 
 bool dashio_mqtt_is_connected(void);
 
+/* Don't wait out the reconnect backoff: try now (an alarm is waiting) */
+void dashio_mqtt_retry_now(void);
+
 /* End the session and start another at once: a new certificate is used, even within an hour of a
  * refused one */
 void dashio_mqtt_restart(void);

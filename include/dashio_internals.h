@@ -619,6 +619,15 @@ void dashio_server_suspend(bool suspend);
 /* Connected to the Dash server, over either transport */
 bool dashio_server_connected(void);
 
+#if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
+/* Connected, and ONLINE and WHO sent: alarms can go now */
+bool dashio_server_alarm_ready(void);
+/* Hold an alarm until the server is ready, and connect for it (CONFIG_DASHIO_CONNECT_ON_ALARM) */
+int dashio_server_hold_alarm(const char *control_id, const char *header, const char *body);
+#endif
+/* Send an alarm now, whether or not the server is ready */
+int dashio_send_alarm_now(const char *control_id, const char *header, const char *body);
+
 /* The owner's Dash username, which topics go under outside an installation */
 #define DASHIO_SERVER_USERNAME_LEN 64
 int dashio_server_username(char *out, size_t size);
