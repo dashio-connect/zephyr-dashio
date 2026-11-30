@@ -1,0 +1,972 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * Tasks (CONFIG_DASHIO_TASKS): the library's side of dashio_task_engine.c.
+ *
+ * - Triggers. The tx manager calls dashio_task_state_sent() when it sends a control's state, and
+ *   the DCM calls dashio_task_app_message() after the app's handler. Each looks the control up in
+ *   trigger_keys (a spinlock, never held while a task runs: a run's outputs send states, under the
+ *   tx manager's pool_lock, which the hook is called under) and queues a run. Runs, CLK schedules
+ *   and provisioning all happen on the DCM's work queue, so the task set needs no lock.
+ * - A state sent by a task's output doesn't run a task: no task triggers another.
+ * - Provisioning (DATA TSK): an update compiles into the other of two sets, and is swapped in on
+ *   its last good chunk. The JSON is kept in settings in two banks, dashio_cfg/task/a|b/<n>, with
+ *   dashio_cfg/task/active saying which bank holds how many, written last.
+ */
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/settings/settings.h>
+#include <zephyr/spinlock.h>
+#include <zephyr/sys/iterable_sections.h>
+#include <strings.h>
+#include <time.h>
+#include <zephyr/sys/clock.h>
+
+#include <dashio.h>
+#include <dashio_controls.h>
+#include <dashio_data.h>
+#include <dashio_internals.h>
+#include <dashio_tasks.h>
+
+#include "dashio_task_engine.h"
+
+LOG_MODULE_REGISTER(dashio_tasks, CONFIG_DASHIO_TASKS_LOG_LEVEL);
+
+BUILD_ASSERT(DASHIO_TASK_ID_LEN == DASHIO_CONTROL_ID_LEN, "The engine's control ID length");
+
+#define TASK_KEY_FMT     "dashio_cfg/task/%c/%d"
+#define TASK_ACTIVE_KEY  "dashio_cfg/task/active"
+#define TASK_DATA_TYPE   "TSK"
+#define CHUNK_TIMEOUT    K_SECONDS(10)
+#define CHUNK_RETRIES    3
+
+/* ================================ Types ================================ */
+
+static const struct {
+	dashio_controls_t control;
+	uint8_t task;
+} type_map[] = {
+	{DASHIO_CONTROL_BUTTON, DASHIO_TASK_CTRL_BTTN},
+	{DASHIO_CONTROL_SLIDER, DASHIO_TASK_CTRL_SLDR},
+	{DASHIO_CONTROL_KNOB, DASHIO_TASK_CTRL_KNOB},
+	{DASHIO_CONTROL_TEXT, DASHIO_TASK_CTRL_TEXT},
+	{DASHIO_CONTROL_SELECTOR, DASHIO_TASK_CTRL_SLCTR},
+	{DASHIO_CONTROL_COLOR, DASHIO_TASK_CTRL_CLR},
+	{DASHIO_CONTROL_DIAL, DASHIO_TASK_CTRL_DIAL},
+	{DASHIO_CONTROL_DIRECTION, DASHIO_TASK_CTRL_DIR},
+	{DASHIO_CONTROL_BAR, DASHIO_TASK_CTRL_BAR},
+	{DASHIO_CONTROL_KNOB_DIAL, DASHIO_TASK_CTRL_KBDL},
+	{DASHIO_CONTROL_TEXT_CAPTION, DASHIO_TASK_CTRL_TXTC},
+};
+
+static uint8_t task_type(dashio_controls_t control)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(type_map); i++) {
+		if (type_map[i].control == control) {
+			return type_map[i].task;
+		}
+	}
+	return DASHIO_TASK_CTRL_NONE;
+}
+
+static dashio_controls_t control_type(uint8_t task)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(type_map); i++) {
+		if (type_map[i].task == task) {
+			return type_map[i].control;
+		}
+	}
+	return DASHIO_CONTROL_INVALID;
+}
+
+/* The read-back message a trigger type also has: SLDR's BAR, KNOB's KBDL, TEXT's TXTC */
+static uint8_t second_type(uint8_t task)
+{
+	switch (task) {
+	case DASHIO_TASK_CTRL_SLDR:
+		return DASHIO_TASK_CTRL_BAR;
+	case DASHIO_TASK_CTRL_KNOB:
+		return DASHIO_TASK_CTRL_KBDL;
+	case DASHIO_TASK_CTRL_TEXT:
+		return DASHIO_TASK_CTRL_TXTC;
+	default:
+		return DASHIO_TASK_CTRL_NONE;
+	}
+}
+
+/* ================================ The sets ================================ */
+
+static DASHIO_PSRAM_BSS struct dashio_task_set sets[2];
+static struct dashio_task_set *active = &sets[0];
+static uint8_t active_bank; /* 0: settings bank 'a', 1: 'b' */
+static uint8_t active_stored; /* How many tasks the active bank holds */
+
+static struct dashio_task_set *staging(void)
+{
+	return (active == &sets[0]) ? &sets[1] : &sets[0];
+}
+
+/* A message type and control ID that runs a task, for the hooks */
+struct trigger_key {
+	uint64_t key; /* make_combined_key() */
+	uint8_t msg_type;
+	uint8_t from;
+	char id[DASHIO_CONTROL_ID_LEN + 1];
+};
+
+static struct trigger_key trigger_keys[2 * CONFIG_DASHIO_TASK_MAX_TASKS];
+static size_t trigger_key_count;
+static struct k_spinlock key_lock;
+
+static void index_triggers(void)
+{
+	struct trigger_key keys[ARRAY_SIZE(trigger_keys)];
+	size_t count = 0;
+
+	for (int i = 0; i < active->task_count; i++) {
+		const struct dashio_task_trigger *t = &active->tasks[i].trigger;
+		uint8_t types[2] = {t->type, second_type(t->type)};
+
+		if (t->type == DASHIO_TASK_CTRL_CLK) {
+			continue;
+		}
+		for (int j = 0; j < 2 && types[j] != DASHIO_TASK_CTRL_NONE; j++) {
+			struct trigger_key *k = &keys[count++];
+
+			k->key = make_combined_key(control_type(types[j]),
+						   fnv1a_hash(t->id, strlen(t->id)));
+			k->msg_type = types[j];
+			k->from = t->from;
+			strcpy(k->id, t->id);
+		}
+	}
+	K_SPINLOCK(&key_lock) {
+		memcpy(trigger_keys, keys, count * sizeof(keys[0]));
+		trigger_key_count = count;
+	}
+}
+
+static bool find_trigger(uint64_t key, uint8_t from, struct trigger_key *found)
+{
+	bool ok = false;
+
+	K_SPINLOCK(&key_lock) {
+		for (size_t i = 0; i < trigger_key_count; i++) {
+			if (trigger_keys[i].key == key && (trigger_keys[i].from & from)) {
+				*found = trigger_keys[i];
+				ok = true;
+				break;
+			}
+		}
+	}
+	return ok;
+}
+
+int dashio_task_count(void)
+{
+	return active->task_count;
+}
+
+/* ================================ Runs ================================ */
+
+struct task_run {
+	bool has_fields; /* An app's button press has none */
+	uint8_t source;
+	uint8_t msg_type;
+	char id[DASHIO_CONTROL_ID_LEN + 1];
+	char fields[CONFIG_DASHIO_TASK_MSG_LEN]; /* Tab separated */
+};
+
+K_MSGQ_DEFINE(task_runs, sizeof(struct task_run), CONFIG_DASHIO_TASK_QUEUE_LEN, 4);
+
+static void run_work_handler(struct k_work *work);
+static K_WORK_DEFINE(run_work, run_work_handler);
+static bool in_run; /* A task is running on the DCM's queue: its outputs trigger nothing */
+
+static bool sent_by_task(void)
+{
+	return in_run && k_current_get() == k_work_queue_thread_get(&dashio_dcm_work_q);
+}
+
+static void queue_run(const struct trigger_key *trigger, uint8_t source, const char *fields,
+		      size_t len, bool has_fields)
+{
+	struct task_run run = {
+		.has_fields = has_fields, .source = source, .msg_type = trigger->msg_type};
+
+	strcpy(run.id, trigger->id);
+	if (len >= sizeof(run.fields)) {
+		/* Keep whole fields: field 0, the value, is first */
+		len = sizeof(run.fields) - 1;
+		while (len > 0 && fields[len] != '\t') {
+			len--;
+		}
+	}
+	memcpy(run.fields, fields, len);
+	run.fields[len] = '\0';
+	if (k_msgq_put(&task_runs, &run, K_NO_WAIT) != 0) {
+		LOG_WRN("Task for %s %s dropped: CONFIG_DASHIO_TASK_QUEUE_LEN runs waiting",
+			dashio_task_ctrl_name(run.msg_type), run.id);
+		return;
+	}
+	dashio_work_submit(&run_work);
+}
+
+void dashio_task_state_sent(uint64_t key, const char *message, size_t len)
+{
+	struct trigger_key trigger;
+
+	if (sent_by_task() || !find_trigger(key, DASHIO_TASK_FROM_DEVICE, &trigger)) {
+		return;
+	}
+	/* \t<device ID>\t<type>\t<control ID>\t<fields>\n */
+	size_t at = 0;
+
+	for (int tabs = 0; at < len && tabs < 4; at++) {
+		tabs += (message[at] == '\t');
+	}
+	size_t end = len;
+
+	while (end > at && (message[end - 1] == '\n' || message[end - 1] == '\r')) {
+		end--;
+	}
+	queue_run(&trigger, DASHIO_TASK_FROM_DEVICE, &message[at], end - at, true);
+}
+
+void dashio_task_app_message(const dashio_rx_msg_t *msg)
+{
+	struct trigger_key trigger;
+	char fields[32] = "";
+	const char *text = fields;
+
+	if (task_type(msg->control_type) == DASHIO_TASK_CTRL_NONE ||
+	    !find_trigger(make_combined_key(msg->control_type, msg->control_id_hash),
+			  DASHIO_TASK_FROM_APP, &trigger)) {
+		return;
+	}
+	switch (msg->control_type) {
+	case DASHIO_CONTROL_SLIDER:
+	case DASHIO_CONTROL_KNOB:
+		snprintk(fields, sizeof(fields), "%.5g", (double)msg->control_data.rx_float_value);
+		break;
+	case DASHIO_CONTROL_SELECTOR:
+		snprintk(fields, sizeof(fields), "%d", msg->control_data.rx_int_value);
+		break;
+	case DASHIO_CONTROL_TEXT:
+	case DASHIO_CONTROL_COLOR:
+		text = (msg->control_data.text != NULL) ? msg->control_data.text : "";
+		break;
+	default: /* A button press has no fields */
+		break;
+	}
+	queue_run(&trigger, DASHIO_TASK_FROM_APP, text, strlen(text),
+		  msg->control_type != DASHIO_CONTROL_BUTTON);
+}
+
+static const struct dashio_task_io task_io;
+
+static void run_task(int index, const struct dashio_task_msg *msg)
+{
+	in_run = true;
+	dashio_task_run(active, index, msg, &task_io);
+	in_run = false;
+}
+
+static void run_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	struct task_run run;
+
+	while (k_msgq_get(&task_runs, &run, K_NO_WAIT) == 0) {
+		int index = dashio_task_find(active, run.msg_type, run.id);
+
+		if (index < 0) {
+			continue; /* The tasks were replaced meanwhile */
+		}
+		struct dashio_task_msg msg = {.source = run.source, .type = run.msg_type};
+		char *field = run.fields;
+
+		while (run.has_fields && msg.field_count < DASHIO_TASK_MAX_FIELDS) {
+			msg.fields[msg.field_count++] = field;
+			field = strchr(field, '\t');
+			if (field == NULL) {
+				break;
+			}
+			*field++ = '\0';
+		}
+		run_task(index, &msg);
+	}
+}
+
+/* ================================ CLK ================================ */
+
+static struct k_work_delayable clk_works[CONFIG_DASHIO_TASK_MAX_TASKS];
+
+static time_t utc_now(void)
+{
+	struct timespec now;
+
+	return sys_clock_gettime(SYS_CLOCK_REALTIME, &now) == 0 ? now.tv_sec : 0;
+}
+
+/* Schedule a CLK task's next run; after_run: it has just run, so not again within a minute */
+static void clk_schedule(int index, bool after_run)
+{
+	const struct dashio_task_trigger *t = &active->tasks[index].trigger;
+
+	if (t->type != DASHIO_TASK_CTRL_CLK) {
+		return;
+	}
+	if (t->every_s != 0) {
+		dashio_work_reschedule(&clk_works[index], K_SECONDS(t->every_s));
+	} else if (dashio_clock_valid()) {
+		int64_t from = (int64_t)utc_now() + (after_run ? 60 : 0);
+		int64_t wait = ((int64_t)t->at_s - from % 86400 + 86400) % 86400;
+
+		dashio_work_reschedule(&clk_works[index], K_SECONDS(wait + (after_run ? 60 : 0)));
+	} /* else: when the clock is set */
+}
+
+static void clk_work_handler(struct k_work *work)
+{
+	int index = k_work_delayable_from_work(work) - clk_works;
+
+	if (index < active->task_count) {
+		run_task(index, NULL);
+		clk_schedule(index, true);
+	}
+}
+
+static void clk_restart(void)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(clk_works); i++) {
+		k_work_cancel_delayable(&clk_works[i]);
+	}
+	for (int i = 0; i < active->task_count; i++) {
+		clk_schedule(i, false);
+	}
+}
+
+static void tasks_event(const struct dashio_app_event_msg *evt)
+{
+	if (evt->event != DASHIO_APP_EVT_CLOCK_SET) {
+		return;
+	}
+	for (int i = 0; i < active->task_count; i++) {
+		if (active->tasks[i].trigger.at_s >= 0) {
+			clk_schedule(i, false); /* A daily time, from the new clock */
+		}
+	}
+}
+DASHIO_EVENT_HANDLER_DEFINE(tasks, 5, tasks_event);
+
+/* ================================ What tasks read and do ================================ */
+
+/* Field n of a stored message: \t<device ID>\t<type>\t<control ID>\t<field 0>... */
+static int message_field(const char *message, size_t len, int field, char *buf, size_t size)
+{
+	size_t at = 0;
+
+	for (int tabs = 0; at < len && tabs < 4 + field; at++) {
+		tabs += (message[at] == '\t');
+	}
+	if (at >= len) {
+		return -ENOENT;
+	}
+	size_t end = at;
+
+	while (end < len && message[end] != '\t' && message[end] != '\n') {
+		end++;
+	}
+	size_t n = MIN(end - at, size - 1);
+
+	memcpy(buf, &message[at], n);
+	buf[n] = '\0';
+	return (int)n;
+}
+
+static char state_copy[CONFIG_DASHIO_MAX_STATE_LENGTH];
+
+static int io_ctrl(uint8_t type, const char *id, int field, char *buf, size_t len)
+{
+	int n = dashio_state_read(control_type(type), id, state_copy, sizeof(state_copy));
+
+	return (n < 0) ? n : message_field(state_copy, n, field, buf, len);
+}
+
+static bool io_now(int64_t *utc)
+{
+	*utc = utc_now();
+	return dashio_clock_valid();
+}
+
+static int64_t io_uptime(void)
+{
+	return k_uptime_get();
+}
+
+static dashio_color_t color_of(int color)
+{
+	return (color >= 0 && color <= DASHIO_COLOR_SNOW) ? (dashio_color_t)color
+							   : DASHIO_COLOR_WHITE;
+}
+
+static void io_alarm(const char *id, const char *title, const char *text)
+{
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	int err = dashio_send_alarm(id, title, text);
+
+	if (err != 0) {
+		LOG_WRN("Task alarm %s not sent: %d", id, err);
+	}
+#else
+	ARG_UNUSED(title);
+	ARG_UNUSED(text);
+	LOG_WRN("Task alarm %s: alarms go through the Dash server, which this build hasn't", id);
+#endif
+}
+
+static void io_log(const char *id, int color, const char *text)
+{
+	const char *lines[] = {text};
+	int err = dashio_send_event_log(id, color_of(color), lines, 1);
+
+	if (err != 0 && err != -ENOTCONN) {
+		LOG_WRN("Task log %s not sent: %d", id, err);
+	}
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	char *stored[] = {(char *)text};
+
+	(void)dashio_store_event_log(id, dashio_color_to_str(color_of(color)), stored, 1);
+#endif
+}
+
+static bool value_number(const struct dashio_task_value *v, float *f)
+{
+	char *end;
+
+	if (v->type == DASHIO_TASK_NUMBER) {
+		*f = v->number;
+		return true;
+	}
+	if (v->type == DASHIO_TASK_TEXT && v->text[0] != '\0') {
+		*f = strtof(v->text, &end);
+		return *end == '\0';
+	}
+	return false;
+}
+
+static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v)
+{
+	float f = 0.0f;
+	bool number = value_number(v, &f);
+	int err = -EINVAL;
+
+	switch (type) {
+	case DASHIO_TASK_CTRL_BTTN: {
+		bool on = number ? f != 0.0f : strcmp(v->text, "ON") == 0;
+
+		err = dashio_send_button(id, on ? DASHIO_BUTTON_ON : DASHIO_BUTTON_OFF);
+		break;
+	}
+	case DASHIO_TASK_CTRL_TEXT: {
+		char text[CONFIG_DASHIO_TASK_MAX_TEXT_LEN + 1];
+
+		if (v->type == DASHIO_TASK_NUMBER) {
+			snprintk(text, sizeof(text), "%.5g", (double)v->number);
+		} else {
+			snprintk(text, sizeof(text), "%s", v->text);
+		}
+		err = dashio_send_text_box(id, text, DASHIO_COLOR_WHITE);
+		break;
+	}
+	case DASHIO_TASK_CTRL_SLDR:
+		err = number ? dashio_send_single_bar(id, f) : -EINVAL;
+		break;
+	case DASHIO_TASK_CTRL_KNOB:
+		err = number ? dashio_send_knob_dial(id, f) : -EINVAL;
+		break;
+	case DASHIO_TASK_CTRL_SLCTR:
+		err = (number && f >= 0.0f && f <= 255.0f)
+			      ? dashio_send_selector_position(id, (uint8_t)f)
+			      : -EINVAL;
+		break;
+	case DASHIO_TASK_CTRL_DIAL:
+		err = number ? dashio_send_dial(id, f) : -EINVAL;
+		break;
+	case DASHIO_TASK_CTRL_DIR:
+		err = number ? dashio_send_direction(id, f) : -EINVAL;
+		break;
+	default:
+		break;
+	}
+	if (err != 0) {
+		LOG_WRN("Task set %s %s: %d", dashio_task_ctrl_name(type), id, err);
+	}
+}
+
+static void io_store(const char *id, const char *line, const char *name, int color, char axis,
+		     float value)
+{
+	int err = dashio_send_time_graph_line(id, line, name, color_of(color), axis, value);
+
+	if (err != 0 && err != -ENOTCONN) {
+		LOG_WRN("Task point %s %s not sent: %d", id, line, err);
+	}
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	(void)dashio_store_time_graph_float(id, line, value); /* If the firmware registered it */
+#endif
+}
+
+static int io_call_find(const char *name)
+{
+	int index = 0;
+
+	STRUCT_SECTION_FOREACH(dashio_task_call, call) {
+		if (strcmp(call->name, name) == 0) {
+			return index;
+		}
+		index++;
+	}
+	return -1;
+}
+
+static void io_call(int index, const struct dashio_task_value *args, size_t count)
+{
+	struct dashio_task_call *call;
+
+	STRUCT_SECTION_GET(dashio_task_call, index, &call);
+	call->fn(args, count);
+}
+
+static const struct dashio_task_io task_io = {
+	.ctrl = io_ctrl,
+	.now = io_now,
+	.uptime_ms = io_uptime,
+	.alarm = io_alarm,
+	.log = io_log,
+	.set = io_set,
+	.store = io_store,
+	.call_find = io_call_find,
+	.call = io_call,
+};
+
+/* ================================ Settings ================================ */
+
+struct task_active {
+	uint8_t version;
+	uint8_t bank;
+	uint8_t count;
+};
+
+static DASHIO_PSRAM_BSS char json_buf[CONFIG_DASHIO_TASK_JSON_SIZE + 1];
+
+static void task_key(char *key, size_t size, uint8_t bank, int n)
+{
+	snprintk(key, size, TASK_KEY_FMT, bank ? 'b' : 'a', n);
+}
+
+/* A stored task's JSON into json_buf: its length, or negative */
+static int load_json(uint8_t bank, int n)
+{
+	char key[32];
+
+	task_key(key, sizeof(key), bank, n);
+	ssize_t len = settings_load_one(key, json_buf, sizeof(json_buf) - 1);
+
+	if (len < 0) {
+		return (int)len;
+	}
+	json_buf[len] = '\0';
+	return (int)len;
+}
+
+static void delete_bank(uint8_t bank, int from, int to)
+{
+	char key[32];
+
+	for (int n = from; n <= to; n++) {
+		task_key(key, sizeof(key), bank, n);
+		(void)settings_delete(key);
+	}
+}
+
+void dashio_tasks_init(void)
+{
+	struct task_active stored;
+
+	for (size_t i = 0; i < ARRAY_SIZE(clk_works); i++) {
+		k_work_init_delayable(&clk_works[i], clk_work_handler);
+	}
+	dashio_task_set_clear(active);
+	if (settings_load_one(TASK_ACTIVE_KEY, &stored, sizeof(stored)) == sizeof(stored) &&
+	    stored.version == 1) {
+		active_bank = stored.bank ? 1 : 0;
+		active_stored = MIN(stored.count, CONFIG_DASHIO_TASK_MAX_TASKS);
+	}
+	for (int n = 1; n <= active_stored; n++) {
+		int len = load_json(active_bank, n);
+		int err = (len < 0) ? len : dashio_task_add(active, json_buf, len, &task_io);
+
+		if (err != 0) {
+			/* E.g. a call this firmware no longer has */
+			LOG_ERR("Stored task %d not loaded: %d", n, err);
+		}
+	}
+	LOG_INF("%d tasks", active->task_count);
+	index_triggers();
+	clk_restart();
+}
+
+/* ================================ Provisioning: DATA TSK ================================ */
+
+static struct {
+	bool receiving;
+	uint8_t expected; /* The chunk wanted next, from 1 */
+	uint8_t total;
+	uint8_t retries;
+	dashio_connection_t from;
+} xfer;
+
+static void xfer_timeout(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(xfer_timer, xfer_timeout);
+
+static DASHIO_PSRAM_BSS char reply[CONFIG_DASHIO_TASK_JSON_SIZE + 160];
+
+static void send_reply(const dashio_connection_t *to, const char *type, const char *json,
+		       const char *data)
+{
+	int err = dashio_send_data_msg(to, TASK_DATA_TYPE, type, json, data);
+
+	if (err != 0) {
+		LOG_WRN("DATA TSK %s not sent: %d", type, err);
+	}
+}
+
+static void send_err(const dashio_connection_t *to, int code)
+{
+	char text[12];
+
+	snprintk(text, sizeof(text), "%d", code);
+	send_reply(to, "ERR", text, NULL);
+}
+
+static void xfer_end(void)
+{
+	if (xfer.receiving) {
+		xfer.receiving = false;
+		k_work_cancel_delayable(&xfer_timer);
+		delete_bank(!active_bank, 1, xfer.expected - 1); /* What came of it */
+	}
+}
+
+static void xfer_timeout(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	LOG_WRN("Task update stopped: no chunk %d in 10 s", xfer.expected);
+	xfer_end();
+}
+
+/* The staged set becomes the tasks: count of them, in the bank that isn't active */
+static int commit(int count)
+{
+	uint8_t bank = !active_bank;
+	struct task_active stored = {.version = 1, .bank = bank, .count = (uint8_t)count};
+	int err = settings_save_one(TASK_ACTIVE_KEY, &stored, sizeof(stored));
+
+	if (err != 0) {
+		return err;
+	}
+	delete_bank(active_bank, 1, active_stored);
+	delete_bank(bank, count + 1, CONFIG_DASHIO_TASK_MAX_TASKS); /* Left from before */
+	active = staging();
+	active_bank = bank;
+	active_stored = (uint8_t)count;
+	k_msgq_purge(&task_runs);
+	index_triggers();
+	clk_restart();
+	LOG_INF("%d tasks loaded", active->task_count);
+	return 0;
+}
+
+struct tsk_request {
+	const char *appID;
+	const char *action;
+	const char *devType;
+	int32_t numChunks;
+};
+
+static const struct json_obj_descr tsk_request_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct tsk_request, appID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_request, action, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_request, devType, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_request, numChunks, JSON_TOK_NUMBER),
+};
+
+struct tsk_chunk {
+	const char *appID;
+	const char *assetID;
+	const char *hash;
+	int32_t chunkNum;
+};
+
+static const struct json_obj_descr tsk_chunk_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct tsk_chunk, appID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_chunk, assetID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_chunk, hash, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tsk_chunk, chunkNum, JSON_TOK_NUMBER),
+};
+
+/* REQUEST INFO's reply: the device's limits, ops and calls */
+static void send_info(const dashio_connection_t *to)
+{
+	size_t len = snprintk(reply, sizeof(reply),
+			      "{\"action\":\"INFO\",\"chunkSize\":%d,\"maxTasks\":%d,"
+			      "\"maxNodes\":%d,\"maxTaskNodes\":%d,\"maxText\":%d,"
+			      "\"maxInputs\":%d,\"ops\":[",
+			      CONFIG_DASHIO_TASK_JSON_SIZE, CONFIG_DASHIO_TASK_MAX_TASKS,
+			      CONFIG_DASHIO_TASK_MAX_NODES, CONFIG_DASHIO_TASK_MAX_TASK_NODES,
+			      CONFIG_DASHIO_TASK_MAX_TEXT_LEN, DASHIO_TASK_MAX_INPUTS);
+
+	for (int i = 0; dashio_task_op_name(i) != NULL && len < sizeof(reply); i++) {
+		len += snprintk(&reply[len], sizeof(reply) - len, "%s\"%s\"", i ? "," : "",
+				dashio_task_op_name(i));
+	}
+	if (len < sizeof(reply)) {
+		len += snprintk(&reply[len], sizeof(reply) - len, "],\"calls\":[");
+	}
+	int i = 0;
+
+	STRUCT_SECTION_FOREACH(dashio_task_call, call) {
+		if (len < sizeof(reply)) {
+			len += snprintk(&reply[len], sizeof(reply) - len, "%s\"%s\"", i++ ? "," : "",
+					call->name);
+		}
+	}
+	if (len < sizeof(reply)) {
+		len += snprintk(&reply[len], sizeof(reply) - len, "]}");
+	}
+	if (len >= sizeof(reply)) {
+		LOG_ERR("REQUEST INFO doesn't fit: too many calls?");
+		send_err(to, DASHIO_DATA_MEM_OVERFLOW_ERROR);
+		return;
+	}
+	send_reply(to, "REQUEST", reply, NULL);
+}
+
+static void handle_request(const dashio_rx_msg_t *msg)
+{
+	const dashio_connection_t *from = &msg->dashio_from_connection;
+	char json[160];
+	struct tsk_request req = {.numChunks = INT32_MIN};
+	const char *src = msg->control_data.dashio_data.json_str;
+
+	snprintk(json, sizeof(json), "%s", src != NULL ? src : "");
+	if (json_obj_parse(json, strlen(json), tsk_request_descr, ARRAY_SIZE(tsk_request_descr),
+			   &req) < 0 ||
+	    req.action == NULL) {
+		send_err(from, DASHIO_JSON_PARSE_ERROR);
+		return;
+	}
+	if (req.devType != NULL && strcmp(req.devType, dashio_device.device_type) != 0) {
+		send_err(from, DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR);
+		return;
+	}
+	if (strcmp(req.action, "INFO") == 0) {
+		send_info(from);
+		return;
+	}
+	if (strcmp(req.action, "UPD") != 0) {
+		send_err(from, DASHIO_DATA_REQUEST_ERROR);
+		return;
+	}
+	if (req.numChunks == INT32_MIN || req.numChunks < 0) {
+		send_err(from, DASHIO_DATA_NO_CHUNKS_ERROR);
+		return;
+	}
+	if (req.numChunks > CONFIG_DASHIO_TASK_MAX_TASKS) {
+		send_err(from, DASHIO_TASK_ERR_LIMITS);
+		return;
+	}
+	xfer_end(); /* A new request replaces one under way */
+	dashio_task_set_clear(staging());
+	if (req.numChunks == 0) {
+		/* Remove every task */
+		int err = commit(0);
+
+		if (err != 0) {
+			send_err(from, DASHIO_NVS_STORE_ERROR);
+		} else {
+			send_reply(from, "STATUS", "SUCCESS", NULL);
+		}
+		return;
+	}
+	xfer.receiving = true;
+	xfer.expected = 1;
+	xfer.total = (uint8_t)req.numChunks;
+	xfer.retries = 0;
+	dashio_conn_copy(from, &xfer.from);
+	dashio_work_reschedule(&xfer_timer, CHUNK_TIMEOUT);
+	snprintk(reply, sizeof(reply), "{\"action\":\"UPD\",\"chunkSize\":%d}",
+		 CONFIG_DASHIO_TASK_JSON_SIZE);
+	send_reply(from, "REQUEST", reply, NULL);
+}
+
+static void ask_chunk(const dashio_connection_t *to, int chunk)
+{
+	char json[24];
+
+	snprintk(json, sizeof(json), "{\"chunkNum\":%d}", chunk);
+	send_reply(to, "UPDATE", json, NULL);
+}
+
+static void handle_update(const dashio_rx_msg_t *msg)
+{
+	const dashio_connection_t *from = &msg->dashio_from_connection;
+	const dashio_data_msg_t *data = &msg->control_data.dashio_data;
+	char json[160];
+	struct tsk_chunk chunk = {.chunkNum = INT32_MIN};
+
+	/* One transfer at a time: from the connection that asked for it */
+	if (!xfer.receiving || from->connection != xfer.from.connection) {
+		send_err(from, DASHIO_DATA_NOT_RECEIVING_ERROR);
+		return;
+	}
+	snprintk(json, sizeof(json), "%s", data->json_str != NULL ? data->json_str : "");
+	if (json_obj_parse(json, strlen(json), tsk_chunk_descr, ARRAY_SIZE(tsk_chunk_descr),
+			   &chunk) < 0 ||
+	    chunk.chunkNum != xfer.expected) {
+		send_err(from, DASHIO_DATA_CHUNK_ORDER_ERROR);
+		xfer_end();
+		return;
+	}
+	if (data->payload == NULL) {
+		/* Longer than CONFIG_DASHIO_TASK_JSON_SIZE, or no task in it */
+		send_err(from, data->payload_len > 0 ? DASHIO_TASK_ERR_LIMITS
+						     : DASHIO_DATA_MESSAGE_ERROR);
+		xfer_end();
+		return;
+	}
+	const char *task_json = (const char *)data->payload;
+	size_t len = data->payload_len;
+	char hash[17];
+	uint64_t h = fnv1a_hash(task_json, len);
+
+	snprintk(hash, sizeof(hash), "%08x%08x", (uint32_t)(h >> 32), (uint32_t)h);
+	if (chunk.hash != NULL && strcasecmp(chunk.hash, hash) != 0) {
+		if (++xfer.retries > CHUNK_RETRIES) {
+			send_err(from, DASHIO_DATA_MESSAGE_ERROR);
+			xfer_end();
+		} else {
+			ask_chunk(from, xfer.expected); /* Again */
+			dashio_work_reschedule(&xfer_timer, CHUNK_TIMEOUT);
+		}
+		return;
+	}
+	xfer.retries = 0;
+
+	/* Compiling changes the text: compile a copy, store the original */
+	memcpy(json_buf, task_json, len);
+	json_buf[len] = '\0';
+	int err = dashio_task_add(staging(), json_buf, len, &task_io);
+
+	if (err != 0) {
+		LOG_WRN("Task %d refused: %d", xfer.expected, err);
+		send_err(from, err);
+		xfer_end();
+		return;
+	}
+	char key[32];
+
+	task_key(key, sizeof(key), !active_bank, xfer.expected);
+	if (settings_save_one(key, task_json, len) != 0) {
+		send_err(from, DASHIO_NVS_STORE_ERROR);
+		xfer_end();
+		return;
+	}
+	if (xfer.expected < xfer.total) {
+		xfer.expected++;
+		dashio_work_reschedule(&xfer_timer, CHUNK_TIMEOUT);
+		ask_chunk(from, xfer.expected);
+		return;
+	}
+	xfer.receiving = false;
+	k_work_cancel_delayable(&xfer_timer);
+	if (commit(xfer.total) != 0) {
+		delete_bank(!active_bank, 1, xfer.total);
+		send_err(from, DASHIO_NVS_STORE_ERROR);
+		return;
+	}
+	send_reply(from, "STATUS", "SUCCESS", NULL);
+}
+
+static void handle_get(const dashio_rx_msg_t *msg)
+{
+	const dashio_connection_t *from = &msg->dashio_from_connection;
+	char json[160];
+	struct tsk_chunk chunk = {.chunkNum = INT32_MIN};
+	const char *src = msg->control_data.dashio_data.json_str;
+
+	snprintk(json, sizeof(json), "%s", src != NULL ? src : "");
+	if (json_obj_parse(json, strlen(json), tsk_chunk_descr, ARRAY_SIZE(tsk_chunk_descr),
+			   &chunk) < 0 ||
+	    chunk.chunkNum == INT32_MIN) {
+		send_err(from, DASHIO_JSON_PARSE_ERROR);
+		return;
+	}
+	if (active_stored == 0) {
+		snprintk(reply, sizeof(reply),
+			 "{\"chunkNum\":%d,\"numChunks\":0,\"assetID\":\"" TASK_DATA_TYPE "\"}",
+			 chunk.chunkNum);
+		send_reply(from, "GET", reply, NULL);
+		return;
+	}
+	if (chunk.chunkNum < 1 || chunk.chunkNum > active_stored) {
+		send_err(from, DASHIO_DATA_CHUNK_ORDER_ERROR);
+		return;
+	}
+	int len = load_json(active_bank, chunk.chunkNum);
+
+	if (len < 0) {
+		send_err(from, DASHIO_NVS_OPEN_ERROR);
+		return;
+	}
+	uint64_t h = fnv1a_hash(json_buf, len);
+
+	snprintk(reply, sizeof(reply),
+		 "{\"chunkNum\":%d,\"numChunks\":%d,\"assetID\":\"" TASK_DATA_TYPE
+		 "\",\"hash\":\"%08x%08x\"}",
+		 chunk.chunkNum, active_stored, (uint32_t)(h >> 32), (uint32_t)h);
+	send_reply(from, "GET", reply, json_buf);
+}
+
+void dashio_task_data_message(const dashio_rx_msg_t *msg)
+{
+	switch (msg->control_data.dashio_data.data_message_type) {
+	case DASHIO_DATA_MSG_REQUEST:
+		handle_request(msg);
+		break;
+	case DASHIO_DATA_MSG_UPDATE:
+		handle_update(msg);
+		break;
+	case DASHIO_DATA_MSG_GET:
+		handle_get(msg);
+		break;
+	case DASHIO_DATA_MSG_CANCEL:
+		LOG_INF("Task update cancelled");
+		xfer_end();
+		break;
+	default:
+		send_err(&msg->dashio_from_connection, DASHIO_DATA_MESSAGE_ERROR);
+		break;
+	}
+}

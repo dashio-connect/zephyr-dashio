@@ -17,6 +17,7 @@ zephyr-dashio is a Zephyr module (usually at `modules/lib/dashio` in the west wo
 | `docs/storage.md` | Time graph and event log history on the Dash server |
 | `docs/ble_security.md` | BLE security S1/S2 |
 | `docs/certificates.md` | The device's own certificate for the Dash server (`CONFIG_DASHIO_CERT`) |
+| `docs/tasks.md` | Logic the Dash app sends the device (`CONFIG_DASHIO_TASKS`); `DASHIO_TASK_CALL_DEFINE()` gives tasks a firmware function |
 
 The public header is `include/dashio.h`, the ground truth for signatures.
 

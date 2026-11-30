@@ -31,10 +31,11 @@ dashio_data_process_state_t data_control_process_state;
 
 char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE+1];
 
-#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA) || IS_ENABLED(CONFIG_DASHIO_CERT)
+#if IS_ENABLED(CONFIG_DASHIO_DATA_OTA) || IS_ENABLED(CONFIG_DASHIO_CERT) ||                   \
+	IS_ENABLED(CONFIG_DASHIO_TASKS)
 /*
- * What a DATA message carries beyond its strings: an OTA chunk, or a CRT message's certificate
- * (struct dashio_crt_msg). The parser decodes it into a block that goes with the message, freed
+ * What a DATA message carries beyond its strings: an OTA chunk, a CRT message's certificate
+ * (struct dashio_crt_msg), an INS message, or a task's JSON (DATA TSK UPDATE). The parser decodes it into a block that goes with the message, freed
  * once the DCM is done with it. One is enough: the app sends the next chunk once the device has
  * acknowledged this one, and a chunk that comes while one is still being written is dropped,
  * which the app's retry covers.
@@ -55,8 +56,15 @@ BUILD_ASSERT(CONFIG_DASHIO_OTA_CHUNK_SIZE % 4 == 0, "CONFIG_DASHIO_OTA_CHUNK_SIZ
 #else
 #define INS_PAYLOAD_SIZE 0
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+#define TSK_PAYLOAD_SIZE (CONFIG_DASHIO_TASK_JSON_SIZE + 1)
+#else
+#define TSK_PAYLOAD_SIZE 0
+#endif
 #define DATA_PAYLOAD_SIZE                                                                          \
-	ROUND_UP(MAX(MAX(OTA_PAYLOAD_SIZE, CRT_PAYLOAD_SIZE), INS_PAYLOAD_SIZE), 4)
+	ROUND_UP(MAX(MAX(MAX(OTA_PAYLOAD_SIZE, CRT_PAYLOAD_SIZE), INS_PAYLOAD_SIZE),               \
+		     TSK_PAYLOAD_SIZE),                                                            \
+		 4)
 
 DASHIO_MEM_SLAB_DEFINE_STATIC(data_payload_slab, DATA_PAYLOAD_SIZE, 1, 4);
 
@@ -68,6 +76,25 @@ int dashio_data_payload_alloc(dashio_data_msg_t *data)
 	}
 	return 0;
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+void dashio_data_payload_copy(dashio_data_msg_t *data, const char *text, size_t max)
+{
+	size_t len = strlen(text);
+
+	data->payload = NULL;
+	data->payload_len = len;
+	if (len > max) {
+		return; /* Too long: the handler says so */
+	}
+	if (dashio_data_payload_alloc(data) != 0) {
+		data->payload_len = 0;
+		return;
+	}
+	memcpy(data->payload, text, len);
+	data->payload[len] = '\0';
+}
+#endif
 
 void dashio_rx_msg_release(dashio_rx_msg_t *msg)
 {
@@ -317,6 +344,11 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 	case DASHIO_DATA_TYPE_INS:
 		dashio_ins_message(data_msg);
+		break;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+	case DASHIO_DATA_TYPE_TSK:
+		dashio_task_data_message(data_msg);
 		break;
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)

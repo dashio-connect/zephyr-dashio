@@ -1,6 +1,7 @@
 common:
   tags: [dashio, serial]
   harness: pytest
+  timeout: 180
   harness_config:
     pytest_dut_scope: module  # One device for the file's tests
   platform_allow:

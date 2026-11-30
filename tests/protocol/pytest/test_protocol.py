@@ -6,6 +6,7 @@ Under Twister's pytest harness `dut` is the app's console; on native_sim the pro
 pty, whose path the console prints at start ("uart_1 connected to pseudotty: ..."). Against a
 board, set DASHIO_PORT to its protocol port and run pytest on this file directly.
 """
+import json
 import os
 import re
 import time
@@ -187,13 +188,17 @@ def test_bad_message_is_dropped_and_the_next_one_works(dash, bad):
 # Certificates (CONFIG_DASHIO_CERT: the cert scenario). The test is the CA: it signs the device's
 # request and sends the certificate back, as the Dash app does with the server's signature.
 
-def crt_ask(dash, *fields, timeout=2.0):
-    """A CRT message, paced like a 115200-baud UART: the serial connection's ring is 256 bytes."""
-    data = ("\t" + "\t".join((dash.device_id, "DATA", "CRT", *fields)) + "\n").encode()
+def ask_paced(dash, *fields, timeout=2.0):
+    """A long message, paced like a 115200-baud UART: the serial connection's ring is 256 bytes."""
+    data = ("\t" + "\t".join((dash.device_id, *fields)) + "\n").encode()
     for i in range(0, len(data), 64):
         dash.send_raw(data[i:i + 64])
         time.sleep(0.006)
     return dash.replies(timeout)
+
+
+def crt_ask(dash, *fields, timeout=2.0):
+    return ask_paced(dash, "DATA", "CRT", *fields, timeout=timeout)
 
 
 def crt_reply(replies, kind):
@@ -449,3 +454,158 @@ def test_ins_new_dash_login_leaves_the_installation(dash, installations):
     assert info["role"] == ""
     reply = ins_ask(dash, "UPDATE", '{"prefix":"%s","role":"pump-1"}' % PREFIX)
     assert ins_reply(reply, "ERR")[5] == "420"  # Back to PASSWORD
+
+
+# ---------------- Tasks (DATA TSK, dash_docs Tasks/DashIO_Tasks.md) ----------------
+
+def fnv1a(text: str) -> str:
+    h = 0xCBF29CE484222325
+    for b in text.encode():
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"{h:016x}"
+
+
+def tsk_ask(dash, *fields, timeout=2.0):
+    return ask_paced(dash, "DATA", "TSK", *fields, timeout=timeout)
+
+
+def tsk_reply(replies, kind):
+    reply = find(replies, "DATA", "TSK", kind)
+    assert reply, f"no DATA TSK {kind} in {replies}"
+    return reply
+
+
+def tsk_upload(dash, *tasks, bad_hash_first=False):
+    """REQUEST UPD and one UPDATE a task; the device's last reply (STATUS, or an ERR)"""
+    reply = tsk_reply(tsk_ask(dash, "REQUEST", json.dumps({"action": "UPD", "numChunks": len(tasks)})),
+                      "REQUEST" if tasks else "STATUS")
+    if not tasks:
+        return reply
+    assert json.loads(reply[5]) == {"action": "UPD", "chunkSize": 1536}
+    for n, task in enumerate(tasks, 1):
+        text = json.dumps(task, separators=(",", ":"))
+        info = {"chunkNum": n, "assetID": "TSK", "hash": fnv1a(text)}
+        if bad_hash_first and n == 1:
+            replies = tsk_ask(dash, "UPDATE", json.dumps({**info, "hash": "0" * 16}), text)
+            assert json.loads(tsk_reply(replies, "UPDATE")[5]) == {"chunkNum": 1}  # Again
+        replies = tsk_ask(dash, "UPDATE", json.dumps(info), text)
+        if find(replies, "DATA", "TSK", "ERR"):
+            return tsk_reply(replies, "ERR")
+        if n < len(tasks):
+            assert json.loads(tsk_reply(replies, "UPDATE")[5]) == {"chunkNum": n + 1}
+    return tsk_reply(replies, "STATUS")
+
+
+@pytest.fixture(scope="module")
+def tasks(dash):
+    yield
+    tsk_upload(dash)  # Remove them
+
+
+KNOB_OVER_50 = {  # KNB's value, from the device, on going over 50: the DIAL shows it
+    "trigger": {"type": "KNOB", "id": "KNB"},
+    "nodes": [{"op": "input"}, {"op": "gt", "in": [0], "p1": 50},
+              {"op": "edge", "in": [1], "on": "rise"},
+              {"op": "set", "in": [2, 0], "type": "DIAL", "id": "DIAL"}]}
+BUTTON_PRESS = {  # BTN pressed in the app: call echo
+    "trigger": {"type": "BTTN", "id": "BTN", "from": "app"},
+    "nodes": [{"op": "const", "value": 1}, {"op": "source"},
+              {"op": "call", "in": [0, 1], "name": "echo"}]}
+DIAL_TO_TEXT = {  # The DIAL's state: the text box says so. A task's set mustn't run it.
+    "trigger": {"type": "DIAL", "id": "DIAL"},
+    "nodes": [{"op": "input"}, {"op": "format", "in": [0], "text": "dial {0}"},
+              {"op": "set", "in": [1, 1], "type": "TEXT", "id": "TXT"}]}
+
+
+def test_tsk_info(dash, tasks):
+    info = json.loads(tsk_reply(tsk_ask(dash, "REQUEST", '{"action":"INFO"}'), "REQUEST")[5])
+    assert info["action"] == "INFO" and info["chunkSize"] == 1536
+    assert {"input", "median", "gate", "alarm", "call"} <= set(info["ops"])
+    assert info["calls"] == ["echo"]
+
+
+def test_tsk_upload_and_get(dash, tasks):
+    assert tsk_upload(dash, KNOB_OVER_50, BUTTON_PRESS, DIAL_TO_TEXT)[5] == "SUCCESS"
+    got = tsk_reply(tsk_ask(dash, "GET", '{"chunkNum":2}'), "GET")
+    meta = json.loads(got[5])
+    assert meta["numChunks"] == 3 and meta["hash"] == fnv1a(got[6])
+    assert json.loads(got[6]) == BUTTON_PRESS
+
+
+def test_tsk_device_trigger_with_edge(dash, tasks):
+    tsk_upload(dash, KNOB_OVER_50, BUTTON_PRESS, DIAL_TO_TEXT)
+    dash.ask("KNOB", "KNB", "10")
+    assert value_of(dash.ask("KNOB", "KNB", "60"), "DIAL", "DIAL") == 60
+    assert not find(dash.ask("KNOB", "KNB", "70"), "DIAL", "DIAL")  # Still over: no edge
+    dash.ask("KNOB", "KNB", "40")
+    assert value_of(dash.ask("KNOB", "KNB", "80"), "DIAL", "DIAL") == 80
+
+
+def test_tsk_set_runs_no_task(dash, tasks):
+    tsk_upload(dash, KNOB_OVER_50, BUTTON_PRESS, DIAL_TO_TEXT)
+    dash.ask("KNOB", "KNB", "10")
+    replies = dash.ask("KNOB", "KNB", "61")
+    assert value_of(replies, "DIAL", "DIAL") == 61
+    assert not find(replies, "TEXT", "TXT"), "the DIAL's task ran from another task's set"
+
+
+def test_tsk_app_button_press_calls(dash, tasks):
+    tsk_upload(dash, KNOB_OVER_50, BUTTON_PRESS, DIAL_TO_TEXT)
+    reply = find(dash.ask("BTTN", "BTN"), "TEXT", "TXT")
+    assert reply and reply[4] == "echo 1 app"
+
+
+def test_tsk_clk_every(dash, tasks):
+    clk = {"trigger": {"type": "CLK", "id": "C1", "every": 1},
+           "nodes": [{"op": "source"}, {"op": "call", "in": [0], "name": "echo"}]}
+    assert tsk_upload(dash, clk)[5] == "SUCCESS"
+    ticks = [r for r in dash.replies(timeout=3.5) if r[2:5] == ["TEXT", "TXT", "echo clk"]]
+    assert len(ticks) >= 1  # Unchanged states aren't sent again: one, from the first tick
+    tsk_upload(dash)
+    dash.replies(timeout=1.5)
+    dash.ask("TEXT", "TXT", "quiet")
+    assert not [r for r in dash.replies(timeout=2.5) if r[2:4] == ["TEXT", "TXT"]]
+
+
+@pytest.mark.parametrize("task, err", [
+    ({"trigger": {"type": "KNOB", "id": "KNB"}, "nodes": [{"op": "abs", "in": [0]}]}, "502"),
+    ({"trigger": {"type": "KNOB", "id": "KNB"}, "nodes": [{"op": "sqrt"}]}, "501"),
+    ({"trigger": {"type": "TGRPH", "id": "T"}, "nodes": [{"op": "input"}]}, "506"),
+    ({"trigger": {"type": "KNOB", "id": "KNB"},
+      "nodes": [{"op": "input"}, {"op": "call", "in": [0], "name": "nope"}]}, "505"),
+    ({"trigger": {"type": "KNOB"}, "nodes": [{"op": "input"}]}, "506"),
+    ("not json", "500"),
+])
+def test_tsk_refused_keeps_the_old_tasks(dash, tasks, task, err):
+    tsk_upload(dash, KNOB_OVER_50)
+    reply = tsk_upload(dash, BUTTON_PRESS, task) if isinstance(task, dict) else None
+    if reply is None:
+        tsk_reply(tsk_ask(dash, "REQUEST", '{"action":"UPD","numChunks":1}'), "REQUEST")
+        reply = tsk_reply(tsk_ask(dash, "UPDATE", json.dumps({"chunkNum": 1, "assetID": "TSK"}),
+                                  task), "ERR")
+    assert reply[4:] == ["ERR", err]
+    got = tsk_reply(tsk_ask(dash, "GET", '{"chunkNum":1}'), "GET")
+    assert json.loads(got[5])["numChunks"] == 1 and json.loads(got[6]) == KNOB_OVER_50
+
+
+def test_tsk_duplicate_trigger(dash, tasks):
+    assert tsk_upload(dash, KNOB_OVER_50, KNOB_OVER_50)[4:] == ["ERR", "504"]
+
+
+def test_tsk_bad_hash_asks_again(dash, tasks):
+    assert tsk_upload(dash, KNOB_OVER_50, bad_hash_first=True)[5] == "SUCCESS"
+
+
+def test_tsk_update_out_of_order(dash, tasks):
+    tsk_reply(tsk_ask(dash, "REQUEST", '{"action":"UPD","numChunks":2}'), "REQUEST")
+    text = json.dumps(KNOB_OVER_50)
+    reply = tsk_reply(tsk_ask(dash, "UPDATE", json.dumps({"chunkNum": 2}), text), "ERR")
+    assert reply[5] == "14"
+
+
+def test_tsk_remove_all(dash, tasks):
+    tsk_upload(dash, KNOB_OVER_50)
+    assert tsk_upload(dash)[5] == "SUCCESS"
+    assert json.loads(tsk_reply(tsk_ask(dash, "GET", '{"chunkNum":1}'), "GET")[5])["numChunks"] == 0
+    dash.ask("KNOB", "KNB", "10")
+    assert not find(dash.ask("KNOB", "KNB", "90"), "DIAL", "DIAL")
