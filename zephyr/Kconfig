@@ -1237,6 +1237,92 @@ if DASHIO
 
 	endif # DASHIO_DASH_SERVER
 
+	config DASHIO_TASKS
+		bool "Tasks: per-control logic the Dash app provisions"
+		select JSON_LIBRARY
+		help
+			The Dash app sends the device tasks (DATA TSK): small
+			calculations, each triggered by one control's messages or by a
+			schedule, that send alarms, event log entries, time graph
+			points and other controls' states, or call functions the
+			firmware names with DASHIO_TASK_CALL_DEFINE(). A task's nodes
+			only take inputs from earlier ones, so a task can't loop. See
+			dash_docs Tasks and docs/tasks.md.
+
+	if DASHIO_TASKS
+
+	config DASHIO_TASK_MAX_TASKS
+		int "Tasks the device keeps"
+		default 8
+		range 1 32
+
+	config DASHIO_TASK_MAX_NODES
+		int "Nodes in all the tasks together"
+		default 64
+		range 4 1024
+		help
+			Each node takes about 56 bytes, in each of the two sets kept (the
+			running tasks, and an update's).
+
+	config DASHIO_TASK_MAX_TASK_NODES
+		int "Nodes in one task"
+		default 24
+		range 2 255
+		help
+			Also sizes the buffer a task's JSON is parsed into, about 150
+			bytes a node.
+
+	config DASHIO_TASK_TEXT_SIZE
+		int "Bytes for the tasks' texts and control IDs"
+		default 1024
+		range 64 16384
+
+	config DASHIO_TASK_MAX_TEXT_LEN
+		int "The longest text in a task (alarm, log, format)"
+		default 64
+		range 8 255
+
+	config DASHIO_TASK_MEDIAN_FILTERS
+		int "Median filters in all the tasks together"
+		default 4
+		range 1 64
+
+	config DASHIO_TASK_RUN_TEXT_SIZE
+		int "Bytes for the texts a run makes (format, numbers as text)"
+		default 512
+		range 128 4096
+
+	config DASHIO_TASK_JSON_SIZE
+		int "The longest JSON for one task"
+		default 1536
+		range 256 8192
+		help
+			The app sends one task per DATA TSK UPDATE. Received messages are
+			made long enough to carry one.
+
+	config DASHIO_TASK_QUEUE_LEN
+		int "Task runs that can wait"
+		default 8
+		range 1 64
+		help
+			A run that finds the queue full is dropped and logged.
+
+	config DASHIO_TASK_MSG_LEN
+		int "Bytes of a trigger message's fields kept for its run"
+		default 96
+		range 32 1024
+		help
+			Fields that don't fit are left off the end; field 0, the value,
+			is first.
+
+	config DASHIO_TASKS_LOG_LEVEL
+		int "DashIO tasks log level"
+		default 0
+		help
+			0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+	endif # DASHIO_TASKS
+
 	config DASHIO_RTC
 		bool "Keep the clock in the board's hardware RTC"
 		default y

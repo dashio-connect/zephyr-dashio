@@ -620,10 +620,35 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 		if (!IS_ENABLED(CONFIG_DASHIO_SKIP_UNCHANGED_STATES) || hash != slot->sent_hash) {
 			err = tx_send_state(slot);
 			slot->sent_hash = (err == 0) ? hash : 0;
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+			if (err == 0) {
+				dashio_task_state_sent(slot->key, slot->message, slot->length);
+			}
+#endif
 		}
 	}
 	k_mutex_unlock(&pool_lock);
 	return err;
+}
+
+int dashio_state_read(dashio_controls_t control_type, const char *control_id, char *buf,
+		      size_t size)
+{
+	int len = -ENOENT;
+
+	if (control_id == NULL || size == 0) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&pool_lock, K_FOREVER);
+	struct state_slot *s = find_state_slot(control_key(control_type, control_id));
+
+	if (s != NULL && s->length > 0) {
+		len = MIN(s->length, size - 1);
+		memcpy(buf, s->message, len);
+		buf[len] = '\0';
+	}
+	k_mutex_unlock(&pool_lock);
+	return len;
 }
 
 void dashio_state_set_by_app(dashio_controls_t control_type, uint64_t control_id_hash)
@@ -1984,6 +2009,23 @@ void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
 	}
 }
 #endif
+
+int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const char *data_type,
+			 const char *message_type, const char *json, const char *data)
+{
+	size_t size = strlen(dashio_device.device_id) + strlen(data_type) + strlen(message_type) +
+		      strlen(json) + (data != NULL ? strlen(data) + 1 : 0) + 16;
+	struct net_buf *buf = tx_alloc(size, dashio_to_connection);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+	int len = snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tDATA\t%s\t%s\t%s%s%s\n",
+			   dashio_device.device_id, data_type, message_type, json,
+			   data != NULL ? "\t" : "", data != NULL ? data : "");
+
+	return tx_send(buf, (len < 0 || (size_t)len >= net_buf_tailroom(buf)) ? -ENOMEM : len);
+}
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json,
 				 const char *data)

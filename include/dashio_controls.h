@@ -83,6 +83,7 @@ typedef enum {
 	DASHIO_DATA_TYPE_INS,     // INS: the device's installation (CONFIG_DASHIO_INSTALLATION)
 	DASHIO_DATA_MSG_SVR_ROLE, // The role report, and the Dash server's answer
 	DASHIO_DATA_MSG_SVR_MOVE, // The Dash server moving the device to another installation
+	DASHIO_DATA_TYPE_TSK,     // TSK: the device's tasks (CONFIG_DASHIO_TASKS)
 } dashio_controls_t;
 
 /**

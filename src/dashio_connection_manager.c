@@ -331,6 +331,9 @@ bool dashio_init(const char *device_type, const char *device_name)
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 	dashio_installation_init();
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+	dashio_tasks_init();
+#endif
 	dashio_button_init();
 
 	dashio_message_system_init();
@@ -475,6 +478,9 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 	if (handler != NULL) {
 		handler(rx_message);
 	}
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+	dashio_task_app_message(rx_message); /* After the firmware's handler, as the spec says */
+#endif
 }
 
 /* The replies to the Dash app's requests for the device's details and state */

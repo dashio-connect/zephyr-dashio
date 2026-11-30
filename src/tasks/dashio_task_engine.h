@@ -121,7 +121,7 @@ struct dashio_task_node {
 	uint8_t in[DASHIO_TASK_MAX_INPUTS];
 	uint8_t kind;   /* Per op: msg filter, ctrl type, edge, time part, gate mode, axis */
 	int8_t field;   /* input and ctrl: the field; round: dp; median: n */
-	int16_t extra;  /* color, call index, median window */
+	int16_t extra;  /* color (-1: not given), call index, median window */
 	uint16_t str1;  /* Texts, as offsets into the set's text + 1 (0: none) */
 	uint16_t str2;
 	uint16_t str3;

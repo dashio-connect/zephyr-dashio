@@ -70,7 +70,8 @@ struct dashio_task_call {
  * @param _fn A dashio_task_call_fn
  */
 #define DASHIO_TASK_CALL_DEFINE(_name, _fn)                                                        \
-	STRUCT_SECTION_ITERABLE(dashio_task_call, _name) = {.name = #_name, .fn = (_fn)}
+	static const STRUCT_SECTION_ITERABLE(dashio_task_call, dashio_task_call_##_name) = {       \
+		.name = #_name, .fn = (_fn)}
 #endif
 
 /**

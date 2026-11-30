@@ -376,7 +376,7 @@ static void test_clk(void)
 	out[0] = '\0';
 	strcpy(ctrl_state, "21.5");
 	clk("CLK1");
-	OUT_IS("store TG1 L1 L1 0 L 21.5\nlog EL 4 clk CLK\n");
+	OUT_IS("store TG1 L1 L1 -1 L 21.5\nlog EL 4 clk CLK\n");
 }
 
 /* A trigger is the control: both message types, and input's msg picks one */
@@ -397,8 +397,8 @@ static void test_message_types(void)
 	msg("SLDR", "S1", DASHIO_TASK_FROM_APP, "7.5");
 	msg("SLDR", "S2", DASHIO_TASK_FROM_APP, "1");
 	msg("KNOB", "S1", DASHIO_TASK_FROM_APP, "1");
-	OUT_IS("log EL 0 BAR/device\ncall beep '20' '20'\n"
-	       "log EL 0 SLDR/app\ncall pump_on '7.5' '7.5' 'SLDR/app'\n");
+	OUT_IS("log EL -1 BAR/device\ncall beep '20' '20'\n"
+	       "log EL -1 SLDR/app\ncall pump_on '7.5' '7.5' 'SLDR/app'\n");
 
 	/* An app's button press has no fields: const and source */
 	reset();
@@ -432,7 +432,7 @@ static void test_ops(void)
 	      "add");
 	msg("TEXT", "T", DASHIO_TASK_FROM_APP, "1.3");
 	/* 1.3/4 = 0.325, x10 - 1 = 2.25, round 2.3 (float), |4 - 1.3| x 4 + 4 = 14.8 */
-	OUT_IS("log L 0 2.3 2.3 4 14.8 {4}\n");
+	OUT_IS("log L -1 2.3 2.3 4 14.8 {4}\n");
 	out[0] = '\0';
 	msg("TEXT", "T", DASHIO_TASK_FROM_APP, "abc"); /* Not a number: nothing */
 	msg("TEXT", "T", DASHIO_TASK_FROM_APP, "");
@@ -461,11 +461,11 @@ static void test_ops(void)
 	msg("KNOB", "K", DASHIO_TASK_FROM_APP, "3.5"); /* lt stays on: not 1 above */
 	msg("KNOB", "K", DASHIO_TASK_FROM_APP, "4");   /* lt off */
 	msg("KNOB", "K", DASHIO_TASK_FROM_APP, "5.0"); /* equ but not match */
-	OUT_IS("log L 0 1011 101\n"
-	       "log L 0 0110 100\nlog L 0 if\n"
-	       "log L 0 0110 100\nlog L 0 if\n"
-	       "log L 0 0010 000\n"
-	       "log L 0 1011 100\n");
+	OUT_IS("log L -1 1011 101\n"
+	       "log L -1 0110 100\nlog L -1 if\n"
+	       "log L -1 0110 100\nlog L -1 if\n"
+	       "log L -1 0010 000\n"
+	       "log L -1 1011 100\n");
 
 	/* and/or count nothing as false; other ops give nothing */
 	reset();
@@ -478,7 +478,7 @@ static void test_ops(void)
 		  "{\"op\":\"log\",\"in\":[4],\"id\":\"L\",\"text\":\"not\"}]}") == 0,
 	      "add");
 	msg("KNOB", "K", DASHIO_TASK_FROM_APP, "1");
-	OUT_IS("log L 0 01\n");
+	OUT_IS("log L -1 01\n");
 }
 
 static void test_edges_and_filters(void)
@@ -499,7 +499,7 @@ static void test_edges_and_filters(void)
 	msg("SLCTR", "S", DASHIO_TASK_FROM_APP, "2");
 	msg("SLCTR", "S", DASHIO_TASK_FROM_APP, "|"); /* An empty field 0 */
 	msg("SLCTR", "S", DASHIO_TASK_FROM_APP, "3");
-	OUT_IS("log L 0 change\nlog L 0 fall\nlog L 0 change\nlog L 0 rise\nlog L 0 change\n");
+	OUT_IS("log L -1 change\nlog L -1 fall\nlog L -1 change\nlog L -1 rise\nlog L -1 change\n");
 
 	/* rate */
 	reset();
@@ -514,7 +514,7 @@ static void test_edges_and_filters(void)
 		snprintf(v, sizeof(v), "%d", t);
 		msg("DIAL", "D", DASHIO_TASK_FROM_DEVICE, v);
 	}
-	OUT_IS("log L 0 0\nlog L 0 10\nlog L 0 20\n");
+	OUT_IS("log L -1 0\nlog L -1 10\nlog L -1 20\n");
 
 	/*
 	 * gate (fast: 5 s a pass, at most 30 s ahead): a steady value passes once, a step after it
@@ -566,7 +566,7 @@ static void test_edges_and_filters(void)
 	for (int i = 0; i < 6; i++) {
 		msg("DIAL", "D", DASHIO_TASK_FROM_DEVICE, seq[i]);
 	}
-	OUT_IS("log A 0 5\nlog A 0 2\nlog A 0 8\nlog B 0 5\nlog A 0 3\nlog B 0 3\n");
+	OUT_IS("log A -1 5\nlog A -1 2\nlog A -1 8\nlog B -1 5\nlog A -1 3\nlog B -1 3\n");
 }
 
 static void test_time_and_text(void)
@@ -582,7 +582,7 @@ static void test_time_and_text(void)
 	clk("C"); /* No clock yet */
 	utc_now = 1764547200 + 3723; /* Mon 1 Dec 2025 01:02:03 UTC */
 	clk("C");
-	OUT_IS("log L 0 a b\"c\xc3\xa9\\\nlog L 0 3723 0\nlog L 0 a b\"c\xc3\xa9\\\n");
+	OUT_IS("log L -1 a b\"c\xc3\xa9\\\nlog L -1 3723 0\nlog L -1 a b\"c\xc3\xa9\\\n");
 }
 
 int main(void)

@@ -20,8 +20,11 @@
 
 #include "dashio_task_engine.h"
 
-#ifndef DASHIO_TASK_BSS
-#define DASHIO_TASK_BSS /* dashio_tasks.c puts the parse buffer in PSRAM where there is some */
+#if defined(__ZEPHYR__)
+#include <dashio_internals.h>
+#define DASHIO_TASK_BSS DASHIO_PSRAM_BSS /* The parse buffer, in PSRAM where there is some */
+#else
+#define DASHIO_TASK_BSS
 #endif
 
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
@@ -574,7 +577,7 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 		if (node->input_count == 1 && tj->text == NULL) {
 			return DASHIO_TASK_ERR_JSON; /* The text, from text or a second input */
 		}
-		node->extra = (int16_t)((tj->color == INT32_MIN) ? 0 : tj->color);
+		node->extra = (int16_t)((tj->color == INT32_MIN) ? -1 : tj->color);
 		err = need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
 		if (err == 0 && node->input_count == 1) {
 			err = add_text(set, tj->text, text_len, &node->str2);
@@ -597,7 +600,7 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 			return DASHIO_TASK_ERR_JSON;
 		}
 		node->kind = (tj->axis != NULL) ? (uint8_t)tj->axis[0] : 'L';
-		node->extra = (int16_t)((tj->color == INT32_MIN) ? 0 : tj->color);
+		node->extra = (int16_t)((tj->color == INT32_MIN) ? -1 : tj->color);
 		err = need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
 		if (err == 0) {
 			err = need_text(set, tj->line, DASHIO_TASK_ID_LEN, &node->str2);

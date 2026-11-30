@@ -344,6 +344,13 @@ int dashio_data_payload_alloc(dashio_data_msg_t *data);
 /* Free what a received message owns (its OTA chunk or CRT payload), once whoever took it is done */
 void dashio_rx_msg_release(dashio_rx_msg_t *msg);
 
+/*
+ * A DATA message's text payload (a task's JSON, DATA TSK UPDATE) copied into a block that goes
+ * with the message. When it's longer than max, or no block is free, data->payload is NULL, with
+ * payload_len its length (too long) or 0.
+ */
+void dashio_data_payload_copy(dashio_data_msg_t *data, const char *text, size_t max);
+
 /* Significant digits in a control's value and in a table's, as python-dashio sends them */
 #define DASHIO_FLOAT_DIGITS       5
 #define DASHIO_TABLE_FLOAT_DIGITS 6
@@ -916,6 +923,24 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 #endif
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data);
+
+/* \t<id>\tDATA\t<data_type>\t<message_type>\t<json>[\t<data>]\n, in a buffer of its size */
+int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const char *data_type,
+			 const char *message_type, const char *json, const char *data);
+
+/* A copy of a control's current state message into buf: its length, or -ENOENT */
+int dashio_state_read(dashio_controls_t control_type, const char *control_id, char *buf,
+		      size_t size);
+
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+/* Tasks (src/tasks/dashio_tasks.c) */
+void dashio_tasks_init(void);
+/* The tx manager sent a control's state (its slot's key): run its task, if it has one */
+void dashio_task_state_sent(uint64_t key, const char *message, size_t len);
+/* A message for a control from the app, after its handler: run its task, if it has one */
+void dashio_task_app_message(const dashio_rx_msg_t *msg);
+void dashio_task_data_message(const dashio_rx_msg_t *msg);
+#endif
 
 #ifdef CONFIG_DASHIO_DATA_OTA
 

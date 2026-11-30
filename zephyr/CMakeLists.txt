@@ -126,6 +126,8 @@ if(CONFIG_DASHIO)
         ../src/data_control/dashio_data.c
     )
     zephyr_library_sources_ifdef(CONFIG_DASHIO_DASH_SERVER ../src/dashio_server.c)
+    zephyr_library_sources_ifdef(CONFIG_DASHIO_TASKS ../src/tasks/dashio_task_engine.c
+                                 ../src/tasks/dashio_tasks.c)
     if(CONFIG_DASHIO_CERT)
         zephyr_library_sources(../src/cert/dashio_cert.c ../src/cert/dashio_crt_msg.c
                                ../src/cert/dashio_cert_login.c)

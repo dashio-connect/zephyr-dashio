@@ -18,6 +18,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 #include <dashio_cert.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+#include <dashio_tasks.h>
+#endif
 
 static const char *selections[] = {"Red", "Green", "Blue"};
 static bool button_on;
@@ -81,6 +84,23 @@ static void cert_state_handler(const dashio_rx_msg_t *msg)
 	(void)dashio_cert_set_state(DASHIO_CERT_STATE_CERT);
 }
 DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_TEXT, "CERTSTATE", cert_state_handler);
+#endif
+
+#if IS_ENABLED(CONFIG_DASHIO_TASKS)
+/* A function for tasks' call outputs: says what it was given, on the text box */
+static void echo(const struct dashio_task_value *args, size_t count)
+{
+	static char said[64];
+	int len = snprintf(said, sizeof(said), "echo");
+
+	for (size_t i = 0; i < count && len < (int)sizeof(said); i++) {
+		len += (args[i].type == DASHIO_TASK_NUMBER)
+			       ? snprintf(&said[len], sizeof(said) - len, " %g", (double)args[i].number)
+			       : snprintf(&said[len], sizeof(said) - len, " %s", args[i].text);
+	}
+	dashio_send_text_box("TXT", said, DASHIO_COLOR_WHITE);
+}
+DASHIO_TASK_CALL_DEFINE(echo, echo);
 #endif
 
 int main(void)
