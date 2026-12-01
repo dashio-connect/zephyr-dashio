@@ -361,8 +361,9 @@ bool dashio_control_id_valid(const char *control_id);
 void format_float(char *buffer, size_t buffer_len, float value);
 void format_float_digits(char *buffer, size_t buffer_len, float value, int digits);
 
+/* with_security: end with the BLE security level (S1, S2), for a BLE connection */
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
-		 char *result_msg, ssize_t result_msg_len);
+		 bool with_security, char *result_msg, ssize_t result_msg_len);
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len);
 

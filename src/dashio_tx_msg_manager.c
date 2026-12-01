@@ -671,7 +671,8 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 
 	if (buf != NULL) {
 		tx_send(buf, make_who_msg(dashio_device.device_type, dashio_device.device_name,
-					  dashio_device.layout_id, buf->data,
+					  dashio_device.layout_id,
+					  dashio_conn_is_ble(dashio_to_connection), buf->data,
 					  net_buf_tailroom(buf)));
 	}
 }
@@ -1030,7 +1031,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	tx_send(buf,
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.layout_id, buf->data, net_buf_tailroom(buf)));
+			     dashio_device.layout_id, false, buf->data, net_buf_tailroom(buf)));
 
 	/*
 	 * After WHO, the server sends the app's stored commands; the device handles them after

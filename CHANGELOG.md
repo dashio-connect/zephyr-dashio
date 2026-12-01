@@ -4,6 +4,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+- With BLE security, `WHO` reports the security level (`S1`, `S2`) over BLE only. It went on every connection, and the Dash app starts the security handshake on a TCP connection that reports one, which the device only does over BLE: the app found the device over TCP but never downloaded its layout.
 - Alarms are no longer lost while the Dash server isn't connected (`CONFIG_DASHIO_CONNECT_ON_ALARM`, on by default). `dashio_send_alarm()` holds the alarm (`CONFIG_DASHIO_ALARM_QUEUE_LEN`, 4) and the device connects for it: the server transport it last had on is turned on (and off again once the alarms are sent) if the application had turned it off, a reconnect's wait is cut short, and in flight mode it waits for flight mode to end. Held alarms go after ONLINE and WHO. Before, an alarm sent while offline was dropped with no error, which lost a task's alarms on an intermittently connected device; and an alarm sent on `MQTT_CONNECTED`, before the library's ONLINE and WHO, could be lost too (seen with `samples/mqtt_history` on a reconnect).
 
 ## 0.25.0 (2026-12-01)
