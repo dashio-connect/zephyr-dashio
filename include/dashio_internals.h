@@ -364,6 +364,7 @@ void format_float_digits(char *buffer, size_t buffer_len, float value, int digit
 /* with_security: end with the BLE security level (S1, S2), for a BLE connection */
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
 		 bool with_security, char *result_msg, ssize_t result_msg_len);
+/* control_id NULL: the bare form, "\t<device_id>\tSTE\t<control_type>\n" (STE SAF) */
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len);
 
