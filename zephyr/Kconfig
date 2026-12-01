@@ -666,6 +666,7 @@ if DASHIO
 		select DNS_SD
 		select MDNS_RESPONDER
 		select MDNS_RESPONDER_DNS_SD
+		select NET_TCP_KEEPALIVE # Finds clients that vanished without closing
 		help
 			Enable the DashIO TCP connection.
 
@@ -706,6 +707,18 @@ if DASHIO
 			default 2
 			help
 				Max number of TCP clients.
+
+		config DASHIO_TCP_KEEPALIVE_S
+			int "Seconds a TCP client may be silent before it's checked"
+			default 60
+			range 10 7200
+			help
+				After this long without traffic, a client's connection is
+				probed (TCP keepalive) 3 times, 10 s apart; with no answer
+				it's closed and its slot freed. Without it, a phone that
+				left the network without closing (out of WiFi range, the app
+				killed) kept its slot until the device restarted, and with
+				every slot held new clients were turned away.
 
 		config DASHIO_TCP_PORT
 			int "DashIO TCP port number"
