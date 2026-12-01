@@ -361,8 +361,9 @@ bool dashio_control_id_valid(const char *control_id);
 void format_float(char *buffer, size_t buffer_len, float value);
 void format_float_digits(char *buffer, size_t buffer_len, float value, int digits);
 
+/* with_security: end with the BLE security level (S1, S2), for a BLE connection */
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
-		 char *result_msg, ssize_t result_msg_len);
+		 bool with_security, char *result_msg, ssize_t result_msg_len);
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len);
 
@@ -618,6 +619,15 @@ void dashio_server_suspend(bool suspend);
 
 /* Connected to the Dash server, over either transport */
 bool dashio_server_connected(void);
+
+#if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
+/* Connected, and ONLINE and WHO sent: alarms can go now */
+bool dashio_server_alarm_ready(void);
+/* Hold an alarm until the server is ready, and connect for it (CONFIG_DASHIO_CONNECT_ON_ALARM) */
+int dashio_server_hold_alarm(const char *control_id, const char *header, const char *body);
+#endif
+/* Send an alarm now, whether or not the server is ready */
+int dashio_send_alarm_now(const char *control_id, const char *header, const char *body);
 
 /* The owner's Dash username, which topics go under outside an installation */
 #define DASHIO_SERVER_USERNAME_LEN 64

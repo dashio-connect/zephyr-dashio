@@ -430,12 +430,27 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 			continue;
 		}
 
-		// Set socket options for better handling
-		// Note: Non-blocking mode may not be necessary with proper polling
-		int keepalive = 1;
-		if (zsock_setsockopt(client_fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive,
-				     sizeof(keepalive)) < 0) {
-			LOG_DBG("No keepalive on client socket: %d", errno);
+		/*
+		 * Keepalive: a client that vanished without closing (out of range, the app killed)
+		 * would otherwise hold its slot for good. Probed after CONFIG_DASHIO_TCP_KEEPALIVE_S
+		 * of silence, 3 times 10 s apart, then the read fails and the client is removed.
+		 */
+		static const struct {
+			int level;
+			int option;
+			int value;
+		} keepalive[] = {
+			{SOL_SOCKET, SO_KEEPALIVE, 1},
+			{IPPROTO_TCP, ZSOCK_TCP_KEEPIDLE, CONFIG_DASHIO_TCP_KEEPALIVE_S},
+			{IPPROTO_TCP, ZSOCK_TCP_KEEPINTVL, 10},
+			{IPPROTO_TCP, ZSOCK_TCP_KEEPCNT, 3},
+		};
+
+		for (size_t i = 0; i < ARRAY_SIZE(keepalive); i++) {
+			if (zsock_setsockopt(client_fd, keepalive[i].level, keepalive[i].option,
+					     &keepalive[i].value, sizeof(keepalive[i].value)) < 0) {
+				LOG_WRN("TCP keepalive option %d: %d", keepalive[i].option, errno);
+			}
 		}
 
 #if defined(CONFIG_DASHIO_IPV6)

@@ -36,17 +36,26 @@ static bool format_utc_now(char *buf, size_t len)
 }
 
 int make_who_msg(const char *device_type, const char *device_name, const char *revision,
-		 char *result_msg, ssize_t result_msg_len)
+		 bool with_security, char *result_msg, ssize_t result_msg_len)
 {
+	int ret;
+
 #if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
-	/* The security level goes at the end, on every connection */
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\t%s\n",
-			   dashio_device.device_id, device_type, device_name, revision,
-			   dashio_ble_sec_level());
+	/*
+	 * The security level goes at the end on BLE only, the one connection with the handshake: the
+	 * Dash app starts it on any other connection that reports one (TCP), and couldn't finish it
+	 */
+	if (with_security) {
+		ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\t%s\n",
+			       dashio_device.device_id, device_type, device_name, revision,
+			       dashio_ble_sec_level());
+		return fit(ret, result_msg_len);
+	}
 #else
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\n",
-			   dashio_device.device_id, device_type, device_name, revision);
+	ARG_UNUSED(with_security);
 #endif
+	ret = snprintk(result_msg, result_msg_len, "\t%s\tWHO\t%s\t%s\t%s\n",
+		       dashio_device.device_id, device_type, device_name, revision);
 	return fit(ret, result_msg_len);
 }
 

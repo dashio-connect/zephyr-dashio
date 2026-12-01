@@ -721,6 +721,11 @@ bool dashio_mqtt_is_connected(void)
 	return mqtt_connected;
 }
 
+void dashio_mqtt_retry_now(void)
+{
+	k_event_post(&mqtt_state, MQTT_RETRY_NOW);
+}
+
 void dashio_mqtt_restart(void)
 {
 #if IS_ENABLED(CONFIG_DASHIO_CERT)

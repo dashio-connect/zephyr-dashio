@@ -13,11 +13,11 @@ CONFIG_DASHIO_BLE_SECURITY_S2=y   # S2 as well; needs a Dash server connection (
 
 Both are off by default. With `CONFIG_DASHIO_BLE_SECURITY`:
 
-- `WHO` ends with `\tS1` (or `\tS2`) on every connection. This is how the app learns the security level before the handshake: it sends `WHO` first, and the device's `CONNECT` reply carries only the nonce and public key. Over MQTT, `WHO` also goes to the server on the announce topic; the server reads only its first four fields (device ID, `WHO`, type, name), so the extra field doesn't affect it, and it forwards the whole `WHO` to the app.
+- `WHO` ends with `\tS1` (or `\tS2`) over BLE. This is how the app learns the security level before the handshake: it sends `WHO` first, and the device's `CONNECT` reply carries only the nonce and public key. On other connections (TCP, MQTT, serial) `WHO` has no level: the Dash app starts the handshake on any connection but MQTT that reports one, and the device only does it over BLE, so a TCP connection that reported `S1` never got as far as the layout.
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake: `CONNECT` with the app's nonce and public key, then `SEC TAG`. Everything else, including `CFG` and control messages, is dropped. A plain `CONNECT` (no nonce and key) is answered with `SEC TAG FAIL`.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
 - `NAME`, `WIFI`, `DASHIO` and `TCP` replies are sent in **plain text** by default, because the Dash app expects them that way: it times out waiting for an encrypted provisioning reply. `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES=y` encrypts them separately for each authenticated connection, as the protocol specifies; a connection that hasn't authenticated then doesn't get them. Messages from the app can be encrypted either way, and the application doesn't change.
-- TCP and MQTT are unchanged, apart from the security level in `WHO`.
+- TCP, MQTT and serial are unchanged: no handshake, and no security level in `WHO`.
 
 **After turning security on (or off) for a device the Dash app already knows, delete the device in the app and add it again.** The app keeps what it learned about the device, and won't start the handshake for a device it saved as unsecured.
 
@@ -73,7 +73,7 @@ The BLE handshake succeeds with the **current** key, the **previous** key (so a 
 | `src/ble/dashio_ble_secure_link.c` | The DCM's side: the `CONNECT`/`SEC TAG` handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private; S2's `SEC KEY` on each Dash server connection, and the server's echo, which isn't passed to the app. |
 | `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. With `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES`, the BLE thread encrypts private replies for each connection as it sends them. |
 | `src/dashio_connection_manager.c` | Passes BLE messages to the above. |
-| `src/dashio_msg_formatters.c` | The security level in `WHO`. |
+| `src/dashio_msg_formatters.c` | The security level in `WHO`, over BLE. |
 | `src/ble/dashio_ble_keys.c`, `include/dashio_ble_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
 
 ## Behaviour details

@@ -1561,7 +1561,10 @@ int dashio_send_time_graph_delete(const char *control_id, const char *line_id,
 /**
  * @brief Send an Alarm notification
  *
- * Sends an alarm notification to the Dash App via the dash.dashio.io server.
+ * Sends an alarm notification to the Dash App via the dash.dashio.io server. While the server
+ * isn't connected, the alarm is held and the device connects for it
+ * (CONFIG_DASHIO_CONNECT_ON_ALARM, on by default; see docs/api.md); without that option it's
+ * lost.
  *
  * @param control_id String identifying the time graph control
  * @param header String message header

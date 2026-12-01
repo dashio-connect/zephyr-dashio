@@ -11,7 +11,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | BLE security | `CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_BLE_SECURITY_S2` | [ble_security.md](ble_security.md) |
 | WiFi | `CONFIG_DASHIO_WIFI` | Selects networking. Reconnects by itself |
 | Ethernet | `CONFIG_DASHIO_ETHERNET` | Selects networking |
-| TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2) |
+| TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2); a client silent for `CONFIG_DASHIO_TCP_KEEPALIVE_S` (60) is probed, and dropped if it's gone |
 | Serial (a wired host) | `CONFIG_DASHIO_SERIAL` | The Dash protocol on the UART the devicetree's `dashio-serial` alias names, e.g. `aliases { dashio-serial = &uart1; };`, for a PC, gateway or PLC wired to the device, and for tests. Use a UART of its own, not the console: on a USB-only board, a second CDC ACM port, with the application registering every port (Zephyr's `CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT` registers only the first; `tests/protocol/src/usb.c` shows how). `CONFIG_DASHIO_SERIAL_RX_BUF_SIZE` (256) and `_TX_BUF_SIZE` (512); a message waits up to 500 ms for room, then is dropped whole |
 | MQTT (the Dash server) | `CONFIG_DASHIO_MQTT` | TLS to the Dash server over WiFi or Ethernet. Reconnects by itself |
 | Certificates | `CONFIG_DASHIO_CERT`, `_AUTO_ISSUE`, `_RENEW_DAYS`, `_KEEP_PASSWORD` | Log in to the Dash server with the device's own key and certificate instead of the owner's password, over WiFi/Ethernet or LTE. About 8 KB of RAM. [certificates.md](certificates.md) |
@@ -57,6 +57,7 @@ The application's own lines can also go to the Dash app's debug log, with `CONFI
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
 | `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT through the Dash server that control updates are still sent to the server; 0 always sends them ([api.md](api.md#updates-to-the-dash-server-only-while-an-app-is-watching)) |
+| `CONFIG_DASHIO_ALARM_QUEUE_LEN`, `CONFIG_DASHIO_ALARM_TEXT_LEN` | 4, 96 | Alarms held until the Dash server is connected (`CONFIG_DASHIO_CONNECT_ON_ALARM`, on by default: the device connects for them; [api.md](api.md#controls)) |
 | `CONFIG_DASHIO_SAF_END_TIMEOUT` | 5 | Seconds after connecting to the Dash server to wait for its `SAF END`, with `SAF` in a layout ([api.md](api.md#store-and-forward)) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |

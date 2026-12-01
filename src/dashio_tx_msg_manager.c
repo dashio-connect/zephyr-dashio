@@ -671,7 +671,8 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 
 	if (buf != NULL) {
 		tx_send(buf, make_who_msg(dashio_device.device_type, dashio_device.device_name,
-					  dashio_device.layout_id, buf->data,
+					  dashio_device.layout_id,
+					  dashio_conn_is_ble(dashio_to_connection), buf->data,
 					  net_buf_tailroom(buf)));
 	}
 }
@@ -1030,7 +1031,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	tx_send(buf,
 		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.layout_id, buf->data, net_buf_tailroom(buf)));
+			     dashio_device.layout_id, false, buf->data, net_buf_tailroom(buf)));
 
 	/*
 	 * After WHO, the server sends the app's stored commands; the device handles them after
@@ -1825,6 +1826,16 @@ int dashio_send_alarm(const char *control_id, const char *header, const char *bo
 	if (!dashio_control_id_valid(control_id)) {
 		return -EINVAL;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
+	if (!dashio_server_alarm_ready()) {
+		return dashio_server_hold_alarm(control_id, header, body);
+	}
+#endif
+	return dashio_send_alarm_now(control_id, header, body);
+}
+
+int dashio_send_alarm_now(const char *control_id, const char *header, const char *body)
+{
 	struct net_buf *buf = tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
 
 	if (buf == NULL) {
