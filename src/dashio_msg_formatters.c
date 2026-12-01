@@ -62,8 +62,15 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
 		 ssize_t result_msg_len)
 {
-	int ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\t%s\n",
-			   dashio_device.device_id, control_type, control_id);
+	int ret;
+
+	if (control_id == NULL) {
+		ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\n",
+			       dashio_device.device_id, control_type);
+	} else {
+		ret = snprintk(result_msg, result_msg_len, "\t%s\tSTE\t%s\t%s\n",
+			       dashio_device.device_id, control_type, control_id);
+	}
 	return fit(ret, result_msg_len);
 }
 

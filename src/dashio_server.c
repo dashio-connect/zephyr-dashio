@@ -484,6 +484,19 @@ int dashio_storage_enable(dashio_controls_t control_type, const char *control_id
 
 static void send_server_stores(void)
 {
+	if (DASHIO_LAYOUT_SAF) {
+		/*
+		 * A layout that offers store and forward asks the server to hold the app's
+		 * commands while the device is away, and to end them with SAF END. The bare form
+		 * means on. The server remembers it, so the first connection's WHO comes before it
+		 * takes effect. The Dash app's SaF switch, once used, overrides it.
+		 */
+		char message[DASHIO_MAX_DEVICE_ID_LEN + 16];
+
+		if (make_ste_msg("SAF", NULL, message, sizeof(message)) > 0) {
+			(void)dashio_send_announce(message);
+		}
+	}
 	k_mutex_lock(&server_store_lock, K_FOREVER);
 	for (size_t i = 0; i < server_store_count; i++) {
 		send_ste(&server_stores[i]);

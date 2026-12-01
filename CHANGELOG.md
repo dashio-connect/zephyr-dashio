@@ -6,6 +6,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Nothing yet.
 
+## 0.26.1 (2026-12-01)
+
+- Store and forward: a layout that offers `SAF` now asks the Dash server for it on each connection (`\t<id>\tSTE\tSAF\n`, with the other STEs), as the earlier embedded libraries do. Before, nothing asked, so a device worked only if the app's "Message Store & Forward" switch had been turned on for it. Without that, the server held none of the app's commands for the device and sent no `SAF END`, and `DASHIO_APP_EVT_SAF_ENDED` came after the 5 s timeout on every connection (dashio-connect/dash#170). The server remembers the request, so the first connection still times out once. The app's switch, once used, overrides the device.
+
 ## 0.26.0 (2026-12-01)
 
 - TCP: a client that leaves without closing its connection (out of WiFi range, the app killed) is found and its slot freed, after `CONFIG_DASHIO_TCP_KEEPALIVE_S` (60) of silence and 3 unanswered keepalive probes 10 s apart. `CONFIG_DASHIO_TCP` selects `NET_TCP_KEEPALIVE`. Before, keepalive was asked for but not built, so such a client held its slot until the device restarted; with both slots (`CONFIG_DASHIO_TCP_MAX_CLIENTS`, 2) held, every new client was accepted and closed at once.
