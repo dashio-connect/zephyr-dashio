@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.26.1 (2026-12-01)
+
 - Store and forward: a layout that offers `SAF` now asks the Dash server for it on each connection (`\t<id>\tSTE\tSAF\n`, with the other STEs), as the earlier embedded libraries do. Before, nothing asked, so a device worked only if the app's "Message Store & Forward" switch had been turned on for it. Without that, the server held none of the app's commands for the device and sent no `SAF END`, and `DASHIO_APP_EVT_SAF_ENDED` came after the 5 s timeout on every connection (dashio-connect/dash#170). The server remembers the request, so the first connection still times out once. The app's switch, once used, overrides the device.
 
 ## 0.26.0 (2026-12-01)
