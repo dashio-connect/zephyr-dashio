@@ -76,7 +76,7 @@ answer; nothing else depends on it.
 sends it home to its owner's account (`SVR_MOVE` with no account). It reconnects under its owner's
 username, and once it hears from the server there it clears its role, coordinates and metadata. Giving the
 device a Dash login again from the app (its provisioning menu) also takes it out of its
-installation: the owner has taken it back. A factory reset does too. A device in an installation
+installation: the owner has taken it back, and its status is cleared, a `MOVE_FAILED` too. A factory reset does the same. A device in an installation
 never falls back to its owner's password: a refused or lost certificate keeps it off the server
 until one of these.
 

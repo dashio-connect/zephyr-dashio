@@ -476,6 +476,16 @@ int dashio_ins_info_json(char *out, size_t size)
 	return len < (int)size ? len : -ENOMEM;
 }
 
+/* Nothing stored, as on a device that has never been in an installation. Under ins_lock. */
+static void reset_store(void)
+{
+	memset(&store, 0, sizeof(store));
+	store.version = STORE_VERSION;
+	(void)settings_delete(STATE_KEY);
+	(void)settings_delete(META_KEY);
+	(void)settings_delete(PREV_META_KEY);
+}
+
 /* Out of any installation: only the certificate stays. Returns true if it was in one. */
 static bool leave(void)
 {
@@ -484,11 +494,7 @@ static bool leave(void)
 	k_mutex_lock(&ins_lock, K_FOREVER);
 	if (store.cur.prefix[0] != '\0' || store.moving) {
 		had = true;
-		memset(&store, 0, sizeof(store));
-		store.version = STORE_VERSION;
-		(void)settings_delete(STATE_KEY);
-		(void)settings_delete(META_KEY);
-		(void)settings_delete(PREV_META_KEY);
+		reset_store();
 	}
 	k_mutex_unlock(&ins_lock);
 	if (had) {
@@ -502,7 +508,16 @@ void dashio_installation_clear(void)
 {
 	if (leave()) {
 		LOG_INF("New Dash login: left the installation");
+		return;
 	}
+	/* In none, but a refused move's MOVE_FAILED (and its ERR 423) would outlive the login it
+	 * was for: the status is the last role report's answer, and there's been none (dash#172) */
+	k_mutex_lock(&ins_lock, K_FOREVER);
+	if (store.status != DASHIO_INS_STATUS_NONE || store.report_failed) {
+		reset_store();
+		LOG_INF("New Dash login: installation status cleared");
+	}
+	k_mutex_unlock(&ins_lock);
 }
 
 static void move_silent(struct k_work *work);
