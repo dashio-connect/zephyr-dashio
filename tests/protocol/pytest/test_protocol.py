@@ -452,6 +452,7 @@ def test_ins_new_dash_login_leaves_the_installation(dash, installations):
     info = ins_info(dash)
     assert info["prefix"] == "owner"
     assert info["role"] == ""
+    assert info["status"] == ""
     reply = ins_ask(dash, "UPDATE", '{"prefix":"%s","role":"pump-1"}' % PREFIX)
     assert ins_reply(reply, "ERR")[5] == "420"  # Back to PASSWORD
 
