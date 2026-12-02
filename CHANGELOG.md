@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.26.2 (2026-12-02)
+
 - Certificates: with `CONFIG_DASHIO_CERT_AUTO_ISSUE`, a device on its password asks for its certificate (`SVR_CSR`) once the Dash server has answered its clock request on the connection (30 s at most), not as it connects. Sent with the `WHO`, the request could reach the server before the `WHO` had put the device on the account. It was then refused (410, `DASHIO_APP_EVT_CERT_REFUSED`) and not asked again until the next connection, so a device that stayed connected stayed on its password. Seen after a new Dash login for another account. A first refusal on a connection is also asked once more 10 s later (dashio-connect/dash#174).
 - Installations: a new Dash login clears the installation status (`REQUEST INFO`'s `status`) even when the device wasn't in an installation. A `MOVE_FAILED` from a refused move, and its pending ERR 423, outlived the login (dashio-connect/dash#172).
 
