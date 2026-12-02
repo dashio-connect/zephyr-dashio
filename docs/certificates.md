@@ -21,7 +21,8 @@ CONFIG_DASHIO_CERT=y
 
 That's all. The device makes an ECC P-256 key pair, kept in PSA storage (it never leaves the
 device), and the next time it connects with its owner's password it asks the Dash server to sign
-it (`CONFIG_DASHIO_CERT_AUTO_ISSUE`, on by default). The server signs a certificate for a device on
+it (`CONFIG_DASHIO_CERT_AUTO_ISSUE`, on by default). It asks once the server has answered its clock
+request, so that a new device's `WHO` has put it on the account first. The server signs a certificate for a device on
 the account it's logged in as, and from then on the device logs in with that. So a firmware update
 alone moves a device in the field onto certificates. The owner sees the certificate in the
 device's settings in the Dash app, and can revoke it.
