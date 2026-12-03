@@ -55,11 +55,6 @@ static const struct json_obj_descr dashio_data_json_get_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct dashio_data_json_get_tx, hash, JSON_TOK_STRING),
 };
 
-dashio_data_error_code_t encode_data_get_tx(const dashio_data_json_get_tx_t *request,
-					    char *json_buf, size_t buf_size);
-dashio_data_error_code_t parse_data_get_rx(char *json_str, dashio_data_json_get_rx_t *request);
-
-void set_data_transfer_state(dashio_data_transfer_state_t state);
 void dashio_init_data_control_process_state(dashio_data_transfer_state_t state);
 
 #ifdef __cplusplus

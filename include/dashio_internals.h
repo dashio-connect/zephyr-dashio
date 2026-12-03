@@ -975,7 +975,6 @@ int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, cons
 
 #endif
 
-void set_data_transfer_state(dashio_data_transfer_state_t state);
 
 #ifdef __cplusplus
 }
