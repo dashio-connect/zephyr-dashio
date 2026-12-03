@@ -190,7 +190,7 @@ static void bt_ready(int err)
  * @param buffer_size Size of the output buffer
  * @return Length of the formatted string, or -1 on error
  */
-static int format_layout_id(char *buffer, size_t buffer_size)
+int dashio_layout_id(char *buffer, size_t buffer_size)
 {
 	if (IS_ENABLED(CONFIG_DASHIO_LAYOUT_HASH)) {
 		const char *c64 = NULL;
@@ -297,7 +297,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 	snprintk(dashio_device.device_type, DASHIO_MAX_DEVICE_TYPE_LEN, "%s", device_type);
 
-	if (format_layout_id(dashio_device.layout_id, DASHIO_MAX_LAYOUT_ID_LEN) <= 0) {
+	if (dashio_layout_id(dashio_device.layout_id, DASHIO_MAX_LAYOUT_ID_LEN) <= 0) {
 		snprintk(dashio_device.layout_id, DASHIO_MAX_LAYOUT_ID_LEN, "%d", 0);
 	}
 	LOG_INF("Layout ID %s", dashio_device.layout_id);

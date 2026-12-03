@@ -1205,32 +1205,23 @@ const char *dashio_layout_c64(uint8_t column)
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
-void dashio_send_config_to_server(uint8_t columns)
+int dashio_send_config_c64(const dashio_connection_t *conn, const char *app_id, const char *c64)
 {
-	const char *c64 = dashio_layout_c64(dashio_map_screen_number(columns ? columns : 1));
-
-	if (c64 == NULL) {
-		return; // The server stores nothing
-	}
-	/* The CFG reply an app gets, whole, on the announce topic */
 	size_t len = strlen(c64);
-	dashio_connection_t conn;
-
-	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL + len, &conn);
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL + len, conn);
 
 	if (buf == NULL) {
-		LOG_WRN("No room to send the layout to the Dash server");
-		return;
+		LOG_WRN("No room to send the layout");
+		return -ENOMEM;
 	}
-	int ret = make_cfg_msg_hdr(DASHIO_SERVER_CFG_ID, buf->data, net_buf_tailroom(buf));
+	int ret = make_cfg_msg_hdr(app_id, buf->data, net_buf_tailroom(buf));
 
 	if (ret > 0) {
 		memcpy(buf->data + ret, c64, len);
 		buf->data[ret + len] = '\n';
 		ret += len + 1;
 	}
-	tx_send(buf, ret);
+	return tx_send(buf, ret);
 }
 #endif
 
@@ -2034,21 +2025,30 @@ void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
 }
 #endif
 
-int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const char *data_type,
-			 const char *message_type, const char *json, const char *data)
+int dashio_send_data_msg_n(const dashio_connection_t *dashio_to_connection, const char *data_type,
+			   const char *message_type, const char *json, const char *data,
+			   size_t data_len)
 {
 	size_t size = strlen(dashio_device.device_id) + strlen(data_type) + strlen(message_type) +
-		      strlen(json) + (data != NULL ? strlen(data) + 1 : 0) + 16;
+		      strlen(json) + (data != NULL ? data_len + 1 : 0) + 16;
 	struct net_buf *buf = tx_alloc(size, dashio_to_connection);
 
 	if (buf == NULL) {
 		return -ENOMEM;
 	}
-	int len = snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tDATA\t%s\t%s\t%s%s%s\n",
+	int len = snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tDATA\t%s\t%s\t%s%s%.*s\n",
 			   dashio_device.device_id, data_type, message_type, json,
-			   data != NULL ? "\t" : "", data != NULL ? data : "");
+			   data != NULL ? "\t" : "", data != NULL ? (int)data_len : 0,
+			   data != NULL ? data : "");
 
 	return tx_send(buf, (len < 0 || (size_t)len >= net_buf_tailroom(buf)) ? -ENOMEM : len);
+}
+
+int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const char *data_type,
+			 const char *message_type, const char *json, const char *data)
+{
+	return dashio_send_data_msg_n(dashio_to_connection, data_type, message_type, json, data,
+				      data != NULL ? strlen(data) : 0);
 }
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json,

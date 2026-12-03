@@ -370,6 +370,16 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 				LOG_WRN("Layout download error: %d", err);
 			}
 		}
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+		/* The Dash server's answer to a chunk of the layout it asked for */
+		dashio_controls_t reply = data_msg->control_data.dashio_data.data_message_type;
+
+		if ((reply == DASHIO_DATA_MSG_SVR_ACK || reply == DASHIO_DATA_MSG_SVR_NACK) &&
+		    dashio_conn_is_dash_server(&data_msg->dashio_from_connection)) {
+			dashio_server_layout_reply(reply == DASHIO_DATA_MSG_SVR_ACK,
+						   data_msg->control_data.dashio_data.json_str);
+		}
+#endif
 	} break;
 	default:
 		LOG_DBG("data_type: %d, Not yet supported.", data_msg->control_data.dashio_data.data_type);

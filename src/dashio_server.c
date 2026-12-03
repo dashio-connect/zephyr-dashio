@@ -10,6 +10,7 @@
  * whether a Dash app is watching. Run on the DCM's work queue, through its message and event handlers.
  */
 
+#include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -580,6 +581,149 @@ bool dashio_server_app_active(void)
 }
 #endif
 
+/*
+ * The layout for the Dash server, which keeps a copy for the Dash apps (dash#52; dash_docs
+ * StoreAndForward.md, "layouts stored on the server"). It asks with CFG, ID DASH. A layout that
+ * fits the connection's largest message goes whole on announce, as the CFG reply an app gets. A
+ * longer one (an LTE modem's publish limit, #35) goes in DATA CFG SVR_UPD chunks, each answered
+ * with SVR_ACK, or SVR_NACK to send it again; a chunk is also sent again when no answer comes, up
+ * to LAYOUT_RESENDS times, then the upload is given up. The server asks again at the next WHO.
+ */
+#define LAYOUT_CHUNK_MAX     1000 /* Characters of C64 in a chunk, as DashIO's other gateways send */
+#define LAYOUT_PLAIN_HEADER  64   /* Room for the fields around a whole layout */
+#define LAYOUT_CHUNK_HEADER  192  /* Room for the fields and JSON around a chunk */
+#define LAYOUT_ACK_TIMEOUT   K_SECONDS(4) /* An ACK over LTE took 2.2 s */
+#define LAYOUT_RESENDS       3
+
+static struct {
+	dashio_connection_t conn;
+	const char *c64;
+	size_t len;
+	size_t chunk_size;
+	uint16_t chunk; /* From 1, the chunk waiting for its answer */
+	uint16_t num_chunks;
+	uint8_t resends;
+	uint8_t column;
+	bool active;
+	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN];
+} layout_upload;
+
+static void layout_upload_timeout(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(layout_upload_work, layout_upload_timeout);
+static void layout_upload_ended(int err);
+
+static void layout_send_chunk(void)
+{
+	size_t offset = (size_t)(layout_upload.chunk - 1) * layout_upload.chunk_size;
+	size_t len = MIN(layout_upload.chunk_size, layout_upload.len - offset);
+	const char *data = layout_upload.c64 + offset;
+	uint64_t hash = fnv1a_hash(data, len);
+	char json[128];
+
+	snprintk(json, sizeof(json),
+		 "{\"layoutID\":\"%s\",\"columnNo\":%u,\"chunkNum\":%u,\"numChunks\":%u,"
+		 "\"hash\":\"%08x%08x\"}",
+		 layout_upload.layout_id, layout_upload.column, layout_upload.chunk,
+		 layout_upload.num_chunks, (uint32_t)(hash >> 32), (uint32_t)hash);
+	int err = dashio_send_data_msg_n(&layout_upload.conn, "CFG", "SVR_UPD", json, data, len);
+
+	if (err < 0) {
+		LOG_WRN("Layout chunk %u not sent: %d", layout_upload.chunk, err);
+	}
+	/* Sent again if no answer comes, as when it wasn't sent */
+	dashio_work_reschedule(&layout_upload_work, LAYOUT_ACK_TIMEOUT);
+}
+
+/* err: what to give up with, -ETIMEDOUT for no answer, -EIO for refusals */
+static void layout_resend(int err)
+{
+	if (layout_upload.resends >= LAYOUT_RESENDS) {
+		LOG_WRN("Layout chunk %u not taken by the Dash server", layout_upload.chunk);
+		layout_upload_ended(err);
+		return;
+	}
+	layout_upload.resends++;
+	layout_send_chunk();
+}
+
+static void layout_upload_timeout(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (layout_upload.active) {
+		layout_resend(-ETIMEDOUT);
+	}
+}
+
+void dashio_server_layout_reply(bool ack, const char *json)
+{
+	const char *field = json != NULL ? strstr(json, "\"chunkNum\"") : NULL;
+	const char *colon = field != NULL ? strchr(field, ':') : NULL;
+
+	/* Only the answer for the chunk waiting: a late one for a chunk sent twice is old news */
+	if (!layout_upload.active || colon == NULL ||
+	    strtol(colon + 1, NULL, 10) != layout_upload.chunk) {
+		return;
+	}
+	if (!ack) {
+		layout_resend(-EIO);
+	} else if (layout_upload.chunk >= layout_upload.num_chunks) {
+		layout_upload_ended(0);
+	} else {
+		layout_upload.chunk++;
+		layout_upload.resends = 0;
+		layout_send_chunk();
+	}
+}
+
+void dashio_send_config_to_server(uint8_t columns)
+{
+	uint8_t column = dashio_map_screen_number(columns ? columns : 1);
+	const char *c64 = dashio_layout_c64(column);
+	dashio_connection_t conn;
+
+	if (c64 == NULL) {
+		return; /* The server stores nothing */
+	}
+	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_ANNOUNCE);
+	size_t len = strlen(c64);
+	size_t max = dashio_conn_max_message_len(&conn);
+
+	if (max == 0 || len + LAYOUT_PLAIN_HEADER <= max) {
+		(void)dashio_send_config_c64(&conn, DASHIO_SERVER_CFG_ID, c64);
+		return;
+	}
+	if (max <= LAYOUT_CHUNK_HEADER) {
+		LOG_WRN("The Dash server's connection is too small for the layout");
+		return;
+	}
+	if (layout_upload.active) {
+		(void)k_work_cancel_delayable(&layout_upload_work); /* Asked again: start again */
+	}
+	if (dashio_layout_id(layout_upload.layout_id, sizeof(layout_upload.layout_id)) <= 0) {
+		return;
+	}
+	layout_upload.conn = conn;
+	layout_upload.c64 = c64;
+	layout_upload.len = len;
+	layout_upload.column = column;
+	layout_upload.chunk_size = MIN(LAYOUT_CHUNK_MAX, max - LAYOUT_CHUNK_HEADER);
+	layout_upload.num_chunks = DIV_ROUND_UP(len, layout_upload.chunk_size);
+	layout_upload.chunk = 1;
+	layout_upload.resends = 0;
+	layout_upload.active = true;
+	LOG_INF("Layout to the Dash server in %u chunks", layout_upload.num_chunks);
+	layout_send_chunk();
+}
+
+/* The connection dropped: the server asks again at the next WHO */
+static void layout_upload_stop(void)
+{
+	if (layout_upload.active) {
+		(void)k_work_cancel_delayable(&layout_upload_work);
+		layout_upload_ended(-ENOTCONN);
+	}
+}
+
 #if DASHIO_LAYOUT_SAF
 /*
  * Store and forward: the Dash server answers the device's WHO with the Dash app's held commands
@@ -610,12 +754,28 @@ static void saf_wait(const dashio_connection_t *conn)
 	dashio_work_reschedule(&saf_timeout_work, K_SECONDS(CONFIG_DASHIO_SAF_END_TIMEOUT));
 }
 
+static bool saf_end_held; /* END came while the server's layout was uploading */
+
 /* Ends the wait with err, if it's still waiting */
 static void saf_stop(int err)
 {
 	if (k_work_delayable_is_pending(&saf_timeout_work)) {
 		(void)k_work_cancel_delayable(&saf_timeout_work);
+		/* The layout the server asked for (before END) goes first: a device that disconnects
+		 * on SAF_ENDED would cut it off */
+		if (err == 0 && layout_upload.active) {
+			saf_end_held = true;
+			return;
+		}
 		saf_ended(err);
+	}
+}
+
+static void saf_layout_uploaded(void)
+{
+	if (saf_end_held) {
+		saf_end_held = false;
+		saf_ended(0);
 	}
 }
 
@@ -638,7 +798,22 @@ static void saf_stop(int err)
 {
 	ARG_UNUSED(err);
 }
+
+static void saf_layout_uploaded(void)
+{
+}
 #endif
+
+static void layout_upload_ended(int err)
+{
+	layout_upload.active = false;
+	if (err == 0) {
+		LOG_INF("Layout sent to the Dash server");
+	} else {
+		LOG_WRN("Layout not sent to the Dash server: %d", err);
+	}
+	saf_layout_uploaded();
+}
 
 static void server_event(const struct dashio_app_event_msg *evt)
 {
@@ -656,6 +831,7 @@ static void server_event(const struct dashio_app_event_msg *evt)
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
 		server_app_reset(); // The transport reconnects by itself
+		layout_upload_stop();
 		saf_stop(-ENOTCONN);
 		alarms_connected(false);
 		break;
