@@ -493,9 +493,11 @@ int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char 
 			     size_t buffer_size);
 #endif
 
-int save_config1_if_changed(const char *config1_data);
-int save_config2_if_changed(const char *config2_data);
-int save_config3_if_changed(const char *config3_data);
+/*
+ * Keep layout config_id (its number of columns) in settings, if it differs from the one stored.
+ * 1 when saved, 0 when unchanged, or a negative error.
+ */
+int save_config_if_changed(uint32_t config_id, const char *data, size_t len);
 
 inline uint64_t make_combined_key(dashio_controls_t control_type, uint64_t control_id_hash)
 {

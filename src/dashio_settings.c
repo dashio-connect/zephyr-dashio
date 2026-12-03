@@ -458,22 +458,6 @@ int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
 	return 1;
 }
 
-// Convenience functions for your three configs
-int save_config1_if_changed(const char *config1_data)
-{
-	return save_config_if_changed(1, config1_data, strlen(config1_data));
-}
-
-int save_config2_if_changed(const char *config2_data)
-{
-	return save_config_if_changed(2, config2_data, strlen(config2_data));
-}
-
-int save_config3_if_changed(const char *config3_data)
-{
-	return save_config_if_changed(3, config3_data, strlen(config3_data));
-}
-
 // Function to load config from settings
 int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_size)
 {
