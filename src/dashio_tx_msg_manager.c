@@ -976,7 +976,8 @@ static int pkg_finish(struct net_buf *pkg)
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 /*
  * Send the store and forward controls' states to the Dash server on its data topic, in PKG
- * messages, so its store catches up with changes made while the device was off the server
+ * messages, then the tables' rows, so its store catches up with changes made while the device was
+ * off the server
  */
 static void saf_send_states(const dashio_connection_t *server)
 {
@@ -1007,6 +1008,10 @@ static void saf_send_states(const dashio_connection_t *server)
 		}
 	}
 	(void)pkg_finish(pkg);
+#if IS_ENABLED(CONFIG_DASHIO_TABLE)
+	/* The server keeps tables too, row by row */
+	dashio_send_table_status(&data);
+#endif
 }
 
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
@@ -1950,13 +1955,21 @@ int dashio_send_audio_visual(const char *control_id, const char *url)
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-/* Send a table to dashio_to_connection, or to all connections when it's NULL */
+/*
+ * Send a table to dashio_to_connection, or to all connections when it's NULL. With store and
+ * forward, all connections include the Dash server whether or not an app is watching: it keeps
+ * each row (dashio-connect/dash#77).
+ */
 static int send_table_to(dashio_table_control_t *table,
 			 const dashio_connection_t *dashio_to_connection)
 {
+	bool to_server = dashio_to_connection == NULL && DASHIO_LAYOUT_SAF &&
+			 IS_ENABLED(CONFIG_DASHIO_DASH_SERVER);
+
 	for (uint8_t i = 0; i < table->row_count; i++) {
 		struct net_buf *buf =
-			tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
+			to_server ? tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)
+				  : tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
 
 		if (buf == NULL) {
 			return -ENOMEM;

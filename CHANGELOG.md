@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+- Store and forward: with `SAF` in a layout, tables go to the Dash server, which keeps each row for the Dash app to show while the device is offline (dashio-connect/dash#77). `dashio_send_table()` sends to the server whether or not an app is watching, and each connection to the server sends every table's rows after the control states. Before, the server got a table only while an app was watching, so its copy could be out of date.
+
 ## 0.27.0 (2026-12-03)
 
 - OTA: an update bigger than the device's update slot is refused at the start with Data Updater error 205 (`OTA_IMAGE_TOO_BIG`, `DASHIO_OTA_IMAGE_TOO_BIG`), which the Dash apps show as "OTA Image Too Large". Before, the transfer began and failed part way (dashio-connect/dash#90). A request without a `size` isn't checked.
