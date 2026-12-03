@@ -8,11 +8,13 @@ With `storage.conf` it's a logger that connects now and then. The readings are k
 |---|---|
 | `src/main.c` | Reads the temperature, sends it and stores it; the alarm; connects to the Dash server on its schedule; the settings from the app, saved in flash |
 | `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it and the other builds' |
-| `layouts/` | The LTE and Ethernet builds' layouts: the same controls, offering the app those builds' settings |
+| `layouts/` | The other builds' layouts: the same controls, offering the app those builds' connections and settings |
+| `Kconfig` | Chooses the build's layout directory (`CONFIG_DASHIO_LAYOUT_DIR`) from its connections |
 | `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, Bluetooth only after a press of the board's BLE button, and `CONFIG_DASHIO_DEBUG_LOG` with `_DEBUG_EVENTS`: each reading and each of the library's events is in the app's debug log (the device's menu, Developer, View Log) |
 | `storage.conf` | Adds the storage manager: the logger connects now and then |
 | `lte.conf` | The Dash server over an LTE modem instead of WiFi |
 | `wifi_lte.conf` | The Dash server over WiFi or an LTE modem, one at a time |
+| `tcp.conf` | Adds TCP, so the Dash app on the same network connects directly |
 | `boards/teensy41.*` | A Teensy 4.1: the Dash server over Ethernet, TCP for the app, the console on USB, and flash partitions |
 
 ## Build and run
@@ -68,9 +70,11 @@ west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/sa
 west flash
 ```
 
-(The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE` and sets `CONFIG_DASHIO_LAYOUT_DIR` to `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
+(The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE`, and the sample's `Kconfig` chooses `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
 
 With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
+
+Add `tcp.conf` to a WiFi build (`-DEXTRA_CONF_FILE=tcp.conf`, or `"wifi_lte.conf;tcp.conf"`) for TCP as well: the Dash app finds the device on the local network and connects to it directly. The layout then offers `TCP` too (`layouts/wifi_tcp`, `layouts/wifi_lte_tcp`), so the app makes the TCP connection itself. Each build's layout directory comes from the sample's `Kconfig`, so the layout always matches the connections built in; `layout.py` makes them all.
 
 ## Over Ethernet (Teensy 4.1)
 
@@ -81,7 +85,7 @@ west build -b teensy41 modules/lib/dashio/samples/mqtt_history
 teensy_loader_cli --mcu=TEENSY41 -w build/zephyr/zephyr.hex
 ```
 
-Press the Teensy's program button when the loader waits for it. Its layout, in `layouts/ethernet`, offers `TCP` instead of `BLE` and `WIFI`. Without a network, TCP logs `Failed to bind` every 5 s.
+Press the Teensy's program button when the loader waits for it. Its layout, in `layouts/ethernet`, offers `TCP` instead of `BLE` and `WIFI`.
 
 ## Storing history
 

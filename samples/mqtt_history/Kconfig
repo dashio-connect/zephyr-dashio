@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Each build offers the Dash app the connections and settings it has, so the layout (its
+# deviceSetup) follows the build's connections: see layout.py, which makes them all.
+config DASHIO_LAYOUT_DIR
+	default "layouts/ethernet" if DASHIO_TCP && !DASHIO_BLE && !DASHIO_WIFI
+	default "layouts/wifi_lte_tcp" if DASHIO_TCP && DASHIO_WIFI && DASHIO_LTE
+	default "layouts/wifi_lte" if DASHIO_WIFI && DASHIO_LTE
+	default "layouts/wifi_tcp" if DASHIO_TCP && DASHIO_WIFI
+	default "layouts/lte" if DASHIO_LTE
+
+source "Kconfig.zephyr"

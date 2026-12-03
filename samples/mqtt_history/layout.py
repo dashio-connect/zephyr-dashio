@@ -4,7 +4,7 @@
 The controls have the same types and IDs as src/main.c, and the same selector items. Raise
 LAYOUT_REVISION when the layout changes, so the Dash app fetches the new one. Each build offers the app different settings, so each
 has its own config_1.c64 with the same controls: the WiFi build's here, the others in the directory
-their conf file sets in CONFIG_DASHIO_LAYOUT_DIR.
+the sample's Kconfig chooses for CONFIG_DASHIO_LAYOUT_DIR from the build's connections.
 """
 from pathlib import Path
 
@@ -12,12 +12,15 @@ import dashio
 
 LAYOUT_REVISION = 4
 # Each build's layout directory, and the connections and settings the Dash app may change: these
-# match prj.conf, lte.conf, wifi_lte.conf and boards/teensy41.conf (docs/layouts.md). SAF: the Dash
-# server keeps the app's changes until the logger next connects.
+# match prj.conf, lte.conf, wifi_lte.conf, tcp.conf and boards/teensy41.conf (docs/layouts.md), and
+# the directories the sample's Kconfig chooses. SAF: the Dash server keeps the app's changes until
+# the logger next connects.
 DEVICE_SETUPS = {
     ".": "BLE,MQTT,NAME,WIFI,DASH,SAF",
     "layouts/lte": "BLE,MQTT,NAME,DASH,PLMN,APN,SAF",
     "layouts/wifi_lte": "BLE,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
+    "layouts/wifi_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,SAF",
+    "layouts/wifi_lte_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
     "layouts/ethernet": "TCP,MQTT,NAME,DASH,SAF",
 }
 LOG_RATES = ["10 s", "30 s", "1 min", "5 min", "15 min"]
