@@ -249,7 +249,7 @@ dashio_send_table(&table); /* For apps already connected; it's also sent with th
 ```
 
 - `dashio_table_add_data_int()` adds an integer. Cells hold up to 15 characters, and labels and units up to 11.
-- `dashio_table_clear_row_data()` empties a row's cells. `dashio_table_clear_all_data()` removes every row (its second argument is unused).
+- `dashio_table_clear_row_data()` empties a row's cells. `dashio_table_clear_all_data()` empties every row's cells, keeping the rows and their labels (its second argument is unused).
 - Sizes: `CONFIG_DASHIO_TABLE_COUNT` tables, `CONFIG_DASHIO_MAX_NUMBER_TABLE_ROWS` rows, `CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS` columns.
 
 ## Alarms
