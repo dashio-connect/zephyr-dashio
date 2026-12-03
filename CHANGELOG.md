@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.27.3 (2026-12-03)
+
 - `samples/mqtt_history`: built with TCP (the new `tcp.conf`), its layout offers TCP, so the Dash app makes the TCP connection itself; before, it had to be added by hand. The sample's `Kconfig` now chooses the layout directory from the build's connections, and `lte.conf`, `wifi_lte.conf` and the Teensy's conf no longer set it.
 
 ## 0.27.2 (2026-12-03)
