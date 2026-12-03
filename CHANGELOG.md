@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.28.0 (2026-12-03)
+
+- A layout longer than the Dash server's connection takes (an LTE modem's publish limit: 1500 bytes on the EG800G) goes to the server in pieces it acknowledges (`DATA CFG SVR_UPD`, dash_docs StoreAndForward.md), instead of being refused (#35). Before, a store and forward device over an EG800G with a layout over about 1.4 KB never got it to the server, so phones couldn't load it while the device was offline. `DASHIO_APP_EVT_SAF_ENDED` now waits for that upload, so a device that disconnects on it doesn't cut the layout off. Shorter layouts, and every layout over WiFi, go whole as before.
+
 ## 0.27.3 (2026-12-03)
 
 - `samples/mqtt_history`: built with TCP (the new `tcp.conf`), its layout offers TCP, so the Dash app makes the TCP connection itself; before, it had to be added by hand. The sample's `Kconfig` now chooses the layout directory from the build's connections, and `lte.conf`, `wifi_lte.conf` and the Teensy's conf no longer set it.

@@ -519,8 +519,18 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 /* The ID the Dash server asks for a layout with (CFG), where an app puts its dashboard ID */
 #define DASHIO_SERVER_CFG_ID "DASH"
 
-/* Reply to the Dash server's CFG with the layout for that many columns, on the announce topic */
+/* Reply to the Dash server's CFG with the layout for that many columns, on the announce topic:
+ * whole, or in DATA CFG SVR_UPD chunks when it's longer than the connection takes (#35) */
 void dashio_send_config_to_server(uint8_t columns);
+
+/* The layout as the CFG reply an app gets, whole, to conn */
+int dashio_send_config_c64(const dashio_connection_t *conn, const char *app_id, const char *c64);
+
+/* WHO's layout field: "#<hash>" for one layout, else the layouts' cfgRev list */
+int dashio_layout_id(char *buffer, size_t buffer_size);
+
+/* The Dash server's SVR_ACK or SVR_NACK for a chunk of the layout (DATA CFG) */
+void dashio_server_layout_reply(bool ack, const char *json);
 
 /* Send a ready-made message, e.g. from the storage manager */
 int dashio_send_message(const char *message, size_t length,
@@ -935,6 +945,11 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 #endif
 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json, const char *data);
+
+/* As dashio_send_data_msg(), with data_len bytes of data (not a string) */
+int dashio_send_data_msg_n(const dashio_connection_t *dashio_to_connection, const char *data_type,
+			   const char *message_type, const char *json, const char *data,
+			   size_t data_len);
 
 /* \t<id>\tDATA\t<data_type>\t<message_type>\t<json>[\t<data>]\n, in a buffer of its size */
 int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const char *data_type,
