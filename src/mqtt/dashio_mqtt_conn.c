@@ -29,42 +29,45 @@ LOG_MODULE_REGISTER(dashio_mqtt_conn, CONFIG_DASHIO_MQTT_LOG_LEVEL);
 
 /* The TLS handshake with the Dash server peaks at about 26.7 KB of Mbed TLS heap (ESP32-S3) */
 #if CONFIG_MBEDTLS_HEAP_SIZE < 28672
-#warning "CONFIG_MBEDTLS_HEAP_SIZE is too small to verify the Dash server's certificate: MQTT won't connect. Leave it to CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE (32768)."
+#warning                                                                                           \
+	"CONFIG_MBEDTLS_HEAP_SIZE is too small to verify the Dash server's certificate: MQTT won't connect. Leave it to CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE (32768)."
 #endif
 
-#define DASHIO_SERVER_URL        "dash.dashio.io"
-#define DASHIO_SERVER_PORT       8883
-#define MQTT_CLIENT_ID_MAX_LEN   64
-#define MQTT_CREDENTIAL_MAX_LEN  64
-#define MQTT_KEEPALIVE           60
-#define MQTT_CONNECT_TIMEOUT_MS  30000
-#define MQTT_RETRY_MIN_S         1
-#define MQTT_RETRY_MAX_S         300
-#define MQTT_FLUSH_TIMEOUT_S     5 // Sending what's queued before a deliberate disconnect
-#define SUB_REFUSED_RETRY_MAX_S  3600 // The control topic refused, with no prefix to go back to
+#define DASHIO_SERVER_URL       "dash.dashio.io"
+#define DASHIO_SERVER_PORT      8883
+#define MQTT_CLIENT_ID_MAX_LEN  64
+#define MQTT_CREDENTIAL_MAX_LEN 64
+#define MQTT_KEEPALIVE          60
+#define MQTT_CONNECT_TIMEOUT_MS 30000
+#define MQTT_RETRY_MIN_S        1
+#define MQTT_RETRY_MAX_S        300
+#define MQTT_FLUSH_TIMEOUT_S    5    // Sending what's queued before a deliberate disconnect
+#define MQTT_PUBLISH_TRIES      5    // While the client's buffers are full
+#define SUB_REFUSED_RETRY_MAX_S 3600 // The control topic refused, with no prefix to go back to
 
 /* What the MQTT thread waits for before connecting */
-#define MQTT_NETWORK_UP          BIT(0)
-#define MQTT_ENABLED             BIT(1)
-#define MQTT_CAN_RUN             (MQTT_NETWORK_UP | MQTT_ENABLED)
-#define MQTT_RETRY_NOW           BIT(2) // Something changed: don't wait out the backoff
-#define MQTT_RESTART             BIT(3) // End the session and start another, e.g. with a certificate
-#define CA_CERT_TAG              1
+#define MQTT_NETWORK_UP BIT(0)
+#define MQTT_ENABLED    BIT(1)
+#define MQTT_CAN_RUN    (MQTT_NETWORK_UP | MQTT_ENABLED)
+#define MQTT_RETRY_NOW  BIT(2) // Something changed: don't wait out the backoff
+#define MQTT_RESTART    BIT(3) // End the session and start another, e.g. with a certificate
+#define CA_CERT_TAG     1
 #define CA_CERT_TAG_INTERMEDIATE 2
-#define CERT_TAG                 3 // The device's certificate login: the DashIO Server CA, the
-				   // certificate and its key
+#define CERT_TAG                                                                                   \
+	3 // The device's certificate login: the DashIO Server CA, the
+	  // certificate and its key
 
 /* The certificate login (CONFIG_DASHIO_CERT): its own listener, which checks the device's
  * certificate. In PENDING, a refused certificate falls back to the password for an hour. */
-#define DASHIO_CERT_SERVER_PORT  8885
-#define CERT_FALLBACK_MS         (60 * 60 * 1000)
-#define CERT_RETRY_MAX_S         3600
+#define DASHIO_CERT_SERVER_PORT 8885
+#define CERT_FALLBACK_MS        (60 * 60 * 1000)
+#define CERT_RETRY_MAX_S        3600
 
 K_THREAD_STACK_DEFINE(mqtt_zbus_stack_area, CONFIG_DASHIO_MQTT_TX_STACK_SIZE);
 K_THREAD_STACK_DEFINE(mqtt_rx_stack_area, CONFIG_DASHIO_MQTT_RX_STACK_SIZE);
 
-struct k_thread mqtt_zbus_thread_data;
-struct k_thread mqtt_rx_thread_data;
+static struct k_thread mqtt_zbus_thread_data;
+static struct k_thread mqtt_rx_thread_data;
 
 DASHIO_TX_QUEUE_DEFINE(mqtt_tx_queue, DASHIO_MQTT_CONN_BIT);
 
@@ -81,7 +84,6 @@ static K_EVENT_DEFINE(mqtt_state);
 static bool mqtt_wanted = true;           // dashio_mqtt_enable()
 static bool mqtt_configured;              // mqtt_conn_init() has set up the client
 static K_MUTEX_DEFINE(mqtt_session_lock); // Held while a session runs
-static k_tid_t mqtt_rx_tid = 0;
 
 /* MQTT buffers */
 static uint8_t DASHIO_PSRAM_BSS mqtt_rx_buffer[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
@@ -90,8 +92,7 @@ static char client_id[MQTT_CLIENT_ID_MAX_LEN];
 
 /* This session's topics go under the owner's username, or an installation's account */
 static char topic_prefix[MQTT_CREDENTIAL_MAX_LEN];
-static char dash_sub_topic[128];  /* Buffer for subscription topic */
-static char dash_send_topic[128]; /* Buffer for data topic */
+static char dash_sub_topic[128]; /* The control topic, which the Dash server sends on */
 
 /* OFFLINE on the data topic: the will, and sent when the device disconnects on purpose */
 static char offline_topic[128];
@@ -99,14 +100,11 @@ static char offline_msg[DASHIO_MAX_DEVICE_ID_LEN + 10];
 static struct mqtt_topic will_topic;
 static struct mqtt_utf8 will_message;
 
-void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3);
 static int set_session_topics(const char *prefix);
 static int set_owner_topics(void);
 static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t payload_len,
 			    uint8_t qos);
-void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3);
-
-static k_tid_t mqtt_tx_zbus_tid = 0;
+static int subscribe_topic(const char *topic);
 
 /* Setup TLS */
 static sec_tag_t sec_tag_list[] = {CA_CERT_TAG};
@@ -125,8 +123,6 @@ static psa_key_id_t cert_key_id;
 static uint8_t cert_key_der[DASHIO_CERT_KEY_DER_MAX_LEN]; // For TLS sockets that can't use PSA keys
 #endif
 #endif
-
-// int dashio_mqtt_rx_msg(const char* mqtt_message, uint16_t mqtt_message_len);
 
 static dashio_rx_message_t mqtt_parser;
 
@@ -175,14 +171,15 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 			}
 #endif
 			mqtt_set_connected(true);
-			int ret = dashio_mqtt_subscribe_topic(dash_sub_topic);
+			int ret = subscribe_topic(dash_sub_topic);
 			if (ret != 0) {
 				LOG_ERR("Failed to subscribe to topic %s: %d", dash_sub_topic, ret);
 			}
 		} else {
 			LOG_ERR("MQTT connection refused: %d", evt->result);
 			mqtt_session_over = true;
-			if (evt->result != MQTT_SERVER_UNAVAILABLE) { // Only new settings fix the others
+			if (evt->result !=
+			    MQTT_SERVER_UNAVAILABLE) { // Only new settings fix the others
 				send_mqtt_event(DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, evt->result);
 			}
 		}
@@ -198,59 +195,42 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 		mqtt_socket_closed = true;
 		break;
 
-	case MQTT_EVT_PUBLISH:
+	case MQTT_EVT_PUBLISH: {
 		const struct mqtt_publish_param *pub = &evt->param.publish;
+		size_t remaining = pub->message.payload.len;
+		uint8_t fragment[256];
 
-		if (pub->message.payload.len > 0) {
-			dashio_led_traffic(DASHIO_LED_MQTT);
-			// Initialize connection info once at the start
-			dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
-
-			uint8_t fragment_buf[256];
-			uint32_t total_bytes_read = 0;
-			uint32_t messages_processed = 0;
-			uint32_t remaining_payload = pub->message.payload.len;
-
-			while (remaining_payload > 0) {
-				int chunk_size = (remaining_payload < sizeof(fragment_buf))
-							 ? remaining_payload
-							 : sizeof(fragment_buf);
-
-				int bytes_read = mqtt_read_publish_payload_blocking(
-					cli, fragment_buf, chunk_size);
-
-				if (bytes_read < 0) {
-					LOG_ERR("Failed to read payload chunk: %d", bytes_read);
-					break;
-				}
-
-				if (bytes_read == 0) {
-					break;
-				}
-
-				total_bytes_read += bytes_read;
-				remaining_payload -= bytes_read;
-
-				messages_processed += dashio_rx_feed(
-					&mqtt_parser, (const char *)fragment_buf, bytes_read);
-			}
-			/* A publish holds whole messages, the last one perhaps without its '\n' */
-			messages_processed += dashio_rx_feed(&mqtt_parser, "\n", 1);
-
-			LOG_DBG("MQTT RX: %d bytes read, %d messages processed", total_bytes_read,
-				messages_processed);
-
-			if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
-				const struct mqtt_puback_param ack = {.message_id =
-									      pub->message_id};
-				mqtt_publish_qos1_ack(cli, &ack);
-			} else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
-				const struct mqtt_pubrec_param rec = {.message_id =
-									      pub->message_id};
-				mqtt_publish_qos2_receive(cli, &rec);
-			}
+		if (remaining == 0) {
+			break;
 		}
-		break;
+		dashio_led_traffic(DASHIO_LED_MQTT);
+		dashio_conn_mqtt_init(&mqtt_parser.dashio_connection, DASHIO_MQTT_MSG_DATA);
+		while (remaining > 0) {
+			int len = mqtt_read_publish_payload_blocking(
+				cli, fragment, MIN(remaining, sizeof(fragment)));
+
+			if (len <= 0) {
+				if (len < 0) {
+					LOG_ERR("Failed to read payload chunk: %d", len);
+				}
+				break;
+			}
+			remaining -= len;
+			(void)dashio_rx_feed(&mqtt_parser, (const char *)fragment, len);
+		}
+		/* A publish holds whole messages, the last one perhaps without its '\n' */
+		(void)dashio_rx_feed(&mqtt_parser, "\n", 1);
+
+		if (pub->message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
+			const struct mqtt_puback_param ack = {.message_id = pub->message_id};
+
+			mqtt_publish_qos1_ack(cli, &ack);
+		} else if (pub->message.topic.qos == MQTT_QOS_2_EXACTLY_ONCE) {
+			const struct mqtt_pubrec_param rec = {.message_id = pub->message_id};
+
+			mqtt_publish_qos2_receive(cli, &rec);
+		}
+	} break;
 
 	case MQTT_EVT_PUBACK:
 		/* Nothing handles publish acks, so don't queue an event for each one */
@@ -288,7 +268,7 @@ static void dashio_mqtt_event_handler(struct mqtt_client *const cli, const struc
 	}
 }
 
-/* Setup TLS credentials */ /* Setup TLS credentials */
+/* The Dash server's root CA, for the password login's TLS */
 static int dashio_mqtt_setup_tls_credentials(void)
 {
 	int ret;
@@ -375,7 +355,8 @@ static int choose_login(void)
 		snprintk(cert_client_id, sizeof(cert_client_id), "d-%s", dashio_device.device_id);
 		mqtt_cli.client_id.utf8 = (uint8_t *)cert_client_id;
 		mqtt_cli.client_id.size = strlen(cert_client_id);
-		mqtt_cli.user_name = NULL; // The broker takes the device's identity from the certificate
+		mqtt_cli.user_name =
+			NULL; // The broker takes the device's identity from the certificate
 		mqtt_cli.password = NULL;
 		tls_config->sec_tag_list = cert_sec_tag_list;
 		tls_config->sec_tag_count = ARRAY_SIZE(cert_sec_tag_list);
@@ -402,7 +383,8 @@ static int choose_login(void)
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
-/* The broker refused the certificate (revoked, expired, or not one it knows), or it can't be used */
+/* The broker refused the certificate (revoked, expired, or not one it knows), or it can't be used
+ */
 static void certificate_refused(int err)
 {
 	struct dashio_cert_info info;
@@ -456,14 +438,14 @@ static int set_owner_topics(void)
 	return set_session_topics((char *)mqtt_user_name.utf8);
 }
 
-/* Initialize MQTT client configuration */
+/*
+ * Set up the client with a login. The client ID, login and TLS credentials it uses are each
+ * session's: choose_login() sets them.
+ */
 static int dashio_mqtt_client_configure(const char *username, const char *password)
 {
-	/* Generate unique client ID */
 	snprintf(client_id, sizeof(client_id), "dashio_client_%08x",
 		 (unsigned int)sys_rand32_get());
-
-	/* Set MQTT connection parameters */
 	mqtt_client_init(&mqtt_cli);
 
 	/* Kept for the client, which reads them on every (re)connect */
@@ -480,13 +462,8 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	mqtt_password.utf8 = (uint8_t *)mqtt_password_buf;
 	mqtt_password.size = strlen(password);
 
-	/* Set MQTT connection parameters */
 	mqtt_cli.broker = &broker_addr;
 	mqtt_cli.evt_cb = dashio_mqtt_event_handler;
-	mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
-	mqtt_cli.client_id.size = strlen(client_id);
-	mqtt_cli.user_name = &mqtt_user_name;
-	mqtt_cli.password = &mqtt_password;
 
 	/* If the connection is lost, the Dash server publishes OFFLINE for the device, on the data
 	 * topic (set_session_topics()) */
@@ -497,19 +474,14 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	mqtt_cli.will_topic = &will_topic;
 	mqtt_cli.will_message = &will_message;
 	mqtt_cli.will_retain = 0;
-	// mqtt_cli.protocol_version = MQTT_VERSION_5_0;
 	mqtt_cli.protocol_version = MQTT_VERSION_3_1_1;
-
-	/* Set keep alive */
 	mqtt_cli.keepalive = MQTT_KEEPALIVE;
-
-	/* Setup buffers */
+	mqtt_cli.clean_session = 1;
 	mqtt_cli.rx_buf = mqtt_rx_buffer;
 	mqtt_cli.rx_buf_size = sizeof(mqtt_rx_buffer);
 	mqtt_cli.tx_buf = mqtt_tx_buffer;
 	mqtt_cli.tx_buf_size = sizeof(mqtt_tx_buffer);
 
-	/* Setup TLS */
 	mqtt_cli.transport.type = MQTT_TRANSPORT_SECURE;
 
 	struct mqtt_sec_config *tls_config = &mqtt_cli.transport.tls.config;
@@ -520,17 +492,7 @@ static int dashio_mqtt_client_configure(const char *username, const char *passwo
 	 * dates aren't checked: the clock is only set by the Dash server, after connecting. */
 	tls_config->peer_verify = TLS_PEER_VERIFY_REQUIRED;
 	tls_config->cipher_list = NULL;
-	tls_config->sec_tag_list = sec_tag_list;
-	tls_config->sec_tag_count = ARRAY_SIZE(sec_tag_list);
 	tls_config->hostname = DASHIO_SERVER_URL;
-
-	/* Clean session for MQTT v5 */
-	mqtt_cli.clean_session = 1;
-
-	LOG_DBG("TLS config: peer_verify=%d, hostname=%s, sec_tag=%d", tls_config->peer_verify,
-		tls_config->hostname, sec_tag_list[0]);
-
-	LOG_DBG("MQTT client configured successfully");
 	return 0;
 }
 
@@ -666,7 +628,7 @@ static int mqtt_session(void)
 }
 
 /* The MQTT thread: connects when the network is up and MQTT enabled, and reconnects with backoff */
-void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
+static void dashio_mqtt_rx_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
@@ -777,150 +739,94 @@ void dashio_mqtt_network(bool up)
 	}
 }
 
-/* Subscribe to MQTT topic */
-int dashio_mqtt_subscribe_topic(const char *topic)
+static int subscribe_topic(const char *topic)
 {
 	struct mqtt_topic subscribe_topics[] = {
-		{.topic = {.utf8 = (uint8_t *)topic, .size = strlen(subscribe_topics->topic.utf8)},
+		{.topic = {.utf8 = (uint8_t *)topic, .size = strlen(topic)},
 		 .qos = MQTT_QOS_0_AT_MOST_ONCE}};
-
 	const struct mqtt_subscription_list subscription_list = {
 		.list = subscribe_topics, .list_count = 1, .message_id = sys_rand32_get()};
 
 	return mqtt_subscribe(&mqtt_cli, &subscription_list);
 }
 
-/* Send MQTT message using the library's function */
 static int dashio_mqtt_send(const char *topic, const char *payload, uint16_t payload_len,
 			    uint8_t qos)
 {
-	struct mqtt_publish_param param;
-
-	param.message.topic.qos = qos;
-	param.message.topic.topic.utf8 = (uint8_t *)topic;
-	param.message.topic.topic.size = strlen(topic);
-	param.message.payload.data = (uint8_t *)payload;
-	param.message.payload.len = payload_len;
-	param.message_id = sys_rand32_get();
-	param.dup_flag = 0U;
-	param.retain_flag = 0U;
+	struct mqtt_publish_param param = {
+		.message.topic.qos = qos,
+		.message.topic.topic.utf8 = (uint8_t *)topic,
+		.message.topic.topic.size = strlen(topic),
+		.message.payload.data = (uint8_t *)payload,
+		.message.payload.len = payload_len,
+		.message_id = sys_rand32_get(),
+	};
 
 	return mqtt_publish(&mqtt_cli, &param);
 }
 
-int mqtt_send_message_chunk(const char *mqtt_topic, const char *chunk, uint16_t chunk_len)
+/*
+ * Publish a message whole, at QoS 1, whatever its length. Each MQTT publish is a separate message
+ * to the Dash server, so splitting one (as BLE must for its MTU) would deliver broken messages,
+ * e.g. a 4 KB SDU UPDATE. The MQTT library sends the payload straight from this buffer. Tries
+ * again a few times while the client's buffers are full.
+ */
+static int publish(const char *topic, const char *message, uint16_t len)
 {
 	int err;
-	int retry_count = 0;
-	const int max_retries = 5;
 
 	if (!mqtt_connected) {
 		LOG_DBG("MQTT not connected, message dropped");
 		return -ENOTCONN;
 	}
-
-	do {
-		err = dashio_mqtt_send(mqtt_topic, chunk, chunk_len, MQTT_QOS_1_AT_LEAST_ONCE);
-
-		if (err < 0) {
-			if (err == -EAGAIN || err == -EWOULDBLOCK) {
-				retry_count++;
-				if (retry_count < max_retries) {
-					LOG_ERR("MQTT buffers full, retry %d/%d", retry_count,
-						max_retries);
-					k_msleep(100 * retry_count);
-				} else {
-					LOG_ERR("Failed to send chunk after %d retries",
-						max_retries);
-					return err;
-				}
-			} else {
-				LOG_ERR("Failed to send MQTT, err: %d", err);
-				return err;
-			}
+	for (int tries = 1;; tries++) {
+		err = dashio_mqtt_send(topic, message, len, MQTT_QOS_1_AT_LEAST_ONCE);
+		if ((err != -EAGAIN && err != -EWOULDBLOCK) || tries == MQTT_PUBLISH_TRIES) {
+			break;
 		}
-	} while (err < 0 && (err == -EAGAIN || err == -EWOULDBLOCK) && retry_count < max_retries);
-
+		LOG_WRN("MQTT buffers full, retry %d/%d", tries, MQTT_PUBLISH_TRIES - 1);
+		k_msleep(100 * tries);
+	}
+	if (err < 0) {
+		LOG_ERR("Failed to send MQTT, err: %d", err);
+		return err;
+	}
+	LOG_INF("--> MQTT Sent Length: %u to topic %s", len, topic);
 	return 0;
 }
 
-int set_send_topic(char *dest)
+/* The topic for an outbound message: the Dash server's announce or alarm topic, else data */
+static const char *topic_leaf(const struct dashio_tx_meta *meta)
 {
-	int ret = snprintk(dash_send_topic, sizeof(dash_send_topic), "%s/%s/%s", topic_prefix,
-			   dashio_device.device_id, dest);
-	if (ret >= (int)sizeof(dash_send_topic)) {
-		return -1;
-	}
-	return ret;
-}
-
-int set_send_data_topic(void)
-{
-	return set_send_topic("data");
-}
-
-int set_send_alarm_topic(void)
-{
-	return set_send_topic("alarm");
-}
-
-int set_send_announce_topic(void)
-{
-	return set_send_topic("announce");
-}
-
-/*
- * Publish a message whole, whatever its length. Each MQTT publish is a separate message to the Dash
- * server, so splitting one (as BLE must for its MTU) would deliver broken messages, e.g. a 4 KB SDU
- * UPDATE. The MQTT library sends the payload straight from this buffer.
- */
-int mqtt_send_chunky_message(const char *mqtt_topic, const char *message, uint16_t message_length)
-{
-	if (message == NULL || message_length == 0) {
-		return -EINVAL;
-	}
-	int ret = mqtt_send_message_chunk(mqtt_topic, message, message_length);
-
-	if (ret != 0) {
-		if (ret != -ENOTCONN) {
-			LOG_ERR("Failed to send MQTT err: %d", ret);
+	if (dashio_conn_is_dash_server(&meta->to)) {
+		switch (meta->to.connection_id.dash_msg_type) {
+		case DASHIO_MQTT_MSG_ALARM:
+			return "alarm";
+		case DASHIO_MQTT_MSG_ANNOUNCE:
+			return "announce";
+		default:
+			break;
 		}
-		return ret;
 	}
-	LOG_INF("--> MQTT Sent Length: %d to topic %s", message_length, mqtt_topic);
-	return 0;
+	return "data";
 }
 
 /* Send an outbound message over MQTT, to the topic for its message type */
 static void mqtt_send_tx_buf(struct net_buf *buf)
 {
-	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-	int ret;
+	char topic[128];
+	int len = snprintk(topic, sizeof(topic), "%s/%s/%s", topic_prefix, dashio_device.device_id,
+			   topic_leaf(dashio_tx_meta(buf)));
 
-	if (dashio_conn_is_dash_server(&meta->to)) {
-		switch (meta->to.connection_id.dash_msg_type) {
-		case DASHIO_MQTT_MSG_ALARM:
-			ret = set_send_alarm_topic();
-			break;
-		case DASHIO_MQTT_MSG_ANNOUNCE:
-			ret = set_send_announce_topic();
-			break;
-		case DASHIO_MQTT_MSG_DATA:
-		default:
-			ret = set_send_data_topic();
-			break;
-		}
-	} else {
-		ret = set_send_data_topic();
+	if (len < 0 || len >= (int)sizeof(topic) || buf->len == 0) {
+		return;
 	}
-	if (ret > 0) {
-		dashio_led_traffic(DASHIO_LED_MQTT);
-		(void)mqtt_send_chunky_message(dash_send_topic, (const char *)buf->data, buf->len);
-	}
+	dashio_led_traffic(DASHIO_LED_MQTT);
+	(void)publish(topic, (const char *)buf->data, buf->len);
 }
 
-/* MQTT tx thread - sends the outbound messages */
-void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
+/* The MQTT tx thread: sends the outbound messages */
+static void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
@@ -937,28 +843,8 @@ void dashio_mqtt_tx_zbus_thread_function(void *p1, void *p2, void *p3)
 	}
 }
 
-void mqtt_task_cleanup(void)
-{
-	// Disconnect MQTT client
-	if (mqtt_connected) {
-		mqtt_disconnect(&mqtt_cli, NULL);
-		mqtt_set_connected(false);
-	}
-
-	// Abort threads
-	if (mqtt_rx_tid) {
-		k_thread_abort(mqtt_rx_tid);
-		mqtt_rx_tid = 0;
-	}
-	if (mqtt_tx_zbus_tid) {
-		k_thread_abort(mqtt_tx_zbus_tid);
-		mqtt_tx_zbus_tid = 0;
-	}
-}
-
 bool mqtt_conn_init(const char *username, const char *password)
 {
-
 	if (!username || !password) {
 		return false;
 	}
@@ -986,22 +872,15 @@ bool mqtt_conn_init(const char *username, const char *password)
 	mqtt_configured = true;
 	(void)dashio_mqtt_set_enabled(mqtt_wanted);
 
-	/* Create RX thread */
-	mqtt_rx_tid = k_thread_create(
+	(void)k_thread_create(
 		&mqtt_rx_thread_data, mqtt_rx_stack_area, K_THREAD_STACK_SIZEOF(mqtt_rx_stack_area),
 		dashio_mqtt_rx_thread_function, NULL, NULL, NULL, MQTT_CONN_PRIORITY, 0, K_NO_WAIT);
-#if IS_ENABLED(CONFIG_THREAD_NAME)
-	k_thread_name_set(mqtt_rx_tid, "DashIO MQTT RX");
-#endif
-	/* Create ZBus subscriber thread */
-	mqtt_tx_zbus_tid =
-		k_thread_create(&mqtt_zbus_thread_data, mqtt_zbus_stack_area,
-				K_THREAD_STACK_SIZEOF(mqtt_zbus_stack_area),
-				dashio_mqtt_tx_zbus_thread_function, NULL, NULL, NULL,
-				MQTT_CONN_PRIORITY - 1, // Higher priority for outbound messages
-				0, K_NO_WAIT);
-#if IS_ENABLED(CONFIG_THREAD_NAME)
-	k_thread_name_set(mqtt_tx_zbus_tid, "DashIO MQTT ZBus");
-#endif
+	(void)k_thread_name_set(&mqtt_rx_thread_data, "DashIO MQTT RX");
+	(void)k_thread_create(&mqtt_zbus_thread_data, mqtt_zbus_stack_area,
+			      K_THREAD_STACK_SIZEOF(mqtt_zbus_stack_area),
+			      dashio_mqtt_tx_zbus_thread_function, NULL, NULL, NULL,
+			      MQTT_CONN_PRIORITY - 1, // Higher priority for outbound messages
+			      0, K_NO_WAIT);
+	(void)k_thread_name_set(&mqtt_zbus_thread_data, "DashIO MQTT ZBus");
 	return true;
 }

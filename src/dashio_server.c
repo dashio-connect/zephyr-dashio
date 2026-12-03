@@ -7,7 +7,8 @@
 /*
  * The Dash server, over WiFi (MQTT) or LTE: which of the two is enabled, starting them, the login
  * the Dash app sets, what the device sends each time it connects (ONLINE, WHO, STE, CLK), and
- * whether a Dash app is watching. Run on the DCM's work queue, through its message and event handlers.
+ * whether a Dash app is watching. Run on the DCM's work queue, through its message and event
+ * handlers.
  */
 
 #include <stdlib.h>
@@ -40,32 +41,38 @@ static char dash_password[64];
  * Flight mode suspends whichever is enabled.
  */
 static K_MUTEX_DEFINE(transport_lock);
-static bool mqtt_enabled = IS_ENABLED(CONFIG_DASHIO_MQTT) &&
-			   !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE);
-static bool lte_enabled = IS_ENABLED(CONFIG_DASHIO_LTE) &&
-			  !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI);
+static bool mqtt_enabled =
+	IS_ENABLED(CONFIG_DASHIO_MQTT) && !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE);
+static bool lte_enabled =
+	IS_ENABLED(CONFIG_DASHIO_LTE) && !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI);
 static bool suspended;
+
+static bool *transport_enabled(dashio_connection_type transport)
+{
+	return (transport == DASHIO_LTE_CONN) ? &lte_enabled : &mqtt_enabled;
+}
+
+/* Turn a transport on or off when that's changed; *on is whether it was last told to run */
+static void apply_transport(bool *on, bool want, int (*set_enabled)(bool enable))
+{
+	if (want != *on) {
+		*on = want;
+		(void)set_enabled(want);
+	}
+}
 
 /* Tell the transports whether to run. Call with transport_lock held. */
 static void apply_transports(void)
 {
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	static bool mqtt_on = true; // The transports start out wanted
-	bool mqtt_want = mqtt_enabled && !suspended;
 
-	if (mqtt_want != mqtt_on) {
-		mqtt_on = mqtt_want;
-		(void)dashio_mqtt_set_enabled(mqtt_want);
-	}
+	apply_transport(&mqtt_on, mqtt_enabled && !suspended, dashio_mqtt_set_enabled);
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
 	static bool lte_on = true;
-	bool lte_want = lte_enabled && !suspended;
 
-	if (lte_want != lte_on) {
-		lte_on = lte_want;
-		(void)dashio_lte_set_enabled(lte_want);
-	}
+	apply_transport(&lte_on, lte_enabled && !suspended, dashio_lte_set_enabled);
 #endif
 }
 
@@ -113,11 +120,6 @@ static void alarm_transport_set_by_app(dashio_connection_type transport, bool en
 	alarm_forced = false; /* The app's choice from now on */
 }
 
-static bool *transport_enabled(dashio_connection_type transport)
-{
-	return (transport == DASHIO_LTE_CONN) ? &lte_enabled : &mqtt_enabled;
-}
-
 static void alarm_work_handler(struct k_work *work);
 static K_WORK_DEFINE(alarm_work, alarm_work_handler);
 
@@ -148,7 +150,8 @@ int dashio_server_hold_alarm(const char *control_id, const char *header, const c
 		struct held_alarm oldest;
 
 		if (k_msgq_get(&held_alarms, &oldest, K_NO_WAIT) == 0) {
-			LOG_WRN("Held alarm %s dropped: CONFIG_DASHIO_ALARM_QUEUE_LEN held", oldest.id);
+			LOG_WRN("Held alarm %s dropped: CONFIG_DASHIO_ALARM_QUEUE_LEN held",
+				oldest.id);
 		}
 	}
 	LOG_INF("Alarm %s held until the Dash server is connected", control_id);
@@ -254,27 +257,19 @@ static void alarms_connected(bool connected)
  */
 int dashio_server_enable(dashio_connection_type transport, bool enable)
 {
-	bool *mine;
-	bool other;
-	dashio_connection_type other_transport;
-
-	if (transport == DASHIO_MQTT_CONN && IS_ENABLED(CONFIG_DASHIO_MQTT)) {
-		mine = &mqtt_enabled;
-		other = lte_enabled;
-		other_transport = DASHIO_LTE_CONN;
-	} else if (transport == DASHIO_LTE_CONN && IS_ENABLED(CONFIG_DASHIO_LTE)) {
-		mine = &lte_enabled;
-		other = mqtt_enabled;
-		other_transport = DASHIO_MQTT_CONN;
-	} else {
+	if (!(transport == DASHIO_MQTT_CONN && IS_ENABLED(CONFIG_DASHIO_MQTT)) &&
+	    !(transport == DASHIO_LTE_CONN && IS_ENABLED(CONFIG_DASHIO_LTE))) {
 		return -ENOTSUP;
 	}
+	dashio_connection_type other =
+		(transport == DASHIO_MQTT_CONN) ? DASHIO_LTE_CONN : DASHIO_MQTT_CONN;
+
 	k_mutex_lock(&transport_lock, K_FOREVER);
-	if (enable && (other || transport_connected(other_transport))) {
+	if (enable && (*transport_enabled(other) || transport_connected(other))) {
 		k_mutex_unlock(&transport_lock);
 		return -EBUSY;
 	}
-	*mine = enable;
+	*transport_enabled(transport) = enable;
 	alarm_transport_set_by_app(transport, enable);
 	apply_transports();
 	k_mutex_unlock(&transport_lock);
@@ -299,17 +294,7 @@ dashio_connection_type dashio_server_transport(void)
 
 bool dashio_server_connected(void)
 {
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-	if (dashio_mqtt_is_connected()) {
-		return true;
-	}
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_LTE)
-	if (dashio_lte_is_connected()) {
-		return true;
-	}
-#endif
-	return false;
+	return transport_connected(DASHIO_MQTT_CONN) || transport_connected(DASHIO_LTE_CONN);
 }
 
 /* The login: the one the app has set, or else the built-in one. False if there's none. */
@@ -551,7 +536,7 @@ static enum dashio_msg_result server_app_seen(dashio_rx_msg_t *msg)
 {
 	if (dashio_conn_is_dash_server(&msg->dashio_from_connection)) {
 		dashio_work_reschedule(&server_app_timeout_work,
-					    K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
+				       K_SECONDS(CONFIG_DASHIO_MQTT_APP_TIMEOUT));
 		server_app_set_active(true);
 	}
 	return DASHIO_MSG_DONE;
@@ -589,11 +574,11 @@ bool dashio_server_app_active(void)
  * with SVR_ACK, or SVR_NACK to send it again; a chunk is also sent again when no answer comes, up
  * to LAYOUT_RESENDS times, then the upload is given up. The server asks again at the next WHO.
  */
-#define LAYOUT_CHUNK_MAX     1000 /* Characters of C64 in a chunk, as DashIO's other gateways send */
-#define LAYOUT_PLAIN_HEADER  64   /* Room for the fields around a whole layout */
-#define LAYOUT_CHUNK_HEADER  192  /* Room for the fields and JSON around a chunk */
-#define LAYOUT_ACK_TIMEOUT   K_SECONDS(4) /* An ACK over LTE took 2.2 s */
-#define LAYOUT_RESENDS       3
+#define LAYOUT_CHUNK_MAX    1000 /* Characters of C64 in a chunk, as DashIO's other gateways send */
+#define LAYOUT_PLAIN_HEADER 64   /* Room for the fields around a whole layout */
+#define LAYOUT_CHUNK_HEADER 192  /* Room for the fields and JSON around a chunk */
+#define LAYOUT_ACK_TIMEOUT  K_SECONDS(4) /* An ACK over LTE took 2.2 s */
+#define LAYOUT_RESENDS      3
 
 static struct {
 	dashio_connection_t conn;
@@ -622,9 +607,9 @@ static void layout_send_chunk(void)
 
 	snprintk(json, sizeof(json),
 		 "{\"layoutID\":\"%s\",\"columnNo\":%u,\"chunkNum\":%u,\"numChunks\":%u,"
-		 "\"hash\":\"%08x%08x\"}",
+		 "\"hash\":\"%016llx\"}",
 		 layout_upload.layout_id, layout_upload.column, layout_upload.chunk,
-		 layout_upload.num_chunks, (uint32_t)(hash >> 32), (uint32_t)hash);
+		 layout_upload.num_chunks, (unsigned long long)hash);
 	int err = dashio_send_data_msg_n(&layout_upload.conn, "CFG", "SVR_UPD", json, data, len);
 
 	if (err < 0) {
@@ -761,8 +746,8 @@ static void saf_stop(int err)
 {
 	if (k_work_delayable_is_pending(&saf_timeout_work)) {
 		(void)k_work_cancel_delayable(&saf_timeout_work);
-		/* The layout the server asked for (before END) goes first: a device that disconnects
-		 * on SAF_ENDED would cut it off */
+		/* The layout the server asked for (before END) goes first: a device that
+		 * disconnects on SAF_ENDED would cut it off */
 		if (err == 0 && layout_upload.active) {
 			saf_end_held = true;
 			return;
@@ -823,7 +808,7 @@ static void server_event(const struct dashio_app_event_msg *evt)
 		dashio_connection_t conn = evt->conn;
 
 		dashio_send_mqtt_on_connect_message(&conn);
-		saf_wait(&conn); // The held commands follow WHO
+		saf_wait(&conn);      // The held commands follow WHO
 		send_server_stores(); // STE for the controls the server keeps
 		request_clock();
 		alarms_connected(true); // After ONLINE and WHO
