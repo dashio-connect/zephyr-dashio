@@ -197,20 +197,20 @@ int dashio_layout_id(char *buffer, size_t buffer_size)
 		int layouts = 0;
 
 		for (uint8_t column = 1; column <= 3; column++) {
-			if (dashio_layout_c64(column) != NULL) {
-				c64 = dashio_layout_c64(column);
+			const char *layout = dashio_layout_c64(column);
+
+			if (layout != NULL) {
+				c64 = layout;
 				layouts++;
 			}
 		}
 		if (layouts == 1) {
-			uint64_t hash = fnv1a_hash(c64, strlen(c64));
-			int len = snprintk(buffer, buffer_size, "#%08x%08x", (uint32_t)(hash >> 32),
-					   (uint32_t)hash);
+			int len = snprintk(buffer, buffer_size, "#%016llx",
+					   (unsigned long long)fnv1a_hash(c64, strlen(c64)));
 
 			return (len > 0 && (size_t)len < buffer_size) ? len : -1;
 		}
 	}
-
 
 	/* Each layout's cfgRev, from the config_N.c64 files (dashio_layout.h); -1 for no layout */
 	static const int revisions[] = {
