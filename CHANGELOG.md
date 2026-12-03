@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.27.2 (2026-12-03)
+
 - TCP listens only while the network is up (conn_mgr's `NETWORK_UP`/`NETWORK_DOWN`), and closes its server socket and clients when it goes down (#17). Before, with no network interface, it tried to bind every 5 s and logged `Failed to bind IPv4 server socket to port 5650: 125` each time; an interface that comes up late is now picked up the same way.
 
 ## 0.27.1 (2026-12-03)
