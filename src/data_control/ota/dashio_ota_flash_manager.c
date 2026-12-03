@@ -92,10 +92,17 @@ ota_result_t ota_flash_open_slot(ota_slot_t slot);
 /*
  * The update has passed its checks (device type, manufacturer, model, a newer version): open the
  * update slot and take its chunks. Until then chunks are refused, so none is written for an
- * update the device turned down.
+ * update the device turned down. An image bigger than the slot is refused before anything is
+ * written; a REQUEST without a size (the sentinel, or any negative) isn't checked.
  */
-static dashio_data_error_code_t ota_receive(uint32_t size, const dashio_connection_t *from)
+static dashio_data_error_code_t ota_receive(int size, const dashio_connection_t *from)
 {
+	size_t slot_size = ota_flash_get_slot_size(OTA_SLOT_1);
+
+	if (size > 0 && slot_size > 0 && (size_t)size > slot_size) {
+		LOG_ERR("Update of %d bytes is bigger than the %zu-byte slot", size, slot_size);
+		return DASHIO_OTA_IMAGE_TOO_BIG;
+	}
 	if (ota_flash_open_slot(OTA_SLOT_1) != OTA_SUCCESS) {
 		return DASHIO_DATA_REQUEST_ERROR;
 	}

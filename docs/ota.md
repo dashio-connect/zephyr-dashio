@@ -103,6 +103,7 @@ The app can also ask the device to fetch an update from the Dash server. That pa
 |---|---|
 | The app reports a revision error at the start | The file's version isn't newer than the device's. Raise `VERSION` and build again |
 | The app reports an invalid device at the start | The device type, manufacturer or model ID doesn't match the device's. The file name must be the script's, unchanged |
+| The app reports "OTA Image Too Large" at the start | The file is bigger than the device's update slot (`slot1_partition`). Make the firmware smaller, or the slots bigger in the board's partitions (both slots, and MCUboot, must agree) |
 | The update times out part way | The device hasn't had a chunk for 10 s. Check the device's log (`CONFIG_DASHIO_DATA_LOG_LEVEL=4` shows each chunk) |
 | The device restarts into the old firmware | MCUboot found the new image invalid, usually because it was signed with a different key from the one MCUboot was built with. MCUboot's log says `Image in the secondary slot is not valid!`, and it erases the image |
 | The new firmware runs, then the old one comes back after a restart | The new firmware wasn't confirmed: it failed before `dashio_init()`, or restarted before `CONFIG_DASHIO_OTA_CONFIRM_DELAY` or the application's `dashio_ota_confirm()` |

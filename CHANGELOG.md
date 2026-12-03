@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+- OTA: an update bigger than the device's update slot is refused at the start with Data Updater error 205 (`OTA_IMAGE_TOO_BIG`, `DASHIO_OTA_IMAGE_TOO_BIG`), which the Dash apps show as "OTA Image Too Large". Before, the transfer began and failed part way (dashio-connect/dash#90). A request without a `size` isn't checked.
+
 ## 0.26.3 (2026-12-02)
 
 - LTE: no AT command goes before the previous one's `OK` (dashio-connect/dash#173). The EG800G's handlers for the `CGATT?`, `CGACT?`, `CEREG?` and `QENG` replies sent the next command as soon as the reply line arrived. The `OK` that followed was then taken as the next command's, so an `ERROR` would have been blamed on the wrong command. The SIM7672 did the same after `CGDCONT?`. And when `CGACT?` reported no active context, its `CGACT=1,1` never went out, because the channel was still waiting for the query's `OK`. Each now goes on after its own `OK`. A registration or `ME PDN ACT` report that arrives while another command is waiting no longer takes the channel over from it: its next step waits until the channel is free. Checked on the EG800G gateway: five boots, each connected over LTE with every command answered in order.
