@@ -158,9 +158,8 @@ typedef struct dashio_data_process_state {
 } dashio_data_process_state_t;
 
 
-// Structure to hold config info
+/* A layout kept in settings (dashio_settings.c) */
 typedef struct {
-	uint32_t config_id;
 	uint64_t stored_hash;
 	size_t stored_size;
 	bool has_stored_data;
@@ -273,10 +272,6 @@ typedef struct {
 	char default_name[DASHIO_MAX_DEVICE_NAME_LEN]; // dashio_init()'s, for a NAME of "?"
 } dashio_device_t;
 
-int dashio_save_username(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_username(char *addr, size_t addr_len);
-int dashio_save_password(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_password(char *addr, size_t addr_len);
 int dashio_save_device_name(const char *new_name, const size_t new_name_len);
 ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_delete_device_name(void);
@@ -878,10 +873,6 @@ int dashio_settings_read_value(size_t len, settings_read_cb read_cb, void *cb_ar
 			       size_t size);
 int dashio_settings_read_string(size_t len, settings_read_cb read_cb, void *cb_arg, char *value,
 				size_t size);
-int dashio_save_username(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_username(char *addr, size_t addr_len);
-int dashio_save_password(const char *new_addr, const size_t new_addr_len);
-ssize_t dashio_load_password(char *addr, size_t addr_len);
 int dashio_save_device_name(const char *new_name, const size_t new_name_len);
 ssize_t dashio_load_device_name(char *name, size_t name_len);
 int dashio_save_device_type(const char *new_device_type, const size_t new_device_type_len);
