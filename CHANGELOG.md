@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+- TCP listens only while the network is up (conn_mgr's `NETWORK_UP`/`NETWORK_DOWN`), and closes its server socket and clients when it goes down (#17). Before, with no network interface, it tried to bind every 5 s and logged `Failed to bind IPv4 server socket to port 5650: 125` each time; an interface that comes up late is now picked up the same way.
+
 ## 0.27.1 (2026-12-03)
 
 - Store and forward: with `SAF` in a layout, tables go to the Dash server, which keeps each row for the Dash app to show while the device is offline (dashio-connect/dash#77). `dashio_send_table()` sends to the server whether or not an app is watching, and each connection to the server sends every table's rows after the control states. Before, the server got a table only while an app was watching, so its copy could be out of date.

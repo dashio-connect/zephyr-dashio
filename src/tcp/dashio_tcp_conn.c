@@ -10,6 +10,7 @@
 #include <dashio_tcp_conn.h>
 #include <dashio_internals.h>
 #include <dashio_led.h>
+#include <dashio_network.h>
 #include <zephyr/net/socket.h>
 #include <zephyr/sys/slist.h>
 #include <zephyr/net/mdns_responder.h>
@@ -35,6 +36,8 @@ static K_SEM_DEFINE(client_added, 0, 1); // Wakes the receive thread for a new c
 static int server_socket_fd = -1;
 
 #define TCP_ENABLED BIT(0)
+#define TCP_NET_UP  BIT(1) /* An interface has an address: nothing to bind to without one */
+#define TCP_RUN     (TCP_ENABLED | TCP_NET_UP)
 
 static bool tcp_wanted = true; // tcp_set_enabled(), which may come before tcp_conn_init()
 static K_EVENT_DEFINE(tcp_state); // dashio_tcp_enable()
@@ -404,16 +407,16 @@ void tcp_accept_thread_function(void *p1, void *p2, void *p3)
 	LOG_INF("TCP accept thread started");
 
 	while (1) {
-		k_event_wait(&tcp_state, TCP_ENABLED, false, K_FOREVER);
+		k_event_wait_all(&tcp_state, TCP_RUN, false, K_FOREVER);
 		if (server_socket_fd < 0 && tcp_listen_open() < 0) {
 			k_sleep(K_SECONDS(5));
 			continue;
 		}
-		/* Wake each second, to notice TCP being turned off */
+		/* Wake each second, to notice TCP being turned off or the network going */
 		struct zsock_pollfd listen_fd = {.fd = server_socket_fd, .events = ZSOCK_POLLIN};
 		int ret = zsock_poll(&listen_fd, 1, MSEC_PER_SEC);
 
-		if (!k_event_test(&tcp_state, TCP_ENABLED)) {
+		if (k_event_test(&tcp_state, TCP_RUN) != TCP_RUN) {
 			tcp_close_all();
 			continue;
 		}
@@ -640,6 +643,21 @@ void tcp_task_cleanup(void)
 	}
 }
 
+/*
+ * Listen only while the network is up (conn_mgr's L4 events, dashio_network.c): with no interface
+ * the bind fails (EADDRNOTAVAIL), and a network that comes up late is picked up the same way.
+ */
+static void tcp_network_event(const struct dashio_app_event_msg *evt)
+{
+	if (evt->event == DASHIO_APP_EVT_NETWORK_UP) {
+		k_event_post(&tcp_state, TCP_NET_UP);
+	} else if (evt->event == DASHIO_APP_EVT_NETWORK_DOWN) {
+		k_event_clear(&tcp_state, TCP_NET_UP);
+	}
+}
+
+DASHIO_EVENT_HANDLER_DEFINE(tcp_network, 5, tcp_network_event);
+
 bool tcp_conn_init(void)
 {
 
@@ -654,6 +672,9 @@ bool tcp_conn_init(void)
 
 	if (tcp_wanted) {
 		k_event_post(&tcp_state, TCP_ENABLED); // The accept thread opens the listening socket
+	}
+	if (dashio_net_is_up()) {
+		k_event_post(&tcp_state, TCP_NET_UP); // Up before the handler was listening
 	}
 
 	// Create accept thread
