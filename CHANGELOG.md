@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.27.0 (2026-12-03)
+
 - OTA: an update bigger than the device's update slot is refused at the start with Data Updater error 205 (`OTA_IMAGE_TOO_BIG`, `DASHIO_OTA_IMAGE_TOO_BIG`), which the Dash apps show as "OTA Image Too Large". Before, the transfer began and failed part way (dashio-connect/dash#90). A request without a `size` isn't checked.
 
 ## 0.26.3 (2026-12-02)
