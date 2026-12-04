@@ -4,20 +4,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <dashio_network.h>
-#include <dashio.h>
+/*
+ * The network: NETWORK_UP and NETWORK_DOWN from Zephyr's connection manager (any interface with
+ * a usable IP connection), and with CONFIG_DASHIO_WIFI the WiFi connection and its retries.
+ */
+
 #include <string.h>
+
+#include <dashio.h>
 #include <dashio_internals.h>
-#include <zephyr/net/conn_mgr_monitor.h>
+#include <dashio_network.h>
+#include <zephyr/net/conn_mgr_monitor.h> /* After the headers that bring stdbool.h */
 
 LOG_MODULE_REGISTER(dashio_network, CONFIG_DASHIO_NETWORK_LOG_LEVEL);
 
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-#endif
+#define L4_EVENT_MASK (NET_EVENT_L4_CONNECTED | NET_EVENT_L4_DISCONNECTED)
 
-/* Zephyr's connection manager reports when any interface has, or loses, a usable IP connection */
-#define DASH_L4_EVENT_MASK (NET_EVENT_L4_CONNECTED | NET_EVENT_L4_DISCONNECTED)
-
+static struct net_mgmt_event_callback l4_callback;
 static bool net_up;
 
 bool dashio_net_is_up(void)
@@ -43,8 +46,6 @@ static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_e
 	}
 }
 
-static struct net_mgmt_event_callback l4_callback;
-
 #ifdef CONFIG_DASHIO_WIFI
 /*
  * WiFi reconnects with the stored credentials when it drops or fails to connect, backing off: to
@@ -55,14 +56,22 @@ static struct net_mgmt_event_callback l4_callback;
 #define WIFI_RETRY_MIN_S            5
 #define WIFI_RETRY_MAX_S            300
 #define WIFI_RETRY_WRONG_PASSWORD_S 3600
-#define DASH_WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
+#define WIFI_CONNECT_TIMEOUT_MS     5000
+#define WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
 static struct net_mgmt_event_callback wifi_callback;
 static void wifi_retry(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(wifi_retry_work, wifi_retry);
 static uint32_t wifi_retry_s = WIFI_RETRY_MIN_S;
-static bool wifi_connecting; // Our own disconnect before connecting isn't a dropped connection
-static bool wifi_enabled = true; // dashio_wifi_enable()
+static bool wifi_connecting;     /* Our own disconnect before connecting isn't a dropped one */
+static bool wifi_enabled = true; /* dashio_wifi_enable() */
+
+/* Retries start again from the shortest wait */
+static void wifi_retry_reset(void)
+{
+	k_work_cancel_delayable(&wifi_retry_work);
+	wifi_retry_s = WIFI_RETRY_MIN_S;
+}
 
 static void wifi_schedule_retry(bool wrong_password)
 {
@@ -103,29 +112,43 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 	}
 }
 
-int dashio_wifi_set_enabled(bool enable)
+/* Ask the driver to connect; the result comes as NET_EVENT_WIFI_CONNECT_RESULT */
+static int wifi_connect(const char *ssid, const char *psk)
 {
 	struct net_if *iface = net_if_get_default();
+	struct wifi_connect_req_params params = {
+		.ssid = (const uint8_t *)ssid,
+		.ssid_length = strlen(ssid),
+		.psk = (const uint8_t *)psk,
+		.psk_length = strlen(psk),
+		.channel = WIFI_CHANNEL_ANY,
+		.security = WIFI_SECURITY_TYPE_PSK,
+		.timeout = WIFI_CONNECT_TIMEOUT_MS,
+	};
 
-	if (enable && wifi_enabled) {
-		return 0; // Already on: don't restart a connection
-	}
-	wifi_enabled = enable;
-	if (enable) {
-		wifi_retry_s = WIFI_RETRY_MIN_S;
-		return dashio_wifi_start();
-	}
-	k_work_cancel_delayable(&wifi_retry_work);
 	if (iface == NULL) {
+		LOG_ERR("No network interface");
 		return -ENODEV;
 	}
-	return net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
+	if (!net_if_is_up(iface)) {
+		net_if_up(iface);
+	}
+	wifi_connecting = true;
+	(void)net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0); /* From any network before */
+
+	LOG_DBG("Connecting to WiFi %s", ssid);
+	int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
+
+	if (ret != 0) {
+		wifi_connecting = false;
+	}
+	return ret;
 }
 
 int dashio_wifi_start(void)
 {
-	static char ssid[33];     // 32 bytes at most in WiFi
-	static char wifi_psk[65]; // 64 bytes at most in WPA2
+	static char ssid[33];     /* 32 bytes at most in WiFi */
+	static char wifi_psk[65]; /* 64 bytes at most in WPA2 */
 	int err;
 
 	if (!wifi_enabled) {
@@ -136,10 +159,11 @@ int dashio_wifi_start(void)
 		LOG_WRN("No WiFi credentials: %d", err);
 		return err;
 	}
-	err = dashio_wifi_connect(ssid, wifi_psk);
+	err = wifi_connect(ssid, wifi_psk);
 	memset(wifi_psk, 0, sizeof(wifi_psk));
 	if (err) {
-		/* Refused before trying the network (e.g. a password under 8 characters): no result */
+		/* Refused before trying the network (e.g. a password under 8 characters): no result
+		 */
 		LOG_WRN("WiFi connect request failed: %d", err);
 		dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, err);
 		wifi_schedule_retry(false);
@@ -151,6 +175,24 @@ static void wifi_retry(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	(void)dashio_wifi_start();
+}
+
+int dashio_wifi_set_enabled(bool enable)
+{
+	struct net_if *iface = net_if_get_default();
+
+	if (enable && wifi_enabled) {
+		return 0; /* Already on: don't restart a connection */
+	}
+	wifi_enabled = enable;
+	wifi_retry_reset();
+	if (enable) {
+		return dashio_wifi_start();
+	}
+	if (iface == NULL) {
+		return -ENODEV;
+	}
+	return net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
 }
 
 int dashio_wifi_get_rssi(int *rssi_dbm)
@@ -170,84 +212,28 @@ int dashio_wifi_get_rssi(int *rssi_dbm)
 	*rssi_dbm = status.rssi;
 	return 0;
 }
-#endif /* CONFIG_DASHIO_WIFI */
-
-int dashio_net_init(void)
-{
-	net_mgmt_init_event_callback(&l4_callback, l4_event_handler, DASH_L4_EVENT_MASK);
-	net_mgmt_add_event_callback(&l4_callback);
-#ifdef CONFIG_DASHIO_WIFI
-	net_mgmt_init_event_callback(&wifi_callback, wifi_event_handler, DASH_WIFI_EVENT_MASK);
-	net_mgmt_add_event_callback(&wifi_callback);
-#endif
-	conn_mgr_mon_resend_status(); // In case the network came up before this
-#ifdef CONFIG_DASHIO_ETHERNET
-	dashio_ethernet_init();
-#endif
-	return 0;
-}
-
-#ifdef CONFIG_DASHIO_WIFI
-int dashio_wifi_connect(const char *ssid, const char *psk)
-{
-	if (!ssid || !psk) {
-		return -EINVAL;
-	}
-
-	struct net_if *iface = net_if_get_default();
-	if (!iface) {
-		LOG_ERR("No network interface available");
-		return -ENODEV;
-	}
-
-	// Check if interface is up, if not try to bring it up
-	if (!net_if_is_up(iface)) {
-		LOG_DBG("Interface is down, bringing it up...");
-		net_if_up(iface);
-	}
-
-	// Disconnect any existing connection first
-	wifi_connecting = true;
-	net_mgmt(NET_REQUEST_WIFI_DISCONNECT, iface, NULL, 0);
-
-	struct wifi_connect_req_params params = {0};
-	params.ssid = (uint8_t *)ssid;
-	params.ssid_length = strlen(ssid);
-	params.psk = (uint8_t *)psk;
-	params.psk_length = strlen(psk);
-	params.channel = WIFI_CHANNEL_ANY;
-	params.security = WIFI_SECURITY_TYPE_PSK;
-	params.timeout = 5000; // 5 second timeout
-
-	LOG_DBG("Attempting WiFi connection to SSID: %s", ssid);
-	int ret = net_mgmt(NET_REQUEST_WIFI_CONNECT, iface, &params, sizeof(params));
-	LOG_DBG("WiFi connect returned: %d", ret);
-	if (ret) {
-		wifi_connecting = false;
-	}
-
-	return ret;
-}
-#endif /* CONFIG_DASHIO_WIFI */
-
-#ifdef CONFIG_DASHIO_ETHERNET
-int dashio_ethernet_init(void)
-{
-	/* Ethernet initialization if needed */
-	return 0;
-}
-#endif /* CONFIG_DASHIO_ETHERNET */
 
 #if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
 /* The app set a new WiFi login: connect with it, unless WiFi is turned off */
 static void wifi_login_event(const struct dashio_app_event_msg *evt)
 {
 	if (evt->event == DASHIO_APP_EVT_WIFI_LOGIN_SET) {
-		/* A new login starts the backoff again, not after the old one's 5 min */
-		k_work_cancel_delayable(&wifi_retry_work);
-		wifi_retry_s = WIFI_RETRY_MIN_S;
+		wifi_retry_reset(); /* Not after the old login's wait, up to 5 min */
 		(void)dashio_wifi_start();
 	}
 }
 DASHIO_EVENT_HANDLER_DEFINE(wifi_login, 5, wifi_login_event);
 #endif
+#endif /* CONFIG_DASHIO_WIFI */
+
+int dashio_net_init(void)
+{
+	net_mgmt_init_event_callback(&l4_callback, l4_event_handler, L4_EVENT_MASK);
+	net_mgmt_add_event_callback(&l4_callback);
+#ifdef CONFIG_DASHIO_WIFI
+	net_mgmt_init_event_callback(&wifi_callback, wifi_event_handler, WIFI_EVENT_MASK);
+	net_mgmt_add_event_callback(&wifi_callback);
+#endif
+	conn_mgr_mon_resend_status(); /* In case the network came up before this */
+	return 0;
+}

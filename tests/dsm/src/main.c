@@ -411,7 +411,7 @@ ZTEST(dsm, test_3_clear_line)
 static void *setup(void)
 {
 	strcpy(dashio_device.device_id, DEVICE_ID);
-	zassert_ok(dashio_conn_mqtt_init(&server, DASHIO_MQTT_MSG_ANNOUNCE));
+	dashio_conn_mqtt_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
 
 	/* An empty store: the simulated flash can keep a previous run's */
 	zassert_ok(erase_nvs_partition(NVS_DSM_PARTITION_ID));

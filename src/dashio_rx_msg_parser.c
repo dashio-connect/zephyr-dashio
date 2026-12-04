@@ -10,8 +10,6 @@
 #include <dashio_controls.h>
 #include <dashio_internals.h>
 #include <dashio_rx_msg_parser.h>
-#include <dashio_internals.h>
-#include <rtc_utils.h>
 #if defined(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
@@ -40,7 +38,7 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
 #define DASHIO_RX_BASE_SIZE MAX(1024, MAX(DASHIO_RX_CRT_SIZE, DASHIO_RX_TSK_SIZE))
 #if defined(CONFIG_DASHIO_DATA_OTA)
 /* Base message + base64 encoded OTA chunk, 4-byte aligned */
-#define DASHIO_OTA_ENCODED_SIZE ((CONFIG_DASHIO_OTA_CHUNK_SIZE + 2) / 3 * 4)
+#define DASHIO_OTA_ENCODED_SIZE       ((CONFIG_DASHIO_OTA_CHUNK_SIZE + 2) / 3 * 4)
 #define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
 #else
 #define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
@@ -52,6 +50,43 @@ LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL)
 DASHIO_MEM_SLAB_DEFINE_STATIC(dashio_rx_message_slab, DASHIO_RX_MESSAGE_BUFFER_SIZE,
 			      DASHIO_RX_MESSAGE_BUFFER_COUNT, 4);
 
+/*
+ * The fewest tokens a control's message has: the device ID, the control, then the fields it can't
+ * do without. A WHO alone is just "WHO".
+ */
+static size_t min_tokens(dashio_controls_t type)
+{
+	switch (type) {
+	case DASHIO_CONTROL_WHO:
+		return 1;
+	case DASHIO_CONTROL_CLOCK:        // [req_id] time
+	case DASHIO_CONTROL_CONFIG:       // req_id [screen_width]
+	case DASHIO_CONTROL_CONFIG64:     // req_id [screen_width]
+	case DASHIO_CONTROL_DEVICE_NAME:  // name
+	case DASHIO_CONTROL_BUTTON:       // control_id
+	case DASHIO_CONTROL_MENU:         // control_id
+	case DASHIO_CONTROL_BUTTON_GROUP: // control_id
+		return 3;
+	case DASHIO_CONTROL_SECURITY: // kind value
+	case DASHIO_CONTROL_DASHIO:   // username password
+	case DASHIO_CONTROL_KNOB:     // control_id value
+	case DASHIO_CONTROL_SLIDER:   // control_id value
+	case DASHIO_CONTROL_SELECTOR: // control_id value
+	case DASHIO_CONTROL_TEXT:     // control_id text
+	case DASHIO_CONTROL_COLOR:    // control_id text
+	case DASHIO_CONTROL_DATA:     // data_type message_type [JSON [data]]
+		return 4;
+	case DASHIO_CONTROL_ENCRYPTED:  // counter gcm_tag cipher
+	case DASHIO_CONTROL_LOG:        // control_id req_id time
+	case DASHIO_CONTROL_TIME_GRAPH: // control_id req_id time
+	case DASHIO_CONTROL_MAP:        // control_id req_id time
+	case DASHIO_CONTROL_WIFI:       // country_code ssid password
+		return 5;
+	default:
+		return 2;
+	}
+}
+
 /* The control's ID and its hash, which handlers are found by */
 static void set_control_id(dashio_rx_msg_t *rx_msg, const char *control_id)
 {
@@ -59,253 +94,176 @@ static void set_control_id(dashio_rx_msg_t *rx_msg, const char *control_id)
 	rx_msg->control_id_hash = fnv1a_hash(control_id, strlen(control_id));
 }
 
-// Parse tokens into dashio_rx_msg_t structure
+/* A DATA message: "<id>\tDATA\t<data_type>\t<message_type>[\t<JSON>[\t<data>]]" */
+static int parse_data_msg(dashio_data_msg_t *data, char **t, size_t n)
+{
+	char *json = (n > 4) ? t[4] : NULL;
+	const char *payload = (n > 5) ? t[5] : NULL;
+
+	data->data_type = parse_dashio_control(t[2]);
+	data->data_message_type = parse_dashio_control(t[3]);
+	data->json_str = json;
+
+	switch (data->data_type) {
+#if defined(CONFIG_DASHIO_CERT)
+	case DASHIO_DATA_TYPE_CRT:
+		data->json_str = NULL; // Decoded here
+		return dashio_crt_msg_decode(data, json, payload);
+#endif
+#if defined(CONFIG_DASHIO_INSTALLATION)
+	case DASHIO_DATA_TYPE_INS:
+		data->json_str = NULL; // Decoded here
+		return dashio_ins_msg_decode(data, json);
+#endif
+#if defined(CONFIG_DASHIO_TASKS)
+	case DASHIO_DATA_TYPE_TSK:
+		if (data->data_message_type == DASHIO_DATA_MSG_UPDATE && payload != NULL) {
+			dashio_data_payload_copy(data, payload, CONFIG_DASHIO_TASK_JSON_SIZE);
+		}
+		return 0;
+#endif
+	case DASHIO_DATA_TYPE_OTA:
+		return (payload != NULL) ? dashio_data_payload_decode(data, payload) : 0;
+	default:
+		return 0;
+	}
+}
+
+/*
+ * Parse a message's tokens into dm->completed_msg. Its strings point at the tokens in
+ * dm->message: no copies. 0, or -ENOTSUP for an unknown control, or -EBADMSG.
+ */
 static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 {
-	if (!dm) {
-		return -EINVAL;
-	}
-
-	/* String fields point at the tokens in dm->message: no copies */
 	dashio_rx_msg_t *rx_msg = &dm->completed_msg;
+	char **t = dm->msg_tokens;
+	size_t n = dm->token_len;
 
 	dashio_rx_msg_init(rx_msg);
 	rx_msg->dashio_from_connection = dm->dashio_connection;
-
-	if (dm->token_len == 0) {
+	if (n == 0) {
 		return -EBADMSG;
 	}
-	// A WHO has one token, "WHO"; the control is otherwise the second token, after the device ID
-	rx_msg->control_type = parse_dashio_control(dm->msg_tokens[(dm->token_len == 1) ? 0 : 1]);
+
+	/* A WHO has one token, "WHO"; the control is otherwise the second token, after the ID */
+	rx_msg->control_type = parse_dashio_control(t[(n == 1) ? 0 : 1]);
 	if (rx_msg->control_type == DASHIO_CONTROL_INVALID) {
 		return -ENOTSUP;
 	}
 	/* The Dash app asks for a factory reset with RST FRST */
-	if (rx_msg->control_type == DASHIO_CONTROL_RESET && dm->token_len >= 3 &&
-	    strcmp(dm->msg_tokens[2], "FRST") == 0) {
+	if (rx_msg->control_type == DASHIO_CONTROL_RESET && n >= 3 && strcmp(t[2], "FRST") == 0) {
 		rx_msg->control_type = DASHIO_CONTROL_FACTORY_RESET;
 	}
-
-	// Handle WHO message (single token)
-	if (dm->token_len == 1 && rx_msg->control_type == DASHIO_CONTROL_WHO) {
-		return 0; // WHO message is complete with just control type
-	}
-
-	// All other messages need device_id
-	if (dm->token_len < 2) {
+	if (n < min_tokens(rx_msg->control_type)) {
 		return -EBADMSG;
 	}
-
-	// First token is device_id (except for WHO)
-	if (rx_msg->control_type != DASHIO_CONTROL_WHO) {
-		rx_msg->device_id_hash = fnv1a_hash(dm->msg_tokens[0], strlen(dm->msg_tokens[0]));
+	if (rx_msg->control_type == DASHIO_CONTROL_WHO) {
+		return 0; // Asks for the device's ID, so it may not have one
 	}
+	rx_msg->device_id_hash = fnv1a_hash(t[0], strlen(t[0]));
 
-	// Parse based on control type and token structure
 	switch (rx_msg->control_type) {
-	case DASHIO_CONTROL_WHO:
-		// Already handled above
-		break;
-	case DASHIO_CONTROL_STATUS:
-		// Simple 2-token messages: device_id + control
-		break;
 	case DASHIO_CONTROL_PROVISIONING:
-		// Format: device_id + control when the app opens the provisioning menu. Its "control
-		// ID" is PROV, the parent of the controls in the menu. A setting from the menu adds
-		// setting + value [+ value2], e.g. PROV GNSS ONE 30.
+		/*
+		 * The app opening the provisioning menu. Its "control ID" is PROV, the parent of
+		 * the controls in the menu. A setting from the menu adds setting + value [+
+		 * value2], e.g. PROV GNSS ONE 30.
+		 */
 		set_control_id(rx_msg, "PROV");
-		if (dm->token_len >= 4) {
-			rx_msg->control_data.prov.setting = dm->msg_tokens[2];
-			rx_msg->control_data.prov.value = dm->msg_tokens[3];
-			if (dm->token_len >= 5) {
-				rx_msg->control_data.prov.value2 = dm->msg_tokens[4];
-			}
+		if (n >= 4) {
+			rx_msg->control_data.prov.setting = t[2];
+			rx_msg->control_data.prov.value = t[3];
+			rx_msg->control_data.prov.value2 = (n >= 5) ? t[4] : NULL;
 		}
 		break;
 	case DASHIO_CONTROL_STORE_AND_FORWARD:
-		// Format: device_id + control + END [+ count], from the Dash server after the held
-		// commands
-		if (dm->token_len >= 3) {
-			set_control_id(rx_msg, dm->msg_tokens[2]);
+		/* END [+ count], from the Dash server after the held commands */
+		if (n >= 3) {
+			set_control_id(rx_msg, t[2]);
 		}
 		break;
 	case DASHIO_CONTROL_CONNECT:
-		// Format: device_id + control [+ nonce + public_key], the BLE security handshake
-		if (dm->token_len >= 4) {
-			rx_msg->control_data.sec_connect.nonce = dm->msg_tokens[2];
-			rx_msg->control_data.sec_connect.public_key = dm->msg_tokens[3];
+		/* [nonce + public_key]: the BLE security handshake */
+		if (n >= 4) {
+			rx_msg->control_data.sec_connect.nonce = t[2];
+			rx_msg->control_data.sec_connect.public_key = t[3];
 		}
 		break;
-	case DASHIO_CONTROL_SECURITY:
-		// Format: device_id + control + kind + value, e.g. SEC TAG <tag>, SEC KEY <key>
-		if (dm->token_len < 4) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.sec.kind = dm->msg_tokens[2];
-		rx_msg->control_data.sec.value = dm->msg_tokens[3];
+	case DASHIO_CONTROL_SECURITY: // SEC TAG <tag>, SEC KEY <key>
+		rx_msg->control_data.sec.kind = t[2];
+		rx_msg->control_data.sec.value = t[3];
 		break;
 	case DASHIO_CONTROL_ENCRYPTED:
-		// Format: device_id + control + counter + gcm_tag + cipher
-		if (dm->token_len < 5) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.enc.counter = dm->msg_tokens[2];
-		rx_msg->control_data.enc.gcm_tag = dm->msg_tokens[3];
-		rx_msg->control_data.enc.cipher = dm->msg_tokens[4];
+		rx_msg->control_data.enc.counter = t[2];
+		rx_msg->control_data.enc.gcm_tag = t[3];
+		rx_msg->control_data.enc.cipher = t[4];
 		break;
 	case DASHIO_CONTROL_LOG:
 	case DASHIO_CONTROL_TIME_GRAPH:
 	case DASHIO_CONTROL_MAP:
-		// Format: device_id + control + control_id + req_id + timestamp
-		if (dm->token_len < 5) {
-			return -EBADMSG;
-		}
-		set_control_id(rx_msg, dm->msg_tokens[2]);
-		rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[3];
-		rx_msg->control_data.dsm_request.from_time =
-			parse_iso8601_utc(dm->msg_tokens[4]);
+		set_control_id(rx_msg, t[2]);
+		rx_msg->control_data.dsm_request.req_id = t[3];
+		rx_msg->control_data.dsm_request.from_time = parse_iso8601_utc(t[4]);
 		break;
 	case DASHIO_CONTROL_CLOCK:
-		// Format: device_id + control + req_id + timestamp, or from the Dash server,
-		// device_id + control + epoch seconds
-		if (dm->token_len < 3) {
-			return -EBADMSG;
+		/* req_id + time from the app, or the epoch seconds alone from the Dash server */
+		if (n >= 4) {
+			rx_msg->control_data.dsm_request.req_id = t[2];
 		}
-		if (dm->token_len >= 4) {
-			rx_msg->control_data.dsm_request.req_id = dm->msg_tokens[2];
-		}
-		if (safe_parse_time(dm->msg_tokens[dm->token_len >= 4 ? 3 : 2],
+		if (safe_parse_time(t[(n >= 4) ? 3 : 2],
 				    &rx_msg->control_data.dsm_request.from_time) < 0) {
 			return -EBADMSG;
 		}
 		break;
 	case DASHIO_CONTROL_CONFIG:
 	case DASHIO_CONTROL_CONFIG64:
-		// Format: device_id + control + req_id [+ screen_width]
-		if (dm->token_len < 3) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.cfg_request.req_id = dm->msg_tokens[2];
-		if (dm->token_len >= 4) {
-			(void)safe_parse_uint8(dm->msg_tokens[3],
+		rx_msg->control_data.cfg_request.req_id = t[2];
+		if (n >= 4) {
+			(void)safe_parse_uint8(t[3],
 					       &rx_msg->control_data.cfg_request.screen_width);
 		}
 		break;
 	case DASHIO_CONTROL_DASHIO:
-		// Format: device_id + control + credential + password
-		if (dm->token_len < 4) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.credentials.credential =
-			dm->msg_tokens[2];
-		rx_msg->control_data.credentials.password = dm->msg_tokens[3];
+		rx_msg->control_data.credentials.credential = t[2];
+		rx_msg->control_data.credentials.password = t[3];
 		rx_msg->control_data.credentials.country_code = NULL;
 		break;
 	case DASHIO_CONTROL_WIFI:
-		// Format: device_id + control + country_code + credential + password
-		if (dm->token_len < 5) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.credentials.country_code =
-			dm->msg_tokens[2];
-		rx_msg->control_data.credentials.credential =
-			dm->msg_tokens[3];
-		rx_msg->control_data.credentials.password = dm->msg_tokens[4];
+		rx_msg->control_data.credentials.country_code = t[2];
+		rx_msg->control_data.credentials.credential = t[3];
+		rx_msg->control_data.credentials.password = t[4];
 		break;
 	case DASHIO_CONTROL_BUTTON:
 	case DASHIO_CONTROL_MENU:
 	case DASHIO_CONTROL_BUTTON_GROUP:
-		// Format: device_id + control + control_id
-		if (dm->token_len < 3) {
-			return -EBADMSG;
-		}
-		set_control_id(rx_msg, dm->msg_tokens[2]);
+		set_control_id(rx_msg, t[2]);
 		break;
 	case DASHIO_CONTROL_KNOB:
 	case DASHIO_CONTROL_SLIDER:
-		// Format: device_id + control + control_id + value
-		if (dm->token_len < 4) {
+		set_control_id(rx_msg, t[2]);
+		if (safe_parse_float(t[3], &rx_msg->control_data.rx_float_value) < 0) {
 			return -EBADMSG;
 		}
-		set_control_id(rx_msg, dm->msg_tokens[2]);
-		if (safe_parse_float(dm->msg_tokens[3],
-				     &rx_msg->control_data.rx_float_value) < 0) {
+		break;
+	case DASHIO_CONTROL_SELECTOR:
+		set_control_id(rx_msg, t[2]);
+		if (safe_parse_int(t[3], &rx_msg->control_data.rx_int_value) < 0) {
 			return -EBADMSG;
 		}
 		break;
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
-		// Format: device_id + control + control_id + text
-		if (dm->token_len < 4) {
-			return -EBADMSG;
-		}
-		set_control_id(rx_msg, dm->msg_tokens[2]);
-		rx_msg->control_data.text = dm->msg_tokens[3];
+		set_control_id(rx_msg, t[2]);
+		rx_msg->control_data.text = t[3];
 		break;
 	case DASHIO_CONTROL_DEVICE_NAME:
-		// Format: device_id + control + text
-		if (dm->token_len < 3) {
-			return -EBADMSG;
-		}
-		rx_msg->control_data.text = dm->msg_tokens[2];
+		rx_msg->control_data.text = t[2];
 		break;
-	case DASHIO_CONTROL_SELECTOR:
-		// Format: device_id + control + control_id + value
-		if (dm->token_len < 4) {
-			return -EBADMSG;
-		}
-		set_control_id(rx_msg, dm->msg_tokens[2]);
-		if (safe_parse_int(dm->msg_tokens[3], &rx_msg->control_data.rx_int_value) <
-		    0) {
-			return -EBADMSG;
-		}
-		break;
-	case DASHIO_CONTROL_DATA: {
-		//       0              1             2             3            4        5
-		// \t DeviceID \t Message_Type \t Data_type \t data_msg_type \t JSON \t data \n
+	case DASHIO_CONTROL_DATA:
 		rx_msg->control_id_hash = 0;
-		if (dm->token_len < 4) { // e.g. "\t<id>\tDATA\tSDU\tACK\n" has no JSON
-			return -EBADMSG;
-		}
-		rx_msg->control_data.dashio_data.data_message_type =
-			parse_dashio_control(dm->msg_tokens[3]);
-		rx_msg->control_data.dashio_data.data_type = parse_dashio_control(dm->msg_tokens[2]);
-		if (dm->token_len >= 5) {
-			rx_msg->control_data.dashio_data.json_str = dm->msg_tokens[4];
-		}
-#if defined(CONFIG_DASHIO_CERT)
-		if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_CRT) {
-			rx_msg->control_data.dashio_data.json_str = NULL; // Decoded here
-			return dashio_crt_msg_decode(&rx_msg->control_data.dashio_data,
-						     dm->token_len >= 5 ? dm->msg_tokens[4] : NULL,
-						     dm->token_len >= 6 ? dm->msg_tokens[5] : NULL);
-		}
-#endif
-#if defined(CONFIG_DASHIO_INSTALLATION)
-		if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_INS) {
-			rx_msg->control_data.dashio_data.json_str = NULL; // Decoded here
-			return dashio_ins_msg_decode(&rx_msg->control_data.dashio_data,
-						     dm->token_len >= 5 ? dm->msg_tokens[4] : NULL);
-		}
-#endif
-#if defined(CONFIG_DASHIO_TASKS)
-		if (rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_TSK &&
-		    rx_msg->control_data.dashio_data.data_message_type == DASHIO_DATA_MSG_UPDATE &&
-		    dm->token_len > 5) {
-			dashio_data_payload_copy(&rx_msg->control_data.dashio_data,
-						 dm->msg_tokens[5], CONFIG_DASHIO_TASK_JSON_SIZE);
-			return 0;
-		}
-#endif
-		if (dm->token_len > 5 &&
-		    rx_msg->control_data.dashio_data.data_type == DASHIO_DATA_TYPE_OTA) {
-			return dashio_data_payload_decode(&rx_msg->control_data.dashio_data,
-							  dm->msg_tokens[5]);
-		}
-	} break;
+		return parse_data_msg(&rx_msg->control_data.dashio_data, t, n);
 	default:
-		// Unknown control type - basic parsing only
-		break;
+		break; // The control alone, e.g. STATUS
 	}
 	return 0;
 }
@@ -402,7 +360,8 @@ int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len)
 			continue; // A message starts with a tab: tokens are between tabs
 		}
 		if (dm->message == NULL &&
-		    k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&dm->message, K_NO_WAIT) != 0) {
+		    k_mem_slab_alloc(&dashio_rx_message_slab, (void **)&dm->message, K_NO_WAIT) !=
+			    0) {
 			LOG_ERR("No rx buffer");
 			discard_message(dm, ch, -ENOMEM);
 			continue;
@@ -418,7 +377,8 @@ int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len)
 				discard_message(dm, ch, -EBADMSG);
 			}
 		} else if (ch == '\n') {
-			if (dm->message_length >= 2 && dm->message[dm->message_length - 2] == '\r') {
+			if (dm->message_length >= 2 &&
+			    dm->message[dm->message_length - 2] == '\r') {
 				dm->message[--dm->message_length - 1] = '\n';
 			}
 			handed_on += end_message(dm);

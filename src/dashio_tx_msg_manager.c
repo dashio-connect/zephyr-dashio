@@ -53,75 +53,58 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* How long a sender waits for a free tx buffer */
 #define DASHIO_TX_TIMEOUT K_MSEC(500)
 
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_NAME)
-#define USE_DASH_REPLY
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_CLOCK)
-#define USE_DASH_REPLY
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_WIFI)
-#define USE_DASH_REPLY
-#endif
-#if IS_ENABLED(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-#define USE_DASH_REPLY
-#endif
-
-// First config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
-bool has_cfg_1 = true;
-#if __has_include("config_1.c64")
-const unsigned char config_1[] =
+/*
+ * The application's layouts as C64 text, one for each number of columns the Dash app shows: ""
+ * for a column count the build has none for
+ */
+#if defined(CONFIG_DASHIO_CFG_FILE_COLUMN_1) && __has_include("config_1.c64")
+static const char config_1[] =
 #include "config_1.c64"
-	""; // Append newline
+	"";
 #else
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_1
 #pragma message("Warning: config_1.c64 not found")
-const unsigned char config_1[] = "";
 #endif
-#else
-const unsigned char config_1[] = "";
-bool has_cfg_1 = false;
+static const char config_1[] = "";
 #endif
 
-// Second config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_2
-bool has_cfg_2 = true;
-#if __has_include("config_2.c64")
-const unsigned char config_2[] =
+#if defined(CONFIG_DASHIO_CFG_FILE_COLUMN_2) && __has_include("config_2.c64")
+static const char config_2[] =
 #include "config_2.c64"
-	""; // Append newline
+	"";
 #else
-#pragma message("Warning: Config file 2 not found")
-const unsigned char config_2[] = "";
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_2
+#pragma message("Warning: config_2.c64 not found")
 #endif
-#else
-const unsigned char config_2[] = "";
-bool has_cfg_2 = false;
+static const char config_2[] = "";
 #endif
 
-// Third config file
-#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_3
-bool has_cfg_3 = true;
-#if __has_include("config_3.c64")
-const unsigned char config_3[] =
+#if defined(CONFIG_DASHIO_CFG_FILE_COLUMN_3) && __has_include("config_3.c64")
+static const char config_3[] =
 #include "config_3.c64"
-	""; // Append newline
+	"";
 #else
-#pragma message("Warning: Config file 3 not found")
-const unsigned char config_3[] = "";
+#ifdef CONFIG_DASHIO_CFG_FILE_COLUMN_3
+#pragma message("Warning: config_3.c64 not found")
 #endif
-#else
-const unsigned char config_3[] = "";
-bool has_cfg_3 = false;
+static const char config_3[] = "";
 #endif
+
+#define LAYOUT_COLUMNS 3
+
+/* Indexed by the number of columns less one */
+static const char *const layouts[LAYOUT_COLUMNS] = {config_1, config_2, config_3};
+static const bool layout_enabled[LAYOUT_COLUMNS] = {
+	IS_ENABLED(CONFIG_DASHIO_CFG_FILE_COLUMN_1),
+	IS_ENABLED(CONFIG_DASHIO_CFG_FILE_COLUMN_2),
+	IS_ENABLED(CONFIG_DASHIO_CFG_FILE_COLUMN_3),
+};
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-extern dashio_table_registry_t dashio_tables;
-void dashio_send_table_status(const dashio_connection_t *dashio_to_connection);
+static void dashio_send_table_status(const dashio_connection_t *dashio_to_connection);
 #endif
-
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-extern dashio_chart_registry_t dashio_charts;
-void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection);
+static void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection);
 #endif
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
@@ -230,6 +213,23 @@ static dashio_controls_t second_state_type(dashio_controls_t control_type)
 	}
 }
 
+/*
+ * The buffer size a control type's state needs: a Selector's list, a TextBox's text and an
+ * AudioVisual's URL can be long, so they take a long buffer (dashio_layout_gen.py counts them the
+ * same way)
+ */
+static msg_pool_tier_t state_tier(dashio_controls_t control_type)
+{
+	switch (control_type) {
+	case DASHIO_CONTROL_SELECTOR:
+	case DASHIO_CONTROL_TEXT:
+	case DASHIO_CONTROL_AUDIO_VIDEO:
+		return MSG_POOL_LONG;
+	default:
+		return MSG_POOL_SMALL;
+	}
+}
+
 static bool is_menu_only(uint64_t key)
 {
 	for (size_t i = 0; i < menu_only_key_count; i++) {
@@ -278,31 +278,26 @@ int dashio_message_system_init(void)
 {
 	LOG_INF("dashio_init: starting");
 
-	/* load the configs*/
-	if (has_cfg_1) {
-		save_config1_if_changed(config_1);
-	}
-	if (has_cfg_2) {
-		save_config2_if_changed(config_2);
-	}
-	if (has_cfg_3) {
-		save_config3_if_changed(config_3);
+	/* Keep the layouts in settings, where the Dash server's CFG and OTA find them */
+	for (size_t i = 0; i < LAYOUT_COLUMNS; i++) {
+		if (layout_enabled[i]) {
+			(void)save_config_if_changed(i + 1, layouts[i], strlen(layouts[i]));
+		}
 	}
 
 	/* Up to the {0} that ends the table (a count of 0 warns with -Wtype-limits) */
 	for (const struct layout_child *child = layout_children; child->control_type != NULL;
 	     child++) {
+		if (!child->menu_only) {
+			continue;
+		}
+		dashio_controls_t type = parse_dashio_control(child->control_type);
 
-		if (child->menu_only) {
-			dashio_controls_t type = parse_dashio_control(child->control_type);
-
+		menu_only_keys[menu_only_key_count++] = control_key(type, child->control_id);
+		type = second_state_type(type);
+		if (type != DASHIO_CONTROL_INVALID) {
 			menu_only_keys[menu_only_key_count++] =
 				control_key(type, child->control_id);
-			type = second_state_type(type);
-			if (type != DASHIO_CONTROL_INVALID) {
-				menu_only_keys[menu_only_key_count++] =
-					control_key(type, child->control_id);
-			}
 		}
 	}
 	return 0;
@@ -385,7 +380,7 @@ static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *d
 		meta->target_mask = dashio_conn_is_dash_server(dashio_to_connection)
 					    ? DASHIO_DASH_SERVER_BITS
 					    : BIT(dashio_to_connection->connection);
-		dashio_conn_copy(dashio_to_connection, &meta->to);
+		meta->to = *dashio_to_connection;
 	}
 }
 
@@ -477,6 +472,19 @@ static int tx_send(struct net_buf *buf, int len)
 	return tx_publish(buf);
 }
 
+/*
+ * Send a message to conn (all connections when NULL) from a buffer of size bytes, formatted by
+ * calling fmt(<the arguments>, buffer, buffer size). Evaluates to tx_send()'s result, or -ENOMEM
+ * when no buffer is free.
+ */
+#define TX_FORMAT(size, conn, fmt, ...)                                                            \
+	({                                                                                         \
+		struct net_buf *tx_buf_ = tx_alloc(size, conn);                                    \
+		(tx_buf_ == NULL) ? -ENOMEM                                                        \
+				  : tx_send(tx_buf_, fmt(__VA_ARGS__ __VA_OPT__(, ) tx_buf_->data, \
+							 net_buf_tailroom(tx_buf_)));              \
+	})
+
 /* Send a copy of a stored message */
 static int tx_send_copy(const char *message, size_t length,
 			const dashio_connection_t *dashio_to_connection)
@@ -541,11 +549,11 @@ bool dashio_control_id_valid(const char *control_id)
 }
 
 /*
- * Get the slot holding a control's state, with room for a message from the tier, and lock the
- * slots until state_slot_set(). A new slot is created the first time a control is used.
+ * Get the slot holding a control's state and lock the slots until state_slot_set(). A new slot,
+ * with a buffer of the size the control type needs, is made the first time a control is used.
  */
 static int state_slot_get(dashio_controls_t control_type, const char *control_id,
-			  msg_pool_tier_t tier, struct state_slot **slot)
+			  struct state_slot **slot)
 {
 	if (!dashio_control_id_valid(control_id)) {
 		return -EINVAL;
@@ -556,6 +564,7 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 	struct state_slot *s = find_state_slot(key);
 
 	if (s == NULL) {
+		msg_pool_tier_t tier = state_tier(control_type);
 		char *buffer;
 
 		if (state_slot_count >= ARRAY_SIZE(state_slots) ||
@@ -566,13 +575,8 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 				control_id, tier == MSG_POOL_LONG ? "LONG_" : "");
 			return -ENOMEM;
 		}
-		s = &state_slots[state_slot_count];
-		s->message = buffer;
-		s->tier = tier;
-		s->key = key;
-		s->sent_hash = 0;
-		s->length = 0;
-		state_slot_count++;
+		s = &state_slots[state_slot_count++];
+		*s = (struct state_slot){.key = key, .message = buffer, .tier = tier};
 	}
 	*slot = s;
 	return 0;
@@ -607,16 +611,15 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 
 	if (len < 0) {
 		LOG_ERR("Message format err: %d", len);
-		slot->length = 0;
-		slot->sent_hash = 0;
 		err = len;
-	} else if (!send) {
-		slot->length = len;
-		slot->sent_hash = 0;
+		len = 0; // Left out of STATUS replies until it's set again
+	}
+	slot->length = len;
+	if (err != 0 || !send) {
+		slot->sent_hash = 0; // Goes with the next send, even unchanged
 	} else {
 		uint64_t hash = fnv1a_hash(slot->message, len);
 
-		slot->length = len;
 		if (!IS_ENABLED(CONFIG_DASHIO_SKIP_UNCHANGED_STATES) || hash != slot->sent_hash) {
 			err = tx_send_state(slot);
 			slot->sent_hash = (err == 0) ? hash : 0;
@@ -630,6 +633,23 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 	k_mutex_unlock(&pool_lock);
 	return err;
 }
+
+/*
+ * Set a control's state by calling fmt(control_id, <the other arguments>, buffer, buffer size),
+ * and send it to all connections when send is true: the body of each dashio_init_* (send false)
+ * and dashio_send_* function
+ */
+#define STATE_SET(control_type, send, fmt, control_id, ...)                                        \
+	({                                                                                         \
+		struct state_slot *slot_;                                                          \
+		int err_ = state_slot_get(control_type, control_id, &slot_);                       \
+                                                                                                   \
+		(err_ != 0) ? err_                                                                 \
+			    : state_slot_set(slot_,                                                \
+					     fmt(control_id, ##__VA_ARGS__, slot_->message,        \
+						 slot_capacity(slot_)),                            \
+					     send);                                                \
+	})
 
 int dashio_state_read(dashio_controls_t control_type, const char *control_id, char *buf,
 		      size_t size)
@@ -664,28 +684,17 @@ void dashio_state_set_by_app(dashio_controls_t control_type, uint64_t control_id
 
 void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 {
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
-
-	if (buf != NULL) {
-		tx_send(buf, make_who_msg(dashio_device.device_type, dashio_device.device_name,
-					  dashio_device.layout_id,
-					  dashio_conn_is_ble(dashio_to_connection), buf->data,
-					  net_buf_tailroom(buf)));
+	if (dashio_to_connection != NULL) {
+		(void)TX_FORMAT(DASHIO_MSG_SIZE_WHO, dashio_to_connection, make_who_msg,
+				dashio_device.device_type, dashio_device.device_name,
+				dashio_device.layout_id, dashio_conn_is_ble(dashio_to_connection));
 	}
 }
 
 void dashio_send_connect(const dashio_connection_t *dashio_to_connection)
 {
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf != NULL) {
-		tx_send(buf, make_connect_msg(buf->data, net_buf_tailroom(buf)));
+	if (dashio_to_connection != NULL) {
+		(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_connect_msg);
 	}
 }
 
@@ -713,12 +722,7 @@ static void copy_device_name(const char *name)
 /* Tell one connection, or every one (NULL), the device's name */
 static void send_device_name(const dashio_connection_t *to)
 {
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, to);
-
-	if (buf != NULL) {
-		tx_send(buf, make_name_msg(dashio_device.device_name, buf->data,
-					   net_buf_tailroom(buf)));
-	}
+	(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, to, make_name_msg, dashio_device.device_name);
 }
 
 /*
@@ -772,11 +776,7 @@ int dashio_set_wifi(const dashio_connection_t *dashio_to_connection, const char 
 		LOG_ERR("Wifi store failed: %d", err);
 		return err;
 	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf != NULL) {
-		tx_send(buf, make_wifi_msg(buf->data, net_buf_tailroom(buf)));
-	}
+	(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_wifi_msg);
 	dashio_app_event(DASHIO_APP_EVT_WIFI_LOGIN_SET, dashio_to_connection, 0);
 	return 0;
 }
@@ -836,11 +836,7 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 		}
 	}
 #endif
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf != NULL) {
-		tx_send(buf, make_dashio_msg(buf->data, net_buf_tailroom(buf)));
-	}
+	(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_dashio_msg);
 	dashio_app_event(DASHIO_APP_EVT_DASH_LOGIN_SET, dashio_to_connection, account_changed);
 	return 0;
 }
@@ -973,20 +969,15 @@ static int pkg_finish(struct net_buf *pkg)
 	return pkg_send(pkg);
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 /*
- * Send the store and forward controls' states to the Dash server on its data topic, in PKG
- * messages, then the tables' rows, so its store catches up with changes made while the device was
- * off the server
+ * Send the states the filter picks to a connection, in PKG messages. The slots are locked one
+ * control at a time, so the application can still update controls during a long reply.
  */
-static void saf_send_states(const dashio_connection_t *server)
+static int send_states(const dashio_connection_t *dashio_to_connection,
+		       bool (*filter)(const struct state_slot *slot))
 {
-	dashio_connection_t data = *server;
 	struct net_buf *pkg = NULL;
 
-	data.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
-
-	/* Lock per control, as STATUS replies do */
 	for (int i = 0;; i++) {
 		k_mutex_lock(&pool_lock, K_FOREVER);
 		if (i >= state_slot_count) {
@@ -994,24 +985,58 @@ static void saf_send_states(const dashio_connection_t *server)
 			break;
 		}
 		const struct state_slot *s = &state_slots[i];
-		int err = 0;
+		/* length 0: not set yet, or its last update failed to format */
+		int err = (s->length > 0 && filter(s)) ? status_add(&pkg, s, dashio_to_connection)
+						       : 0;
 
-		if (s->length > 0 && saf_stored(s->key)) {
-			err = status_add(&pkg, s, &data);
-		}
 		k_mutex_unlock(&pool_lock);
 		if (err) {
 			if (pkg != NULL) {
 				net_buf_unref(pkg);
 			}
-			return;
+			return err;
 		}
 	}
-	(void)pkg_finish(pkg);
+	return pkg_finish(pkg);
+}
+
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+/* A copy of the connection, addressed to one of the Dash server's topics */
+static dashio_connection_t server_topic(const dashio_connection_t *server,
+					dashio_dash_msg_type topic)
+{
+	dashio_connection_t conn = *server;
+
+	conn.connection_id.dash_msg_type = topic;
+	return conn;
+}
+
+static bool saf_filter(const struct state_slot *slot)
+{
+	return saf_stored(slot->key);
+}
+
+/*
+ * Send the store and forward controls' states to the Dash server on its data topic, in PKG
+ * messages, then the tables' rows, so its store catches up with changes made while the device was
+ * off the server
+ */
+static void saf_send_states(const dashio_connection_t *server)
+{
+	dashio_connection_t data = server_topic(server, DASHIO_MQTT_MSG_DATA);
+
+	if (send_states(&data, saf_filter) != 0) {
+		return;
+	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 	/* The server keeps tables too, row by row */
 	dashio_send_table_status(&data);
 #endif
+}
+
+static int make_online_msg(char *buf, size_t size)
+{
+	return snprintk(buf, size, "\t%s\tONLINE\n", dashio_device.device_id);
 }
 
 void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connection)
@@ -1019,24 +1044,15 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	if (dashio_to_connection == NULL) {
 		return;
 	}
-	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
+	dashio_connection_t data = server_topic(dashio_to_connection, DASHIO_MQTT_MSG_DATA);
+	dashio_connection_t announce = server_topic(dashio_to_connection, DASHIO_MQTT_MSG_ANNOUNCE);
 
-	if (buf != NULL) {
-		dashio_tx_meta(buf)->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_DATA;
-		tx_send(buf, snprintk(buf->data, net_buf_tailroom(buf), "\t%s\tONLINE\n",
-				      dashio_device.device_id));
-	}
-	buf = tx_alloc(DASHIO_MSG_SIZE_WHO, dashio_to_connection);
-	if (buf == NULL) {
+	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
+	(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, &data, make_online_msg);
+	if (TX_FORMAT(DASHIO_MSG_SIZE_WHO, &announce, make_who_msg, dashio_device.device_type,
+		      dashio_device.device_name, dashio_device.layout_id, false) != 0) {
 		return;
 	}
-	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-
-	meta->to.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
-	tx_send(buf,
-		make_who_msg(dashio_device.device_type, dashio_device.device_name,
-			     dashio_device.layout_id, false, buf->data, net_buf_tailroom(buf)));
 
 	/*
 	 * After WHO, the server sends the app's stored commands; the device handles them after
@@ -1048,47 +1064,23 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 }
 #endif
 
+/* Left out of STATUS replies: menu-only controls' states are sent when their Menu is tapped */
+static bool status_filter(const struct state_slot *slot)
+{
+	return !is_menu_only(slot->key);
+}
+
 /* Reply to STATUS with the device name, then the controls' states in PKG messages */
 void dashio_send_status(const dashio_connection_t *dashio_to_connection)
 {
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf == NULL || tx_send(buf, make_name_msg(dashio_device.device_name, buf->data,
-						      net_buf_tailroom(buf)))) {
-		return;
-	}
-
-	struct net_buf *pkg = NULL;
-
-	/* Lock per control, so the application can still update controls during a long reply */
-	for (int i = 0;; i++) {
-		k_mutex_lock(&pool_lock, K_FOREVER);
-		if (i >= state_slot_count) {
-			k_mutex_unlock(&pool_lock);
-			break;
-		}
-		struct state_slot *s = &state_slots[i];
-		int err = 0;
-
-		// Not set, or its last update failed to format, or sent when its Menu is tapped
-		if (s->length > 0 && !is_menu_only(s->key)) {
-			err = status_add(&pkg, s, dashio_to_connection);
-		}
-		k_mutex_unlock(&pool_lock);
-		if (err) {
-			if (pkg != NULL) {
-				net_buf_unref(pkg);
-			}
-			return;
-		}
-	}
-	if (pkg_finish(pkg)) {
+	if (TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_name_msg,
+		      dashio_device.device_name) != 0 ||
+	    send_states(dashio_to_connection, status_filter) != 0) {
 		return;
 	}
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 	dashio_send_table_status(dashio_to_connection);
 #endif
-
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
 	dashio_send_chart_status(dashio_to_connection);
 #endif
@@ -1146,62 +1138,44 @@ void dashio_send_container_states(const dashio_connection_t *dashio_to_connectio
 
 void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, const char *app_id)
 {
-	if (dashio_to_connection == NULL) {
-		return;
-	}
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf != NULL) {
-		tx_send(buf, make_cfg_du_msg(app_id, buf->data, net_buf_tailroom(buf)));
+	if (dashio_to_connection != NULL) {
+		(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_cfg_du_msg,
+				app_id);
 	}
 }
 
+/*
+ * The layout to use for an app showing config_number columns: that one if the build has it, else
+ * the nearest. 0 when the build has none.
+ */
 uint8_t dashio_map_screen_number(uint8_t config_number)
 {
-	switch (config_number) {
-	case 1:
-		if (has_cfg_1) {
-			return 1;
-		} else if (has_cfg_2) {
-			return 2;
-		} else if (has_cfg_3) {
-			return 3;
+	static const uint8_t preference[LAYOUT_COLUMNS][LAYOUT_COLUMNS] = {
+		{1, 2, 3},
+		{2, 1, 3},
+		{3, 2, 1},
+	};
+
+	if (config_number < 1 || config_number > LAYOUT_COLUMNS) {
+		return 0;
+	}
+	for (size_t i = 0; i < LAYOUT_COLUMNS; i++) {
+		uint8_t column = preference[config_number - 1][i];
+
+		if (layout_enabled[column - 1]) {
+			return column;
 		}
-		break;
-	case 2:
-		if (has_cfg_2) {
-			return 2;
-		} else if (has_cfg_1) {
-			return 1;
-		} else if (has_cfg_3) {
-			return 3;
-		}
-		break;
-	case 3:
-		if (has_cfg_3) {
-			return 3;
-		} else if (has_cfg_2) {
-			return 2;
-		} else if (has_cfg_1) {
-			return 1;
-		}
-		break;
-	default:
-		break;
 	}
 	return 0;
 }
 
 const char *dashio_layout_c64(uint8_t column)
 {
-	static const unsigned char *const layouts[] = {config_1, config_2, config_3};
-	const bool present[] = {has_cfg_1, has_cfg_2, has_cfg_3};
-
-	if (column < 1 || column > ARRAY_SIZE(layouts) || !present[column - 1] ||
+	if (column < 1 || column > LAYOUT_COLUMNS || !layout_enabled[column - 1] ||
 	    layouts[column - 1][0] == '\0') {
 		return NULL;
 	}
-	return (const char *)layouts[column - 1];
+	return layouts[column - 1];
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
@@ -1232,531 +1206,272 @@ int dashio_send_config_c64(const dashio_connection_t *conn, const char *app_id, 
 
 int dashio_init_button(const char *control_id, dashio_button_state btn_state)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_button_state(control_id, btn_state, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, false, make_button_state, control_id, btn_state);
 }
 
 int dashio_send_button(const char *control_id, dashio_button_state btn_state)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_button_state(control_id, btn_state, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, true, make_button_state, control_id, btn_state);
 }
 
 int dashio_init_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s,
-		make_button_state_icon(control_id, btn_state, icon, s->message, slot_capacity(s)),
-		false);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, false, make_button_state_icon, control_id,
+			 btn_state, icon);
 }
 
 int dashio_send_button_icon(const char *control_id, dashio_button_state btn_state, dashio_icon icon)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s,
-		make_button_state_icon(control_id, btn_state, icon, s->message, slot_capacity(s)),
-		true);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, true, make_button_state_icon, control_id, btn_state,
+			 icon);
 }
 
 int dashio_init_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_button_state_icon_text(control_id, btn_state, icon, text,
-							  s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, false, make_button_state_icon_text, control_id,
+			 btn_state, icon, text);
 }
 
 int dashio_send_button_icon_text(const char *control_id, dashio_button_state btn_state,
 				 dashio_icon icon, const char *text)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BUTTON, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_button_state_icon_text(control_id, btn_state, icon, text,
-							  s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_BUTTON, true, make_button_state_icon_text, control_id,
+			 btn_state, icon, text);
 }
 
 int dashio_init_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_COLOR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s,
-		make_color_picker_rgb(control_id, red, green, blue, s->message, slot_capacity(s)),
-		false);
+	return STATE_SET(DASHIO_CONTROL_COLOR, false, make_color_picker_rgb, control_id, red, green,
+			 blue);
 }
 
 int dashio_send_color_picker(const char *control_id, uint8_t red, uint8_t green, uint8_t blue)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_COLOR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s,
-		make_color_picker_rgb(control_id, red, green, blue, s->message, slot_capacity(s)),
-		true);
+	return STATE_SET(DASHIO_CONTROL_COLOR, true, make_color_picker_rgb, control_id, red, green,
+			 blue);
 }
 
 int dashio_init_dial_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_dial_msg_na(control_id, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_DIAL, false, make_dial_msg_na, control_id);
 }
 
 int dashio_send_dial_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_dial_msg_na(control_id, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_DIAL, true, make_dial_msg_na, control_id);
 }
 
 int dashio_init_dial(const char *control_id, float dial_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_dial_msg(control_id, dial_value, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_DIAL, false, make_dial_msg, control_id, dial_value);
 }
 
 int dashio_send_dial(const char *control_id, float dial_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_dial_msg(control_id, dial_value, s->message, slot_capacity(s)), true);
-}
-
-static int set_direction(const char *control_id, float direction_value, const char *text,
-			 bool send)
-{
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_direction_msg(control_id, direction_value, text, s->message, slot_capacity(s)),
-		send);
+	return STATE_SET(DASHIO_CONTROL_DIAL, true, make_dial_msg, control_id, dial_value);
 }
 
 int dashio_init_direction(const char *control_id, float direction_value)
 {
-	return set_direction(control_id, direction_value, NULL, false);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, false, make_direction_msg, control_id,
+			 direction_value, NULL);
 }
 
 int dashio_send_direction(const char *control_id, float direction_value)
 {
-	return set_direction(control_id, direction_value, NULL, true);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, true, make_direction_msg, control_id,
+			 direction_value, NULL);
 }
 
 int dashio_init_direction_text(const char *control_id, float direction_value, const char *text)
 {
-	return set_direction(control_id, direction_value, text, false);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, false, make_direction_msg, control_id,
+			 direction_value, text);
 }
 
 int dashio_send_direction_text(const char *control_id, float direction_value, const char *text)
 {
-	return set_direction(control_id, direction_value, text, true);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, true, make_direction_msg, control_id,
+			 direction_value, text);
 }
 
 int dashio_init_direction_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_direction_msg_na(control_id, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, false, make_direction_msg_na, control_id);
 }
 
 int dashio_send_direction_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_DIRECTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_direction_msg_na(control_id, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_DIRECTION, true, make_direction_msg_na, control_id);
 }
 
 int dashio_init_knob(const char *control_id, float knob_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_knob_msg(control_id, knob_value, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_KNOB, false, make_knob_msg, control_id, knob_value);
 }
 
 int dashio_send_knob(const char *control_id, float knob_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_knob_msg(control_id, knob_value, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_KNOB, true, make_knob_msg, control_id, knob_value);
 }
 
 int dashio_init_knob_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_knob_msg_na(control_id, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_KNOB, false, make_knob_msg_na, control_id);
 }
 
 int dashio_send_knob_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_knob_msg_na(control_id, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_KNOB, true, make_knob_msg_na, control_id);
 }
 
 int dashio_init_knob_dial(const char *control_id, float knob_dial_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_knob_dial_msg(control_id, knob_dial_value, s->message, slot_capacity(s)),
-		false);
+	return STATE_SET(DASHIO_CONTROL_KNOB_DIAL, false, make_knob_dial_msg, control_id,
+			 knob_dial_value);
 }
 
 int dashio_send_knob_dial(const char *control_id, float knob_dial_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_knob_dial_msg(control_id, knob_dial_value, s->message, slot_capacity(s)),
-		true);
+	return STATE_SET(DASHIO_CONTROL_KNOB_DIAL, true, make_knob_dial_msg, control_id,
+			 knob_dial_value);
 }
 
 int dashio_init_knob_dial_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_knob_dial_msg_na(control_id, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_KNOB_DIAL, false, make_knob_dial_msg_na, control_id);
 }
 
 int dashio_send_knob_dial_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_KNOB_DIAL, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_knob_dial_msg_na(control_id, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_KNOB_DIAL, true, make_knob_dial_msg_na, control_id);
 }
 
 int dashio_init_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_selector_list_msg(control_id, position, selection_list,
-						     list_size, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_SELECTOR, false, make_selector_list_msg, control_id,
+			 position, selection_list, list_size);
 }
 
 int dashio_send_selector(const char *control_id, uint8_t position, const char **selection_list,
 			 size_t list_size)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_selector_list_msg(control_id, position, selection_list,
-						     list_size, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_SELECTOR, true, make_selector_list_msg, control_id,
+			 position, selection_list, list_size);
 }
 
 int dashio_init_selector_position(const char *control_id, uint8_t position)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_selector_position_msg(control_id, position, s->message, slot_capacity(s)),
-		false);
+	return STATE_SET(DASHIO_CONTROL_SELECTOR, false, make_selector_position_msg, control_id,
+			 position);
 }
 
 int dashio_send_selector_position(const char *control_id, uint8_t position)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_selector_position_msg(control_id, position, s->message, slot_capacity(s)),
-		true);
+	return STATE_SET(DASHIO_CONTROL_SELECTOR, true, make_selector_position_msg, control_id,
+			 position);
 }
 
 int dashio_init_slider(const char *control_id, float slider_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_slider_msg(control_id, slider_value, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_SLIDER, false, make_slider_msg, control_id, slider_value);
 }
 
 int dashio_send_slider(const char *control_id, float slider_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_slider_msg(control_id, slider_value, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_SLIDER, true, make_slider_msg, control_id, slider_value);
 }
 
 int dashio_init_slider_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_slider_msg_na(control_id, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_SLIDER, false, make_slider_msg_na, control_id);
 }
 
 int dashio_send_slider_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_SLIDER, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_slider_msg_na(control_id, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_SLIDER, true, make_slider_msg_na, control_id);
 }
 
 int dashio_init_single_bar(const char *control_id, float bar_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_single_bar_msg(control_id, bar_value, s->message, slot_capacity(s)), false);
+	return STATE_SET(DASHIO_CONTROL_BAR, false, make_single_bar_msg, control_id, bar_value);
 }
 
 int dashio_send_single_bar(const char *control_id, float bar_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_single_bar_msg(control_id, bar_value, s->message, slot_capacity(s)), true);
+	return STATE_SET(DASHIO_CONTROL_BAR, true, make_single_bar_msg, control_id, bar_value);
 }
 
 int dashio_init_single_bar_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_single_bar_msg_na(control_id, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_BAR, false, make_single_bar_msg_na, control_id);
 }
 
 int dashio_send_single_bar_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_single_bar_msg_na(control_id, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_BAR, true, make_single_bar_msg_na, control_id);
 }
 
 int dashio_init_double_bar(const char *control_id, float bar1_value, float bar2_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_double_bar_msg(control_id, bar1_value, bar2_value, s->message,
-						  slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_BAR, false, make_double_bar_msg, control_id, bar1_value,
+			 bar2_value);
 }
 
 int dashio_send_double_bar(const char *control_id, float bar1_value, float bar2_value)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_double_bar_msg(control_id, bar1_value, bar2_value, s->message,
-						  slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_BAR, true, make_double_bar_msg, control_id, bar1_value,
+			 bar2_value);
 }
 
 int dashio_init_double_bar_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_double_bar_msg_na(control_id, s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_BAR, false, make_double_bar_msg_na, control_id);
 }
 
 int dashio_send_double_bar_na(const char *control_id)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_BAR, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s, make_double_bar_msg_na(control_id, s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_BAR, true, make_double_bar_msg_na, control_id);
 }
 
 int dashio_init_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_TEXT, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_text_box_msg(control_id, textbox_text, text_color, s->message,
-						slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_TEXT, false, make_text_box_msg, control_id, textbox_text,
+			 text_color);
 }
 
 int dashio_send_text_box(const char *control_id, char *textbox_text, dashio_color_t text_color)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_TEXT, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_text_box_msg(control_id, textbox_text, text_color, s->message,
-						slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_TEXT, true, make_text_box_msg, control_id, textbox_text,
+			 text_color);
 }
 
 int dashio_init_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_TEXT_CAPTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_text_box_caption_msg(control_id, textbox_caption, text_color,
-							s->message, slot_capacity(s)),
-			      false);
+	return STATE_SET(DASHIO_CONTROL_TEXT_CAPTION, false, make_text_box_caption_msg, control_id,
+			 textbox_caption, text_color);
 }
 
 int dashio_send_text_box_caption(const char *control_id, char *textbox_caption,
 				 dashio_color_t text_color)
 {
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_TEXT_CAPTION, control_id, MSG_POOL_SMALL, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(s,
-			      make_text_box_caption_msg(control_id, textbox_caption, text_color,
-							s->message, slot_capacity(s)),
-			      true);
+	return STATE_SET(DASHIO_CONTROL_TEXT_CAPTION, true, make_text_box_caption_msg, control_id,
+			 textbox_caption, text_color);
+}
+
+int dashio_init_audio_visual(const char *control_id, const char *url)
+{
+	return STATE_SET(DASHIO_CONTROL_AUDIO_VIDEO, false, make_audio_visual_display_msg,
+			 control_id, url);
+}
+
+int dashio_send_audio_visual(const char *control_id, const char *url)
+{
+	return STATE_SET(DASHIO_CONTROL_AUDIO_VIDEO, true, make_audio_visual_display_msg,
+			 control_id, url);
 }
 
 int dashio_send_time_graph_bar(const char *control_id, const char *line_id, const char *line_name,
@@ -1921,30 +1636,6 @@ int dashio_send_debug_log(dashio_color_t color, const char *format, ...)
 }
 #endif
 
-int dashio_init_audio_visual(const char *control_id, const char *url)
-{
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_AUDIO_VIDEO, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_audio_visual_display_msg(control_id, url, s->message, slot_capacity(s)),
-		false);
-}
-
-int dashio_send_audio_visual(const char *control_id, const char *url)
-{
-	struct state_slot *s;
-	int err = state_slot_get(DASHIO_CONTROL_AUDIO_VIDEO, control_id, MSG_POOL_LONG, &s);
-	if (err) {
-		return err;
-	}
-	return state_slot_set(
-		s, make_audio_visual_display_msg(control_id, url, s->message, slot_capacity(s)),
-		true);
-}
-
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
 /*
  * Send a table to dashio_to_connection, or to all connections when it's NULL. With store and
@@ -1958,9 +1649,9 @@ static int send_table_to(dashio_table_control_t *table,
 			 IS_ENABLED(CONFIG_DASHIO_DASH_SERVER);
 
 	for (uint8_t i = 0; i < table->row_count; i++) {
-		struct net_buf *buf =
-			to_server ? tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)
-				  : tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
+		struct net_buf *buf = to_server ? tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)
+						: tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH,
+							   dashio_to_connection);
 
 		if (buf == NULL) {
 			return -ENOMEM;
@@ -1979,10 +1670,10 @@ int dashio_send_table(dashio_table_control_t *table)
 	return send_table_to(table, NULL);
 }
 
-void dashio_send_table_status(const dashio_connection_t *dashio_to_connection)
+static void dashio_send_table_status(const dashio_connection_t *dashio_to_connection)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
-		if (dashio_tables.count && dashio_tables.tables[i]->row_count) {
+		if (dashio_tables.tables[i]->row_count) {
 			send_table_to(dashio_tables.tables[i], dashio_to_connection);
 		}
 	}
@@ -2015,10 +1706,10 @@ int dashio_send_chart(dashio_chart_control_t *chart)
 	return send_chart_to(chart, NULL);
 }
 
-void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
+static void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
 {
 	for (uint8_t i = 0; i < dashio_charts.count; i++) {
-		if (dashio_charts.count && dashio_charts.charts[i]->line_count) {
+		if (dashio_charts.charts[i]->line_count) {
 			send_chart_to(dashio_charts.charts[i], dashio_to_connection);
 		}
 	}
@@ -2054,85 +1745,51 @@ int dashio_send_data_msg(const dashio_connection_t *dashio_to_connection, const 
 int dashio_send_data_cfg_get_msg(const dashio_connection_t *dashio_to_connection, const char *json,
 				 const char *data)
 {
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_DATA, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_cfg_get_msg(json, data, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(DASHIO_MSG_SIZE_DATA, dashio_to_connection, make_cfg_get_msg, json, data);
 }
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent)
 {
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_status_percent_msg(percent, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_ota_status_percent_msg,
+			 percent);
 }
 
 int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *status)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_status_msg(status, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,
+			 make_ota_status_msg, status);
 }
 
 int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection,
 			  dashio_data_error_code_t ddm_err)
 {
-	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_err_msg(ddm_err, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_ota_err_msg, ddm_err);
 }
 
 int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_svr_upd_msg(json, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,
+			 make_ota_svr_upd_msg, json);
 }
 
 int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_svr_info_msg(json, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,
+			 make_ota_svr_info_msg, json);
 }
 
 int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_request_msg(json, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,
+			 make_ota_request_msg, json);
 }
 
 int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, const char *json)
 {
-	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection);
-
-	if (buf == NULL) {
-		return -ENOMEM;
-	}
-	return tx_send(buf, make_ota_update_msg(json, buf->data, net_buf_tailroom(buf)));
+	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,
+			 make_ota_update_msg, json);
 }
 
 #endif

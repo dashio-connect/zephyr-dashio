@@ -152,10 +152,9 @@ void dashio_rx_msg_release(dashio_rx_msg_t *msg)
 	(void)msg;
 }
 
-int dashio_conn_all_init(dashio_connection_t *conn)
+void dashio_conn_all_init(dashio_connection_t *conn)
 {
 	conn->connection = DASHIO_ALL_CONN;
-	return 0;
 }
 
 dashio_controls_t parse_dashio_control(const char *str);

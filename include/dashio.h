@@ -101,7 +101,7 @@ int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, co
  *
  * @param chart Pointer to chart control structure
  * @param line_id Line identifier
- * @return int 0 on success, -1 on failure
+ * @return 0 on success, -EINVAL if the chart has no such line
  */
 int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id);
 
@@ -176,6 +176,7 @@ int dashio_table_add_row(dashio_table_control_t *table, const char *label, const
  *
  * @note control_id will be sanitized to remove invalid characters
  * @note Table must be statically or globally allocated
+ * @note number_data_columns is at most CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS
  */
 void dashio_table_init(dashio_table_control_t *table, const char *control_id,
 		       uint8_t number_data_columns);
@@ -191,10 +192,10 @@ void dashio_table_init(dashio_table_control_t *table, const char *control_id,
  * @param data Data string to copy into the cell
  *
  * @return 0 on success
- * @return -1 if indices are out of bounds
+ * @return -EINVAL if table or data is NULL, or the row or column is out of range
  *
  * @note data is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
- * @note Automatically updates row_count and column_data_count if needed
+ * @note A row past the table's last is added, without a label
  */
 int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8_t column_index,
 			  const char *data);
@@ -211,7 +212,7 @@ int dashio_table_add_data(dashio_table_control_t *table, uint8_t row_indx, uint8
  * @param data Integer value to add to the cell
  *
  * @return 0 on success
- * @return -1 if table is NULL or indices are out of bounds
+ * @return -EINVAL if table is NULL or the row or column is out of range
  *
  * @note Integer is converted to string format before storage
  * @note Result is truncated to DASHIO_TABLE_MAX_ITEM_LEN bytes
@@ -231,7 +232,7 @@ int dashio_table_add_data_int(dashio_table_control_t *table, uint8_t row_indx, u
  * @param data Float value to add to the cell
  *
  * @return 0 on success
- * @return -1 if table is NULL or indices are out of bounds
+ * @return -EINVAL if table is NULL or the row or column is out of range
  *
  * @note Float is converted to string format before storage
  * @note Default formatting is used for float-to-string conversion
@@ -249,27 +250,21 @@ int dashio_table_add_data_float(dashio_table_control_t *table, uint8_t row_indx,
  * @param table Pointer to the table control
  * @param row_indx Row index to clear (0-based)
  *
- * @return 0 on success
+ * @return 0 on success, -EINVAL if table is NULL or the row is out of range
  *
  * @note Row label and units are preserved
- * @note Sets column_data_count to 0 for the specified row
  */
 int dashio_table_clear_row_data(dashio_table_control_t *table, uint8_t row_indx);
 
 /**
- * @brief Clear all data from the entire table
+ * @brief Clear every row's cells
  *
- * Removes all row definitions and data from the table, resetting it to
- * an empty state.
+ * Empties the cells of every row, keeping the rows, their labels and units.
  *
  * @param table Pointer to the table control
- * @param row_indx Unused parameter (appears to be a bug in implementation)
+ * @param row_indx Unused
  *
- * @return 0 on success
- *
- * @note Clears all rows and resets row_count to 0
- * @note Row labels, units, and all data are cleared
- * @warning The row_indx parameter is not used and should likely be removed
+ * @return 0 on success, -EINVAL if table is NULL
  */
 int dashio_table_clear_all_data(dashio_table_control_t *table, uint8_t row_indx);
 

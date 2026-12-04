@@ -61,8 +61,8 @@ bool dashio_dsm_start(void)
 }
 
 /*
- * An upload runs from the Dash server connecting until DASHIO_APP_EVT_STORE_UPLOAD_ENDED: the server
- * has this long for each step (CLK, then the SDU REQUEST's reply) before it counts as ended.
+ * An upload runs from the Dash server connecting until DASHIO_APP_EVT_STORE_UPLOAD_ENDED: the
+ * server has this long for each step (CLK, then the SDU REQUEST's reply) before it counts as ended.
  */
 #define UPLOAD_STEP_TIMEOUT K_SECONDS(30)
 
@@ -207,15 +207,14 @@ int dashio_store_add_time_graph_line(const char *control_id, const char *line_id
 {
 	(void)dashio_storage_enable(DASHIO_CONTROL_TIME_GRAPH, control_id); // The server keeps it
 	stores_controls = true;
-	return dsm_add_timegraph_line(dashio_device.device_id, control_id, line_id, name, line_type,
-				      color, axis);
+	return dsm_add_timegraph_line(control_id, line_id, name, line_type, color, axis);
 }
 
 int dashio_store_add_log(const char *control_id)
 {
 	(void)dashio_storage_enable(DASHIO_CONTROL_LOG, control_id);
 	stores_controls = true;
-	return dsm_add_log_id(dashio_device.device_id, control_id);
+	return dsm_add_log_id(control_id);
 }
 
 int dashio_store_add_map_track(const char *control_id, const char *track_id, const char *name,
@@ -223,7 +222,7 @@ int dashio_store_add_map_track(const char *control_id, const char *track_id, con
 {
 	(void)dashio_storage_enable(DASHIO_CONTROL_MAP, control_id);
 	stores_controls = true;
-	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color, false);
+	return dsm_add_map_track(control_id, track_id, name, color, false);
 }
 
 int dashio_store_add_map_position(const char *control_id, const char *track_id, const char *name,
@@ -231,56 +230,51 @@ int dashio_store_add_map_position(const char *control_id, const char *track_id, 
 {
 	(void)dashio_storage_enable(DASHIO_CONTROL_MAP, control_id);
 	stores_controls = true;
-	return dsm_add_map_track(dashio_device.device_id, control_id, track_id, name, color, true);
+	return dsm_add_map_track(control_id, track_id, name, color, true);
 }
 
 bool dashio_store_clear_time_graph_line(const char *control_id, const char *line_id)
 {
 	return dsm_is_stored(DASHIO_DSM_TGRPH, control_id, line_id) &&
-	       dsm_store_delete(dashio_device.device_id, control_id, line_id);
+	       dsm_store_delete(control_id, line_id);
 }
 
 bool dashio_store_clear_map_track(const char *control_id, const char *track_id)
 {
 	return dsm_is_stored(DASHIO_DSM_MAP, control_id, track_id) &&
-	       dsm_store_delete(dashio_device.device_id, control_id, track_id);
+	       dsm_store_delete(control_id, track_id);
 }
 
 bool dashio_store_clear_event_log(const char *control_id)
 {
 	return dsm_is_stored(DASHIO_DSM_LOG, control_id, NULL) &&
-	       dsm_store_delete(dashio_device.device_id, control_id, NULL);
+	       dsm_store_delete(control_id, NULL);
 }
 
 bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,
 			    double longitude)
 {
-	return clock_is_set() && dsm_store_map_point(dashio_device.device_id, control_id, track_id,
-						     latitude, longitude);
+	return clock_is_set() && dsm_store_map_point(control_id, track_id, latitude, longitude);
 }
 
 bool dashio_store_time_graph_float(const char *control_id, const char *line_id, float value)
 {
-	return clock_is_set() &&
-	       dsm_store_time_graph_float_data(dashio_device.device_id, control_id, line_id, value);
+	return clock_is_set() && dsm_store_time_graph_float_data(control_id, line_id, value);
 }
 
 bool dashio_store_time_graph_bool(const char *control_id, const char *line_id, bool value)
 {
-	return clock_is_set() &&
-	       dsm_store_time_graph_bool_data(dashio_device.device_id, control_id, line_id, value);
+	return clock_is_set() && dsm_store_time_graph_bool_data(control_id, line_id, value);
 }
 
 bool dashio_store_time_graph_array(const char *control_id, const char *line_id, const char *values)
 {
 	return clock_is_set() &&
-	       dsm_store_time_graph_array_data(dashio_device.device_id, control_id, line_id, values,
-					       strlen(values));
+	       dsm_store_time_graph_array_data(control_id, line_id, values, strlen(values));
 }
 
 bool dashio_store_event_log(const char *control_id, const char *color, char **lines,
 			    size_t num_lines)
 {
-	return clock_is_set() && dsm_store_event_log_entry(dashio_device.device_id, control_id,
-							   color, lines, num_lines);
+	return clock_is_set() && dsm_store_event_log_entry(control_id, color, lines, num_lines);
 }

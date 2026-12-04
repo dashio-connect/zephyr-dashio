@@ -26,10 +26,9 @@
 
 LOG_MODULE_REGISTER(dashio_utils, CONFIG_DASHIO_LOG_LEVEL);
 
-// FNV-1a 64-bit parameters
+/* FNV-1a 64-bit parameters */
 #define FNV_PRIME_64        0x100000001b3ULL
 #define FNV_OFFSET_BASIS_64 0xcbf29ce484222325ULL
-
 
 /* 64-bit FNV-1a, as the Dash app and server use for chunk hashes and the layout hash in WHO */
 uint64_t fnv1a_hash(const char *str, size_t len)
@@ -43,14 +42,9 @@ uint64_t fnv1a_hash(const char *str, size_t len)
 	return hash;
 }
 
-/**
- * Parse an ISO 8601 UTC timestamp string into a time_t value
- * Format: "YYYY-MM-DDTHH:MM:SSZ"
- *
- * @param iso_str The ISO 8601 formatted string
- * @return time_t value representing seconds since Unix epoch, or -1 on error
- *
- * Note sscanf free version as sscanf crashes the nrf5340
+/*
+ * An ISO 8601 UTC time, "YYYY-MM-DDTHH:MM:SS" then e.g. "Z", as Unix seconds, or -1 if it isn't
+ * one. Without sscanf, which crashed on the nRF5340.
  */
 time_t parse_iso8601_utc(const char *timestamp)
 {
@@ -110,7 +104,7 @@ int get_hardware_device_id(char *dashio_device_id, ssize_t dashio_device_id_len)
 	return 0;
 }
 
-// Helper function to safely copy string data with null termination
+/* Copy src_len characters of src (or fewer, to fit), always terminated */
 void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_len)
 {
 	if (!dest || !src || dest_size == 0) {
@@ -118,33 +112,73 @@ void safe_string_copy(char *dest, size_t dest_size, const char *src, size_t src_
 	}
 
 	size_t copy_len = MIN(src_len, dest_size - 1);
+
 	memcpy(dest, src, copy_len);
 	dest[copy_len] = '\0';
 }
 
-// Helper function to safely parse integer
-int safe_parse_int(const char *str, int *result)
+/* The safe_parse_*() functions take the whole string as a decimal number: 0, or -1 for none, a
+ * trailing character or a value out of range */
+static int parse_integer(const char *str, long long min, long long max, long long *result)
 {
+	char *endptr;
+
 	if (!str || !result) {
 		return -1;
 	}
-	char *endptr;
-	long val = strtol(str, &endptr, 10);
-	if (endptr == str || *endptr != '\0' || val < INT_MIN || val > INT_MAX) {
+	errno = 0;
+	long long val = strtoll(str, &endptr, 10);
+
+	if (endptr == str || *endptr != '\0' || errno == ERANGE || val < min || val > max) {
+		return -1;
+	}
+	*result = val;
+	return 0;
+}
+
+int safe_parse_int(const char *str, int *result)
+{
+	long long val;
+
+	if (!result || parse_integer(str, INT_MIN, INT_MAX, &val) != 0) {
 		return -1;
 	}
 	*result = (int)val;
 	return 0;
 }
 
-// Helper function to safely parse float
+int safe_parse_uint8(const char *str, uint8_t *result)
+{
+	long long val;
+
+	if (!result || parse_integer(str, 0, UINT8_MAX, &val) != 0) {
+		return -1;
+	}
+	*result = (uint8_t)val;
+	return 0;
+}
+
+/* Unix seconds */
+int safe_parse_time(const char *str, time_t *result)
+{
+	long long val;
+
+	if (!result || parse_integer(str, LLONG_MIN, LLONG_MAX, &val) != 0) {
+		return -1;
+	}
+	*result = (time_t)val;
+	return 0;
+}
+
 int safe_parse_float(const char *str, float *result)
 {
+	char *endptr;
+
 	if (!str || !result) {
 		return -1;
 	}
-	char *endptr;
 	float val = strtof(str, &endptr);
+
 	if (endptr == str || *endptr != '\0') {
 		return -1;
 	}
@@ -152,37 +186,7 @@ int safe_parse_float(const char *str, float *result)
 	return 0;
 }
 
-// Helper function to safely parse uint8_t
-int safe_parse_uint8(const char *str, uint8_t *result)
-{
-	if (!str || !result) {
-		return -1;
-	}
-	char *endptr;
-	long val = strtol(str, &endptr, 10);
-	if (endptr == str || *endptr != '\0' || val < 0 || val > 255) {
-		return -1;
-	}
-	*result = (uint8_t)val;
-	return 0;
-}
-
-// Helper function to safely parse time_t (assuming Unix timestamp)
-int safe_parse_time(const char *str, time_t *result)
-{
-	if (!str || !result) {
-		return -1;
-	}
-	char *endptr;
-	long long val = strtoll(str, &endptr, 10);
-	if (endptr == str || *endptr != '\0') {
-		return -1;
-	}
-	*result = (time_t)val;
-	return 0;
-}
-
-// Initialize a dashio_rx_msg_t structure
+/* An empty message, from no connection in particular */
 void dashio_rx_msg_init(dashio_rx_msg_t *msg)
 {
 	if (!msg) {
@@ -328,9 +332,8 @@ int dashio_factory_reset(void)
 	return err; // Not reached
 }
 
-void safe_reset()
+void safe_reset(void)
 {
-
 	LOG_WRN("Preparing for safe reboot...");
 	dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_APP_REQUEST);
 	stop_flash_writers();
@@ -398,7 +401,7 @@ const char *dashio_color_to_str(dashio_color_t color)
 	return "0"; // Default to BLACK for invalid values
 }
 
-// returns number of characters written
+/* Copy src without tabs and line ends, which would break a message. Returns the length. */
 int sanitize_string(char *dest, const char *src, size_t max_len)
 {
 	if (dest == NULL || max_len == 0) {
@@ -420,7 +423,7 @@ int sanitize_string(char *dest, const char *src, size_t max_len)
 	return j;
 }
 
-
+/* Up to 16 hex digits as a number; other characters count as 0 */
 uint64_t hex_string_to_uint64(char *hex_str)
 {
 	uint64_t result = 0;

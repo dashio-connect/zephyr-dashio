@@ -174,7 +174,6 @@ if(CONFIG_DASHIO)
     endif()
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
-            ../src/dsm/rtc_utils.c
             ../src/dsm/dashio_storage_manager.c
             ../src/dsm/dashio_dsm_port.c
             ../src/dsm/zcbor/dash_cbors_decode.c
@@ -184,7 +183,6 @@ if(CONFIG_DASHIO)
     if(CONFIG_DASHIO_BLE)
         zephyr_library_sources(
             ../src/ble/dashio_ble_peripheral.c
-            ../src/ble/ble_power.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_SECURITY
             ../src/ble/dashio_ble_security.c

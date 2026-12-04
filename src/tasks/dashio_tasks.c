@@ -221,6 +221,17 @@ static void queue_run(const struct trigger_key *trigger, uint8_t source, const c
 	dashio_work_submit(&run_work);
 }
 
+/* Where field n starts in \t<device ID>\t<type>\t<control ID>\t<field 0>...: len if it has none */
+static size_t field_start(const char *message, size_t len, int field)
+{
+	size_t at = 0;
+
+	for (int tabs = 0; at < len && tabs < 4 + field; at++) {
+		tabs += (message[at] == '\t');
+	}
+	return at;
+}
+
 void dashio_task_state_sent(uint64_t key, const char *message, size_t len)
 {
 	struct trigger_key trigger;
@@ -228,12 +239,7 @@ void dashio_task_state_sent(uint64_t key, const char *message, size_t len)
 	if (sent_by_task() || !find_trigger(key, DASHIO_TASK_FROM_DEVICE, &trigger)) {
 		return;
 	}
-	/* \t<device ID>\t<type>\t<control ID>\t<fields>\n */
-	size_t at = 0;
-
-	for (int tabs = 0; at < len && tabs < 4; at++) {
-		tabs += (message[at] == '\t');
-	}
+	size_t at = field_start(message, len, 0);
 	size_t end = len;
 
 	while (end > at && (message[end - 1] == '\n' || message[end - 1] == '\r')) {
@@ -371,14 +377,11 @@ DASHIO_EVENT_HANDLER_DEFINE(tasks, 5, tasks_event);
 
 /* ================================ What tasks read and do ================================ */
 
-/* Field n of a stored message: \t<device ID>\t<type>\t<control ID>\t<field 0>... */
+/* Field n of a stored message, into buf */
 static int message_field(const char *message, size_t len, int field, char *buf, size_t size)
 {
-	size_t at = 0;
+	size_t at = field_start(message, len, field);
 
-	for (int tabs = 0; at < len && tabs < 4 + field; at++) {
-		tabs += (message[at] == '\t');
-	}
 	if (at >= len) {
 		return -ENOENT;
 	}
@@ -450,25 +453,10 @@ static void io_log(const char *id, int color, const char *text)
 #endif
 }
 
-static bool value_number(const struct dashio_task_value *v, float *f)
-{
-	char *end;
-
-	if (v->type == DASHIO_TASK_NUMBER) {
-		*f = v->number;
-		return true;
-	}
-	if (v->type == DASHIO_TASK_TEXT && v->text[0] != '\0') {
-		*f = strtof(v->text, &end);
-		return *end == '\0';
-	}
-	return false;
-}
-
 static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v)
 {
 	float f = 0.0f;
-	bool number = value_number(v, &f);
+	bool number = dashio_task_value_number(v, &f);
 	int err = -EINVAL;
 
 	switch (type) {
@@ -726,6 +714,27 @@ static const struct json_obj_descr tsk_chunk_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tsk_chunk, chunkNum, JSON_TOK_NUMBER),
 };
 
+/* A DATA TSK message's JSON, copied into buf (parsing writes into it), into val */
+static bool parse_json(const dashio_rx_msg_t *msg, char *buf, size_t size,
+		       const struct json_obj_descr *descr, size_t descr_len, void *val)
+{
+	const char *src = msg->control_data.dashio_data.json_str;
+
+	snprintk(buf, size, "%s", (src != NULL) ? src : "");
+	return json_obj_parse(buf, strlen(buf), descr, descr_len, val) >= 0;
+}
+
+#define PARSE_JSON(msg, buf, descr, val)                                                           \
+	parse_json(msg, buf, sizeof(buf), descr, ARRAY_SIZE(descr), val)
+
+/* A task's FNV-1a hash, as the Data Updater sends it: 16 hex digits */
+static void format_hash(char hash[17], const char *json, size_t len)
+{
+	uint64_t h = fnv1a_hash(json, len);
+
+	snprintk(hash, 17, "%08x%08x", (uint32_t)(h >> 32), (uint32_t)h);
+}
+
 /* REQUEST INFO's reply: the device's limits, ops and calls */
 static void send_info(const dashio_connection_t *to)
 {
@@ -768,12 +777,8 @@ static void handle_request(const dashio_rx_msg_t *msg)
 	const dashio_connection_t *from = &msg->dashio_from_connection;
 	char json[160];
 	struct tsk_request req = {.numChunks = INT32_MIN};
-	const char *src = msg->control_data.dashio_data.json_str;
 
-	snprintk(json, sizeof(json), "%s", src != NULL ? src : "");
-	if (json_obj_parse(json, strlen(json), tsk_request_descr, ARRAY_SIZE(tsk_request_descr),
-			   &req) < 0 ||
-	    req.action == NULL) {
+	if (!PARSE_JSON(msg, json, tsk_request_descr, &req) || req.action == NULL) {
 		send_err(from, DASHIO_JSON_PARSE_ERROR);
 		return;
 	}
@@ -814,7 +819,7 @@ static void handle_request(const dashio_rx_msg_t *msg)
 	xfer.expected = 1;
 	xfer.total = (uint8_t)req.numChunks;
 	xfer.retries = 0;
-	dashio_conn_copy(from, &xfer.from);
+	xfer.from = *from;
 	dashio_work_reschedule(&xfer_timer, CHUNK_TIMEOUT);
 	snprintk(reply, sizeof(reply), "{\"action\":\"UPD\",\"chunkSize\":%d}",
 		 CONFIG_DASHIO_TASK_JSON_SIZE);
@@ -841,10 +846,7 @@ static void handle_update(const dashio_rx_msg_t *msg)
 		send_err(from, DASHIO_DATA_NOT_RECEIVING_ERROR);
 		return;
 	}
-	snprintk(json, sizeof(json), "%s", data->json_str != NULL ? data->json_str : "");
-	if (json_obj_parse(json, strlen(json), tsk_chunk_descr, ARRAY_SIZE(tsk_chunk_descr),
-			   &chunk) < 0 ||
-	    chunk.chunkNum != xfer.expected) {
+	if (!PARSE_JSON(msg, json, tsk_chunk_descr, &chunk) || chunk.chunkNum != xfer.expected) {
 		send_err(from, DASHIO_DATA_CHUNK_ORDER_ERROR);
 		xfer_end();
 		return;
@@ -859,9 +861,8 @@ static void handle_update(const dashio_rx_msg_t *msg)
 	const char *task_json = (const char *)data->payload;
 	size_t len = data->payload_len;
 	char hash[17];
-	uint64_t h = fnv1a_hash(task_json, len);
 
-	snprintk(hash, sizeof(hash), "%08x%08x", (uint32_t)(h >> 32), (uint32_t)h);
+	format_hash(hash, task_json, len);
 	if (chunk.hash != NULL && strcasecmp(chunk.hash, hash) != 0) {
 		if (++xfer.retries > CHUNK_RETRIES) {
 			send_err(from, DASHIO_DATA_MESSAGE_ERROR);
@@ -914,12 +915,8 @@ static void handle_get(const dashio_rx_msg_t *msg)
 	const dashio_connection_t *from = &msg->dashio_from_connection;
 	char json[160];
 	struct tsk_chunk chunk = {.chunkNum = INT32_MIN};
-	const char *src = msg->control_data.dashio_data.json_str;
 
-	snprintk(json, sizeof(json), "%s", src != NULL ? src : "");
-	if (json_obj_parse(json, strlen(json), tsk_chunk_descr, ARRAY_SIZE(tsk_chunk_descr),
-			   &chunk) < 0 ||
-	    chunk.chunkNum == INT32_MIN) {
+	if (!PARSE_JSON(msg, json, tsk_chunk_descr, &chunk) || chunk.chunkNum == INT32_MIN) {
 		send_err(from, DASHIO_JSON_PARSE_ERROR);
 		return;
 	}
@@ -940,12 +937,13 @@ static void handle_get(const dashio_rx_msg_t *msg)
 		send_err(from, DASHIO_NVS_OPEN_ERROR);
 		return;
 	}
-	uint64_t h = fnv1a_hash(json_buf, len);
+	char hash[17];
 
+	format_hash(hash, json_buf, len);
 	snprintk(reply, sizeof(reply),
 		 "{\"chunkNum\":%d,\"numChunks\":%d,\"assetID\":\"" TASK_DATA_TYPE
-		 "\",\"hash\":\"%08x%08x\"}",
-		 chunk.chunkNum, active_stored, (uint32_t)(h >> 32), (uint32_t)h);
+		 "\",\"hash\":\"%s\"}",
+		 chunk.chunkNum, active_stored, hash);
 	send_reply(from, "GET", reply, json_buf);
 }
 

@@ -68,13 +68,17 @@ struct cert_store {
 	uint16_t last_error;
 };
 
+/* A device that has never had a certificate */
+#define CERT_STORE_EMPTY                                                                           \
+	{                                                                                          \
+		.state = DASHIO_CERT_STATE_PASSWORD,                                               \
+		.key_slot = NO_SLOT,                                                               \
+		.new_slot = NO_SLOT,                                                               \
+		.prev_slot = NO_SLOT,                                                              \
+	}
+
 static K_MUTEX_DEFINE(cert_lock);
-static struct cert_store store = {
-	.state = DASHIO_CERT_STATE_PASSWORD,
-	.key_slot = NO_SLOT,
-	.new_slot = NO_SLOT,
-	.prev_slot = NO_SLOT,
-};
+static struct cert_store store = CERT_STORE_EMPTY;
 static char common_name[sizeof("d-") + DASHIO_MAX_DEVICE_ID_LEN];
 
 static uint8_t DASHIO_PSRAM_BSS crt_der[CONFIG_DASHIO_CERT_MAX_SIZE];
@@ -237,12 +241,7 @@ int dashio_cert_init(const char *device_id)
 
 	k_mutex_lock(&cert_lock, K_FOREVER);
 	if (settings_load_one(STATE_KEY, &store, sizeof(store)) != sizeof(store)) {
-		store = (struct cert_store){
-			.state = DASHIO_CERT_STATE_PASSWORD,
-			.key_slot = NO_SLOT,
-			.new_slot = NO_SLOT,
-			.prev_slot = NO_SLOT,
-		};
+		store = (struct cert_store)CERT_STORE_EMPTY;
 	}
 	if (store.prev_slot != NO_SLOT && settings_load_one(PREV_KEY, &probe, sizeof(probe)) <= 0) {
 		store.prev_slot = NO_SLOT; // Saved before this field was used, or the save didn't finish

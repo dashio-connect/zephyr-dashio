@@ -46,8 +46,6 @@ bool dashio_mqtt_cert_login(void);
 void dashio_mqtt_forget_password(void);
 #endif
 
-int dashio_mqtt_subscribe_topic(const char *topic);
-
 #ifdef __cplusplus
 }
 #endif

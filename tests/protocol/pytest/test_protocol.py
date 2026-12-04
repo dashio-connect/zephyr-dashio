@@ -82,13 +82,23 @@ def dash(request) -> DashLink:
     return link
 
 
+def fnv1a(text: str) -> str:
+    """The 64-bit FNV-1a hash, as 16 hex digits, as the device and the Dash app compute it."""
+    h = 0xCBF29CE484222325
+    for b in text.encode():
+        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return f"{h:016x}"
+
+
+def layout_c64():
+    """The app's one layout, as the C64 text the device keeps."""
+    source = open(os.path.join(os.path.dirname(__file__), "..", "config_1.c64")).read()
+    return "".join(re.findall(r'"([^"]*)"', source))
+
+
 def layout_hash():
     """WHO's layout field for the app's one layout: "#" and the 64-bit FNV-1a of its C64."""
-    source = open(os.path.join(os.path.dirname(__file__), "..", "config_1.c64")).read()
-    h = 0xCBF29CE484222325
-    for b in "".join(re.findall(r'"([^"]*)"', source)).encode():
-        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return f"#{h:016x}"
+    return "#" + fnv1a(layout_c64())
 
 
 def test_who(dash):
@@ -151,6 +161,22 @@ def test_button_group_sends_its_buttons(dash):
     find(dash.ask("BTTN", "GB2"), "BTTN", "GB2", "ON")
     pkg = "\t".join(find(dash.ask("BTGP", "BTGP"), "PKG"))
     assert "BTTN\\tGB1\\tOFF" in pkg and "BTTN\\tGB2\\tON" in pkg
+
+
+def test_layout_download_in_chunks(dash):
+    """DATA CFG GET: each chunk of the stored layout, with its hash; together, the layout."""
+    chunks = []
+    chunk_count = 1
+    while len(chunks) < chunk_count:
+        request = json.dumps({"chunkNum": len(chunks) + 1, "assetID": "1"})
+        reply = find(dash.ask("DATA", "CFG", "GET", request), "DATA", "CFG", "GET")
+        assert reply, f"no DATA CFG GET reply for chunk {len(chunks) + 1}"
+        info, chunk = json.loads(reply[5]), reply[6]
+        assert info["chunkNum"] == len(chunks) + 1
+        assert info["hash"] == fnv1a(chunk)
+        chunk_count = info["numChunks"]
+        chunks.append(chunk)
+    assert "".join(chunks) == layout_c64()
 
 
 def test_name_set_and_restored(dash):
@@ -458,13 +484,6 @@ def test_ins_new_dash_login_leaves_the_installation(dash, installations):
 
 
 # ---------------- Tasks (DATA TSK, dash_docs Tasks/DashIO_Tasks.md) ----------------
-
-def fnv1a(text: str) -> str:
-    h = 0xCBF29CE484222325
-    for b in text.encode():
-        h = ((h ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
-    return f"{h:016x}"
-
 
 def tsk_ask(dash, *fields, timeout=2.0):
     return ask_paced(dash, "DATA", "TSK", *fields, timeout=timeout)

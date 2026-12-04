@@ -108,6 +108,26 @@ static void flight_mode_changed(struct k_work *work)
 static K_WORK_DELAYABLE_DEFINE(flight_mode_work, flight_mode_changed);
 #define FLIGHT_MODE_REPLY_TIME K_SECONDS(1)
 
+/* Each setting as stored, under "dashio_cfg/prov/<name>"; text is a NUL-terminated string */
+static const struct {
+	const char *name;
+	bool enabled;
+	bool text;
+	void *value;
+	size_t size;
+} stored[] = {
+	{"bbe", IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON), false, &prov.ble_button,
+	 sizeof(prov.ble_button)},
+	{"plmn", IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE), true, prov.plmn, sizeof(prov.plmn)},
+	{"apn", IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE), true, prov.apn, sizeof(prov.apn)},
+	{"gnss_mode", IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS), false, &prov.gnss_mode,
+	 sizeof(prov.gnss_mode)},
+	{"gnss_interval", IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS), false, &prov.gnss_interval_s,
+	 sizeof(prov.gnss_interval_s)},
+	{"flmd", IS_ENABLED(CONFIG_DASHIO_APP_SET_FLIGHT_MODE), false, &prov.flight_mode,
+	 sizeof(prov.flight_mode)},
+};
+
 /* The stored settings, during dashio_init()'s settings_load(): one read of the store for all */
 static int prov_settings_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
@@ -115,28 +135,16 @@ static int prov_settings_set(const char *key, size_t len, settings_read_cb read_
 	int err = 0;
 
 	k_mutex_lock(&prov_lock, K_FOREVER);
-	if (IS_ENABLED(CONFIG_DASHIO_APP_SET_BLE_BUTTON) && settings_name_steq(key, "bbe", &next) &&
-	    next == NULL) {
-		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.ble_button,
-						 sizeof(prov.ble_button));
-	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE) && settings_name_steq(key, "plmn", &next) &&
-		   next == NULL) {
-		err = dashio_settings_read_string(len, read_cb, cb_arg, prov.plmn, sizeof(prov.plmn));
-	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_LTE) && settings_name_steq(key, "apn", &next) &&
-		   next == NULL) {
-		err = dashio_settings_read_string(len, read_cb, cb_arg, prov.apn, sizeof(prov.apn));
-	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS) &&
-		   settings_name_steq(key, "gnss_mode", &next) && next == NULL) {
-		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.gnss_mode,
-						 sizeof(prov.gnss_mode));
-	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_GNSS) &&
-		   settings_name_steq(key, "gnss_interval", &next) && next == NULL) {
-		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.gnss_interval_s,
-						 sizeof(prov.gnss_interval_s));
-	} else if (IS_ENABLED(CONFIG_DASHIO_APP_SET_FLIGHT_MODE) &&
-		   settings_name_steq(key, "flmd", &next) && next == NULL) {
-		err = dashio_settings_read_value(len, read_cb, cb_arg, &prov.flight_mode,
-						 sizeof(prov.flight_mode));
+	for (size_t i = 0; i < ARRAY_SIZE(stored); i++) {
+		if (!stored[i].enabled || !settings_name_steq(key, stored[i].name, &next) ||
+		    next != NULL) {
+			continue;
+		}
+		err = stored[i].text ? dashio_settings_read_string(len, read_cb, cb_arg,
+								   stored[i].value, stored[i].size)
+				     : dashio_settings_read_value(len, read_cb, cb_arg,
+								  stored[i].value, stored[i].size);
+		break;
 	}
 	k_mutex_unlock(&prov_lock);
 	return err;

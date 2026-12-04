@@ -1,6 +1,4 @@
 /*
- * dashio_crt_msg.c
- *
  * CRT messages (CONFIG_DASHIO_CERT), in the Data Updater layout:
  * \t<id>\tDATA\tCRT\t<type>\t<JSON>\t<certificate or request, base64 DER>\n
  * - With the app, over any connection: REQUEST (action INFO or CSR) and UPDATE, answered with
@@ -36,7 +34,7 @@ static const char *const state_names[] = {
 };
 
 static uint8_t csr_der[CSR_MAX_LEN];
-static char DASHIO_PSRAM_BSS message[CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH];
+static char csr_b64[DASHIO_BASE64_LEN(CSR_MAX_LEN) + 1];
 BUILD_ASSERT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH >= DASHIO_BASE64_LEN(CSR_MAX_LEN) + 160,
 	     "CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH: too short for a certificate request");
 
@@ -124,24 +122,11 @@ static int status_json(char *out, int size, bool with_action)
 	return len < size ? len : -ENOMEM;
 }
 
-/* "\t<id>\tDATA\tCRT\t<type>\t<payload 2>[\t<payload 3>]\n" in message */
-static int format(const char *type, const char *payload2, const char *payload3)
+/* \t<id>\tDATA\tCRT\t<type>\t<payload 2>[\t<payload 3>]\n */
+static int send_crt(const dashio_connection_t *to, const char *type, const char *payload2,
+		    const char *payload3)
 {
-	int len = snprintk(message, sizeof(message), "\t%s\tDATA\tCRT\t%s\t%s%s%s\n",
-			   dashio_device.device_id, type, payload2, payload3 ? "\t" : "",
-			   payload3 ? payload3 : "");
-
-	return len < (int)sizeof(message) ? len : -ENOMEM;
-}
-
-static void reply(const dashio_connection_t *to, const char *type, const char *payload2,
-		  const char *payload3)
-{
-	int len = format(type, payload2, payload3);
-
-	if (len > 0) {
-		(void)dashio_send_message(message, len, to);
-	}
+	return dashio_send_data_msg(to, "CRT", type, payload2, payload3);
 }
 
 static void reply_err(const dashio_connection_t *to, uint16_t code)
@@ -149,47 +134,42 @@ static void reply_err(const dashio_connection_t *to, uint16_t code)
 	char number[8];
 
 	snprintk(number, sizeof(number), "%u", code);
-	reply(to, "ERR", number, NULL);
+	(void)send_crt(to, "ERR", number, NULL);
 }
 
-/*
- * A message carrying the device's request (base64) after @json, in message. Returns its length,
- * or a negative CRT error.
- */
-static int format_request(const char *type, const char *json, bool new_key)
+/* The device's certificate request, made for a new key if asked, in csr_b64: 0 or a CRT error */
+static int make_request(bool new_key)
 {
-	static char b64[DASHIO_BASE64_LEN(CSR_MAX_LEN) + 1];
 	size_t b64_len;
 	int len = dashio_cert_make_request(new_key, csr_der, sizeof(csr_der));
 
 	if (len < 0) {
-		return len;
+		return -len;
 	}
-	if (base64_encode(b64, sizeof(b64), &b64_len, csr_der, len) != 0) {
-		return -DASHIO_CRT_CSR_ERR;
+	if (base64_encode(csr_b64, sizeof(csr_b64), &b64_len, csr_der, len) != 0) {
+		return DASHIO_CRT_CSR_ERR;
 	}
-	len = format(type, json, b64);
-	return len > 0 ? len : -DASHIO_CRT_CSR_ERR;
+	return 0;
 }
 
 /* REQUEST CSR from the app: reply with a request for the key, made first if need be */
 static void request_csr(const dashio_connection_t *from, const struct dashio_crt_msg *crt)
 {
-	int len;
+	int err;
 
 	if (crt->key_type[0] != '\0' && strcmp(crt->key_type, DASHIO_CERT_KEY_TYPE) != 0) {
 		LOG_WRN("Key type %s not supported", crt->key_type);
 		reply_err(from, DASHIO_CRT_NOT_SUPPORTED);
 		return;
 	}
-	len = format_request("REQUEST", "{\"action\":\"CSR\",\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\"}",
-			     crt->new_key);
-	if (len < 0) {
-		dashio_cert_set_last_error(-len);
-		reply_err(from, -len);
+	err = make_request(crt->new_key);
+	if (err != 0) {
+		dashio_cert_set_last_error(err);
+		reply_err(from, err);
 		return;
 	}
-	(void)dashio_send_message(message, len, from);
+	(void)send_crt(from, "REQUEST",
+		       "{\"action\":\"CSR\",\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\"}", csr_b64);
 }
 
 static void request_info(const dashio_connection_t *from)
@@ -197,7 +177,7 @@ static void request_info(const dashio_connection_t *from)
 	char json[192];
 
 	if (status_json(json, sizeof(json), true) > 0) {
-		reply(from, "REQUEST", json, NULL);
+		(void)send_crt(from, "REQUEST", json, NULL);
 	}
 }
 
@@ -226,7 +206,7 @@ static void install(const dashio_connection_t *from, const struct dashio_crt_msg
 		return;
 	}
 	if (!from_server) {
-		reply(from, "STATUS", "SUCCESS", NULL);
+		(void)send_crt(from, "STATUS", "SUCCESS", NULL);
 	}
 	dashio_cert_get_info(&info);
 	dashio_app_event(DASHIO_APP_EVT_CERT_INSTALLED, from, info.state);
@@ -278,23 +258,26 @@ int dashio_cert_send_server_request(bool renew, bool new_key)
 {
 	const char *json = renew ? "{\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\",\"renew\":true}"
 				 : "{\"keyType\":\"" DASHIO_CERT_KEY_TYPE "\",\"renew\":false}";
-	int len = format_request("SVR_CSR", json, new_key);
+	dashio_connection_t server;
+	int err = make_request(new_key);
 
-	if (len < 0) {
-		dashio_cert_set_last_error(-len);
+	if (err != 0) {
+		dashio_cert_set_last_error(err);
 		return -EIO;
 	}
 	LOG_INF("Asking the server for a certificate%s", renew ? " (renewal)" : "");
-	return dashio_send_announce(message);
+	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE); /* The announce topic */
+	return send_crt(&server, "SVR_CSR", json, csr_b64);
 }
 
 int dashio_cert_send_server_status(void)
 {
 	char json[192];
-	int len = status_json(json, sizeof(json), false);
+	dashio_connection_t server;
 
-	if (len < 0 || format("SVR_STATUS", json, NULL) < 0) {
+	if (status_json(json, sizeof(json), false) < 0) {
 		return -ENOMEM;
 	}
-	return dashio_send_announce(message);
+	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
+	return send_crt(&server, "SVR_STATUS", json, NULL);
 }

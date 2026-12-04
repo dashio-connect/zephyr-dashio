@@ -1,6 +1,4 @@
 /*
- * dashio_ins_msg.c
- *
  * INS messages (CONFIG_DASHIO_INSTALLATION), in the Data Updater layout:
  * \t<id>\tDATA\tINS\t<type>\t<JSON>\n
  * - With the app: REQUEST (action INFO), answered on any connection; UPDATE, only from the app
@@ -207,32 +205,22 @@ int dashio_ins_msg_decode(dashio_data_msg_t *data, char *json)
 	return 0;
 }
 
-static char DASHIO_PSRAM_BSS message[512];
-
-/* "\t<id>\tDATA\tINS\t<type>\t<payload 2>\n" in message */
-static int format(const char *type, const char *payload2)
+static int send_ins(const dashio_connection_t *to, const char *type, const char *payload2)
 {
-	int len = snprintk(message, sizeof(message), "\t%s\tDATA\tINS\t%s\t%s\n",
-			   dashio_device.device_id, type, payload2);
-
-	return len < (int)sizeof(message) ? len : -ENOMEM;
+	return dashio_send_data_msg(to, "INS", type, payload2, NULL);
 }
 
 static void reply(const dashio_connection_t *to, const char *type, const char *payload2)
 {
-	int len = format(type, payload2);
-
-	if (len > 0) {
-		(void)dashio_send_message(message, len, to);
-	}
+	(void)send_ins(to, type, payload2);
 }
 
-static void reply_err(const dashio_connection_t *to, uint16_t code)
+static int send_err(const dashio_connection_t *to, uint16_t code)
 {
 	char number[8];
 
 	snprintk(number, sizeof(number), "%u", code);
-	reply(to, "ERR", number);
+	return send_ins(to, "ERR", number);
 }
 
 static void request_info(const dashio_connection_t *from)
@@ -260,7 +248,7 @@ static void set_installation(const dashio_connection_t *from, const struct dashi
 		}
 	} else if (err != 0) {
 		LOG_WRN("Installation from the app not set: %d", -err);
-		reply_err(from, -err);
+		(void)send_err(from, -err);
 	} else {
 		reply(from, "STATUS", "SUCCESS");
 	}
@@ -314,22 +302,18 @@ void dashio_ins_message(dashio_rx_msg_t *msg)
 int dashio_ins_send_role(const char *role)
 {
 	char json[DASHIO_INS_ROLE_LEN + 16];
+	dashio_connection_t server;
 
 	snprintk(json, sizeof(json), "{\"role\":\"%s\"}", role);
-	if (format("SVR_ROLE", json) < 0) {
-		return -ENOMEM;
-	}
 	LOG_INF("Reporting role %s", role);
-	return dashio_send_announce(message);
+	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE); /* The announce topic */
+	return send_ins(&server, "SVR_ROLE", json);
 }
 
 int dashio_ins_send_move_failed(void)
 {
-	char number[8];
+	dashio_connection_t server;
 
-	snprintk(number, sizeof(number), "%u", DASHIO_INS_MOVE_FAILED);
-	if (format("ERR", number) < 0) {
-		return -ENOMEM;
-	}
-	return dashio_send_announce(message);
+	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
+	return send_err(&server, DASHIO_INS_MOVE_FAILED);
 }

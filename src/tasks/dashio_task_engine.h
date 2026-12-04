@@ -198,6 +198,9 @@ uint8_t dashio_task_trigger_type(uint8_t msg_type);
 const char *dashio_task_ctrl_name(uint8_t type);
 int dashio_task_ctrl_parse(const char *name);
 
+/* A value as a number: a number, or text that is one whole. False otherwise. */
+bool dashio_task_value_number(const struct dashio_task_value *v, float *f);
+
 /* The ops this engine has, for REQUEST INFO */
 const char *dashio_task_op_name(int index);
 

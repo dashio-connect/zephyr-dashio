@@ -25,7 +25,6 @@
 #include <dashio_internals.h>
 #include <dashio_led.h>
 #include <dashio_modem.h>
-#include <dashio_modem_common.h>
 #include <dashio_lte_conn.h>
 #include <dashio_rx_msg_parser.h>
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
@@ -269,7 +268,6 @@ static void lte_start(void)
 		return;
 	}
 	load_settings();
-	dashio_modem_set_csq(99); // Unknown until this session's AT+CSQ
 	int err = dashio_modem_start();
 
 	if (err) {
@@ -281,6 +279,14 @@ static void lte_start(void)
 	lte_running = true;
 	(void)dashio_work_reschedule(&registration_work, K_SECONDS(1));
 	apply_gnss();
+}
+
+/* Start the modem if it's wanted and isn't running. Call with lte_lock held. */
+static void start_if_wanted(void)
+{
+	if (lte_wanted && lte_initialized && !lte_running) {
+		lte_start();
+	}
 }
 
 /*
@@ -329,9 +335,9 @@ static void restart_after_powerdown(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	k_mutex_lock(&lte_lock, K_FOREVER);
-	if (lte_restart && lte_wanted && lte_initialized && !lte_running) {
+	if (lte_restart) {
 		lte_restart = false;
-		lte_start();
+		start_if_wanted();
 	}
 	k_mutex_unlock(&lte_lock);
 }
@@ -561,8 +567,8 @@ static void restart(void)
 	if (lte_running) {
 		lte_restart = true;
 		lte_stop();
-	} else if (lte_wanted && lte_initialized) {
-		lte_start();
+	} else {
+		start_if_wanted();
 	}
 	k_mutex_unlock(&lte_lock);
 }
@@ -680,9 +686,7 @@ bool lte_conn_init(const char *user, const char *pass)
 	}
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	lte_initialized = true;
-	if (lte_wanted) {
-		lte_start();
-	}
+	start_if_wanted();
 	k_mutex_unlock(&lte_lock);
 	return true;
 }
@@ -695,9 +699,9 @@ int dashio_lte_set_enabled(bool enable)
 	}
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	lte_wanted = enable;
-	if (lte_initialized && enable && !lte_running) {
-		lte_start();
-	} else if (lte_initialized && !enable) {
+	if (enable) {
+		start_if_wanted();
+	} else if (lte_initialized) {
 		lte_restart = false;
 		lte_stop();
 	}
@@ -709,9 +713,7 @@ int dashio_lte_retry(void)
 {
 	dashio_modem_retry_reject_now();
 	k_mutex_lock(&lte_lock, K_FOREVER);
-	if (lte_wanted && lte_initialized && !lte_running) {
-		lte_start();
-	}
+	start_if_wanted();
 	k_mutex_unlock(&lte_lock);
 	return 0;
 }

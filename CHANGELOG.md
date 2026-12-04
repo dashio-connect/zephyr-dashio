@@ -4,6 +4,30 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.29.0 (2026-12-04)
+
+A tidy of the whole library: shared helpers in place of copied code, unused code removed, internals made private. Message bytes, settings and stored data are unchanged.
+
+Fixed:
+
+- OTA from the Dash server (`SVR_UPD`): the device took the expected chunk number from each chunk before checking it, so it never checked that chunks arrived in order. A good chunk also didn't reset the retry count. A chunk without a hash crashed the device (NULL dereference); it now counts as a bad chunk.
+- Tables: `dashio_table_add_data_int()` and `_float()` accepted a row index one past the last, and `_int()` a column one past the table's, so they wrote past the table. `dashio_table_clear_row_data()` took any row index. `dashio_table_init()` now limits the data columns to `CONFIG_DASHIO_MAX_NUMBER_TABLE_ROW_ITEMS`; with more, each row's message read past the row.
+- A Button with an unknown icon was sent as `(null)`; the send now fails with `-EINVAL`, as with an unknown text.
+- A layout download (`DATA CFG GET`) whose reply failed to encode wasn't logged.
+- LTE: the GNSS fix's time was converted with `mktime()` (local time); it uses `timeutil_timegm()` (UTC).
+
+Changed:
+
+- Table setters return `-EINVAL` (the docs said -1) and refuse NULLs. `dashio_chart_clear_line_data()` returns `-EINVAL` for an unknown line, not a positive `ENODATA`. `dashio_table_clear_all_data()` empties every row's cells and keeps the rows, labels and units (as it always did; the docs said otherwise).
+- TCP sends each message whole, and carries on after a partial send; before, it was split into chunks for no reason.
+- RAM: about 1.5 KB less on the modbus gateway with WiFi + LTE (92.85% to 91.29% DRAM). The modem UART's unused line mode, the EG800G's 4 KB will buffer and the INS and CRT messages' own buffers are gone.
+
+**Breaking** (internal declarations that were in the public headers; no sample or known application used them):
+
+- Removed: `include/rtc_utils.h`, `include/ble_power.h` and `include/dashio_chart.h`; the OTA flash and MCUboot helpers (`ota_flash_*`, `ota_mcuboot_*`, `ota_check_and_confirm_boot()`; `dashio_ota_init()` confirms the boot); `dashio_conn_is_tcp/_mqtt/_serial/_all()`, the `dashio_conn_get_*()` getters, `dashio_conn_copy()` (assign the struct), `dashio_conn_type_to_str()` and the `DASHIO_OK`/`DASHIO_INVALID_*` macros; `dashio_save/load_username/password()`; `dashio_wifi_connect()` and `dashio_ethernet_init()`; `dsm_get_stats()`, `dsm_clear_flash()` and `dashio_gnss_to_json()`.
+- The `dashio_conn_*_init()` functions return void. The `dsm_*` calls no longer take the device ID. The storage manager's types are private to it.
+- The EG800G's built-in APN switch (always off) is gone: set the APN instead.
+
 ## 0.28.0 (2026-12-03)
 
 - A layout longer than the Dash server's connection takes (an LTE modem's publish limit: 1500 bytes on the EG800G) goes to the server in pieces it acknowledges (`DATA CFG SVR_UPD`, dash_docs StoreAndForward.md), instead of being refused (#35). Before, a store and forward device over an EG800G with a layout over about 1.4 KB never got it to the server, so phones couldn't load it while the device was offline. `DASHIO_APP_EVT_SAF_ENDED` now waits for that upload, so a device that disconnects on it doesn't cut the layout off. Shorter layouts, and every layout over WiFi, go whole as before.
@@ -70,7 +94,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 ## 0.23.0 (2026-11-25)
 
 - A control ID longer than 8 characters (`DASHIO_CONTROL_ID_LEN`) is refused with `-EINVAL` and an error naming it, and a layout with one fails the build (`dashio_layout_gen.py`), as python-dashio refuses it (#16). Before, the ID was cut to 8 characters, so the app never matched the messages to its control and the update was silently lost. Other fields were cut too and now go whole, or the send fails with `-ENOMEM`: the NAME reply cut the device name to 24 characters (WHO sends up to 47), time graph line IDs to 8 and line names to 48, and a CFG reply's app ID to 25.
-- Numbers go as python-dashio's `format_value()` sends them, to 5 significant digits (6 in tables): `7`, `42.5`, `0.75`, `123456` is `1.2346e+05` (#21). Before, they were padded and had two decimal places (` 7.00`, `42.50`), and anything below 1 was sent with an exponent (`7.50e-01`). **Behaviour change:** a value with more than 5 significant digits is rounded to 5 (12345.67 goes as `12346`). Values below 1e-11 go as `0` (it was 1e-10).
+- Numbers go as python-dashio's `format_value()` sends them, to 5 significant digits (6 in tables): `7`, `42.5`, `0.75`, `123456` is `1.2346e+05` (#21). Before, they were padded and had two decimal places (` 7.00`, `42.50`), and anything below 1 was sent with an exponent (`7.50e-01`). **Behavior change:** a value with more than 5 significant digits is rounded to 5 (12345.67 goes as `12346`). Values below 1e-11 go as `0` (it was 1e-10).
 - Formatters whose message didn't fit the buffer returned the length it would have had, not `-ENOMEM`, for dials, knobs, sliders, bars, selectors, time graph deletes and DATA messages. The fields' old limits kept these from overflowing; they all check now.
 - Removed unused internal formatters (LOG, MAP and TGRPH history headers and time graph request messages).
 
@@ -202,6 +226,7 @@ The first versioned release of the native Zephyr module. Since the old `v0.85` t
 **Features:** controls with layout-sized state slots, STATUS in PKG messages, Menus, ButtonGroups and the provisioning menu (generated from the layouts at build time), the storage manager (time graphs, event logs and map tracks kept in flash and uploaded to the Dash server), OTA through MCUboot, the clock (Dash server, app, RTC), GNSS, flight mode, the BLE button, events on zbus, the Dash app's debug log (`DASH_DBG`).
 
 Recent additions:
+
 - `dashio_device_name()`; a NAME of `?` restores the default name, whose `%s` becomes the device ID.
 - `dashio_send_debug_log()` (`CONFIG_DASHIO_DEBUG_LOG`).
 - `CONFIG_DASHIO_LAYOUT_DIR`: a layouts directory per build.
@@ -217,6 +242,7 @@ Recent additions:
 - LTE: when the Dash server can't be reached, the modem is reset at the 6th failed attempt, then retried every 1 to 5 min, with further resets 15 min to 3 h apart. A refused login backs off to an hour without resets. (The EG800G's radio cycle is gone.)
 
 Fixed recently:
+
 - WiFi: a retry after a failed connection (e.g. a wrong password) read the stored login on the system work queue, whose 1 KB stack the secure storage decryption overflowed into `main`'s: the device hung. Retries run on the library's own work queue now.
 - WiFi: a new login from the app waited out the old login's retry delay (up to 5 min) before its retries; it starts the backoff again.
 - EG800G: a dropped MQTT connection wasn't reported, so after the reconnect the device didn't send ONLINE, WHO, STE or CLK, and the storage manager didn't upload. The LTE connection also checks each second for a drop the driver didn't report.

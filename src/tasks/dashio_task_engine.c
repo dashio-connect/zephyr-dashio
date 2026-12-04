@@ -728,7 +728,7 @@ static struct dashio_task_value text(const char *s)
 	return (s == NULL) ? nothing : (struct dashio_task_value){.type = DASHIO_TASK_TEXT, .text = s};
 }
 
-static bool as_number(const struct dashio_task_value *v, float *f)
+bool dashio_task_value_number(const struct dashio_task_value *v, float *f)
 {
 	char *end;
 
@@ -1001,7 +1001,8 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 	/* The ops on numbers */
 	if ((node->op >= OP_SCALE && node->op <= OP_BTW) || node->op == OP_MEDIAN ||
 	    node->op == OP_GATE) {
-		if (!as_number(&in[0], &a) || (node->input_count > 1 && !as_number(&in[1], &b))) {
+		if (!dashio_task_value_number(&in[0], &a) ||
+		    (node->input_count > 1 && !dashio_task_value_number(&in[1], &b))) {
 			return nothing;
 		}
 	}
@@ -1144,7 +1145,7 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 		const char *line = text_at(set, node->str2);
 		const char *name = text_at(set, node->str3);
 
-		if (io->store != NULL && as_number(&in[1], &f)) {
+		if (io->store != NULL && dashio_task_value_number(&in[1], &f)) {
 			io->store(id, line, name != NULL ? name : line, node->extra, (char)node->kind,
 				  f);
 		}

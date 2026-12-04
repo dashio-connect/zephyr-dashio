@@ -4,164 +4,134 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef CHART_CONTROL_H
-#define CHART_CONTROL_H
+/*
+ * Chart controls (CONFIG_DASHIO_CHART): lines of values kept in the application's
+ * dashio_chart_control_t, and sent a line per message
+ * (\t<id>\tCHRT\t<chart>\t<line>\t<name>\t<type>\t<colour>\t<axis>\t<values>...).
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include <zephyr/logging/log.h>
 
 #include <dashio.h>
 #include <dashio_internals.h>
-#include <stdint.h>
-#include <stdbool.h>
 
-/* Implementation */
+LOG_MODULE_REGISTER(dashio_chart, CONFIG_DASHIO_LOG_LEVEL);
 
-#include <string.h>
-#include <stdio.h>
-#include <ctype.h>
-
-dashio_chart_registry_t dashio_charts = {0};
-
-extern dashio_device_t dashio_device;
-
-int dashio_register_chart(dashio_chart_control_t *chart)
-{
-	if (dashio_charts.count >= CONFIG_DASHIO_CHART_COUNT) {
-		return -ENOMEM;
-	}
-	dashio_charts.charts[dashio_charts.count++] = chart;
-	return 0;
-}
+/* Every chart, for STATUS replies (dashio_tx_msg_manager.c) */
+dashio_chart_registry_t dashio_charts;
 
 void dashio_chart_init(dashio_chart_control_t *chart, const char *control_id)
 {
 	chart->line_count = 0;
 	(void)dashio_control_id_valid(control_id); /* Logs one too long to send */
 	sanitize_string(chart->control_id, control_id, sizeof(chart->control_id));
-	dashio_register_chart(chart);
+
+	if (dashio_charts.count < CONFIG_DASHIO_CHART_COUNT) {
+		dashio_charts.charts[dashio_charts.count++] = chart;
+	} else {
+		LOG_ERR("No room for chart %s: CONFIG_DASHIO_CHART_COUNT", chart->control_id);
+	}
 }
 
 int dashio_chart_add_line(dashio_chart_control_t *chart, const char *line_id, const char *name,
 			  dashio_chart_line_type_t line_type, dashio_color_t color, char axis_side)
 {
-	if (chart == NULL) {
+	if (chart == NULL || (axis_side != 'L' && axis_side != 'R')) {
 		return -EINVAL;
 	}
 	if (chart->line_count >= CONFIG_DASHIO_MAX_NUMBER_CHART_LINES) {
 		return -ENOMEM;
 	}
-	if (axis_side != 'L' && axis_side != 'R') {
-		return -EINVAL;
-	}
-	uint8_t idx = chart->line_count;
 
-	sanitize_string(chart->lines[idx].line_id, line_id, sizeof(chart->lines[idx].line_id));
-	sanitize_string(chart->lines[idx].name, name, DASHIO_CHART_MAX_LINE_NAME_LEN);
+	dashio_chart_line_t *line = &chart->lines[chart->line_count++];
 
-	chart->lines[idx].line_type = line_type;
-	chart->lines[idx].color = color;
-	chart->lines[idx].axis_side = axis_side;
-	chart->lines[idx].data_count = 0;
-
-	chart->line_count++;
-
+	sanitize_string(line->line_id, line_id, sizeof(line->line_id));
+	sanitize_string(line->name, name, DASHIO_CHART_MAX_LINE_NAME_LEN);
+	line->line_type = line_type;
+	line->color = color;
+	line->axis_side = axis_side;
+	line->data_count = 0;
 	return 0;
 }
 
-static int find_line_index(dashio_chart_control_t *chart, const char *line_id)
+static dashio_chart_line_t *find_line(dashio_chart_control_t *chart, const char *line_id)
 {
+	if (chart == NULL || line_id == NULL) {
+		return NULL;
+	}
 	for (uint8_t i = 0; i < chart->line_count; i++) {
 		if (strcmp(chart->lines[i].line_id, line_id) == 0) {
-			return i;
+			return &chart->lines[i];
 		}
 	}
-	return -ENODATA;
+	return NULL;
 }
 
 int dashio_chart_add_data(dashio_chart_control_t *chart, const char *line_id, const float *data,
 			  uint16_t count)
 {
-	if (!chart || !line_id || !data || count == 0) {
+	dashio_chart_line_t *line = find_line(chart, line_id);
+
+	if (line == NULL || data == NULL || count == 0) {
 		return -EINVAL;
 	}
 
-	int idx = find_line_index(chart, line_id);
-	if (idx < 0) {
-		return -EINVAL;
+	uint16_t space = CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS - line->data_count;
+
+	if (space == 0) {
+		return -ENOMEM;
 	}
-
-	dashio_chart_line_t *line = &chart->lines[idx];
-	uint16_t space_available = CONFIG_DASHIO_MAX_NUMBER_CHART_DATA_POINTS - line->data_count;
-
-	if (space_available == 0) {
-		return -ENOMEM; // Buffer full, no points added
-	}
-
-	uint16_t points_to_add = (count < space_available) ? count : space_available;
-	memcpy(&line->data[line->data_count], data, points_to_add * sizeof(float));
-	line->data_count += points_to_add;
-
-	return points_to_add; // Positive: number of points added
+	count = MIN(count, space);
+	memcpy(&line->data[line->data_count], data, count * sizeof(float));
+	line->data_count += count;
+	return count;
 }
 
 int dashio_chart_clear_line_data(dashio_chart_control_t *chart, const char *line_id)
 {
-	int idx = find_line_index(chart, line_id);
-	if (idx < 0) {
-		return -idx;
-	}
+	dashio_chart_line_t *line = find_line(chart, line_id);
 
-	chart->lines[idx].data_count = 0;
+	if (line == NULL) {
+		return -EINVAL;
+	}
+	line->data_count = 0;
 	return 0;
 }
 
-const char *dashio_line_type_to_str(dashio_chart_line_type_t line_type)
+static const char *line_type_str(dashio_chart_line_type_t line_type)
 {
-	static const char *line_type_strings[] = {"DEL", "LINE", "BAR", "SEGBAR", "PEAKBAR"};
+	static const char *const names[] = {"DEL", "LINE", "BAR", "SEGBAR", "PEAKBAR"};
 
-	BUILD_ASSERT(ARRAY_SIZE(line_type_strings) == DASHIO_CHART_LINE_TYPE_PEAKBAR + 1);
+	BUILD_ASSERT(ARRAY_SIZE(names) == DASHIO_CHART_LINE_TYPE_PEAKBAR + 1);
 
 	/* Unsigned: the enum is unsigned with -fshort-enums (NCS), so ">= 0" warns */
-	if ((size_t)line_type < ARRAY_SIZE(line_type_strings)) {
-		return line_type_strings[line_type];
-	}
-	return "LINE"; // Default to LINE for invalid values
+	return ((size_t)line_type < ARRAY_SIZE(names)) ? names[line_type] : "LINE";
 }
 
 int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char *buffer,
 			     size_t buffer_size)
 {
-	if (chart == NULL || buffer == NULL || buffer_size == 0) {
+	if (chart == NULL || buffer == NULL || buffer_size == 0 || line_indx < 0 ||
+	    line_indx >= chart->line_count) {
 		return -EINVAL;
 	}
 
-	if (line_indx >= chart->line_count) {
-		return -EINVAL;
-	}
+	const dashio_chart_line_t *line = &chart->lines[line_indx];
 	int written = snprintf(buffer, buffer_size, "\t%s\tCHRT\t%s\t%s\t%s\t%s\t%s\t%c",
-			       dashio_device.device_id, chart->control_id,
-			       chart->lines[line_indx].line_id, chart->lines[line_indx].name,
-			       dashio_line_type_to_str(chart->lines[line_indx].line_type),
-			       dashio_color_to_str(chart->lines[line_indx].color),
-			       chart->lines[line_indx].axis_side);
+			       dashio_device.device_id, chart->control_id, line->line_id,
+			       line->name, line_type_str(line->line_type),
+			       dashio_color_to_str(line->color), line->axis_side);
 
-	if (written < 0 || written >= (int)buffer_size) {
-		return -ENOMEM; // Buffer too small or encoding error
+	for (uint16_t j = 0; j < line->data_count && written < (int)buffer_size; j++) {
+		char value[16];
+
+		format_float(value, sizeof(value), line->data[j]);
+		written += snprintf(buffer + written, buffer_size - written, "\t%s", value);
 	}
-	char float_str[16];
-	int n;
-	for (uint16_t j = 0; j < chart->lines[line_indx].data_count; j++) {
-		format_float(float_str, 16, chart->lines[line_indx].data[j]);
-		n = snprintf(buffer + written, buffer_size - written, "\t%s", float_str);
-		if (n < 0 || written + n >= (int)buffer_size) {
-			return -ENOMEM; // Buffer overflow
-		}
-		written += n;
+	if (written < (int)buffer_size) {
+		written += snprintf(buffer + written, buffer_size - written, "\n");
 	}
-	n = snprintf(buffer + written, buffer_size - written, "\n");
-	if (n < 0 || written + n >= (int)buffer_size) {
-		return -ENOMEM;
-	}
-	written += n;
-	return written;
+	return (written < (int)buffer_size) ? written : -ENOMEM;
 }
-
-#endif // CHART_CONTROL_H

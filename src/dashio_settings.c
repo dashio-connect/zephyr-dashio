@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/*
+ * The library's settings: the device's name and type, the layouts (kept so the Dash server can
+ * fetch them in chunks, DATA CFG GET), and the WiFi and Dash logins, which go in PSA protected
+ * storage rather than settings, as they hold passwords.
+ */
+
 #include <zephyr/logging/log.h>
 #include <dashio_internals.h>
 #include <zephyr/kernel.h>
@@ -17,89 +23,14 @@
 #endif
 #include <stdint.h>
 #include <string.h>
-#include <stdlib.h>
 #include <stdio.h>
 
 LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
-#define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH) // Adjust as needed
+#define MAX_CONFIG_SIZE (64 * CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)
 
-
-static config_info_t config_infos[3] = {0};
-
-// Settings keys for configs
-#define CONFIG1_HASH_KEY  "dashio_cfg/config1/hash"
-#define CONFIG1_SIZE_KEY  "dashio_cfg/config1/size"
-#define CONFIG1_CHUNK_KEY "dashio_cfg/config1/chunk"
-
-#define CONFIG2_HASH_KEY  "dashio_cfg/config2/hash"
-#define CONFIG2_SIZE_KEY  "dashio_cfg/config2/size"
-#define CONFIG2_CHUNK_KEY "dashio_cfg/config2/chunk"
-
-#define CONFIG3_HASH_KEY  "dashio_cfg/config3/hash"
-#define CONFIG3_SIZE_KEY  "dashio_cfg/config3/size"
-#define CONFIG3_CHUNK_KEY "dashio_cfg/config3/chunk"
-
-#define USERNAME_KEY    "dashio_cfg/dash_username"
-#define PASSWORD_KEY    "dashio_cfg/dash_password"
 #define DEVICE_NAME_KEY "dashio_cfg/device_name"
 #define DEVICE_TYPE_KEY "dashio_cfg/device_type"
-
-int dashio_save_username(const char *new_addr, const size_t new_addr_len)
-{
-	const char key[] = USERNAME_KEY;
-	int ret = settings_save_one(key, new_addr, new_addr_len);
-
-	if (ret != 0) {
-		LOG_ERR("Failed to store dash username %s, error: %d", new_addr, ret);
-	}
-
-	return ret;
-}
-
-ssize_t dashio_load_username(char *addr, size_t addr_len)
-{
-	const char key[] = USERNAME_KEY;
-	ssize_t len =
-		settings_load_one(key, addr, addr_len - 1); // Reserve space for null terminator
-
-	if (len < 0) {
-		LOG_ERR("Failed to load settings for key: %s", key);
-		return -ENOENT;
-	}
-
-	addr[len] = '\0';
-
-	return len;
-}
-
-int dashio_save_password(const char *new_addr, const size_t new_addr_len)
-{
-	const char key[] = PASSWORD_KEY;
-	int ret = settings_save_one(key, new_addr, new_addr_len);
-
-	if (ret != 0) {
-		LOG_ERR("Failed to store dash password %s, error: %d", new_addr, ret);
-	}
-
-	return ret;
-}
-
-ssize_t dashio_load_password(char *addr, size_t addr_len)
-{
-	const char key[] = PASSWORD_KEY;
-	ssize_t len =
-		settings_load_one(key, addr, addr_len - 1); // Reserve space for null terminator
-
-	if (len < 0) {
-		LOG_ERR("Failed to load settings for key: %s", key);
-		return -ENOENT;
-	}
-
-	addr[len] = '\0';
-
-	return len;
-}
 
 /*
  * The stored name and type, picked up by the handler during config_settings_init()'s
@@ -107,6 +38,9 @@ ssize_t dashio_load_password(char *addr, size_t addr_len)
  */
 static char stored_name[DASHIO_MAX_DEVICE_NAME_LEN];
 static char stored_type[DASHIO_MAX_DEVICE_TYPE_LEN];
+
+/* The layouts kept in settings, indexed by their number of columns less one */
+static config_info_t config_infos[3];
 
 /* Copy a cached string out, as settings_load_one() would have */
 static ssize_t copy_stored(const char *stored, const char *key, char *out, size_t out_len)
@@ -196,6 +130,29 @@ int dashio_settings_read_string(size_t len, settings_read_cb read_cb, void *cb_a
 	return (rc < 0) ? (int)rc : 0;
 }
 
+/* Layouts: dashio_cfg/config<N>/hash, .../size, and the text in .../chunk/<0, 1...> */
+
+/* A layout's cached info, or NULL for a number of columns there's no layout for */
+static config_info_t *config_info(uint32_t config_id)
+{
+	if (config_id < 1 || config_id > ARRAY_SIZE(config_infos)) {
+		LOG_ERR("Invalid config ID: %u", config_id);
+		return NULL;
+	}
+	return &config_infos[config_id - 1];
+}
+
+/* The key of a layout's setting: "dashio_cfg/config<N>/<leaf>" */
+static void config_key(char *key, size_t size, uint32_t config_id, const char *leaf)
+{
+	snprintk(key, size, "dashio_cfg/config%u/%s", config_id, leaf);
+}
+
+static void config_chunk_key(char *key, size_t size, uint32_t config_id, unsigned int chunk)
+{
+	snprintk(key, size, "dashio_cfg/config%u/chunk/%u", config_id, chunk);
+}
+
 /* Keys under dashio_cfg that are read at startup; the rest are read when they're needed */
 static int dashio_cfg_set(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
@@ -211,15 +168,15 @@ static int dashio_cfg_set(const char *key, size_t len, settings_read_cb read_cb,
 	}
 	/* config<N>/size and config<N>/hash */
 	for (size_t i = 0; i < ARRAY_SIZE(config_infos); i++) {
-		char name[16];
 		config_info_t *info = &config_infos[i];
+		char name[16];
 
-		snprintk(name, sizeof(name), "config%d/size", (int)i + 1);
+		snprintk(name, sizeof(name), "config%u/size", (unsigned int)i + 1);
 		if (settings_name_steq(key, name, &next) && next == NULL) {
 			return dashio_settings_read_value(len, read_cb, cb_arg, &info->stored_size,
 							  sizeof(info->stored_size));
 		}
-		snprintk(name, sizeof(name), "config%d/hash", (int)i + 1);
+		snprintk(name, sizeof(name), "config%u/hash", (unsigned int)i + 1);
 		if (settings_name_steq(key, name, &next) && next == NULL) {
 			return dashio_settings_read_value(len, read_cb, cb_arg, &info->stored_hash,
 							  sizeof(info->stored_hash));
@@ -230,150 +187,68 @@ static int dashio_cfg_set(const char *key, size_t len, settings_read_cb read_cb,
 
 SETTINGS_STATIC_HANDLER_DEFINE(dashio_cfg, "dashio_cfg", NULL, dashio_cfg_set, NULL, NULL);
 
-// Check if config needs to be updated
-static bool config_needs_update(uint32_t config_id, const char *data, size_t len)
+/* Whether a layout differs from the one stored */
+static bool config_needs_update(const config_info_t *info, const char *data, size_t len)
 {
-	if (config_id < 1 || config_id > 3) {
-		return false;
-	}
-
-	config_info_t *info = &config_infos[config_id - 1];
-
-	if (!info->has_stored_data) {
-		LOG_DBG("No stored config%d found, update needed", config_id);
-		return true;
-	}
-
-	// Check if size changed
-	if (info->stored_size != len) {
-		LOG_DBG("Config%d size changed: %d -> %d", config_id, info->stored_size, len);
-		return true;
-	}
-
-	// Calculate hash of new data
-	uint64_t new_hash = fnv1a_hash(data, len);
-
-	// Compare with stored hash
-	if (info->stored_hash != new_hash) {
-		LOG_DBG("Config%d hash changed: 0x%016llx -> 0x%016llx", config_id,
-			info->stored_hash, new_hash);
-		return true;
-	}
-
-	LOG_DBG("Config%d unchanged, no update needed", config_id);
-	return false;
+	return !info->has_stored_data || info->stored_size != len ||
+	       info->stored_hash != fnv1a_hash(data, len);
 }
 
-// Save config to settings in chunks
+/* Save a layout to settings: its hash and size, then its text in chunks */
 static int save_config_to_settings(uint32_t config_id, const char *data, size_t len)
 {
-	if (config_id < 1 || config_id > 3) {
-		LOG_ERR("Invalid config ID: %d", config_id);
-		return -EINVAL;
-	}
+	config_info_t *info = config_info(config_id);
+	uint64_t hash = fnv1a_hash(data, len);
+	char key[48];
+	unsigned int chunk = 0;
+	int rc;
 
 	if (len > MAX_CONFIG_SIZE) {
-		LOG_ERR("Config %d too large: %d bytes (max %d)", config_id, len, MAX_CONFIG_SIZE);
+		LOG_ERR("Config %u too large: %zu bytes (max %d)", config_id, len, MAX_CONFIG_SIZE);
 		return -EINVAL;
 	}
-
-	// Calculate hash
-	uint64_t hash = fnv1a_hash(data, len);
-
-	// Determine key prefixes based on config ID
-	const char *hash_key, *size_key, *chunk_key;
-	switch (config_id) {
-	case 1:
-		hash_key = CONFIG1_HASH_KEY;
-		size_key = CONFIG1_SIZE_KEY;
-		chunk_key = CONFIG1_CHUNK_KEY;
-		break;
-	case 2:
-		hash_key = CONFIG2_HASH_KEY;
-		size_key = CONFIG2_SIZE_KEY;
-		chunk_key = CONFIG2_CHUNK_KEY;
-		break;
-	case 3:
-		hash_key = CONFIG3_HASH_KEY;
-		size_key = CONFIG3_SIZE_KEY;
-		chunk_key = CONFIG3_CHUNK_KEY;
-		break;
-	default:
-		return -EINVAL;
+	config_key(key, sizeof(key), config_id, "hash");
+	rc = settings_save_one(key, &hash, sizeof(hash));
+	if (rc == 0) {
+		config_key(key, sizeof(key), config_id, "size");
+		rc = settings_save_one(key, &len, sizeof(len));
 	}
-
-	// Save hash
-	int rc = settings_save_one(hash_key, &hash, sizeof(hash));
-	if (rc) {
-		LOG_ERR("Failed to save config%d hash: %d", config_id, rc);
+	for (size_t offset = 0; rc == 0 && offset < len; offset += CONFIG_DASHIO_TX_CHUNK_SIZE) {
+		config_chunk_key(key, sizeof(key), config_id, chunk++);
+		rc = settings_save_one(key, data + offset,
+				       MIN(len - offset, CONFIG_DASHIO_TX_CHUNK_SIZE));
+	}
+	if (rc != 0) {
+		LOG_ERR("Failed to save %s: %d", key, rc);
 		return rc;
 	}
-
-	// Save size
-	rc = settings_save_one(size_key, &len, sizeof(len));
-	if (rc) {
-		LOG_ERR("Failed to save config%d size: %d", config_id, rc);
-		return rc;
-	}
-
-	// Save data in chunks
-	size_t remaining = len;
-	const char *src = data;
-	int chunk_num = 0;
-	char chunk_key_buf[64];
-
-	while (remaining > 0) {
-		size_t chunk_size = MIN(remaining, CONFIG_DASHIO_TX_CHUNK_SIZE);
-
-		// Create chunk key: "mylib/config1/chunk/0", "mylib/config1/chunk/1", etc.
-		snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
-
-		LOG_DBG("Saving chunk %d: key=%s, size=%d", chunk_num, chunk_key_buf, chunk_size);
-
-		rc = settings_save_one(chunk_key_buf, src, chunk_size);
-		if (rc) {
-			LOG_ERR("Failed to save config%d chunk %d: %d", config_id, chunk_num, rc);
-			return rc;
-		}
-
-		src += chunk_size;
-		remaining -= chunk_size;
-		chunk_num++;
-	}
-
-	// Update our cached info
-	config_info_t *info = &config_infos[config_id - 1];
 	info->stored_hash = hash;
 	info->stored_size = len;
 	info->has_stored_data = true;
-
-	LOG_INF("Config%d saved to settings: %d bytes in %d chunks", config_id, len, chunk_num);
+	LOG_INF("Config%u saved to settings: %zu bytes in %u chunks", config_id, len, chunk);
 	return 0;
 }
 
-int cleanup_corrupted_nvs(void)
+/* Start the library's settings again, after a write failed */
+static int cleanup_corrupted_nvs(void)
 {
 	LOG_WRN("Cleaning up potentially corrupted NVS...");
 
-	// Delete all config settings to start fresh
 	int rc = settings_delete("dashio_cfg");
+
 	if (rc && rc != -ENOENT) {
 		LOG_ERR("Failed to delete dashio_cfg settings: %d", rc);
 		return rc;
 	}
-
-	// Commit the changes
 	rc = settings_commit();
 	if (rc) {
 		LOG_ERR("Failed to commit settings cleanup: %d", rc);
 		return rc;
 	}
-
 	LOG_INF("NVS cleanup completed");
 	return 0;
 }
 
-// manually populate config_infos
 int config_settings_init(void)
 {
 	LOG_INF("Initializing config system...");
@@ -383,8 +258,8 @@ int config_settings_init(void)
 	stored_name[0] = '\0';
 	stored_type[0] = '\0';
 
-	// Initialize settings subsystem
 	int rc = settings_subsys_init();
+
 	if (rc) {
 		LOG_ERR("Settings subsystem init failed: %d", rc);
 		return rc;
@@ -403,220 +278,114 @@ int config_settings_init(void)
 		/* Both size and hash stored. A layout is never empty, nor its hash 0. */
 		info->has_stored_data = info->stored_size > 0 && info->stored_hash != 0;
 		if (info->has_stored_data) {
-			LOG_INF("Config%d loaded: size=%d, hash=0x%016llx", (int)i + 1,
+			LOG_INF("Config%d loaded: size=%zu, hash=0x%016llx", (int)i + 1,
 				info->stored_size, info->stored_hash);
 		} else {
 			info->stored_size = 0;
 			info->stored_hash = 0;
 		}
 	}
-
-	LOG_INF("Config system initialized successfully");
 	return 0;
 }
 
 int save_config_if_changed(uint32_t config_id, const char *data, size_t len)
 {
-	if (!data || len == 0) {
-		LOG_WRN("Invalid config data for ID %d", config_id);
+	const config_info_t *info = config_info(config_id);
+
+	if (info == NULL || data == NULL || len == 0) {
+		LOG_WRN("Invalid config data for ID %u", config_id);
 		return -EINVAL;
 	}
-
-	// Avoid logging large data that could cause stack overflow
-	LOG_INF("Checking config%d for updates (%d bytes)...", config_id, len);
-
-	// Check if update is needed (don't log the data contents)
-	if (!config_needs_update(config_id, data, len)) {
-		LOG_DBG("Config%d is up to date", config_id);
+	if (!config_needs_update(info, data, len)) {
+		LOG_DBG("Config%u is up to date", config_id);
 		return 0;
 	}
+	LOG_INF("Updating config%u in settings (%zu bytes)", config_id, len);
 
-	LOG_INF("Updating config%d in settings", config_id);
-
-	// Save to settings
 	int rc = save_config_to_settings(config_id, data, len);
-	if (rc < 0) {
-		LOG_ERR("Failed to save config%d: error %d", config_id, rc);
 
-		// If save fails, try cleanup and retry once
-		if (rc == -EINTR || rc == -EIO) {
-			LOG_WRN("Attempting NVS cleanup and retry...");
-			cleanup_corrupted_nvs();
-
-			// Retry the save
-			rc = save_config_to_settings(config_id, data, len);
-			if (rc < 0) {
-				LOG_ERR("Config%d save failed after cleanup: %d", config_id, rc);
-				return rc;
-			}
-		} else {
-			return rc;
-		}
+	/* A write that failed this way may be a corrupted store: start again, once */
+	if (rc == -EINTR || rc == -EIO) {
+		(void)cleanup_corrupted_nvs();
+		rc = save_config_to_settings(config_id, data, len);
 	}
-
-	LOG_INF("Config%d successfully saved", config_id);
-	return 1;
-}
-
-// Convenience functions for your three configs
-int save_config1_if_changed(const char *config1_data)
-{
-	return save_config_if_changed(1, config1_data, strlen(config1_data));
-}
-
-int save_config2_if_changed(const char *config2_data)
-{
-	return save_config_if_changed(2, config2_data, strlen(config2_data));
-}
-
-int save_config3_if_changed(const char *config3_data)
-{
-	return save_config_if_changed(3, config3_data, strlen(config3_data));
-}
-
-// Function to load config from settings
-int load_config_from_settings(uint32_t config_id, char *buffer, size_t buffer_size)
-{
-	if (config_id < 1 || config_id > 3) {
-		return -EINVAL;
-	}
-
-	config_info_t *info = &config_infos[config_id - 1];
-	if (!info->has_stored_data) {
-		return -ENOENT;
-	}
-
-	if (info->stored_size > buffer_size) {
-		return -ENOMEM;
-	}
-
-	// Determine chunk key prefix
-	const char *chunk_key;
-	switch (config_id) {
-	case 1:
-		chunk_key = CONFIG1_CHUNK_KEY;
-		break;
-	case 2:
-		chunk_key = CONFIG2_CHUNK_KEY;
-		break;
-	case 3:
-		chunk_key = CONFIG3_CHUNK_KEY;
-		break;
-	default:
-		return -EINVAL;
-	}
-
-	// Load chunks
-	size_t loaded = 0;
-	int chunk_num = 0;
-	char chunk_key_buf[64];
-
-	while (loaded < info->stored_size) {
-		size_t chunk_size =
-			MIN(info->stored_size - loaded, CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH);
-
-		snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
-
-		int rc = settings_load_one(chunk_key_buf, buffer + loaded, chunk_size);
-		if (rc <= 0) {
-			LOG_ERR("Failed to load config%d chunk %d", config_id, chunk_num);
-			return -EIO;
-		}
-
-		loaded += rc;
-		chunk_num++;
-	}
-
-	return loaded;
+	return (rc < 0) ? rc : 1;
 }
 
 int get_config_info_from_settings(uint8_t config_id, config_info_t *info)
 {
-	if (config_id < 1 || config_id > 3) {
-		LOG_ERR("Invalid config ID: %d", config_id);
+	const config_info_t *stored = config_info(config_id);
+
+	if (stored == NULL) {
 		return -EINVAL;
 	}
-	*info = config_infos[config_id - 1];
+	*info = *stored;
 	return 0;
 }
 
 int get_config_from_settings(uint32_t config_id, uint16_t chunk_num, char *buffer)
 {
-	if (config_id < 1 || config_id > 3) {
-		LOG_ERR("Invalid config ID: %d", config_id);
+	const config_info_t *info = config_info(config_id);
+	char key[48];
+
+	if (info == NULL) {
 		return -EINVAL;
 	}
-	config_info_t *info = &config_infos[config_id - 1];
 	if (!info->has_stored_data) {
-		LOG_ERR("Config%d has no stored data", config_id);
+		LOG_ERR("Config%u has no stored data", config_id);
 		return -ENOENT;
 	}
-	LOG_INF("Getting config%d from settings: %d bytes", config_id, info->stored_size);
 
-	// Determine chunk key prefix
-	const char *chunk_key;
-	switch (config_id) {
-	case 1:
-		chunk_key = CONFIG1_CHUNK_KEY;
-		break;
-	case 2:
-		chunk_key = CONFIG2_CHUNK_KEY;
-		break;
-	case 3:
-		chunk_key = CONFIG3_CHUNK_KEY;
-		break;
-	default:
-		return -EINVAL;
-	}
-	char chunk_key_buf[64];
 	/* Chunks are numbered from 0, and only the last one can be short */
-	size_t remaining = info->stored_size % CONFIG_DASHIO_TX_CHUNK_SIZE;
-	uint16_t last_chunk = info->stored_size / CONFIG_DASHIO_TX_CHUNK_SIZE;
-	if (remaining == 0 && last_chunk > 0) {
-		last_chunk--;
-	}
-	LOG_INF("Remaining: %d, last_chunk: %d, chunk_number: %d", remaining, last_chunk, chunk_num);
+	size_t offset = (size_t)chunk_num * CONFIG_DASHIO_TX_CHUNK_SIZE;
+	size_t chunk_size = (offset < info->stored_size)
+				    ? MIN(info->stored_size - offset, CONFIG_DASHIO_TX_CHUNK_SIZE)
+				    : CONFIG_DASHIO_TX_CHUNK_SIZE;
 
-	size_t chunk_size = CONFIG_DASHIO_TX_CHUNK_SIZE;
-	if (chunk_num == last_chunk && remaining != 0) {
-		chunk_size = remaining;
-	}
+	config_chunk_key(key, sizeof(key), config_id, chunk_num);
 
-	snprintf(chunk_key_buf, sizeof(chunk_key_buf), "%s/%d", chunk_key, chunk_num);
+	int rc = settings_load_one(key, buffer, chunk_size);
 
-	LOG_INF("Loading chunk %d: key='%s', expected_size=%d", chunk_num, chunk_key_buf,
-			chunk_size);
-
-	// Load chunk data
-	int rc = settings_load_one(chunk_key_buf, buffer, chunk_size);
 	if (rc <= 0) {
-		LOG_ERR("Failed to load config%d chunk %d from key '%s': rc=%d", config_id,
-			chunk_num, chunk_key_buf, rc);
+		LOG_ERR("Failed to load %s: %d", key, rc);
 		return -EIO;
 	}
-	// Append null terminator
-    buffer[rc] = '\0';
-	// Verify we got the expected amount
+	buffer[rc] = '\0';
 	if (rc != (int)chunk_size) {
-		LOG_WRN("Config%d chunk %d: expected %d bytes, got %d bytes", config_id,
-			chunk_num, chunk_size, rc);
+		LOG_WRN("%s: expected %zu bytes, got %d", key, chunk_size, rc);
 	}
 	return rc;
 }
 
-#if defined(CONFIG_DASHIO_APP_SET_WIFI)
-// WiFi credential functions
-int dashio_store_wifi_credentials(const char *ssid, const char *password)
-{
-	psa_status_t status;
+/* The logins, in PSA protected storage */
 
-	status = psa_ps_set(WIFI_SSID_UID, strlen(ssid), ssid, PSA_STORAGE_FLAG_NONE);
-	if (status != PSA_SUCCESS) {
+#if defined(CONFIG_DASHIO_APP_SET_WIFI) || defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
+/* Store a pair of strings (a login): 0, or -1 if either couldn't be stored */
+static int ps_set_pair(psa_storage_uid_t uid1, const char *value1, psa_storage_uid_t uid2,
+		       const char *value2)
+{
+	if (psa_ps_set(uid1, strlen(value1), value1, PSA_STORAGE_FLAG_NONE) != PSA_SUCCESS ||
+	    psa_ps_set(uid2, strlen(value2), value2, PSA_STORAGE_FLAG_NONE) != PSA_SUCCESS) {
 		return -1;
 	}
+	return 0;
+}
 
-	status = psa_ps_set(WIFI_PASSWORD_UID, strlen(password), password, PSA_STORAGE_FLAG_NONE);
-	return (status == PSA_SUCCESS) ? 0 : -1;
+/* Read a stored string into buf, NUL-terminated, cut to size - 1 bytes */
+static psa_status_t ps_get_string(psa_storage_uid_t uid, char *buf, size_t size)
+{
+	size_t len = 0;
+	psa_status_t status = psa_ps_get(uid, 0, size - 1, buf, &len);
+
+	buf[(status == PSA_SUCCESS) ? len : 0] = '\0';
+	return status;
+}
+#endif
+
+#if defined(CONFIG_DASHIO_APP_SET_WIFI)
+int dashio_store_wifi_credentials(const char *ssid, const char *password)
+{
+	return ps_set_pair(WIFI_SSID_UID, ssid, WIFI_PASSWORD_UID, password);
 }
 
 bool dashio_wifi_credentials_stored(void)
@@ -629,60 +398,29 @@ bool dashio_wifi_credentials_stored(void)
 
 int dashio_load_wifi_credentials(char *ssid_buf, size_t ssid_size, char *pwd_buf, size_t pwd_size)
 {
-	psa_status_t status;
-	size_t actual_len;
-
-	status = psa_ps_get(WIFI_SSID_UID, 0, ssid_size - 1, ssid_buf, &actual_len);
-	if (status != PSA_SUCCESS) {
+	if (ps_get_string(WIFI_SSID_UID, ssid_buf, ssid_size) != PSA_SUCCESS ||
+	    ps_get_string(WIFI_PASSWORD_UID, pwd_buf, pwd_size) != PSA_SUCCESS) {
 		return -1;
 	}
-	ssid_buf[actual_len] = '\0';
-
-	status = psa_ps_get(WIFI_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
-	if (status != PSA_SUCCESS) {
-		return -1;
-	}
-	pwd_buf[actual_len] = '\0';
-
 	return 0;
 }
 #endif
 
 #if defined(CONFIG_DASHIO_APP_SET_DASH_LOGIN)
-// Dash credential functions
 int dashio_store_dash_credentials(const char *username, const char *password)
 {
-	psa_status_t status;
-
-	status = psa_ps_set(DASH_USERNAME_UID, strlen(username), username, PSA_STORAGE_FLAG_NONE);
-	if (status != PSA_SUCCESS) {
-		return -1;
-	}
-
-	status = psa_ps_set(DASH_PASSWORD_UID, strlen(password), password, PSA_STORAGE_FLAG_NONE);
-	return (status == PSA_SUCCESS) ? 0 : -1;
+	return ps_set_pair(DASH_USERNAME_UID, username, DASH_PASSWORD_UID, password);
 }
 
 int dashio_load_dash_credentials(char *user_buf, size_t user_size, char *pwd_buf, size_t pwd_size)
 {
-	psa_status_t status;
-	size_t actual_len;
-
-	status = psa_ps_get(DASH_USERNAME_UID, 0, user_size - 1, user_buf, &actual_len);
-	if (status != PSA_SUCCESS) {
+	if (ps_get_string(DASH_USERNAME_UID, user_buf, user_size) != PSA_SUCCESS) {
 		return -1;
 	}
-	user_buf[actual_len] = '\0';
-
 	/* None once a certificate login has worked (CONFIG_DASHIO_CERT) */
-	status = psa_ps_get(DASH_PASSWORD_UID, 0, pwd_size - 1, pwd_buf, &actual_len);
-	if (status == PSA_ERROR_DOES_NOT_EXIST) {
-		actual_len = 0;
-	} else if (status != PSA_SUCCESS) {
-		return -1;
-	}
-	pwd_buf[actual_len] = '\0';
-	return 0;
+	psa_status_t status = ps_get_string(DASH_PASSWORD_UID, pwd_buf, pwd_size);
+
+	return (status == PSA_SUCCESS || status == PSA_ERROR_DOES_NOT_EXIST) ? 0 : -1;
 }
 
 int dashio_erase_dash_password(void)
@@ -695,13 +433,6 @@ int dashio_erase_dash_password(void)
 /* The Dash username the app set, without its password */
 int dashio_load_dash_username(char *user_buf, size_t user_size)
 {
-	size_t actual_len;
-	psa_status_t status = psa_ps_get(DASH_USERNAME_UID, 0, user_size - 1, user_buf, &actual_len);
-
-	if (status != PSA_SUCCESS) {
-		return -ENOENT;
-	}
-	user_buf[actual_len] = '\0';
-	return 0;
+	return (ps_get_string(DASH_USERNAME_UID, user_buf, user_size) == PSA_SUCCESS) ? 0 : -ENOENT;
 }
 #endif

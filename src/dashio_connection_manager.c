@@ -165,8 +165,8 @@ static void bt_ready(int err)
 		LOG_ERR("Bluetooth settings failed (err %d)", ret);
 	}
 
-	uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
-	ble_set_peripheral_power(ble_power, ble_power);
+	/* +3 dBm, the nRF5340's most (-40, -20, -16, -12, -8, -4, 0, +3; default 0) */
+	ble_set_peripheral_power(3, 3);
 
 	ble_client_begin(dashio_device.device_type);
 
@@ -197,20 +197,20 @@ int dashio_layout_id(char *buffer, size_t buffer_size)
 		int layouts = 0;
 
 		for (uint8_t column = 1; column <= 3; column++) {
-			if (dashio_layout_c64(column) != NULL) {
-				c64 = dashio_layout_c64(column);
+			const char *layout = dashio_layout_c64(column);
+
+			if (layout != NULL) {
+				c64 = layout;
 				layouts++;
 			}
 		}
 		if (layouts == 1) {
-			uint64_t hash = fnv1a_hash(c64, strlen(c64));
-			int len = snprintk(buffer, buffer_size, "#%08x%08x", (uint32_t)(hash >> 32),
-					   (uint32_t)hash);
+			int len = snprintk(buffer, buffer_size, "#%016llx",
+					   (unsigned long long)fnv1a_hash(c64, strlen(c64)));
 
 			return (len > 0 && (size_t)len < buffer_size) ? len : -1;
 		}
 	}
-
 
 	/* Each layout's cfgRev, from the config_N.c64 files (dashio_layout.h); -1 for no layout */
 	static const int revisions[] = {
@@ -286,7 +286,6 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	dashio_ota_init();
-	ota_check_and_confirm_boot();
 #endif
 	config_settings_init();
 	err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);
@@ -345,7 +344,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
-	if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)) {
+	if (!ble_client_init()) {
 		LOG_ERR("BLE not started");
 		ok = false;
 	} else {
