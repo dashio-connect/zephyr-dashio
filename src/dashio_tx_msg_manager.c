@@ -101,13 +101,10 @@ static const bool layout_enabled[LAYOUT_COLUMNS] = {
 };
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
-extern dashio_table_registry_t dashio_tables;
-void dashio_send_table_status(const dashio_connection_t *dashio_to_connection);
+static void dashio_send_table_status(const dashio_connection_t *dashio_to_connection);
 #endif
-
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
-extern dashio_chart_registry_t dashio_charts;
-void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection);
+static void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection);
 #endif
 
 extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
@@ -1673,7 +1670,7 @@ int dashio_send_table(dashio_table_control_t *table)
 	return send_table_to(table, NULL);
 }
 
-void dashio_send_table_status(const dashio_connection_t *dashio_to_connection)
+static void dashio_send_table_status(const dashio_connection_t *dashio_to_connection)
 {
 	for (uint8_t i = 0; i < dashio_tables.count; i++) {
 		if (dashio_tables.tables[i]->row_count) {
@@ -1709,7 +1706,7 @@ int dashio_send_chart(dashio_chart_control_t *chart)
 	return send_chart_to(chart, NULL);
 }
 
-void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
+static void dashio_send_chart_status(const dashio_connection_t *dashio_to_connection)
 {
 	for (uint8_t i = 0; i < dashio_charts.count; i++) {
 		if (dashio_charts.charts[i]->line_count) {

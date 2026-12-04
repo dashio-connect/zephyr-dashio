@@ -480,10 +480,12 @@ int make_ota_request_msg(const char *json, char *result_msg, ssize_t result_msg_
 int make_ota_update_msg(const char *json, char *result_msg, ssize_t result_msg_len);
 
 #if IS_ENABLED(CONFIG_DASHIO_TABLE)
+extern dashio_table_registry_t dashio_tables; /* Every table, by dashio_table_init() */
 int make_table_send_row_msg(dashio_table_control_t *table, uint8_t row_indx, char *buffer,
 			    size_t buffer_size);
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_CHART)
+extern dashio_chart_registry_t dashio_charts; /* Every chart, by dashio_chart_init() */
 int make_chart_send_line_msg(dashio_chart_control_t *chart, int line_indx, char *buffer,
 			     size_t buffer_size);
 #endif
