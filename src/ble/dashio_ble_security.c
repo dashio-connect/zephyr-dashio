@@ -313,10 +313,12 @@ static bool tag_matches(const struct dash_sec_session *s,
 	psa_key_id_t key_id = PSA_KEY_ID_NULL;
 	bool ok = false;
 
+	/* Both public keys, then both nonces, initiator's first */
 	memcpy(transcript, s->initiator_pub, DASH_SEC_PUB_KEY_LEN);
-	memcpy(transcript + 32, s->responder_pub, DASH_SEC_PUB_KEY_LEN);
-	memcpy(transcript + 64, s->initiator_nonce, DASH_SEC_NONCE_LEN);
-	memcpy(transcript + 80, s->responder_nonce, DASH_SEC_NONCE_LEN);
+	memcpy(transcript + DASH_SEC_PUB_KEY_LEN, s->responder_pub, DASH_SEC_PUB_KEY_LEN);
+	memcpy(transcript + 2 * DASH_SEC_PUB_KEY_LEN, s->initiator_nonce, DASH_SEC_NONCE_LEN);
+	memcpy(transcript + 2 * DASH_SEC_PUB_KEY_LEN + DASH_SEC_NONCE_LEN, s->responder_nonce,
+	       DASH_SEC_NONCE_LEN);
 
 	if (import_key(PSA_KEY_TYPE_HMAC, alg, PSA_KEY_USAGE_VERIFY_MESSAGE, confirm_key,
 		       &key_id) == 0) {

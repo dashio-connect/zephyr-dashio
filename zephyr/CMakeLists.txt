@@ -184,7 +184,6 @@ if(CONFIG_DASHIO)
     if(CONFIG_DASHIO_BLE)
         zephyr_library_sources(
             ../src/ble/dashio_ble_peripheral.c
-            ../src/ble/ble_power.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_SECURITY
             ../src/ble/dashio_ble_security.c

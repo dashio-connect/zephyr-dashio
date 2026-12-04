@@ -165,8 +165,8 @@ static void bt_ready(int err)
 		LOG_ERR("Bluetooth settings failed (err %d)", ret);
 	}
 
-	uint8_t ble_power = 3; // nRF5430 power -40, -20, -16, -12, -8, -4, 0, +3 dBm (default is 0)
-	ble_set_peripheral_power(ble_power, ble_power);
+	/* +3 dBm, the nRF5340's most (-40, -20, -16, -12, -8, -4, 0, +3; default 0) */
+	ble_set_peripheral_power(3, 3);
 
 	ble_client_begin(dashio_device.device_type);
 
@@ -345,7 +345,7 @@ bool dashio_init(const char *device_type, const char *device_name)
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_BLE)
-	if (!ble_client_init(CONFIG_DASHIO_BLE_MAX_CLIENTS)) {
+	if (!ble_client_init()) {
 		LOG_ERR("BLE not started");
 		ok = false;
 	} else {

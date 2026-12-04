@@ -10,7 +10,6 @@
 #pragma once
 
 #include <dashio_ble_defines.h>
-#include <ble_power.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,10 +17,14 @@ extern "C" {
 
 #define BLE_MANAGER_PRIORITY 5
 
-bool ble_client_init(uint8_t max_num_clients);
+/* Set up the client slots and start the BLE thread */
+bool ble_client_init(void);
 
-void ble_set_peripheral_power(uint8_t _adv_power, uint8_t _conn_power);
+/* TX power in dBm for advertising and connections (a vendor command; not every controller has
+ * it) */
+void ble_set_peripheral_power(int8_t adv_dbm, int8_t conn_dbm);
 
+/* Start advertising as DEVICE_NAME_PREFIX and id */
 void ble_client_begin(const char *id);
 
 /* Turn BLE on or off: off stops advertising and disconnects every phone */
@@ -30,12 +33,6 @@ bool ble_is_enabled(void);
 
 /* The number of phones connected */
 uint8_t get_num_connections(void);
-
-int ble_update_adv_data(const char *id);
-
-void set_ble_connection_inactive(struct bt_conn *conn);
-
-bool has_connection(void);
 
 #ifdef __cplusplus
 }
