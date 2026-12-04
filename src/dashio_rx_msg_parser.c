@@ -10,7 +10,6 @@
 #include <dashio_controls.h>
 #include <dashio_internals.h>
 #include <dashio_rx_msg_parser.h>
-#include <rtc_utils.h>
 #if defined(CONFIG_DASHIO_CERT)
 #include <dashio_cert.h>
 #endif
