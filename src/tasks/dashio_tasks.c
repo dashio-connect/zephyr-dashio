@@ -819,7 +819,7 @@ static void handle_request(const dashio_rx_msg_t *msg)
 	xfer.expected = 1;
 	xfer.total = (uint8_t)req.numChunks;
 	xfer.retries = 0;
-	dashio_conn_copy(from, &xfer.from);
+	xfer.from = *from;
 	dashio_work_reschedule(&xfer_timer, CHUNK_TIMEOUT);
 	snprintk(reply, sizeof(reply), "{\"action\":\"UPD\",\"chunkSize\":%d}",
 		 CONFIG_DASHIO_TASK_JSON_SIZE);

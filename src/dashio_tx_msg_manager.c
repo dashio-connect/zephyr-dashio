@@ -380,7 +380,7 @@ static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *d
 		meta->target_mask = dashio_conn_is_dash_server(dashio_to_connection)
 					    ? DASHIO_DASH_SERVER_BITS
 					    : BIT(dashio_to_connection->connection);
-		dashio_conn_copy(dashio_to_connection, &meta->to);
+		meta->to = *dashio_to_connection;
 	}
 }
 

@@ -40,18 +40,6 @@
 extern "C" {
 #endif
 
-/* Error codes */
-#define DASHIO_OK                0
-#define DASHIO_INVALID_PARAM     -EINVAL
-#define DASHIO_INVALID_CONN_TYPE -ENOTSUP
-
-/* Invalid connection identifiers */
-#define DASHIO_INVALID_SOCKET_FD   -1
-#define DASHIO_INVALID_BLE_HANDLE  0
-#define DASHIO_INVALID_CLIENT_ID   0
-#define DASHIO_INVALID_SERIAL_PORT 0xFF
-#define DASHIO_INVALID_GENERIC_ID  0
-
 /* Connection type bitmasks for targeting */
 #define DASHIO_TCP_CONN_BIT       (1 << DASHIO_TCP_CONN)
 #define DASHIO_BLE_PERIPHERAL_BIT (1 << DASHIO_BLE_PERIPHERAL_CONN)
@@ -678,169 +666,28 @@ void dashio_state_set_by_app(dashio_controls_t control_type, uint64_t control_id
 void dashio_send_container_states(const dashio_connection_t *dashio_to_connection,
 				  dashio_controls_t container_type, uint64_t container_id_hash);
 
-/* Helper function prototypes */
-/**
- * @brief Copy dashio_connection
- * @param from_conn Pointer to connection structure to copy from
- * @param to_conn Pointer to connection structure to copy to
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_copy(const dashio_connection_t *from_conn, dashio_connection_t *to_conn);
+/* Address a connection (dashio_connection.c) */
+void dashio_conn_tcp_init(dashio_connection_t *conn, int socket_fd);
+void dashio_conn_ble_peripheral_init(dashio_connection_t *conn, uint16_t handle);
+void dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
+void dashio_conn_lte_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
+void dashio_conn_serial_init(dashio_connection_t *conn, uint8_t port);
+void dashio_conn_all_init(dashio_connection_t *conn);
 
-/**
- * @brief Initialize a TCP connection structure
- * @param conn Pointer to connection structure to initialize
- * @param socket_fd TCP socket file descriptor
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_tcp_init(dashio_connection_t *conn, int socket_fd);
-
-/**
- * @brief Initialize a BLE peripheral connection structure
- * @param conn Pointer to connection structure to initialize
- * @param handle BLE connection handle
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_ble_peripheral_init(dashio_connection_t *conn, uint16_t handle);
-
-/**
- * @brief Initialize an MQTT connection structure
- * @param conn Pointer to connection structure to initialize
- * @param dash_msg_type Type of mqtt msg
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
-
-/**
- * @brief Initialize an LTE connection structure
- * @param conn Pointer to connection structure to initialize
- * @param dash_msg_type Type of mqtt msg
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_lte_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
-
-/**
- * @brief Initialize a connection structure for the Dash server, over whichever transport is enabled
- * @param conn Pointer to connection structure to initialize
- * @param dash_msg_type Type of mqtt msg
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_dash_server_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
+/* The Dash server, over whichever of WiFi MQTT and LTE is enabled */
+void dashio_conn_dash_server_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
 
 /* The Dash server transport that's enabled, DASHIO_MQTT_CONN or DASHIO_LTE_CONN */
 dashio_connection_type dashio_server_transport(void);
 
-/**
- * @brief Initialize a serial connection structure
- * @param conn Pointer to connection structure to initialize
- * @param port Serial port number
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_serial_init(dashio_connection_t *conn, uint8_t port);
-
-/**
- * @brief Initialize an "all connections" structure
- * @param conn Pointer to connection structure to initialize
- * @return DASHIO_OK on success, DASHIO_INVALID_PARAM if conn is NULL
- */
-int dashio_conn_all_init(dashio_connection_t *conn);
-
-/* Connection type checker functions */
-
-/**
- * @brief Check if connection is TCP type
- * @param conn Pointer to connection structure
- * @return true if TCP connection, false otherwise
- */
-bool dashio_conn_is_tcp(const dashio_connection_t *conn);
-
-/**
- * @brief Check if connection is BLE type
- * @param conn Pointer to connection structure
- * @return true if BLE connection, false otherwise
- */
 bool dashio_conn_is_ble(const dashio_connection_t *conn);
 
-/**
- * @brief Check if connection is MQTT type
- * @param conn Pointer to connection structure
- * @return true if MQTT connection, false otherwise
- */
-bool dashio_conn_is_mqtt(const dashio_connection_t *conn);
-
-/**
- * @brief Check if connection is the Dash server, over WiFi MQTT or LTE
- * @param conn Pointer to connection structure
- * @return true if a Dash server connection, false otherwise
- */
+/* The Dash server, over WiFi MQTT or LTE */
 bool dashio_conn_is_dash_server(const dashio_connection_t *conn);
 
 /* The longest message the connection takes in one go (an LTE modem's publish limit), or 0 for
  * no limit below the library's own */
 size_t dashio_conn_max_message_len(const dashio_connection_t *conn);
-
-/**
- * @brief Check if connection is serial type
- * @param conn Pointer to connection structure
- * @return true if serial connection, false otherwise
- */
-bool dashio_conn_is_serial(const dashio_connection_t *conn);
-
-/**
- * @brief Check if connection is "all connections" type
- * @param conn Pointer to connection structure
- * @return true if all connection, false otherwise
- */
-bool dashio_conn_is_all(const dashio_connection_t *conn);
-
-/* Connection ID getter functions with error handling */
-
-/**
- * @brief Get TCP socket file descriptor
- * @param conn Pointer to connection structure
- * @param socket_fd Pointer to store the socket FD
- * @return DASHIO_OK on success, negative error code on failure
- */
-int dashio_conn_get_tcp_fd(const dashio_connection_t *conn, int *socket_fd);
-
-/**
- * @brief Get BLE connection handle
- * @param conn Pointer to connection structure
- * @param handle Pointer to store the BLE handle
- * @return DASHIO_OK on success, negative error code on failure
- */
-int dashio_conn_get_ble_handle(const dashio_connection_t *conn, uint16_t *handle);
-
-/**
- * @brief Get MQTT client ID
- * @param conn Pointer to connection structure
- * @param client_id Pointer to store the client ID
- * @return DASHIO_OK on success, negative error code on failure
- */
-int dashio_conn_get_mqtt_id(const dashio_connection_t *conn, uint32_t *client_id);
-
-/**
- * @brief Get serial port number
- * @param conn Pointer to connection structure
- * @param port Pointer to store the port number
- * @return DASHIO_OK on success, negative error code on failure
- */
-int dashio_conn_get_serial_port(const dashio_connection_t *conn, uint8_t *port);
-
-/**
- * @brief Get generic connection ID
- * @param conn Pointer to connection structure
- * @param generic_id Pointer to store the generic ID
- * @return DASHIO_OK on success, negative error code on failure
- */
-int dashio_conn_get_generic_id(const dashio_connection_t *conn, uint32_t *generic_id);
-
-/**
- * @brief Get connection type as string (for logging/debugging)
- * @param conn_type Connection type enum value
- * @return String representation of connection type
- */
-const char *dashio_conn_type_to_str(dashio_connection_type conn_type);
 
 int dashio_message_system_init(void);
 
