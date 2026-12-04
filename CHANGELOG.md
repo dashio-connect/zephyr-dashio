@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- TCP: the socket service thread, which sends the mDNS responder's replies, overflowed its stack on the ESP32-S3 (1904 bytes used of Zephyr's 1536) and wrote over the stack below it. The device locked up some time later, in a context switch or with the kernel's data overwritten: on the modbus gateway, within a minute or two of TCP traffic. With `CONFIG_DASHIO_TCP` the library now defaults `CONFIG_NET_SOCKETS_SERVICE_STACK_SIZE` to 2560 (+1 KB RAM).
+
 ## 0.29.0 (2026-12-04)
 
 A tidy of the whole library: shared helpers in place of copied code, unused code removed, internals made private. Message bytes, settings and stored data are unchanged.
