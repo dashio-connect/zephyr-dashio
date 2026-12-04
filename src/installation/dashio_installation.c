@@ -1,6 +1,4 @@
 /*
- * dashio_installation.c
- *
  * The device's installation (CONFIG_DASHIO_INSTALLATION): its prefix, role, coordinates and
  * metadata, kept in settings, and what happens around the Dash server connection:
  * - A certificate session's topics go under the installation's prefix (the connection asks
@@ -77,6 +75,29 @@ static const char *const status_names[] = {
 	[DASHIO_INS_STATUS_MOVE_FAILED] = "MOVE_FAILED",
 };
 
+/* An empty store, as on a device that has never been in an installation */
+static void store_init(void)
+{
+	memset(&store, 0, sizeof(store));
+	store.version = STORE_VERSION;
+}
+
+/* How a prefix is logged: "" is the owner's account */
+static const char *prefix_name(const char *prefix)
+{
+	return (prefix[0] != '\0') ? prefix : "the owner's account";
+}
+
+static bool is_moving(void)
+{
+	bool moving;
+
+	k_mutex_lock(&ins_lock, K_FOREVER);
+	moving = store.moving;
+	k_mutex_unlock(&ins_lock);
+	return moving;
+}
+
 void dashio_installation_init(void)
 {
 	struct ins_store loaded;
@@ -92,8 +113,7 @@ void dashio_installation_init(void)
 		}
 		store = loaded;
 	} else {
-		memset(&store, 0, sizeof(store));
-		store.version = STORE_VERSION;
+		store_init();
 	}
 	if (store.cur.prefix[0] != '\0') {
 		LOG_INF("Installation %s, role %s%s", store.cur.prefix, store.cur.role,
@@ -200,15 +220,13 @@ static void reconnect(void)
 #endif
 }
 
-static void set_event(enum dashio_ins_change change, const dashio_connection_t *from)
+/* An event for the application, from the Dash server connection */
+static void server_event(enum dashio_app_event event, int value)
 {
 	dashio_connection_t conn;
 
-	if (from == NULL) {
-		dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_NONE);
-		from = &conn;
-	}
-	dashio_app_event(DASHIO_APP_EVT_INSTALLATION_SET, from, change);
+	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_NONE);
+	dashio_app_event(event, &conn, value);
 }
 
 static void send_role(struct k_work *work);
@@ -350,9 +368,8 @@ static void go_back(struct k_work *work)
 	ARG_UNUSED(work);
 	k_mutex_lock(&ins_lock, K_FOREVER);
 	if (store.moving) {
-		LOG_WRN("%s doesn't work: back to %s",
-			store.cur.prefix[0] != '\0' ? store.cur.prefix : "The owner's account",
-			store.prev.prefix[0] != '\0' ? store.prev.prefix : "the owner's account");
+		LOG_WRN("%s doesn't work: back to %s", prefix_name(store.cur.prefix),
+			prefix_name(store.prev.prefix));
 		store.cur = store.prev;
 		memset(&store.prev, 0, sizeof(store.prev));
 		store.moving = false;
@@ -366,7 +383,7 @@ static void go_back(struct k_work *work)
 		went_back = true;
 	} else {
 		LOG_ERR("The broker refused %s's control topic, with no move to go back from",
-			store.cur.prefix[0] != '\0' ? store.cur.prefix : "the owner's account");
+			prefix_name(store.cur.prefix));
 		if (store.status != DASHIO_INS_STATUS_MOVE_FAILED) {
 			store.status = DASHIO_INS_STATUS_MOVE_FAILED;
 			(void)save_state();
@@ -374,7 +391,7 @@ static void go_back(struct k_work *work)
 	}
 	k_mutex_unlock(&ins_lock);
 	if (went_back) {
-		set_event(DASHIO_INS_SET_BACK, NULL);
+		server_event(DASHIO_APP_EVT_INSTALLATION_SET, DASHIO_INS_SET_BACK);
 		reconnect();
 	}
 }
@@ -382,11 +399,8 @@ static K_WORK_DEFINE(go_back_work, go_back);
 
 bool dashio_installation_topic_refused(void)
 {
-	bool moving;
+	bool moving = is_moving(); /* Before go_back() ends the move */
 
-	k_mutex_lock(&ins_lock, K_FOREVER);
-	moving = store.moving;
-	k_mutex_unlock(&ins_lock);
 	(void)dashio_work_submit(&go_back_work);
 	return moving;
 }
@@ -438,10 +452,7 @@ void dashio_ins_role_answer(const struct dashio_ins_msg *ins)
 	if (status != DASHIO_INS_STATUS_ASSIGNED) {
 		LOG_WRN("Unassigned: an administrator settles it on the server, or on site");
 	}
-	dashio_connection_t conn;
-
-	dashio_conn_dash_server_init(&conn, DASHIO_MQTT_MSG_NONE);
-	dashio_app_event(DASHIO_APP_EVT_INSTALLATION_STATUS, &conn, status);
+	server_event(DASHIO_APP_EVT_INSTALLATION_STATUS, status);
 }
 
 int dashio_ins_info_json(char *out, size_t size)
@@ -479,8 +490,7 @@ int dashio_ins_info_json(char *out, size_t size)
 /* Nothing stored, as on a device that has never been in an installation. Under ins_lock. */
 static void reset_store(void)
 {
-	memset(&store, 0, sizeof(store));
-	store.version = STORE_VERSION;
+	store_init();
 	(void)settings_delete(STATE_KEY);
 	(void)settings_delete(META_KEY);
 	(void)settings_delete(PREV_META_KEY);
@@ -499,7 +509,7 @@ static bool leave(void)
 	k_mutex_unlock(&ins_lock);
 	if (had) {
 		(void)k_work_cancel_delayable(&role_work);
-		set_event(DASHIO_INS_SET_CLEARED, NULL);
+		server_event(DASHIO_APP_EVT_INSTALLATION_SET, DASHIO_INS_SET_CLEARED);
 	}
 	return had;
 }
@@ -526,13 +536,8 @@ static K_WORK_DELAYABLE_DEFINE(silence_work, move_silent);
 /* Connected during a move, and nothing from the server since: the broker refused the topic */
 static void move_silent(struct k_work *work)
 {
-	bool moving;
-
 	ARG_UNUSED(work);
-	k_mutex_lock(&ins_lock, K_FOREVER);
-	moving = store.moving;
-	k_mutex_unlock(&ins_lock);
-	if (moving && installation_session()) {
+	if (is_moving() && installation_session()) {
 		LOG_WRN("Nothing from the server for %d s under the new prefix: taken as refused",
 			DASHIO_INS_MOVE_SILENCE_S);
 		go_back(NULL);
