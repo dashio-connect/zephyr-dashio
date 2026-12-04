@@ -677,6 +677,13 @@ if DASHIO
 		config ZVFS_POLL_MAX
 			default 8
 
+		# The socket service thread sends the mDNS responder's replies, down through the
+		# network driver on its own stack: 1904 bytes through the ESP32-S3's WiFi driver,
+		# against Zephyr's 1536 with mDNS. The overflow went unnoticed into the stack below
+		# and locked the device up some time later in a context switch.
+		config NET_SOCKETS_SERVICE_STACK_SIZE
+			default 2560
+
 		config DASHIO_TCP_LOG_LEVEL
 			int "DashIO TCP log level"
 			default 0
