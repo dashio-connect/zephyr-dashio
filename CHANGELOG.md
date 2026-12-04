@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.29.0 (2026-12-04)
+
 A tidy of the whole library: shared helpers in place of copied code, unused code removed, internals made private. Message bytes, settings and stored data are unchanged.
 
 Fixed:
