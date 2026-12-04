@@ -139,24 +139,6 @@ typedef enum {
 	DASHIO_NVS_COMMIT_ERROR = 302
 } dashio_data_error_code_t;
 
-/* ================================== DATA Control Transfer Process Structs ==================================== */
-
-typedef enum {
-	DASHIO_DATA_TRANSFER_IDLE,
-	DASHIO_DATA_TRANSFER_RECEIVING,
-	DASHIO_DATA_TRANSFER_SENDING,
-	DASHIO_DATA_TRANSFER_ERROR
-} dashio_data_transfer_state_t;
-
-typedef struct dashio_data_process_state {
-	uint16_t current_chunk_num;
-	uint8_t chunk_retry_counter;
-	uint16_t total_number_chunks;
-	uint32_t fw_bytes_to_download;
-	uint32_t fw_bytes_received;
-	dashio_data_transfer_state_t transfer_state;
-} dashio_data_process_state_t;
-
 
 /* A layout kept in settings (dashio_settings.c) */
 typedef struct {
@@ -902,7 +884,7 @@ static inline void dashio_button_init(void)
  * Note sscanf free version as sscanf crashes the nrf5340
  */
 time_t parse_iso8601_utc(const char *iso_str);
-void safe_reset();
+void safe_reset(void);
 
 /**
  * @brief Get the string representation of a color enum value

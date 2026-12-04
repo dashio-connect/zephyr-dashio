@@ -286,7 +286,6 @@ bool dashio_init(const char *device_type, const char *device_name)
 
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	dashio_ota_init();
-	ota_check_and_confirm_boot();
 #endif
 	config_settings_init();
 	err = get_hardware_device_id(dashio_device.device_id, DASHIO_MAX_DEVICE_ID_LEN);

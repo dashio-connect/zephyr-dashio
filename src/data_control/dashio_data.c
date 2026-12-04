@@ -35,8 +35,6 @@ LOG_MODULE_REGISTER(dashio_data, CONFIG_DASHIO_DATA_LOG_LEVEL);
 char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
 char json_encoded[DASHIO_MAX_JSON_ENCODED_LEN];
 
-dashio_data_process_state_t data_control_process_state;
-
 /* A chunk of a layout being downloaded, and its NUL */
 static char data_control_tx_buffer[CONFIG_DASHIO_TX_CHUNK_SIZE + 1];
 
@@ -164,16 +162,6 @@ int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64)
 	return 0; // Nothing takes it
 }
 #endif
-
-extern dashio_device_t dashio_device; // Declaration from dashio_connection_manager
-
-void dashio_init_data_control_process_state(dashio_data_transfer_state_t state)
-{
-	data_control_process_state = (dashio_data_process_state_t){
-		.current_chunk_num = 1,
-		.transfer_state = state,
-	};
-}
 
 /*
  * DATA CFG GET: a chunk of a layout, for an app downloading it. The request names the chunk

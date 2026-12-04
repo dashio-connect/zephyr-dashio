@@ -34,7 +34,8 @@ parts = [
     + "} dashio_rx_message_t;",
 ]
 parts += [func(utils, h) for h in (
-    "uint64_t fnv1a_hash(", "time_t parse_iso8601_utc(", "int safe_parse_int(",
+    "uint64_t fnv1a_hash(", "time_t parse_iso8601_utc(", "static int parse_integer(",
+    "int safe_parse_int(",
     "int safe_parse_float(", "int safe_parse_uint8(", "int safe_parse_time(",
     "void dashio_rx_msg_init(")]
 parts.append(parser[parser.index("/*\n * The fewest tokens a control's message has"):])
