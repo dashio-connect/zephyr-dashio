@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.32.0 (2026-12-07)
+
 Fixed:
 
 - Storage uploads over LTE could mark data as uploaded that the server never got (dash#187). On a slow link the 10 s ACK timer ran out while the UPDATE was still in the modem's queue, so it was sent twice, and the server's ACK for the second copy was taken as the next UPDATE's. The ACK timer now starts when the modem reports the UPDATE published (the broker's PUBACK), an ACK or NACK before then is ignored, and an UPDATE not published within 90 s ends the upload, with the data kept for the next one.
