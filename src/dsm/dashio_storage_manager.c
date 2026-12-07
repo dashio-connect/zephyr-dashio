@@ -21,6 +21,7 @@
  */
 
 #include <stdarg.h>
+#include <stdlib.h>
 #include <time.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/clock.h>
@@ -47,6 +48,8 @@ LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_LOG_LEVEL);
  */
 #define SDU_TRAILER_LEN (10 + 2 + 1 + 16 + 1)
 #define SDU_ACK_TIMEOUT K_SECONDS(10)
+/* Over LTE, from sending an UPDATE to the modem publishing it: a slow publish takes 20 s a try */
+#define SDU_PUBLISH_TIMEOUT K_SECONDS(90)
 
 /* The ring: NVS ID 0 is the metadata, the entries follow */
 #define NVS_ID_METADATA   0
@@ -147,6 +150,7 @@ static struct {
 	uint64_t tx_hash;            /* The UPDATE's hash and length, for a resend */
 	uint16_t tx_len;
 	int64_t packet_end_ts; /* The newest entry in the UPDATE */
+	bool awaiting_publish; /* Sent, and the transport hasn't said it's published yet */
 } sdu_session;
 
 static struct {
@@ -181,6 +185,16 @@ static K_SEM_DEFINE(dsm_sdu_sem_request, 0, 1);
 static K_SEM_DEFINE(dsm_sdu_sem_ack, 0, 1);
 static K_SEM_DEFINE(dsm_sdu_sem_nack, 0, 1);
 static K_SEM_DEFINE(dsm_sdu_sem_timeout, 0, 1);
+static K_SEM_DEFINE(dsm_sdu_sem_published, 0, 1);
+
+/* The hash an ACK or NACK carried (dash#191), set before its semaphore is given */
+struct sdu_reply {
+	bool has_hash;
+	uint64_t hash;
+};
+static struct sdu_reply sdu_ack_reply;
+static struct sdu_reply sdu_nack_reply;
+static atomic_t sdu_published_err;
 
 /* The REQUEST's JSON and connection: written while sdu_request_pending is clear, then the thread's
  * until it clears it
@@ -679,27 +693,42 @@ dashio_ddm_error_code_t ddm_data_sdu_request_handler(const char *json_str,
 	return DASHIO_DATA_CONTINUE;
 }
 
-/* Signal the thread, unless it hasn't taken the last one yet */
-static dashio_ddm_error_code_t signal_thread(struct k_sem *sem, const char *what)
+/* Signal the thread with the reply's hash, unless it hasn't taken the last one yet */
+static dashio_ddm_error_code_t signal_thread(struct k_sem *sem, struct sdu_reply *reply,
+					     const char *hash, const char *what)
 {
 	if (k_sem_count_get(sem) > 0) {
 		LOG_ERR("SDU %s already in progress — dropping request", what);
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
+	char *end = NULL;
+
+	/* The 16 hex digits the UPDATE ended with; anything else counts as no hash */
+	reply->has_hash = (hash != NULL) && (strlen(hash) == 16);
+	reply->hash = reply->has_hash ? strtoull(hash, &end, 16) : 0;
+	reply->has_hash = reply->has_hash && (end != NULL) && (*end == '\0');
 	k_sem_give(sem);
 	return DASHIO_DATA_CONTINUE;
 }
 
-dashio_ddm_error_code_t ddm_data_sdu_ack_handler(dashio_connection_t *dash_connection)
+dashio_ddm_error_code_t ddm_data_sdu_ack_handler(dashio_connection_t *dash_connection,
+						 const char *hash)
 {
 	ARG_UNUSED(dash_connection);
-	return signal_thread(&dsm_sdu_sem_ack, "ack");
+	return signal_thread(&dsm_sdu_sem_ack, &sdu_ack_reply, hash, "ack");
 }
 
-dashio_ddm_error_code_t ddm_data_sdu_nack_handler(dashio_connection_t *dash_connection)
+dashio_ddm_error_code_t ddm_data_sdu_nack_handler(dashio_connection_t *dash_connection,
+						  const char *hash)
 {
 	ARG_UNUSED(dash_connection);
-	return signal_thread(&dsm_sdu_sem_nack, "nack");
+	return signal_thread(&dsm_sdu_sem_nack, &sdu_nack_reply, hash, "nack");
+}
+
+void dsm_sdu_published(int err)
+{
+	atomic_set(&sdu_published_err, err);
+	k_sem_give(&dsm_sdu_sem_published);
 }
 
 /* ─── The ring in flash ────────────────────────────────────────── */
@@ -1201,10 +1230,18 @@ static void sdu_ack_timer_stop(void)
 	k_sem_reset(&dsm_sdu_sem_timeout);
 }
 
+/*
+ * Send the UPDATE. Over LTE it can wait in the modem's queue behind a slow publish: the ACK timer
+ * then starts once the modem says it's published (dsm_sdu_published()), so a slow link doesn't
+ * resend it while the first copy is still queued (dash#187).
+ */
 static void sdu_transmit(void)
 {
-	dash_dsm_send_cb(tx_buf, &sdu_session.connection);
-	k_timer_start(&sdu_ack_timer, SDU_ACK_TIMEOUT, K_NO_WAIT);
+	k_sem_reset(&dsm_sdu_sem_published); /* A report of an earlier publish isn't this one's */
+	sdu_session.awaiting_publish = dash_dsm_send_cb(tx_buf, &sdu_session.connection);
+	k_timer_start(&sdu_ack_timer,
+		      sdu_session.awaiting_publish ? SDU_PUBLISH_TIMEOUT : SDU_ACK_TIMEOUT,
+		      K_NO_WAIT);
 }
 
 /* Read the entry at a ring index into sdu_read_buf; NULL if it can't be read */
@@ -1519,8 +1556,46 @@ static void sdu_session_start(const dashio_connection_t *connection)
 	sdu_session.packet_end_ts = 0;
 	sdu_session.tx_hash = 0;
 	sdu_session.tx_len = 0;
+	sdu_session.awaiting_publish = false;
 	sdu_session.state = SDU_SESSION_WAITING_ACK;
 	sdu_send_next_packet();
+}
+
+/*
+ * Whether an ACK or NACK is for the UPDATE being sent. One before it's published is an earlier
+ * copy's: the broker's PUBACK comes before the server's reply. One whose hash isn't the UPDATE's
+ * is for another copy (a resend, a QoS 1 redelivery); a server that sends no hash is believed.
+ */
+static bool sdu_reply_is_current(const struct sdu_reply *reply, const char *what)
+{
+	if (sdu_session.awaiting_publish) {
+		LOG_WRN("SDU %s before the UPDATE was published: an earlier copy's, ignored", what);
+		return false;
+	}
+	if (reply->has_hash && (reply->hash != sdu_session.tx_hash)) {
+		LOG_WRN("SDU %s for %016llx, not %016llx: ignored", what,
+			(unsigned long long)reply->hash, (unsigned long long)sdu_session.tx_hash);
+		return false;
+	}
+	return true;
+}
+
+/* The transport published the UPDATE: the server has SDU_ACK_TIMEOUT to answer */
+static void sdu_session_published(void)
+{
+	int err = (int)atomic_get(&sdu_published_err);
+
+	if ((sdu_session.state == SDU_SESSION_IDLE) || !sdu_session.awaiting_publish) {
+		return;
+	}
+	if (err != 0) {
+		LOG_ERR("SDU UPDATE not published (%d): abandoning session", err);
+		sdu_ack_timer_stop();
+		sdu_session_end(-EIO);
+		return;
+	}
+	sdu_session.awaiting_publish = false;
+	k_timer_start(&sdu_ack_timer, SDU_ACK_TIMEOUT, K_NO_WAIT);
 }
 
 static void sdu_session_ack(void)
@@ -1529,6 +1604,9 @@ static void sdu_session_ack(void)
 
 	if (sdu_session.state == SDU_SESSION_IDLE) {
 		LOG_WRN("ACK received but no session in progress");
+		return;
+	}
+	if (!sdu_reply_is_current(&sdu_ack_reply, "ACK")) {
 		return;
 	}
 	sdu_ack_timer_stop();
@@ -1565,6 +1643,9 @@ static void sdu_session_nack(void)
 		sdu_session_end(-EPROTO);
 		return;
 	}
+	if (!sdu_reply_is_current(&sdu_nack_reply, "NACK")) {
+		return;
+	}
 	sdu_ack_timer_stop();
 	if (sdu_session.state == SDU_SESSION_WAITING_ACK_RETRY) {
 		LOG_ERR("SDU NACK after retry — abandoning session");
@@ -1579,6 +1660,12 @@ static void sdu_session_nack(void)
 /* No ACK: send the UPDATE again once, then give up */
 static void sdu_session_timeout(void)
 {
+	if ((sdu_session.state != SDU_SESSION_IDLE) && sdu_session.awaiting_publish) {
+		/* The modem never published it: the data stays for the next connection */
+		LOG_ERR("SDU UPDATE not published in time: abandoning session");
+		sdu_session_end(-ETIMEDOUT);
+		return;
+	}
 	switch (sdu_session.state) {
 	case SDU_SESSION_WAITING_ACK:
 		LOG_WRN("ACK timeout — retrying");
@@ -1653,7 +1740,8 @@ static void dsm_task_function(void *p1, void *p2, void *p3)
 		EVT_REQUEST,
 		EVT_ACK,
 		EVT_NACK,
-		EVT_TIMEOUT
+		EVT_TIMEOUT,
+		EVT_PUBLISHED
 	};
 	struct k_poll_event events[] = {
 		[EVT_SAVE] = K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_MSGQ_DATA_AVAILABLE,
@@ -1669,6 +1757,9 @@ static void dsm_task_function(void *p1, void *p2, void *p3)
 		[EVT_TIMEOUT] = K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_SEM_AVAILABLE,
 								K_POLL_MODE_NOTIFY_ONLY,
 								&dsm_sdu_sem_timeout, 0),
+		[EVT_PUBLISHED] = K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_SEM_AVAILABLE,
+								  K_POLL_MODE_NOTIFY_ONLY,
+								  &dsm_sdu_sem_published, 0),
 	};
 
 	LOG_DBG("Dashio storage manager started");
@@ -1682,6 +1773,10 @@ static void dsm_task_function(void *p1, void *p2, void *p3)
 		if (events[EVT_SAVE].state == K_POLL_STATE_MSGQ_DATA_AVAILABLE) {
 			events[EVT_SAVE].state = K_POLL_STATE_NOT_READY;
 			store_queued();
+		}
+		/* Before the replies: a PUBACK comes before the server's ACK */
+		if (sem_signalled(&events[EVT_PUBLISHED])) {
+			sdu_session_published();
 		}
 		if (sem_signalled(&events[EVT_REQUEST])) {
 			sdu_session_start(&sdu_pending_connection);

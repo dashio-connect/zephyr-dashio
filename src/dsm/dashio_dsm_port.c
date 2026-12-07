@@ -40,15 +40,24 @@ BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > CONFIG_DASHIO_DSM_SDU_PACKET_SIZE + 25
 	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet "
 	     "(CONFIG_DASHIO_DSM_SDU_PACKET_SIZE)");
 
-/* The storage manager's sender: replies go back on the connection the request came from */
-static void dsm_send(const char *message, const dashio_connection_t *dash_connection)
+/*
+ * The storage manager's sender: replies go back on the connection the request came from. Over LTE
+ * the modem says when the UPDATE is published (dashio_dsm_published()).
+ */
+static bool dsm_send(const char *message, const dashio_connection_t *dash_connection)
 {
 	dashio_connection_t conn = *dash_connection;
 
 	if (dashio_conn_is_dash_server(&conn)) {
 		conn.connection_id.dash_msg_type = DASHIO_MQTT_MSG_ANNOUNCE;
 	}
-	(void)dashio_send_message(message, strlen(message), &conn);
+	return (dashio_send_message(message, strlen(message), &conn) == 0) &&
+	       (conn.connection == DASHIO_LTE_CONN);
+}
+
+void dashio_dsm_published(int err)
+{
+	dsm_sdu_published(err);
 }
 
 bool dashio_dsm_start(void)
@@ -165,11 +174,11 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 		(void)k_work_cancel_delayable(&upload_timeout_work); // The storage manager ends it
 		return (json_str != NULL) ? ddm_data_sdu_request_handler(json_str, dash_connection)
 					  : DASHIO_DATA_MESSAGE_ERROR;
-	case DASHIO_DATA_MSG_ACK:
-		return ddm_data_sdu_ack_handler(dash_connection);
+	case DASHIO_DATA_MSG_ACK: /* json_str: the UPDATE's hash, from a server that echoes it */
+		return ddm_data_sdu_ack_handler(dash_connection, json_str);
 	case DASHIO_DATA_MSG_NACK:
 		LOG_WRN("SDU NACK");
-		return ddm_data_sdu_nack_handler(dash_connection);
+		return ddm_data_sdu_nack_handler(dash_connection, json_str);
 	default:
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
