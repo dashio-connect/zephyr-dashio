@@ -1,7 +1,8 @@
 /*
  * The storage manager's log (src/dsm/dashio_dsm_log.c) on its own, on the simulated flash: what
  * a restart finds, another registry's log, a full log, leftovers of an earlier release, a torn
- * record, and skipping sectors the server has.
+ * record, and skipping sectors the server has. The dashio.dsm.large scenario's partition is
+ * divided into sectors of two pages.
  * Copyright (c) DashIO Connect Ltd
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -17,10 +18,30 @@
 #define H1 0x12345678U
 #define H2 0x9abcdef0U
 
-#define BIG 200 /* A payload that fills a 4 KB sector in about 19 records */
+#define BIG        200 /* A payload that fills a 4 KB sector in about 19 records */
+#define BIG_ENTRY  208 /* Its record in the FCB, about */
+#define PAGE       4096
+#define MAX_GROUPS 256 /* The log's most sectors */
 
 static uint8_t buf[300];
 static uint8_t payload[BIG];
+
+static size_t part_size(void)
+{
+	const struct flash_area *fa;
+	size_t size;
+
+	zassert_ok(flash_area_open(DSM_PARTITION_ID, &fa));
+	size = fa->fa_size;
+	flash_area_close(fa);
+	return size;
+}
+
+/* The log's sector: pages enough for the partition to have at most 256 */
+static size_t sector_size(void)
+{
+	return ROUND_UP(DIV_ROUND_UP(part_size(), MAX_GROUPS), PAGE);
+}
 
 static void wipe(void)
 {
@@ -145,17 +166,19 @@ ZTEST(dsm_log, test_3_full_log)
 	uint32_t last = 0;
 	struct dsm_log_pos c;
 	struct dsm_log_record rec;
+	int fits = (int)(part_size() / BIG_ENTRY); /* About what the partition holds */
+	int n = fits * 4 / 3;
 
 	/* Nothing acknowledged: the oldest values go, and are reported */
 	wipe();
 	zassert_ok(dsm_log_open(H1));
-	append_values(800, 1000, BIG, &lost);
+	append_values(n, 1000, BIG, &lost);
 	zassert_equal(lost, 1000, "the first value lost is reported");
 	int kept = count_from(dsm_log_acked(), &first, &last);
 
-	zassert_true(kept > 400 && kept < 600, "%d kept", kept);
-	zassert_equal(last, 1799);
-	zassert_equal(first, 1800 - kept, "the newest are kept, in order");
+	zassert_true(kept > fits * 2 / 3 && kept < fits, "%d kept of %d", kept, fits);
+	zassert_equal(last, 1000 + n - 1);
+	zassert_equal(first, 1000 + n - kept, "the newest are kept, in order");
 
 	/* The same after a restart */
 	zassert_ok(dsm_log_open(H1));
@@ -167,10 +190,10 @@ ZTEST(dsm_log, test_3_full_log)
 	}
 	zassert_ok(dsm_log_ack(c, 0));
 	lost = 0;
-	append_values(kept / 2, 2000, BIG, &lost);
+	append_values(kept / 2, 1000 + n, BIG, &lost);
 	zassert_equal(lost, 0);
 	zassert_equal(count_from(dsm_log_acked(), &first, NULL), kept / 2);
-	zassert_equal(first, 2000);
+	zassert_equal(first, 1000 + n);
 }
 
 ZTEST(dsm_log, test_4_leftovers)
@@ -179,7 +202,10 @@ ZTEST(dsm_log, test_4_leftovers)
 	uint8_t junk[256];
 	uint32_t first = 0;
 
-	/* What an earlier release's NVS left: data at the start of sectors, entries at the end */
+	/*
+	 * What an earlier release's NVS left: data at the start of pages, entries at the end. In
+	 * sectors of two pages, some have it in their second page only.
+	 */
 	wipe();
 	memset(junk, 0x5A, sizeof(junk));
 	zassert_ok(flash_area_open(DSM_PARTITION_ID, &fa));
@@ -237,20 +263,23 @@ ZTEST(dsm_log, test_6_skip_sectors)
 	struct dsm_log_pos next;
 	struct dsm_log_record rec;
 	int skipped = 0;
+	int per_sector = (int)(sector_size() / BIG_ENTRY);
+	int count = 6 * per_sector; /* About 6 sectors */
+	uint32_t by = 1000 + count * 6 / 10;
 
 	wipe();
 	zassert_ok(dsm_log_open(H1));
-	append_values(100, 1000, BIG, NULL); /* About 6 sectors */
+	append_values(count, 1000, BIG, NULL);
 
 	c = dsm_log_acked();
 	zassert_false(dsm_log_next_sector_by(c, 1000, &next), "the next sector has newer values");
-	while (dsm_log_next_sector_by(c, 1060, &next)) {
+	while (dsm_log_next_sector_by(c, by, &next)) {
 		c = next;
 		skipped++;
 	}
 	zassert_true(skipped >= 2, "%d skipped", skipped);
 	zassert_equal(dsm_log_read(&c, &rec, buf, sizeof(buf)), 1);
-	zassert_true(rec.ts <= 1060 && rec.ts > 1060 - 25, "starts at %u", rec.ts);
+	zassert_true(rec.ts <= by && rec.ts > by - per_sector - 6, "starts at %u", rec.ts);
 
 	/* Not past the newest sector */
 	c = dsm_log_acked();

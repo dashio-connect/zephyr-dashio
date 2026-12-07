@@ -12,3 +12,8 @@ tests:
       - native_sim/native/64
     extra_configs:
       - CONFIG_ASAN=y
+  dashio.dsm.large:
+    platform_allow:
+      - native_sim/native/64
+    extra_args:
+      - EXTRA_DTC_OVERLAY_FILE=large.overlay

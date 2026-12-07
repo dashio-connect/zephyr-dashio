@@ -151,7 +151,7 @@ Build with `CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE`, or turn the default connecti
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
 | `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` | 4096 | The largest upload message, from 1024. Over LTE, uploads are also no larger than the modem's publish limit (`CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500; `_SIM7672_`, 4095), so there's no need to set it for the modem. Two buffers of this size |
 
-One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. The log's table of the partition's sectors takes 8 bytes for each 4 KB of it (1.4 KB for 700 KB). See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
+One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. The log's table of the partition's sectors takes 8 bytes for each 4 KB of it, up to 2 KB: a partition over 1 MB is divided into 256 sectors of several pages each (up to 16 MB). See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
 
 `dashio_factory_reset()` erases the stored data along with the settings.
 
