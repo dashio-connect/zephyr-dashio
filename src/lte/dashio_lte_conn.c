@@ -367,6 +367,14 @@ static void on_error(int err)
 	lte_event(DASHIO_APP_EVT_LTE_ERROR, err);
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+/* From the driver's thread: the device's own announce, an SDU UPDATE, was published or dropped */
+static void on_announce_published(int err)
+{
+	dashio_dsm_published(err);
+}
+#endif
+
 /* From the driver's thread: poor signal holds the open back for backoff_s */
 static void on_signal_poor(int backoff_s)
 {
@@ -675,6 +683,9 @@ bool lte_conn_init(const char *user, const char *pass)
 				   on_error);
 	dashio_modem_set_login_refused_cb(on_login_refused);
 	dashio_modem_set_signal_poor_cb(on_signal_poor);
+#if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
+	dashio_modem_set_announce_published_cb(on_announce_published);
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 	dashio_modem_set_cert_cbs(cert_login, cert_failed);
 #endif

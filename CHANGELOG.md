@@ -4,6 +4,19 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- Storage uploads over LTE could mark data as uploaded that the server never got (dash#187). On a slow link the 10 s ACK timer ran out while the UPDATE was still in the modem's queue, so it was sent twice, and the server's ACK for the second copy was taken as the next UPDATE's. The ACK timer now starts when the modem reports the UPDATE published (the broker's PUBACK), an ACK or NACK before then is ignored, and an UPDATE not published within 90 s ends the upload, with the data kept for the next one.
+- LTE: a power down published OFFLINE ahead of alarms and storage UPDATEs still queued, which then went out after it, or not at all. OFFLINE now goes last.
+
+Added:
+
+- Storage uploads: the server's ACK and NACK may carry the UPDATE's hash (`\t<id>\tDATA\tSDU\tACK\t<hash>\n`, dash#191). One for another UPDATE is ignored; a bare ACK from a server that doesn't send it is accepted as before.
+
+Changed:
+
+- The storage manager's `send_callback_t` returns whether the transport reports the publish (`dsm_sdu_published()`), and `ddm_data_sdu_ack_handler()` and `_nack_handler()` take the hash (NULL for none). The modem gains `dashio_modem_set_announce_published_cb()`.
+
 ## 0.31.0 (2026-12-07)
 
 Added:

@@ -30,7 +30,8 @@ extern "C" {
 
 /* The storage manager's names for this library's data error codes and message sender */
 typedef dashio_data_error_code_t dashio_ddm_error_code_t;
-typedef void (*send_callback_t)(const char *message, const dashio_connection_t *dash_connection);
+/* Sends an SDU UPDATE. True if the transport will say when it's published (dsm_sdu_published()) */
+typedef bool (*send_callback_t)(const char *message, const dashio_connection_t *dash_connection);
 
 /* ─── Sub-element: line or track ─────────────────────────────── */
 typedef struct dashio_ddm_sdu_list_element {
@@ -117,8 +118,14 @@ int erase_nvs_partition(int partition_id);
 /* Handlers for DATA SDU messages from the server, in the storage manager */
 dashio_ddm_error_code_t ddm_data_sdu_request_handler(const char *json_str,
 						     dashio_connection_t *dash_connection);
-dashio_ddm_error_code_t ddm_data_sdu_ack_handler(dashio_connection_t *dash_connection);
-dashio_ddm_error_code_t ddm_data_sdu_nack_handler(dashio_connection_t *dash_connection);
+/* @hash: the UPDATE's hash the server echoes (dash#191), or NULL from a server that doesn't */
+dashio_ddm_error_code_t ddm_data_sdu_ack_handler(dashio_connection_t *dash_connection,
+						 const char *hash);
+dashio_ddm_error_code_t ddm_data_sdu_nack_handler(dashio_connection_t *dash_connection,
+						  const char *hash);
+
+/* The UPDATE the send callback said would be reported was published (0), or never will be */
+void dsm_sdu_published(int err);
 
 #ifdef __cplusplus
 }

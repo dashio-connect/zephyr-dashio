@@ -659,6 +659,9 @@ dashio_data_error_code_t dashio_dsm_sdu_message(dashio_controls_t data_message_t
 						dashio_connection_t *dash_connection);
 /* The upload to the Dash server is over: dashio_store_uploading() false, then the event */
 void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err);
+
+/* The modem published the device's own announce (an SDU UPDATE) (0), or dropped it */
+void dashio_dsm_published(int err);
 /*
  * Whether a live point for this time graph line, map track (sub_id) or event log must not go to
  * the Dash server: it's stored, and the server hasn't had everything stored yet

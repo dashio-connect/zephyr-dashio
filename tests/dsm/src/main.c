@@ -22,6 +22,7 @@
 #define T0        1800000000 // The clock for the first values
 #define T1        (T0 + 100) // For the second session's
 #define T2        (T0 + 200) // For the third's
+#define T3        (T0 + 300) // For the fourth's
 
 #define NUM_LINES     7
 #define FIRST_VALUES  20 // Each line's values in the first session
@@ -97,14 +98,28 @@ static char sent[CONFIG_DASHIO_DSM_SDU_PACKET_SIZE + 64];
 static size_t sent_len;
 static K_SEM_DEFINE(sent_sem, 0, 1);
 
+/* Whether the sender says it reports the publish, as over LTE (dsm_sdu_published()) */
+static bool publish_reported;
+
 /* The storage manager's sender, on its thread: one UPDATE is outstanding at a time */
-static void capture(const char *message, const dashio_connection_t *conn)
+static bool capture(const char *message, const dashio_connection_t *conn)
 {
 	ARG_UNUSED(conn);
 	sent_len = strlen(message);
 	zassert_true(sent_len < sizeof(sent), "UPDATE of %zu bytes", sent_len);
 	memcpy(sent, message, sent_len + 1);
 	k_sem_give(&sent_sem);
+	return publish_reported;
+}
+
+/* The hash the last UPDATE ended with */
+static const char *sent_hash(void)
+{
+	static char hash[17];
+
+	memcpy(hash, sent + sent_len - 17, 16);
+	hash[16] = '\0';
+	return hash;
 }
 
 static int64_t upload_result;
@@ -228,14 +243,25 @@ static struct update *next_update(struct received *rx, char *copy)
 	return &u;
 }
 
+static void ack_with(const char *hash)
+{
+	zassert_equal(ddm_data_sdu_ack_handler(&server, hash), DASHIO_DATA_CONTINUE);
+}
+
 static void ack(void)
 {
-	zassert_equal(ddm_data_sdu_ack_handler(&server), DASHIO_DATA_CONTINUE);
+	ack_with(NULL); /* A server that doesn't echo the hash */
 }
 
 static void nack(void)
 {
-	zassert_equal(ddm_data_sdu_nack_handler(&server), DASHIO_DATA_CONTINUE);
+	zassert_equal(ddm_data_sdu_nack_handler(&server, NULL), DASHIO_DATA_CONTINUE);
+}
+
+/* Nothing more sent within @ms */
+static void nothing_sent(int ms)
+{
+	zassert_not_equal(k_sem_take(&sent_sem, K_MSEC(ms)), 0, "an UPDATE went");
 }
 
 /* Each line's values number from..to-1, from the clock at @t */
@@ -406,6 +432,51 @@ ZTEST(dsm, test_3_clear_line)
 		zassert_equal(rx.values[1][n], 1, "L2 value %d arrived %d times", n,
 			      rx.values[1][n]);
 	}
+}
+
+/*
+ * The server's ACK echoes the UPDATE's hash (dash#191): one for another copy is ignored. Over LTE
+ * (dash#187) an ACK before the UPDATE is published is an earlier copy's, and the ACK timer only
+ * starts at the publish, so a slow publish isn't resent.
+ */
+ZTEST(dsm, test_4_ack_hash_and_publish)
+{
+	static struct received rx;
+	static char first_hash[17];
+	bool none[NUM_LINES] = {false};
+	const int base = FIRST_VALUES + SECOND_VALUES + 5; /* After test_3's */
+
+	store_values(T3, base, base + 30); /* Four packets or more */
+
+	/* An ACK for another hash is ignored; the UPDATE's own moves on */
+	request(T2, none);
+	zassert_not_null(next_update(&rx, json_copy));
+	strcpy(first_hash, sent_hash());
+	ack_with("0123456789abcdef");
+	nothing_sent(500);
+	ack_with(first_hash);
+	zassert_not_null(next_update(&rx, json_copy));
+
+	/* A duplicate's ACK, with the first UPDATE's hash, doesn't count for the second */
+	ack_with(first_hash);
+	nothing_sent(500);
+
+	/* Over LTE: ACKs before the publish are ignored, and the ACK timer waits for it */
+	publish_reported = true;
+	ack_with(sent_hash());
+	zassert_not_null(next_update(&rx, json_copy));
+	ack();
+	nothing_sent(500);
+	k_msleep(11 * MSEC_PER_SEC); /* Past the ACK timeout: not resent, as it isn't published */
+	nothing_sent(10);
+	dsm_sdu_published(0);
+	ack();
+	while (next_update(&rx, json_copy) != NULL) {
+		dsm_sdu_published(0);
+		ack_with(sent_hash());
+	}
+	publish_reported = false;
+	wait_ended_ok();
 }
 
 static void *setup(void)
