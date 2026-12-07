@@ -367,6 +367,12 @@ static void on_error(int err)
 	lte_event(DASHIO_APP_EVT_LTE_ERROR, err);
 }
 
+/* From the driver's thread: poor signal holds the open back for backoff_s */
+static void on_signal_poor(int backoff_s)
+{
+	lte_event(DASHIO_APP_EVT_LTE_SIGNAL_POOR, backoff_s);
+}
+
 /* From the driver's thread: the Dash server refused the login, e.g. a wrong password */
 static void on_login_refused(int ret_code)
 {
@@ -668,6 +674,7 @@ bool lte_conn_init(const char *user, const char *pass)
 	dashio_modem_set_callbacks(on_mqtt_connect, on_gnss, on_powerdown, on_imei, on_publish, NULL,
 				   on_error);
 	dashio_modem_set_login_refused_cb(on_login_refused);
+	dashio_modem_set_signal_poor_cb(on_signal_poor);
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
 	dashio_modem_set_cert_cbs(cert_login, cert_failed);
 #endif
