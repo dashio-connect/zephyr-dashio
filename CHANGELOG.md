@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.33.1 (2026-12-08)
+
 Fixed:
 
 - The storage manager's log opens on a partition over 1 MB, such as one from NCS's Partition Manager on external flash: it's divided into at most 256 sectors of several erase pages each, instead of failing with more than 256 sectors. A sector left by an earlier release has only its first page erased when the log opens; the rest is erased when the log reaches it.
