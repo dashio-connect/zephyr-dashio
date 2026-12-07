@@ -224,7 +224,8 @@ static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 		return 1;
 	case DASHIO_CONTROL_DATA:
 		fields[0] = &msg->control_data.dashio_data.json_str;
-		return 1;
+		fields[1] = &msg->control_data.dashio_data.data_type_str;
+		return 2;
 	case DASHIO_CONTROL_CONNECT:
 		fields[0] = &msg->control_data.sec_connect.nonce;
 		fields[1] = &msg->control_data.sec_connect.public_key;

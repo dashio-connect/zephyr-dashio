@@ -220,6 +220,20 @@ static dashio_data_error_code_t layout_get(const char *json_str,
 	return DASHIO_DATA_CONTINUE;
 }
 
+void dashio_data_not_supported(const dashio_connection_t *to, const char *identifier,
+			       dashio_controls_t message_type)
+{
+	char code[4];
+
+	/* The app's requests. SDU is the storage manager's upload: the Dash server sends its REQUEST */
+	if ((message_type != DASHIO_DATA_MSG_REQUEST && message_type != DASHIO_DATA_MSG_UPDATE) ||
+	    identifier == NULL || identifier[0] == '\0' || strcmp(identifier, "SDU") == 0) {
+		return;
+	}
+	snprintk(code, sizeof(code), "%d", DASHIO_DATA_NOT_SUPPORTED);
+	(void)dashio_send_data_msg(to, identifier, "ERR", code, NULL);
+}
+
 /* DATA: OTA, a layout download, the storage manager's upload to the Dash server, certificates */
 static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 {
@@ -231,7 +245,10 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
 		err = parse_ota(data, from);
-		if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
+		if (err == DASHIO_DATA_NOT_SUPPORTED) {
+			/* An action this firmware doesn't have: an update under way goes on */
+			dashio_data_not_supported(from, "OTA", data->data_message_type);
+		} else if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
 			dashio_send_ota_error(from, err);
 			dashio_ota_end(-EIO);
 		}
@@ -280,7 +297,8 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 #endif
 	} break;
 	default:
-		LOG_DBG("data_type: %d, Not yet supported.", data->data_type);
+		LOG_INF("DATA %s not supported", data->data_type_str);
+		dashio_data_not_supported(from, data->data_type_str, data->data_message_type);
 		break;
 	}
 	return DASHIO_MSG_DONE;

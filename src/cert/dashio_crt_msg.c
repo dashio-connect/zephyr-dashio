@@ -230,6 +230,7 @@ void dashio_crt_message(dashio_rx_msg_t *msg)
 			request_csr(from, crt);
 		} else {
 			LOG_WRN("CRT REQUEST action %s unknown", crt->action);
+			dashio_data_not_supported(from, "CRT", DASHIO_DATA_MSG_REQUEST);
 		}
 		break;
 	case DASHIO_DATA_MSG_UPDATE:

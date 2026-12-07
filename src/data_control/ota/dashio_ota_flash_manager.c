@@ -601,8 +601,8 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
 		}
 		break;
 	default:
-		LOG_ERR("REQUEST action %s not supported", rx.action);
-		return DASHIO_DATA_REQUEST_ERROR;
+		LOG_WRN("OTA REQUEST action %s unknown", rx.action);
+		return DASHIO_DATA_NOT_SUPPORTED;
 	}
 
 	struct ota_request_tx tx = {

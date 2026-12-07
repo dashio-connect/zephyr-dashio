@@ -106,6 +106,9 @@ typedef enum {
 	DASHIO_DATA_NOT_RECEIVING_ERROR = 16,
 	DASHIO_DATA_REQUEST_ERROR = 17,
 
+	/* Any identifier: this firmware doesn't support the message or action (DATA_NOT_SUPPORTED) */
+	DASHIO_DATA_NOT_SUPPORTED = 20,
+
 	/* JSON errors (100-199) */
 	DASHIO_JSON_PARSE_ERROR = 100,
 	DASHIO_JSON_DECODE_ERROR = 101,
@@ -306,6 +309,20 @@ int dashio_data_payload_decode(dashio_data_msg_t *data, const char *base64);
 
 /* A block for a DATA message's payload (OTA, CERT), in data->payload. -ENOMEM while one is in use */
 int dashio_data_payload_alloc(dashio_data_msg_t *data);
+
+/**
+ * @brief Tell the app this firmware doesn't support a DATA message or action it sent
+ *
+ * Sends \t<id>\tDATA\t<identifier>\tERR\t20\n, so the app can say so rather than wait for an
+ * answer that won't come. Only for a REQUEST or UPDATE, the messages the app waits on, so never in
+ * answer to the Dash server's messages (SVR_*, SDU), an ERR or a STATUS.
+ *
+ * @param to The connection the message came on
+ * @param identifier The message's identifier, e.g. "CRT"
+ * @param message_type The message's type
+ */
+void dashio_data_not_supported(const dashio_connection_t *to, const char *identifier,
+			       dashio_controls_t message_type);
 
 /* Free what a received message owns (its OTA chunk or CRT payload), once whoever took it is done */
 void dashio_rx_msg_release(dashio_rx_msg_t *msg);

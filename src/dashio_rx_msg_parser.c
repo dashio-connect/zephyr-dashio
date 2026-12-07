@@ -101,6 +101,7 @@ static int parse_data_msg(dashio_data_msg_t *data, char **t, size_t n)
 	const char *payload = (n > 5) ? t[5] : NULL;
 
 	data->data_type = parse_dashio_control(t[2]);
+	data->data_type_str = t[2];
 	data->data_message_type = parse_dashio_control(t[3]);
 	data->json_str = json;
 

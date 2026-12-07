@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- A DATA REQUEST or UPDATE that this firmware doesn't support is answered with `\t<id>\tDATA\t<identifier>\tERR\t20\n` (`DATA_NOT_SUPPORTED`), so the Dash app says so rather than waiting until it times out (dash#194). The reply is sent for an identifier the device doesn't know or wasn't built with (e.g. INS without `CONFIG_DASHIO_INSTALLATION`), and for an unknown REQUEST action in CRT, INS, TSK or OTA. It isn't sent in answer to an ERR, a STATUS, the Dash server's messages or SDU. `dashio_data_msg_t` gains `data_type_str`, the identifier as received.
+
+Changed:
+
+- An unknown TSK or OTA REQUEST action was answered with ERR 17 (`DATA_REQUEST_ERROR`). It's now answered with ERR 20, and an OTA update already under way isn't stopped.
+
 ## 0.29.1 (2026-12-04)
 
 Fixed:
