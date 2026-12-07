@@ -491,6 +491,9 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_LTE_POWERED_DOWN,  /**< The modem powered down; value: 0, -EACCES (a permanent
 					    *   reject), or another negative error */
 	DASHIO_APP_EVT_LTE_ERROR,         /**< LTE can't run; value: -ENODEV no modem, or the wrong one */
+	DASHIO_APP_EVT_LTE_SIGNAL_POOR,   /**< Poor signal holds back the connection to the Dash
+					    *   server, staying registered; value: seconds until the
+					    *   next check */
 	DASHIO_APP_EVT_SERVER_APP_ACTIVE, /**< A Dash app is watching through the Dash server; conn: the transport */
 	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, /**< The Dash server refused the login; conn: the

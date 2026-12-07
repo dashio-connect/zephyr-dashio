@@ -4,6 +4,15 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- LTE: the modem checks the signal before each connection to the Dash server (dash#190). It reads the serving cell (the EG800G's `QENG="servingcell"`, the SIM7672's `CPSI?`) and connects only with RSRP at least -130 dBm and SINR at least -13 dB. A poor reading is checked 3 more times, 3 s apart. If every check is poor, it doesn't connect for 2 min, doubling to 30 min, and stays registered. STATUS shows "LTE signal poor (RSRP … dBm, SINR … dB)" until a check passes. The EG800G's SINR of exactly -20, which it also gives with no measurement, isn't held against the signal.
+- `DASHIO_APP_EVT_LTE_SIGNAL_POOR`: poor signal is holding the connection back; value: seconds until the next check. A device that connects now and then can stop LTE on it instead of waiting.
+
+Breaking:
+
+- `enum dashio_app_event` gains `DASHIO_APP_EVT_LTE_SIGNAL_POOR` after `DASHIO_APP_EVT_LTE_ERROR`, so the events after it are numbered one higher.
+
 ## 0.30.0 (2026-12-07)
 
 Added:
