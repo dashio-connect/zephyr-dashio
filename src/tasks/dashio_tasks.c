@@ -791,7 +791,8 @@ static void handle_request(const dashio_rx_msg_t *msg)
 		return;
 	}
 	if (strcmp(req.action, "UPD") != 0) {
-		send_err(from, DASHIO_DATA_REQUEST_ERROR);
+		LOG_WRN("TSK REQUEST action %s unknown", req.action);
+		dashio_data_not_supported(from, "TSK", DASHIO_DATA_MSG_REQUEST);
 		return;
 	}
 	if (req.numChunks == INT32_MIN || req.numChunks < 0) {

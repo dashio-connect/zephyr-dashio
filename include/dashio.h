@@ -398,6 +398,7 @@ typedef struct {
 
 typedef struct dashio_data_msg {
 	dashio_controls_t data_type;
+	char *data_type_str; // The identifier as received, e.g. "CRT", for one the device doesn't know
 	dashio_controls_t data_message_type;
 	char *json_str;
 	dashio_connection_t dash_connection;

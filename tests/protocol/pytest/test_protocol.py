@@ -211,6 +211,45 @@ def test_bad_message_is_dropped_and_the_next_one_works(dash, bad):
     assert find(dash.ask("WHO"), "WHO")
 
 
+# DATA ERR 20 (DATA_NOT_SUPPORTED, dash#194): a REQUEST or UPDATE the firmware doesn't support is
+# answered, so the app doesn't wait for it. Nothing else is: ERR, STATUS, the server's SDU.
+
+@pytest.mark.parametrize("kind, payload", [
+    ("REQUEST", '{"action":"INFO"}'),
+    ("UPDATE", '{"chunkNum":1}'),
+])
+def test_data_unknown_identifier_not_supported(dash, kind, payload):
+    replies = dash.ask("DATA", "XYZ", kind, payload)
+    assert replies == [["", dash.device_id, "DATA", "XYZ", "ERR", "20"]]
+
+
+@pytest.mark.parametrize("fields", [
+    ("XYZ", "ERR", "20"),
+    ("XYZ", "STATUS", "SUCCESS"),
+    ("XYZ", "ACK"),
+    ("SDU", "REQUEST", '{"sessionID":1}'),
+])
+def test_data_not_supported_not_answered(dash, fields):
+    assert dash.ask("DATA", *fields, timeout=1.0) == []
+
+
+@pytest.mark.parametrize("identifier", ["CRT", "INS"])
+def test_data_built_without_it_not_supported(dash, identifier):
+    """CRT and INS answer INFO, or say this build doesn't have them"""
+    replies = ask_paced(dash, "DATA", identifier, "REQUEST", '{"action":"INFO"}')
+    assert (find(replies, "DATA", identifier, "REQUEST") or
+            find(replies, "DATA", identifier, "ERR", "20")), replies
+
+
+@pytest.mark.parametrize("identifier, payload", [
+    ("TSK", '{"action":"NOSUCH"}'),
+    ("OTA", '{"action":"NOSUCH","devType":"x"}'),  # Or not built: ERR 20 all the same
+])
+def test_data_unknown_action_not_supported(dash, identifier, payload):
+    replies = ask_paced(dash, "DATA", identifier, "REQUEST", payload)
+    assert find(replies, "DATA", identifier, "ERR", "20"), replies
+
+
 # Certificates (CONFIG_DASHIO_CERT: the cert scenario). The test is the CA: it signs the device's
 # request and sends the certificate back, as the Dash app does with the server's signature.
 
@@ -349,6 +388,11 @@ def test_crt_unsupported_key_type(dash, certs):
     assert crt_reply(reply, "ERR")[5] == "400"
 
 
+def test_crt_unknown_action_not_supported(dash, certs):
+    reply = crt_ask(dash, "REQUEST", '{"action":"NOSUCH"}')
+    assert crt_reply(reply, "ERR")[5] == "20"
+
+
 def test_crt_server_messages_only_from_the_server(dash, certs, ca):
     """SVR_CRT and ERR come from the Dash server; over serial they're ignored"""
     _, sign = ca
@@ -462,6 +506,10 @@ def test_ins_update_same_installation(dash, installations):
     info = ins_info(dash)
     assert info["prefix"] == PREFIX and info["role"] == "level"
     assert info["movingFrom"] == before and "lat" not in info
+
+
+def test_ins_unknown_action_not_supported(dash, installations):
+    assert ins_reply(ins_ask(dash, "REQUEST", '{"action":"NOSUCH"}'), "ERR")[5] == "20"
 
 
 def test_ins_server_messages_only_from_the_server(dash, installations):

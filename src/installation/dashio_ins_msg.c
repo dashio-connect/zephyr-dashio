@@ -273,6 +273,7 @@ void dashio_ins_message(dashio_rx_msg_t *msg)
 			request_info(from);
 		} else {
 			LOG_WRN("INS REQUEST action %s unknown", ins->action);
+			dashio_data_not_supported(from, "INS", DASHIO_DATA_MSG_REQUEST);
 		}
 		break;
 	case DASHIO_DATA_MSG_UPDATE:
