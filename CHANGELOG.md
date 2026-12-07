@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.33.0 (2026-12-07)
+
 Changed:
 
 - The storage manager keeps its values in a log on Zephyr's flash circular buffer (FCB), in a few bytes each, instead of CBOR entries in an NVS ring. A time graph value takes 20 bytes of flash instead of about 64, so a partition holds three times as many, and opening it after a restart no longer reads every entry. Each upload's acknowledgements are kept in the log, and an upload skips whole sectors the server already has. zcbor is no longer used.
