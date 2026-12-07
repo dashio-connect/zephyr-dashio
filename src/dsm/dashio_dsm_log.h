@@ -48,8 +48,8 @@ struct dsm_log_record {
 
 /*
  * Open the log for a registry (its hash), erasing it if it was written for another. 0, or a
- * negative errno: -ENODEV without the partition, -ENOMEM if it has more sectors than the build
- * allows, or a flash error.
+ * negative errno: -ENODEV without the partition, -EINVAL if it can't be divided into 2 to 256
+ * sectors of whole erase pages up to 64 KB each, or a flash error.
  */
 int dsm_log_open(uint32_t registry_hash);
 bool dsm_log_is_open(uint32_t registry_hash);

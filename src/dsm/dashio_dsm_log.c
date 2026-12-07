@@ -18,6 +18,11 @@
  *   another registry, or what NVS left. Those sectors are erased, and it's opened again. When it
  *   opens empty, its first sector's header may have gone over something: that sector is checked.
  *
+ * The log's sectors are groups of the flash's erase pages, so that a large partition (megabytes of
+ * external flash) needs few of them: at most MAX_SECTORS, each at most 64 KB. A sector
+ * with another magic needs only its first page erased for fcb_init(); the rest of it is erased
+ * before the log moves into it.
+ *
  * FCB sector IDs are 16 bits and wrap, so positions are compared by their sector's age, counted
  * from the oldest sector. The log's sectors are consecutive (wrapping at the partition's end), with
  * consecutive IDs, so a sector's ID follows from how far it is behind the active one.
@@ -43,16 +48,17 @@ LOG_MODULE_REGISTER(dashio_dsm_log, CONFIG_DASHIO_LOG_LEVEL);
 #define ACK_LEN        4 /* An ACK marker's payload: the cursor's id and offset */
 
 /*
- * The most sectors the partition can have: its size over the flash's erase block. A Partition
- * Manager partition (NCS) isn't in the devicetree: up to 1 MB of 4 KB sectors.
+ * The most sectors the log has: 256, or fewer for a smaller devicetree partition (one for each
+ * erase block). A Partition Manager partition (NCS) isn't in the devicetree.
  */
 #define PARTITION_NODE DT_NODELABEL(DSM_PARTITION_NODELABEL)
 #if DT_NODE_HAS_PROP(PARTITION_NODE, reg)
 #define ERASE_BLOCK DT_PROP_OR(PARTITION_MTD(DSM_PARTITION_NODELABEL), erase_block_size, 4096)
-#define MAX_SECTORS (DT_REG_SIZE(PARTITION_NODE) / ERASE_BLOCK)
+#define MAX_SECTORS MIN(DT_REG_SIZE(PARTITION_NODE) / ERASE_BLOCK, 256)
 #else
 #define MAX_SECTORS 256
 #endif
+#define MAX_SECTOR_SIZE 0x10000 /* Offsets in a sector are 16 bits */
 
 /* The FCB's sector header, as fcb_sector_hdr_init() writes it (fcb_priv.h) */
 struct fcb_header {
@@ -74,7 +80,8 @@ static uint32_t newest_ts;
 
 /* A record being written, padded to the write block; and flash being checked */
 static uint8_t write_buf[ROUND_UP(HEADER_LEN + CONFIG_DASHIO_DSM_MAX_ENTRY_DATA, 16)];
-static uint8_t check_buf[64];
+static uint8_t check_buf[256];
+static size_t page_size; /* The flash's erase page */
 
 /* ─── Positions ────────────────────────────────────────────────── */
 
@@ -178,8 +185,8 @@ static uint32_t flash_magic(void)
 }
 
 /*
- * Erase the sectors whose header has another magic, as fcb_init() refuses them: a log of another
- * registry or format, or what an earlier release's NVS left
+ * Erase the header page of each sector whose header has another magic, as fcb_init() refuses them:
+ * a log of another registry or format, or what an earlier release's NVS left
  */
 static int erase_foreign(void)
 {
@@ -192,15 +199,18 @@ static int erase_foreign(void)
 		int rc = flash_area_read(fcb.fap, s->fs_off, &magic, sizeof(magic));
 
 		if (rc == 0 && magic != erased && magic != flash_magic()) {
-			rc = erase_sector(s);
+			rc = flash_area_flatten(fcb.fap, s->fs_off, page_size);
 			count++;
+		}
+		if (rc != 0) {
+			LOG_ERR("Erasing the sector at 0x%lx failed: %d", (long)s->fs_off, rc);
 		}
 		if (rc != 0) {
 			return rc;
 		}
 	}
-	LOG_WRN("Erased %d sectors of stored data: written for other lines, tracks or logs, or by "
-		"an earlier release",
+	LOG_WRN("Erased the headers of %d sectors of stored data: written for other lines, tracks or "
+		"logs, or by an earlier release",
 		count);
 	return 0;
 }
@@ -316,32 +326,56 @@ static void find_newest(void)
 	}
 }
 
-int dsm_log_open(uint32_t registry_hash)
+/*
+ * Divide the partition into at most MAX_SECTORS sectors of whole erase pages (the flash's pages
+ * are all one size). The number of sectors, or a negative errno.
+ */
+static int make_sectors(void)
 {
-	uint32_t count = ARRAY_SIZE(sectors);
-	int64_t start = k_uptime_get();
-	int rc = flash_area_get_sectors(DSM_PARTITION_ID, &count, sectors);
+	const struct flash_area *fa;
+	struct flash_pages_info page;
+	int rc = flash_area_open(DSM_PARTITION_ID, &fa);
 
-	is_open = false;
-	if (rc == -ENOMEM) {
-		LOG_ERR("The storage partition has more than %u sectors",
-			(unsigned int)MAX_SECTORS);
-		return rc;
-	}
 	if (rc != 0) {
 		LOG_ERR("No storage partition: %d", rc);
 		return -ENODEV;
 	}
-	if (count < 2) {
-		LOG_ERR("The storage partition needs two sectors or more");
+	rc = flash_get_page_info_by_offs(flash_area_get_device(fa), fa->fa_off, &page);
+	size_t part_size = fa->fa_size;
+
+	flash_area_close(fa);
+	if (rc != 0) {
+		LOG_ERR("The storage partition's flash has no page layout: %d", rc);
+		return rc;
+	}
+	page_size = page.size;
+
+	size_t size = ROUND_UP(DIV_ROUND_UP(part_size, MAX_SECTORS), page_size);
+	size_t count = part_size / size;
+
+	if (size > MAX_SECTOR_SIZE || count < 2) {
+		LOG_ERR("The storage partition (%zu bytes) can't be divided into 2 to %d sectors of "
+			"up to 64 KB",
+			part_size, MAX_SECTORS);
 		return -EINVAL;
 	}
-	for (uint32_t i = 0; i < count; i++) {
-		if (sectors[i].fs_size > UINT16_MAX) {
-			LOG_ERR("Storage sectors over 64 KB aren't supported");
-			return -EINVAL;
-		}
+	for (size_t i = 0; i < count; i++) {
+		sectors[i] = (struct flash_sector){.fs_off = i * size, .fs_size = size};
 	}
+	return (int)count;
+}
+
+int dsm_log_open(uint32_t registry_hash)
+{
+	int64_t start = k_uptime_get();
+	int rc = make_sectors();
+
+	is_open = false;
+	if (rc < 0) {
+		return rc;
+	}
+
+	uint32_t count = (uint32_t)rc;
 	/* The format version in the magic too: FCB checks only the magic */
 	uint32_t magic = registry_hash ^ (FORMAT_VERSION * 0x9E3779B9U);
 

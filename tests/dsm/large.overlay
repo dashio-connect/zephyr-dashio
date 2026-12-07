@@ -1,0 +1,22 @@
+/*
+ * A 1.5 MB storage partition, in a 4 MB flash: the log divides it into 192 sectors of two 4 KB
+ * pages each, as it does a large external flash.
+ */
+/delete-node/ &dsm_data_partition;
+
+&flashcontroller0 {
+	reg = <0x00000000 DT_SIZE_M(4)>;
+};
+
+&flash0 {
+	reg = <0x00000000 DT_SIZE_M(4)>;
+	ranges = <0x0 0x0 DT_SIZE_M(4)>;
+
+	partitions {
+		dsm_data_partition: partition@100000 {
+			compatible = "zephyr,mapped-partition";
+			label = "dsm";
+			reg = <0x00100000 0x00180000>;
+		};
+	};
+};
