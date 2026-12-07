@@ -485,7 +485,7 @@ static void *setup(void)
 	dashio_conn_mqtt_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
 
 	/* An empty store: the simulated flash can keep a previous run's */
-	zassert_ok(erase_nvs_partition(NVS_DSM_PARTITION_ID));
+	zassert_ok(erase_nvs_partition(DSM_PARTITION_ID));
 	zassert_true(dsm_start(capture));
 
 	for (int i = 0; i < NUM_LINES; i++) {
