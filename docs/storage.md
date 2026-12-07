@@ -38,7 +38,7 @@ The board's devicetree must have a partition labelled `dsm_data_partition`. Most
 };
 ```
 
-(On nRF Connect SDK v3.4 the partitions are still `fixed-partitions`, without the per-partition `compatible`.) The data is a ring: when it's full, the oldest entries make way for new ones. Each stored value takes roughly 64 bytes of flash, so 700 KB holds about 11,000 values: for one line stored every 30 s, about 4 days. Up to 32,767 entries are kept, whatever the partition's size. Once uploaded, the history is kept by the Dash server, so the partition only needs to cover the time the device might be offline.
+(On nRF Connect SDK v3.4 the partitions are still `fixed-partitions`, without the per-partition `compatible`.) The data is a log: when it's full, the oldest 4 KB of it makes way for new values. A time graph value takes 20 bytes of flash (an event log entry more, with its text), so 700 KB holds about 35,000 values: for one line stored every 30 s, about 12 days. Once uploaded, the history is kept by the Dash server, so the partition only needs to cover the time the device might be offline.
 
 ## Using it
 
@@ -76,6 +76,8 @@ With LTE and `CONFIG_DASHIO_GNSS_MAP_ID`, the library registers the GNSS track a
 
 The `dashio_store_*()` functions return false if the value wasn't stored, most often because the clock isn't set yet. Entries are queued for the storage manager's thread, which writes them to flash; a call waits up to 2 s if the queue is full.
 
+Register everything before storing anything, and keep the same lines, tracks and logs in the same order from one firmware to the next. The values in flash belong to what was registered when they were stored: when the storage manager finds a different set registered (another line, one fewer, or the same in another order), it erases the stored values, so those the server hadn't got are lost.
+
 ## How it works
 
 1. When the device connects to the Dash server, it tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
@@ -88,6 +90,12 @@ If the connection drops, values are still stored, and the device uploads what th
 Sending each value live as well (`dashio_send_time_graph_line()` and the like, as above) shows it in apps connected at the time. The server answers the upload's request with the newest value it has of each line, so a live value that reached it before the upload would hide the stored values older than it, for good. So from connecting to the server until an upload has completed, a stored line's, log's or track's live values go to BLE and TCP but not to the server, which gets them in the upload. If the upload fails, they're held from the server until an upload on a later connection completes.
 
 Two events say when values don't make it: `DASHIO_APP_EVT_STORE_DATA_LOST` when the flash filled up and values the server hadn't got were overwritten, and `DASHIO_APP_EVT_STORE_CLOCK_BEHIND` when values are refused because the clock is earlier than the newest one stored.
+
+### In flash
+
+The values are a log on Zephyr's flash circular buffer (FCB): each one a record of its line, track or log, its time and its value in a few bytes, appended in time order. Each upload's acknowledgements are records too, so after a restart the next upload starts where the last one got to, and skips whole sectors of values the server already has. Opening the log after a restart reads a little of the flash, not all of it. A power cut while a value is being written loses that value only.
+
+Releases before 0.33.0 kept the values in an NVS ring instead. The first start after updating erases them: values the server hadn't got by then are lost, once.
 
 ### Starting a line again
 
@@ -139,11 +147,11 @@ Build with `CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE`, or turn the default connecti
 | `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH` | 6 | Stored lines in each |
 | `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` | 1 | Stored event logs, up to 4 (48 bytes of RAM each) |
 | `CONFIG_DASHIO_DSM_MAX_LOG_LINES` | 3 | Lines in a stored event log entry, up to 10, of up to 63 characters. More lines raise the default entry size below |
-| `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored entry, in bytes (an array, or an event log entry) |
+| `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored value, in bytes: an array takes 1 more than its text, an event log entry 2 plus its colour plus 1 more than each line. The save queue holds 10 |
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
 | `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` | 4096 | The largest upload message, from 1024. Over LTE, uploads are also no larger than the modem's publish limit (`CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500; `_SIM7672_`, 4095), so there's no need to set it for the modem. Two buffers of this size |
 
-One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
+One event log can be stored by default: a second `dashio_store_add_log()` fails until `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` is raised. The RAM the storage manager uses is mostly the line registry, which grows with the two time graph maximums: lower them to what your application needs. The log's table of the partition's sectors takes 8 bytes for each 4 KB of it (1.4 KB for 700 KB). See [configuration.md](configuration.md) for measured costs. On an ESP32 with PSRAM, the registry and buffers go in PSRAM (`CONFIG_DASHIO_BUFFERS_IN_PSRAM`).
 
 `dashio_factory_reset()` erases the stored data along with the settings.
 

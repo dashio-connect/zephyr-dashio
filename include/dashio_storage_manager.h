@@ -35,9 +35,9 @@ extern "C" {
 #define DSM_PARTITION_NODELABEL ext_data
 #endif
 #ifdef PARTITION_ID
-#define NVS_DSM_PARTITION_ID PARTITION_ID(DSM_PARTITION_NODELABEL)
+#define DSM_PARTITION_ID PARTITION_ID(DSM_PARTITION_NODELABEL)
 #else
-#define NVS_DSM_PARTITION_ID FIXED_PARTITION_ID(DSM_PARTITION_NODELABEL)
+#define DSM_PARTITION_ID FIXED_PARTITION_ID(DSM_PARTITION_NODELABEL)
 #endif
 
 /* An entry's kind. Stored in flash: don't reorder. */
@@ -86,7 +86,7 @@ bool dsm_store_map_point(const char *control_id, const char *track_id, double la
 
 /*
  * Queue a delete: the next upload has the server clear everything it holds for the time graph
- * line, map track (sub_id) or event log (sub_id NULL). A marker in the ring, in order with the
+ * line, map track (sub_id) or event log (sub_id NULL). A marker in the log, in order with the
  * values: those stored after it go to the server after the delete. Needs no clock.
  */
 bool dsm_store_delete(const char *control_id, const char *sub_id);

@@ -4,6 +4,19 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.33.0 (2026-12-07)
+
+Changed:
+
+- The storage manager keeps its values in a log on Zephyr's flash circular buffer (FCB), in a few bytes each, instead of CBOR entries in an NVS ring. A time graph value takes 20 bytes of flash instead of about 64, so a partition holds three times as many, and opening it after a restart no longer reads every entry. Each upload's acknowledgements are kept in the log, and an upload skips whole sectors the server already has. zcbor is no longer used.
+
+Breaking:
+
+- The first start after updating erases the values stored by an earlier release: values the Dash server hadn't got by then are lost, once.
+- Registering a different set of stored lines, tracks or logs (or the same in another order) erases the stored values: register the same ones, in the same order, in each firmware.
+- The storage manager needs a flash driver with a page layout (`CONFIG_FLASH_HAS_PAGE_LAYOUT`); it selects `CONFIG_FLASH_PAGE_LAYOUT` and `CONFIG_FCB`. `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` now sizes the binary value, not its CBOR.
+- `NVS_DSM_PARTITION_ID` is renamed `DSM_PARTITION_ID`.
+
 ## 0.32.0 (2026-12-07)
 
 Fixed:

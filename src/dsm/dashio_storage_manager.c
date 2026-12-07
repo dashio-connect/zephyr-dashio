@@ -8,33 +8,43 @@
  * The storage manager: time graph values, event log entries and map points kept in flash, and
  * uploaded to the Dash server. dashio_dsm_port.c connects it to the rest of the library.
  *
- * - Storing: each value is CBOR encoded (dash_cbors.cddl) into an entry stamped with UTC time and
+ * - Storing: each value is packed into a small binary payload (below), stamped with UTC time and
  *   the data ID of its line, track or log (a hash of the device, control and line or track IDs),
- *   and queued by value for the storage manager's thread, which writes it to a ring of NVS items
- *   on the DSM partition. A full ring overwrites its oldest entry.
+ *   and queued by value for the storage manager's thread. The thread appends it to the log on the
+ *   DSM partition (dashio_dsm_log.c) as a record of its line, track or log's registry slot. A full
+ *   log drops its oldest sector.
  * - Uploading (an SDU session): the server's REQUEST gives the newest time it has of each line,
- *   track and log. The thread sends UPDATEs of the entries after those, from the first entry not
- *   yet acknowledged, each acknowledged (ACK) before the next; a NACK or a missed ACK resends it
- *   once. The server applies an UPDATE whose hash matches.
+ *   track and log. The thread sends UPDATEs of the records after those, from where the server's
+ *   last ACK reached, each acknowledged (ACK) before the next; a NACK or a missed ACK resends it
+ *   once. The server applies an UPDATE whose hash matches. Each ACK appends an ACK marker to the
+ *   log, so the next upload, after a restart too, starts after it.
  *
- * Only the thread touches the ring and the session; the rest of the library signals it.
+ * Payloads, little-endian:
+ * - Time graph: 0x00 and a float32; 0x01 false, 0x02 true; or 0x03 and an array's text.
+ * - Map point: a byte of which optional fields follow (none yet), latitude and longitude as int32
+ *   in units of 1e-7 degrees.
+ * - Event log: the colour's length and text, the line count, then each line's length and text.
+ * - Clear marker (dsm_store_delete()): none.
+ *
+ * The log's records mean something only for the registry they were written with, as they carry
+ * slots: registering other lines, tracks or logs (or the same in another order) erases it. Only the
+ * thread touches the log and the session; the rest of the library signals it.
  */
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <time.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/clock.h>
 #include <dashio_storage_manager.h>
-#include <dash_cbors_types.h>
-#include <dash_cbors_encode.h>
-#include <dash_cbors_decode.h>
+#include "dashio_dsm_log.h"
 
 LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_LOG_LEVEL);
 
-#define DSM_METADATA_VERSION 3  /* Raise when struct dsm_metadata changes */
-#define DSM_QUEUE_SIZE       10 /* Entries waiting for the thread to write them */
-#define DSM_PRIORITY         6
+#define DSM_QUEUE_SIZE 10 /* Entries waiting for the thread to write them */
+#define DSM_PRIORITY   6
 
 #define MAX_NAME_SIZE       256
 #define MAX_COLOR_SIZE      40
@@ -43,59 +53,42 @@ LOG_MODULE_REGISTER(dashio_storage_manager, CONFIG_DASHIO_LOG_LEVEL);
 #define MAX_LINE_TYPE_SIZE  12
 
 /* An SDU UPDATE, '\n' included */
-#define SDU_PACKET_SIZE CONFIG_DASHIO_DSM_SDU_PACKET_SIZE
+#define SDU_PACKET_SIZE     CONFIG_DASHIO_DSM_SDU_PACKET_SIZE
 /* What an UPDATE ends with after controlInfo's entries: `],"data":[`, `]}`, a tab, the hash, '\n'
  */
-#define SDU_TRAILER_LEN (10 + 2 + 1 + 16 + 1)
-#define SDU_ACK_TIMEOUT K_SECONDS(10)
+#define SDU_TRAILER_LEN     (10 + 2 + 1 + 16 + 1)
+#define SDU_ACK_TIMEOUT     K_SECONDS(10)
 /* Over LTE, from sending an UPDATE to the modem publishing it: a slow publish takes 20 s a try */
 #define SDU_PUBLISH_TIMEOUT K_SECONDS(90)
-
-/* The ring: NVS ID 0 is the metadata, the entries follow */
-#define NVS_ID_METADATA   0
-#define DSM_ENTRY_BASE_ID (NVS_ID_METADATA + 1)
-#define MAX_NVS_ID        0x7FFF /* About 2 MB: ~1000 hours, or 42 days, before it wraps */
-#define MAX_ENTRIES       (MAX_NVS_ID - (DSM_ENTRY_BASE_ID + 1))
 
 /* Data IDs: 32-bit FNV-1a constants in 64-bit arithmetic. Stored in flash: never change them. */
 #define FNV_PRIME        16777619
 #define FNV_OFFSET_BASIS 2166136261
 
-/* Largest CBOR data in one entry. A 3-line event log, the largest, is about 237 bytes. */
+/* Largest payload of one entry (CONFIG_DASHIO_DSM_MAX_ENTRY_DATA) */
 #define DSM_MAX_ENTRY_DATA CONFIG_DASHIO_DSM_MAX_ENTRY_DATA
 
-/* The ring's state, item NVS_ID_METADATA. Its layout is in flash: raise DSM_METADATA_VERSION. */
-struct dsm_metadata {
-	uint32_t version;
-	uint32_t head_index;             /* Next write slot */
-	uint32_t last_ack_index;         /* First slot the server hasn't acknowledged */
-	uint32_t entry_count;            /* Entries in the ring */
-	uint32_t used_bytes;             /* Bytes the entries use */
-	time_t newest_timestamp;         /* Entries older than this are refused (clock reset) */
-	time_t last_ack_timestamp;       /* The newest entry the server acknowledged */
-	bool sequence_break;             /* An unsent entry was overwritten (unused since) */
-	time_t sequence_break_timestamp; /* When */
-	/*
-	 * true if last_ack_index == head_index because an ACK took it there (everything stored is
-	 * synced); false if head_index wrapped back onto an unmoved last_ack_index (nothing since
-	 * is). The two leave the same indices, so this tells them apart.
-	 */
-	bool fully_synced;
-};
+/* Payloads (see the top of the file). Stored in flash: never change them. */
+#define TG_FLOAT      0x00
+#define TG_FALSE      0x01
+#define TG_TRUE       0x02
+#define TG_ARRAY      0x03
+#define LOG_COLOR_LEN 15
+#define LOG_LINE_LEN  63
+#define MAP_LEN       9
 
-/* An entry: in the save queue, and as an NVS item. Its layout is in flash. */
+BUILD_ASSERT(DSM_MAX_ENTRY_DATA >=
+		     2 + LOG_COLOR_LEN + CONFIG_DASHIO_DSM_MAX_LOG_LINES * (1 + LOG_LINE_LEN),
+	     "CONFIG_DASHIO_DSM_MAX_ENTRY_DATA can't hold an event log entry of "
+	     "CONFIG_DASHIO_DSM_MAX_LOG_LINES lines");
+
+/* An entry waiting in the save queue for the thread */
 struct dsm_entry {
-	time_t timestamp; /* UTC, seconds */
-	uint64_t data_id; /* Its line, track or log: generate_data_id() */
-	uint16_t cbor_data_len;
-	dashio_dsm_control_type control_type;
-	uint8_t cbor_data[];
-};
-
-/* An entry with room for the largest data */
-union dsm_entry_buf {
-	struct dsm_entry entry;
-	uint8_t bytes[sizeof(struct dsm_entry) + DSM_MAX_ENTRY_DATA];
+	time_t timestamp;             /* UTC, seconds */
+	uint64_t data_id;             /* Its line, track or log: generate_data_id() */
+	dashio_dsm_control_type type; /* DASHIO_DSM_DELETE for a clear marker */
+	uint16_t len;                 /* The payload's */
+	uint8_t payload[DSM_MAX_ENTRY_DATA];
 };
 
 /*
@@ -127,6 +120,9 @@ struct dsm_stored {
 	(DASHIO_MAX_TGRPH_CONTROLS * DASHIO_MAX_LINES_PER_TGRPH + DASHIO_MAX_MAP_CONTROLS +        \
 	 DASHIO_MAX_LOG_CONTROLS)
 
+/* A record's slot is its item's index in the registry */
+BUILD_ASSERT(MAX_STORED <= DSM_LOG_SLOT_MAX + 1, "Too many stored lines, tracks and logs");
+
 static struct dsm_stored DASHIO_PSRAM_BSS registry[MAX_STORED];
 static size_t registry_count;
 
@@ -143,25 +139,15 @@ static struct {
 	enum sdu_state state;
 	dashio_ddm_sdu_request_rx_t request; /* The server's REQUEST */
 	dashio_connection_t connection;      /* Where the UPDATEs go */
-	int64_t scan_timestamp;              /* The oldest time the server is missing */
-	uint32_t scan_index;                 /* The next ring slot to read */
-	uint32_t packet_start_index; /* scan_index and scan_timestamp at the UPDATE's start, */
-	int64_t packet_start_ts;     /* for a resend */
-	uint64_t tx_hash;            /* The UPDATE's hash and length, for a resend */
+	struct dsm_log_pos scan;             /* The last record read: everything up to it is sent */
+	bool scanned_data; /* Data records have been read (sent or skipped) this session */
+	uint64_t tx_hash;  /* The UPDATE's hash and length, for a resend */
 	uint16_t tx_len;
-	int64_t packet_end_ts; /* The newest entry in the UPDATE */
 	bool awaiting_publish; /* Sent, and the transport hasn't said it's published yet */
 } sdu_session;
 
-static struct {
-	struct nvs_fs nvs;
-	struct dsm_metadata meta;
-	struct k_mutex mutex;
-} dsm_store;
-
 /* Reported once each, then not again until an upload completes or a value is stored */
 static bool loss_reported;
-static int64_t lost_timestamp; /* An unsent entry overwritten, for the thread to report */
 static bool clock_behind_reported;
 
 static send_callback_t dash_dsm_send_cb;
@@ -174,10 +160,10 @@ static k_tid_t dsm_task_tid;
  * K_MSGQ_DEFINE(), with its buffer in PSRAM where DASHIO_PSRAM_BSS is.
  */
 static char DASHIO_PSRAM_BSS
-	__aligned(8) dsm_save_queue_buf[DSM_QUEUE_SIZE * sizeof(union dsm_entry_buf)];
+	__aligned(8) dsm_save_queue_buf[DSM_QUEUE_SIZE * sizeof(struct dsm_entry)];
 STRUCT_SECTION_ITERABLE(k_msgq, dsm_save_queue) = Z_MSGQ_INITIALIZER(dsm_save_queue,
 								     dsm_save_queue_buf,
-								     sizeof(union dsm_entry_buf),
+								     sizeof(struct dsm_entry),
 								     DSM_QUEUE_SIZE);
 
 /* Given by the connection layer (and the ACK timer), taken by the thread */
@@ -213,12 +199,8 @@ static char DASHIO_PSRAM_BSS
 	sdu_info_buf[1 + MAX_NAME_SIZE + MAX_COLOR_SIZE + 3 * MAX_CONTROL_ID_SIZE + 128];
 /* An entry's data as JSON: a log line is up to 63 characters, about 66 with its quotes and comma */
 static char DASHIO_PSRAM_BSS sdu_entry_buf[MAX(512, 64 + 70 * CONFIG_DASHIO_DSM_MAX_LOG_LINES)];
-static union dsm_entry_buf DASHIO_PSRAM_BSS sdu_read_buf; /* The entry being read */
-static union {
-	struct TimegraphData tgd;
-	struct MapData md;
-	struct LogData ld;
-} sdu_decode;
+/* The record being read: slot, ts, payload */
+static uint8_t DASHIO_PSRAM_BSS sdu_read_buf[8 + DSM_MAX_ENTRY_DATA];
 
 static time_t utc_now(void)
 {
@@ -254,11 +236,11 @@ static bool text_ok(const struct text *t)
 }
 
 /* A JSON string, quoted and escaped */
-static void text_json_string(struct text *t, const struct zcbor_string *s)
+static void text_json_string(struct text *t, const uint8_t *s, size_t len)
 {
 	text_printf(t, "\"");
-	for (size_t i = 0; i < s->len; i++) {
-		uint8_t c = s->value[i];
+	for (size_t i = 0; i < len; i++) {
+		uint8_t c = s[i];
 		const char *esc = (c == '"')    ? "\\\""
 				  : (c == '\\') ? "\\\\"
 				  : (c == '\n') ? "\\n"
@@ -275,20 +257,6 @@ static void text_json_string(struct text *t, const struct zcbor_string *s)
 		}
 	}
 	text_printf(t, "\"");
-}
-
-static bool text_number(struct text *t, const struct number_r *n)
-{
-	switch (n->number_choice) {
-	case number_int_c:
-		text_printf(t, "%d", n->Int);
-		return true;
-	case number_float_c:
-		text_printf(t, "%.6f", n->Float);
-		return true;
-	default:
-		return false;
-	}
 }
 
 /* ─── The registry ─────────────────────────────────────────────── */
@@ -337,7 +305,7 @@ static struct dsm_stored *find_entry_stored(const struct dsm_entry *entry)
 		struct dsm_stored *s = &registry[i];
 
 		if (s->data_id == entry->data_id &&
-		    (entry->control_type == DASHIO_DSM_DELETE || s->type == entry->control_type)) {
+		    (entry->type == DASHIO_DSM_DELETE || s->type == entry->type)) {
 			return s;
 		}
 	}
@@ -731,265 +699,80 @@ void dsm_sdu_published(int err)
 	k_sem_give(&dsm_sdu_sem_published);
 }
 
-/* ─── The ring in flash ────────────────────────────────────────── */
+/* ─── The log ──────────────────────────────────────────────────── */
 
-static void init_metadata_defaults(void)
+/* The registry's hash (32-bit FNV-1a): each item's data ID and type, in slot order */
+static uint32_t registry_hash(void)
 {
-	dsm_store.meta = (struct dsm_metadata){
-		.version = DSM_METADATA_VERSION,
-		.fully_synced = true, /* Empty: nothing unsynced */
-	};
+	uint32_t hash = (uint32_t)FNV_OFFSET_BASIS;
+
+	for (size_t i = 0; i < registry_count; i++) {
+		uint8_t b[9];
+
+		sys_put_le64(registry[i].data_id, b);
+		b[8] = (uint8_t)registry[i].type;
+		for (size_t k = 0; k < sizeof(b); k++) {
+			hash = (hash ^ b[k]) * FNV_PRIME;
+		}
+	}
+	return hash;
 }
 
-/*
- * Whether loaded metadata fits this build's ring. Metadata from a build with a different
- * MAX_ENTRIES (or corrupted, yet the right size and version) can hold indices out of range, and
- * then a full ring would never be detected.
- */
-static bool metadata_is_valid(const struct dsm_metadata *meta)
+/* Open the log for the registry, unless it's open for it already. False if it can't be. */
+static bool log_ready(void)
 {
-	if (meta->head_index >= MAX_ENTRIES || meta->last_ack_index >= MAX_ENTRIES ||
-	    meta->entry_count > MAX_ENTRIES) {
-		LOG_WRN("Metadata out of range: head %u, last_ack %u, entries %u (max %u)",
-			meta->head_index, meta->last_ack_index, meta->entry_count, MAX_ENTRIES);
+	if (registry_count == 0) {
 		return false;
 	}
-	return true;
+
+	uint32_t hash = registry_hash();
+
+	return dsm_log_is_open(hash) || dsm_log_open(hash) == 0;
 }
 
-static int save_metadata(void)
+/* Append a queued entry to the log, as a record of its item's slot */
+static int store_entry(const struct dsm_entry *entry)
 {
-	int rc =
-		nvs_write(&dsm_store.nvs, NVS_ID_METADATA, &dsm_store.meta, sizeof(dsm_store.meta));
+	const struct dsm_stored *s = find_entry_stored(entry);
+	uint32_t lost_ts = 0;
 
-	if (rc < 0) {
-		LOG_ERR("Failed to save metadata: %d", rc);
-		return rc;
+	if (s == NULL) {
+		LOG_WRN("Not stored: its line, track or log isn't registered");
+		return -ENOENT;
 	}
-	return 0;
-}
-
-/* Load the metadata, or start an empty ring if it's missing or doesn't fit this build */
-static int load_metadata(void)
-{
-	struct dsm_metadata *meta = &dsm_store.meta;
-	ssize_t len = nvs_read(&dsm_store.nvs, NVS_ID_METADATA, meta, sizeof(*meta));
-
-	if (len == sizeof(*meta) && meta->version == DSM_METADATA_VERSION &&
-	    metadata_is_valid(meta)) {
-		LOG_INF("Loaded metadata v%d: entries=%d, head=%d, last_ack=%d, used_bytes=%d, "
-			"newest_ts=%lld, last_ack_ts=%lld",
-			meta->version, meta->entry_count, meta->head_index, meta->last_ack_index,
-			meta->used_bytes, (long long)meta->newest_timestamp,
-			(long long)meta->last_ack_timestamp);
-		return 0;
-	}
-	if (len == -ENOENT) {
-		LOG_DBG("No metadata found — initializing defaults");
-	} else if (len != sizeof(*meta)) {
-		LOG_WRN("Metadata size mismatch (got %zd, expected %zu) — reinitializing", len,
-			sizeof(*meta));
-	} else if (meta->version != DSM_METADATA_VERSION) {
-		LOG_WRN("Metadata version mismatch (got %d, expected %d) — reinitializing",
-			meta->version, DSM_METADATA_VERSION);
-	}
-	init_metadata_defaults();
-	return save_metadata();
-}
-
-/* Point the NVS file system at the DSM partition */
-static int nvs_backend_init(void)
-{
-	struct nvs_fs *fs = &dsm_store.nvs;
-	const struct flash_area *fa;
-	struct flash_pages_info info;
-	int rc = flash_area_open(NVS_DSM_PARTITION_ID, &fa);
-
-	if (rc) {
-		LOG_ERR("Failed to open flash area: %d", rc);
-		return rc;
-	}
-	fs->offset = fa->fa_off;
-	fs->flash_device = fa->fa_dev;
-	rc = flash_get_page_info_by_offs(fs->flash_device, fs->offset, &info);
-	if (rc) {
-		LOG_ERR("Failed to get page info: %d", rc);
-	} else {
-		fs->sector_size = info.size;
-		fs->sector_count = fa->fa_size / fs->sector_size;
-		if (fs->sector_count < 2) {
-			LOG_ERR("NVS needs at least two sectors");
-			rc = -EINVAL;
-		}
-	}
-	flash_area_close(fa);
-	if (rc == 0) {
-		LOG_INF("NVS setup: offset=0x%x, sector_size=%d, sector_count=%d, total_size=%d "
-			"bytes",
-			(unsigned int)fs->offset, fs->sector_size, fs->sector_count,
-			fs->sector_count * fs->sector_size);
-	}
-	return rc;
-}
-
-static int dsm_storage_init(void)
-{
-	k_mutex_init(&dsm_store.mutex);
-
-	int rc = nvs_mount(&dsm_store.nvs);
-
-	if (rc) {
-		LOG_ERR("NVS mount failed: %d", rc);
-	}
-	rc = load_metadata();
-	if (rc) {
-		LOG_ERR("Failed to load metadata: %d", rc);
-		return rc;
-	}
-	LOG_INF("Time series storage initialized with %u entries", dsm_store.meta.entry_count);
-	return 0;
-}
-
-static uint16_t entry_nvs_id(uint32_t index)
-{
-	return (uint16_t)((index % MAX_ENTRIES) + DSM_ENTRY_BASE_ID);
-}
-
-static uint32_t ring_next(uint32_t index)
-{
-	return (index + 1) % MAX_ENTRIES;
-}
-
-/*
- * Make room in a full ring: the oldest entry, at head_index, goes. If the server hadn't
- * acknowledged it, that's data lost: the first unacknowledged entry moves on, and it's reported.
- * Call with the mutex held.
- */
-static void evict_oldest(const struct dsm_entry *incoming)
-{
-	struct dsm_metadata *meta = &dsm_store.meta;
-	uint32_t oldest_index = meta->head_index;
-	struct dsm_entry oldest;
-	int rc = nvs_read(&dsm_store.nvs, entry_nvs_id(oldest_index), &oldest, sizeof(oldest));
-
-	if (rc >= 0) {
-		size_t old_size = sizeof(struct dsm_entry) + oldest.cbor_data_len;
-
-		meta->used_bytes = (meta->used_bytes >= old_size) ? meta->used_bytes - old_size : 0;
+	if (!log_ready()) {
+		return -ENODEV;
 	}
 
-	/*
-	 * last_ack_index == oldest_index both when nothing since the last eviction was acknowledged
-	 * and when everything was: fully_synced says which.
-	 */
-	if (meta->last_ack_index == oldest_index && !meta->fully_synced) {
-		meta->last_ack_index = ring_next(oldest_index);
-		if (meta->entry_count > 1) {
-			struct dsm_entry next;
+	int rc = dsm_log_append((uint8_t)(s - registry), (uint32_t)entry->timestamp, entry->payload,
+				entry->len, &lost_ts);
 
-			if (nvs_read(&dsm_store.nvs, entry_nvs_id(meta->last_ack_index), &next,
-				     sizeof(next)) >= 0) {
-				meta->last_ack_timestamp = next.timestamp;
-			}
-		}
-		meta->sequence_break = true;
-		meta->sequence_break_timestamp = incoming->timestamp;
-		LOG_WRN("Evicted un-synced oldest entry — sequence break flagged at ts=%lld",
-			(long long)incoming->timestamp);
-		if (!loss_reported) {
-			loss_reported = true;
-			lost_timestamp = (rc >= 0) ? oldest.timestamp : incoming->timestamp;
-		}
-	} else {
-		LOG_DBG("Evicted already-synced oldest entry at index %u", oldest_index);
+	if (lost_ts != 0 && !loss_reported) {
+		loss_reported = true;
+		dashio_app_event(DASHIO_APP_EVT_STORE_DATA_LOST, NULL, lost_ts);
 	}
-	meta->entry_count--;
-}
-
-/* Write an entry at the head of the ring. Call with the mutex held. */
-static int store_entry_locked(struct dsm_entry *entry)
-{
-	struct dsm_metadata *meta = &dsm_store.meta;
-	size_t full_size = sizeof(struct dsm_entry) + entry->cbor_data_len;
-
-	/* A delete marker needs no clock: it goes in order, with the newest entry's time */
-	if (entry->control_type == DASHIO_DSM_DELETE && entry->timestamp < meta->newest_timestamp) {
-		entry->timestamp = meta->newest_timestamp;
+	if (rc == -ETIME) {
+		LOG_WRN("Rejecting entry with old timestamp: %lld < %u (possible clock reset)",
+			(long long)entry->timestamp, dsm_log_newest_ts());
+	} else if (rc == 0) {
+		LOG_DBG("Stored %s/%s at %lld, %u bytes", s->control_id, s->sub_id,
+			(long long)entry->timestamp, entry->len);
 	}
-	if (meta->entry_count > 0 && entry->timestamp < meta->newest_timestamp) {
-		LOG_WRN("Rejecting entry with old timestamp: %lld < %lld (possible clock reset)",
-			(long long)entry->timestamp, (long long)meta->newest_timestamp);
-		return -ETIME;
-	}
-	if (meta->head_index >= MAX_ENTRIES || meta->last_ack_index >= MAX_ENTRIES) {
-		LOG_ERR("Invalid buffer state: head=%u, last_ack=%u, max=%u", meta->head_index,
-			meta->last_ack_index, MAX_ENTRIES);
-		return -EINVAL;
-	}
-	if (meta->entry_count > MAX_ENTRIES) {
-		LOG_WRN("entry_count %u exceeds MAX_ENTRIES %u — clamping", meta->entry_count,
-			MAX_ENTRIES);
-		meta->entry_count = MAX_ENTRIES;
-	}
-	/*
-	 * A full ring is told by entry_count, not by head_index meeting last_ack_index: an ACK
-	 * moves last_ack_index anywhere, even onto head_index.
-	 */
-	if (meta->entry_count >= MAX_ENTRIES) {
-		evict_oldest(entry);
-	}
-
-	uint32_t index = meta->head_index;
-	uint16_t nvs_id = entry_nvs_id(index);
-	int rc = nvs_write(&dsm_store.nvs, nvs_id, entry, full_size);
-
-	if (rc < 0) {
-		LOG_ERR("Failed to write entry at NVS ID %u: %d", nvs_id, rc);
-		return rc;
-	}
-	meta->used_bytes += full_size;
-	meta->head_index = ring_next(index);
-	meta->entry_count++;
-	meta->newest_timestamp = entry->timestamp;
-	meta->fully_synced = false; /* Until an ACK covers this entry */
-	if (meta->entry_count == 1) {
-		meta->last_ack_timestamp = entry->timestamp;
-	}
-	LOG_INF("Stored entry at index %u (NVS ID %u), timestamp %lld, size %zu bytes, total "
-		"entries: %u",
-		index, nvs_id, (long long)entry->timestamp, full_size, meta->entry_count);
-	return 0;
-}
-
-static int store_entry(struct dsm_entry *entry)
-{
-	if (entry->cbor_data_len > DSM_MAX_ENTRY_DATA) {
-		LOG_ERR("Entry too large: cbor_len=%u", entry->cbor_data_len);
-		return -EINVAL;
-	}
-	if (k_mutex_lock(&dsm_store.mutex, K_MSEC(1000)) != 0) {
-		LOG_ERR("Failed to acquire mutex");
-		return -EBUSY;
-	}
-
-	int rc = store_entry_locked(entry);
-
-	k_mutex_unlock(&dsm_store.mutex);
 	return rc;
 }
 
 /* ─── Storing (the application's threads) ──────────────────────── */
 
-/* Queue an entry, its CBOR data already in buf, for the thread. Waits up to 2 s while it's full. */
-static bool queue_entry(union dsm_entry_buf *buf, time_t timestamp, dashio_dsm_control_type type,
-			const char *control_id, const char *sub_id, size_t cbor_len)
+/* Queue an entry, its payload already in it, for the thread. Waits up to 2 s while it's full. */
+static bool queue_entry(struct dsm_entry *entry, time_t timestamp, dashio_dsm_control_type type,
+			const char *control_id, const char *sub_id, size_t len)
 {
-	buf->entry.timestamp = timestamp;
-	buf->entry.data_id = generate_data_id(control_id, sub_id);
-	buf->entry.cbor_data_len = cbor_len;
-	buf->entry.control_type = type;
+	entry->timestamp = timestamp;
+	entry->data_id = generate_data_id(control_id, sub_id);
+	entry->type = type;
+	entry->len = (uint16_t)len;
 
-	int ret = k_msgq_put(&dsm_save_queue, buf, K_MSEC(2000));
+	int ret = k_msgq_put(&dsm_save_queue, entry, K_MSEC(2000));
 
 	if (ret != 0) {
 		LOG_ERR("Failed to queue store data: %d", ret);
@@ -998,121 +781,108 @@ static bool queue_entry(union dsm_entry_buf *buf, time_t timestamp, dashio_dsm_c
 	return true;
 }
 
-static bool store_time_graph(const char *control_id, const char *line_id,
-			     const struct TimegraphData *data)
-{
-	union dsm_entry_buf buf;
-	size_t cbor_size = 0;
-
-	if (cbor_encode_TimegraphData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, data, &cbor_size) !=
-	    ZCBOR_SUCCESS) {
-		return false;
-	}
-	return queue_entry(&buf, utc_now(), DASHIO_DSM_TGRPH, control_id, line_id, cbor_size);
-}
-
 bool dsm_store_time_graph_bool_data(const char *control_id, const char *line_id, bool data)
 {
-	struct TimegraphData tg = {
-		.is_bool = true,
-		.bool_char_present = true,
-		.bool_char.bool_char = {.value = (const uint8_t *)(data ? "T" : "F"), .len = 1},
-	};
+	struct dsm_entry entry;
 
-	return store_time_graph(control_id, line_id, &tg);
+	entry.payload[0] = data ? TG_TRUE : TG_FALSE;
+	return queue_entry(&entry, utc_now(), DASHIO_DSM_TGRPH, control_id, line_id, 1);
 }
 
 bool dsm_store_time_graph_float_data(const char *control_id, const char *line_id, float data)
 {
-	struct TimegraphData tg = {
-		.float_val_present = true,
-		.float_val.float_val = {.Float = (double)data, .number_choice = number_float_c},
-	};
+	struct dsm_entry entry;
+	uint32_t bits;
 
-	return store_time_graph(control_id, line_id, &tg);
+	memcpy(&bits, &data, sizeof(bits));
+	entry.payload[0] = TG_FLOAT;
+	sys_put_le32(bits, &entry.payload[1]);
+	return queue_entry(&entry, utc_now(), DASHIO_DSM_TGRPH, control_id, line_id, 5);
 }
 
 bool dsm_store_time_graph_array_data(const char *control_id, const char *line_id, const char *data,
 				     size_t data_len)
 {
-	struct TimegraphData tg = {
-		.is_array = true,
-		.array_data_present = (data != NULL),
-		.array_data.array_data = {.value = (const uint8_t *)data, .len = data_len},
-	};
+	struct dsm_entry entry;
 
-	return store_time_graph(control_id, line_id, &tg);
+	if (data == NULL || data_len + 1 > sizeof(entry.payload)) {
+		LOG_ERR("Array not stored: over %zu characters", sizeof(entry.payload) - 1);
+		return false;
+	}
+	entry.payload[0] = TG_ARRAY;
+	memcpy(&entry.payload[1], data, data_len);
+	return queue_entry(&entry, utc_now(), DASHIO_DSM_TGRPH, control_id, line_id, 1 + data_len);
 }
 
 bool dsm_store_event_log_entry(const char *control_id, const char *color_str, char **line_strings,
 			       size_t num_lines)
 {
-	/* Cut to the lines and lengths the CDDL allows: 15 characters of colour, 63 a line */
-	struct LogData log = {
-		.color = {.value = (const uint8_t *)color_str, .len = strnlen(color_str, 15)},
-		.tstr0_63_count = MIN(num_lines, ARRAY_SIZE(log.tstr0_63)),
-	};
-	union dsm_entry_buf buf;
-	size_t cbor_size = 0;
+	/* Cut to CONFIG_DASHIO_DSM_MAX_LOG_LINES lines, 15 characters of colour and 63 a line */
+	size_t count = MIN(num_lines, CONFIG_DASHIO_DSM_MAX_LOG_LINES);
+	const char *color = (color_str != NULL) ? color_str : "";
+	size_t len = strnlen(color, LOG_COLOR_LEN);
+	struct dsm_entry entry;
+	size_t n = 0;
 
-	if (log.tstr0_63_count < num_lines) {
-		LOG_WRN("Event log truncated from %zu to %zu lines", num_lines, log.tstr0_63_count);
+	if (count < num_lines) {
+		LOG_WRN("Event log truncated from %zu to %zu lines", num_lines, count);
 	}
-	log.line_count = log.tstr0_63_count;
-	for (size_t i = 0; i < log.tstr0_63_count; i++) {
-		log.tstr0_63[i].value = (const uint8_t *)line_strings[i];
-		log.tstr0_63[i].len = strnlen(line_strings[i], 63);
+	entry.payload[n++] = (uint8_t)len;
+	memcpy(&entry.payload[n], color, len);
+	n += len;
+	entry.payload[n++] = (uint8_t)count;
+	for (size_t i = 0; i < count; i++) {
+		const char *line = (line_strings[i] != NULL) ? line_strings[i] : "";
+
+		len = strnlen(line, LOG_LINE_LEN);
+		entry.payload[n++] = (uint8_t)len;
+		memcpy(&entry.payload[n], line, len);
+		n += len;
 	}
-	if (cbor_encode_LogData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &log, &cbor_size) !=
-	    ZCBOR_SUCCESS) {
-		LOG_ERR("Failed to encode Event LOG into CBOR");
-		return false;
-	}
-	return queue_entry(&buf, utc_now(), DASHIO_DSM_LOG, control_id, NULL, cbor_size);
+	return queue_entry(&entry, utc_now(), DASHIO_DSM_LOG, control_id, NULL, n);
 }
 
 bool dsm_store_map_point(const char *control_id, const char *track_id, double latitude,
 			 double longitude)
 {
-	struct MapData map = {
-		.lat = {.Float = latitude, .number_choice = number_float_c},
-		.lon = {.Float = longitude, .number_choice = number_float_c},
-	};
-	union dsm_entry_buf buf;
-	size_t cbor_size = 0;
+	struct dsm_entry entry;
 
-	if (cbor_encode_MapData(buf.entry.cbor_data, DSM_MAX_ENTRY_DATA, &map, &cbor_size) !=
-	    ZCBOR_SUCCESS) {
-		LOG_ERR("Failed to encode map point into CBOR");
+	if (isnan(latitude) || isnan(longitude) || fabs(latitude) > 90.0 ||
+	    fabs(longitude) > 180.0) {
+		LOG_ERR("Map point not stored: %f, %f is out of range", latitude, longitude);
 		return false;
 	}
-	/* The data ID dsm_add_map_track() registered, or the upload skips it */
-	return queue_entry(&buf, utc_now(), DASHIO_DSM_MAP, control_id, track_id, cbor_size);
+	entry.payload[0] = 0; /* No optional fields */
+	sys_put_le32((uint32_t)(int32_t)lround(latitude * 1e7), &entry.payload[1]);
+	sys_put_le32((uint32_t)(int32_t)lround(longitude * 1e7), &entry.payload[5]);
+	/* The data ID dsm_add_map_track() registered, or it isn't stored */
+	return queue_entry(&entry, utc_now(), DASHIO_DSM_MAP, control_id, track_id, MAP_LEN);
 }
 
 bool dsm_store_delete(const char *control_id, const char *sub_id)
 {
-	union dsm_entry_buf buf;
+	struct dsm_entry entry;
 
-	return queue_entry(&buf, dashio_clock_valid() ? utc_now() : 0, DASHIO_DSM_DELETE,
+	/* With the newest record's time, if that's later (dsm_log_append()) */
+	return queue_entry(&entry, dashio_clock_valid() ? utc_now() : 0, DASHIO_DSM_DELETE,
 			   control_id, sub_id, 0);
 }
 
-/* ─── An entry as an UPDATE's data ─────────────────────────────── */
+/* ─── A record as an UPDATE's data ─────────────────────────────── */
 
 /* A time graph value: "T"/"F", a number, or an array's text (quoted by the caller) */
-static bool format_time_graph(const struct TimegraphData *d, struct text *t)
+static bool format_time_graph(const uint8_t *p, size_t len, struct text *t)
 {
-	if (d->bool_char_present && d->is_bool) {
-		text_printf(t, "%.*s", (int)d->bool_char.bool_char.len,
-			    (const char *)d->bool_char.bool_char.value);
-	} else if (d->float_val_present) {
-		if (!text_number(t, &d->float_val.float_val)) {
-			text_printf(t, "NaN");
-		}
-	} else if (d->array_data_present && d->is_array) {
-		text_printf(t, "%.*s", (int)d->array_data.array_data.len,
-			    (const char *)d->array_data.array_data.value);
+	if (len == 5 && p[0] == TG_FLOAT) {
+		uint32_t bits = sys_get_le32(&p[1]);
+		float f;
+
+		memcpy(&f, &bits, sizeof(f));
+		text_printf(t, "%.6f", (double)f);
+	} else if (len == 1 && (p[0] == TG_FALSE || p[0] == TG_TRUE)) {
+		text_printf(t, "%s", (p[0] == TG_TRUE) ? "T" : "F");
+	} else if (len >= 1 && p[0] == TG_ARRAY) {
+		text_printf(t, "%.*s", (int)(len - 1), (const char *)&p[1]);
 	} else {
 		return false;
 	}
@@ -1123,85 +893,80 @@ static bool format_time_graph(const struct TimegraphData *d, struct text *t)
  * A map point: {"latitude":"..","longitude":"..", then whichever of "altitude", "avgeSpeed",
  * "peakSpeed", "course" and "distance" it has}, every value a string. Its time is the item's "ts".
  */
-static bool format_map(const struct MapData *md, struct text *t)
+static bool format_map(const uint8_t *p, size_t len, struct text *t)
 {
-	const struct {
-		bool present;
-		const struct number_r *value;
-		const char *name;
-	} fields[] = {
-		{true, &md->lat, "latitude"},
-		{true, &md->lon, "longitude"},
-		{md->alt_present, &md->alt.alt, "altitude"},
-		{md->spd_avg_present, &md->spd_avg.spd_avg, "avgeSpeed"},
-		{md->spd_peak_present, &md->spd_peak.spd_peak, "peakSpeed"},
-		{md->course_present, &md->course.course, "course"},
-		{md->dist_present, &md->dist.dist, "distance"},
-	};
-	const char *sep = "{";
+	static const char *const optional[] = {"altitude", "avgeSpeed", "peakSpeed", "course",
+					       "distance"};
+	size_t n = MAP_LEN;
 
-	for (size_t i = 0; i < ARRAY_SIZE(fields); i++) {
-		if (!fields[i].present) {
+	if (len < MAP_LEN || (p[0] >> ARRAY_SIZE(optional)) != 0) {
+		return false;
+	}
+	text_printf(t, "{\"latitude\":\"%.6f\",\"longitude\":\"%.6f\"",
+		    (int32_t)sys_get_le32(&p[1]) / 1e7, (int32_t)sys_get_le32(&p[5]) / 1e7);
+	for (size_t i = 0; i < ARRAY_SIZE(optional); i++) {
+		if ((p[0] & BIT(i)) == 0) {
 			continue;
 		}
-		text_printf(t, "%s\"%s\":\"", sep, fields[i].name);
-		if (!text_number(t, fields[i].value)) {
+		if (n + 4 > len) {
 			return false;
 		}
-		text_printf(t, "\"");
-		sep = ",";
+		uint32_t bits = sys_get_le32(&p[n]);
+		float f;
+
+		memcpy(&f, &bits, sizeof(f));
+		text_printf(t, ",\"%s\":\"%.6f\"", optional[i], (double)f);
+		n += 4;
 	}
 	text_printf(t, "}");
-	return true;
+	return n == len;
 }
 
 /* An event log entry: {"color":"..","lines":["..",..]} */
-static void format_log(const struct LogData *ld, struct text *t)
+static bool format_log(const uint8_t *p, size_t len, struct text *t)
 {
+	size_t n;
+
+	if (len < 2 || p[0] > LOG_COLOR_LEN || (size_t)p[0] + 2 > len) {
+		return false;
+	}
 	text_printf(t, "{\"color\":");
-	text_json_string(t, &ld->color);
+	text_json_string(t, &p[1], p[0]);
+	n = 1 + p[0];
+
+	size_t count = p[n++];
+
 	text_printf(t, ",\"lines\":[");
-	for (size_t i = 0; i < ld->tstr0_63_count; i++) {
-		if (i > 0) {
-			text_printf(t, ",");
+	for (size_t i = 0; i < count; i++) {
+		if (n >= len || n + 1 + p[n] > len) {
+			return false;
 		}
-		text_json_string(t, &ld->tstr0_63[i]);
+		text_printf(t, "%s", (i > 0) ? "," : "");
+		text_json_string(t, &p[n + 1], p[n]);
+		n += 1 + p[n];
 	}
 	text_printf(t, "]}");
+	return n == len;
 }
 
-/* An entry's data, decoded from CBOR, as its UPDATE item's "data" into sdu_entry_buf */
-static bool format_entry(const struct dsm_entry *entry)
+/* A record's value, as its UPDATE item's "data", into sdu_entry_buf */
+static bool format_record(const struct dsm_stored *s, const struct dsm_log_record *rec)
 {
 	struct text t = {.buf = sdu_entry_buf, .size = sizeof(sdu_entry_buf)};
 	bool ok = false;
-	int rc = ZCBOR_SUCCESS;
 
-	switch (entry->control_type) {
+	switch (s->type) {
 	case DASHIO_DSM_TGRPH:
-		rc = cbor_decode_TimegraphData(entry->cbor_data, entry->cbor_data_len,
-					       &sdu_decode.tgd, NULL);
-		ok = rc == ZCBOR_SUCCESS && format_time_graph(&sdu_decode.tgd, &t);
+		ok = format_time_graph(rec->payload, rec->len, &t);
 		break;
 	case DASHIO_DSM_MAP:
-		rc = cbor_decode_MapData(entry->cbor_data, entry->cbor_data_len, &sdu_decode.md,
-					 NULL);
-		ok = rc == ZCBOR_SUCCESS && format_map(&sdu_decode.md, &t);
+		ok = format_map(rec->payload, rec->len, &t);
 		break;
 	case DASHIO_DSM_LOG:
-		rc = cbor_decode_LogData(entry->cbor_data, entry->cbor_data_len, &sdu_decode.ld,
-					 NULL);
-		if (rc == ZCBOR_SUCCESS) {
-			format_log(&sdu_decode.ld, &t);
-			ok = true;
-		}
+		ok = format_log(rec->payload, rec->len, &t);
 		break;
 	default:
 		break;
-	}
-	if (rc != ZCBOR_SUCCESS) {
-		LOG_ERR("Error decoding %s CBOR at index %u", type_names[entry->control_type],
-			sdu_session.scan_index);
 	}
 	return ok && text_ok(&t) && t.len > 0;
 }
@@ -1244,24 +1009,6 @@ static void sdu_transmit(void)
 		      K_NO_WAIT);
 }
 
-/* Read the entry at a ring index into sdu_read_buf; NULL if it can't be read */
-static struct dsm_entry *sdu_read_entry(uint32_t index)
-{
-	struct dsm_entry *entry = &sdu_read_buf.entry;
-
-	/* nvs_read() returns the entry's size, which is larger than the buffer only for an entry
-	 * written with a larger CONFIG_DASHIO_DSM_MAX_ENTRY_DATA
-	 */
-	int rc = nvs_read(&dsm_store.nvs, entry_nvs_id(index), &sdu_read_buf, sizeof(sdu_read_buf));
-
-	if (rc < (int)sizeof(struct dsm_entry) || rc > (int)sizeof(sdu_read_buf) ||
-	    entry->cbor_data_len > DSM_MAX_ENTRY_DATA) {
-		LOG_WRN("Failed to read entry at index %u: %d", index, rc);
-		return NULL;
-	}
-	return entry;
-}
-
 /*
  * An item's controlInfo entry: {"type":..,"id":.., its "lineID" or "trackID", the full info
  * (name, line type, colour, axis) if asked for, and an "action" if not NULL}. Negative if it
@@ -1302,7 +1049,8 @@ static size_t sdu_packet_size(void)
 }
 
 /*
- * The next UPDATE: controlInfo, then the stored entries the server hasn't got, from scan_index.
+ * The next UPDATE: controlInfo, then the stored values the server hasn't got, after the scan's
+ * cursor.
  *
  * controlInfo lists only the lines, tracks and logs this UPDATE has data for or deletes (the
  * Data Updater spec's rule), so it never takes more of the packet than its own data needs. An
@@ -1323,6 +1071,8 @@ static void sdu_send_next_packet(void)
 	size_t data_len = 0;
 	int n_info = 0; /* controlInfo entries, deletes included */
 	int n_data = 0;
+	bool full = false; /* A record didn't fit */
+	int read_err = 0;
 
 	for (size_t i = 0; i < registry_count; i++) {
 		registry[i].info.idx = -1;
@@ -1333,22 +1083,30 @@ static void sdu_send_next_packet(void)
 	json_start = p;
 	p += snprintf(p, size - (size_t)(p - tx_buf), "{\"controlInfo\":[");
 
-	for (; sdu_session.scan_index != dsm_store.meta.head_index;
-	     sdu_session.scan_index = ring_next(sdu_session.scan_index)) {
+	for (;;) {
 		/* The packet's room for what's added next, with the closing text and the hash */
 		size_t used = SDU_TRAILER_LEN + (size_t)(p - tx_buf) + data_len;
 		size_t room = (used < size) ? size - used : 0;
-		struct dsm_entry *entry = sdu_read_entry(sdu_session.scan_index);
+		struct dsm_log_pos next = sdu_session.scan;
+		struct dsm_log_record rec;
 
-		if (entry == NULL) {
+		read_err = dsm_log_read(&next, &rec, sdu_read_buf, sizeof(sdu_read_buf));
+		if (read_err <= 0) {
+			break; /* The end, or an error */
+		}
+		read_err = 0;
+		if (rec.slot == DSM_LOG_SLOT_ACK) {
+			sdu_session.scan = next;
 			continue;
 		}
-		struct dsm_stored *s = find_entry_stored(entry);
+		sdu_session.scanned_data = true; /* A value or clear marker */
+
+		struct dsm_stored *s = (rec.slot < registry_count) ? &registry[rec.slot] : NULL;
 		struct request_entry req;
 		char *info = sdu_info_buf + 1; /* sdu_info_buf[0] is for a comma before it */
 		int info_len = 0;
 
-		if (entry->control_type == DASHIO_DSM_DELETE) {
+		if (rec.len == 0) { /* A clear marker */
 			if (n_data > 0) {
 				break; /* It leads the next UPDATE */
 			}
@@ -1363,6 +1121,7 @@ static void sdu_send_next_packet(void)
 					info_len++;
 				}
 				if ((size_t)info_len > room) {
+					full = true;
 					break; /* The next UPDATE has it */
 				}
 				memcpy(p, info, info_len);
@@ -1374,17 +1133,19 @@ static void sdu_send_next_packet(void)
 					*req.ts = 0;
 				}
 			}
-			sdu_session.packet_end_ts = entry->timestamp;
+			sdu_session.scan = next;
 			continue;
 		}
 
-		/* Skip an entry of nothing registered, or that the server has */
-		if (s == NULL || (request_entry(s, &req) && entry->timestamp <= *req.ts)) {
+		/* Skip a record of nothing registered, or that the server has */
+		if (s == NULL || (request_entry(s, &req) && rec.ts <= *req.ts)) {
+			sdu_session.scan = next;
 			continue;
 		}
-		if (!format_entry(entry)) {
-			LOG_WRN("Failed to format entry at index %u type=%d — skipping",
-				sdu_session.scan_index, entry->control_type);
+		if (!format_record(s, &rec)) {
+			LOG_WRN("Failed to format the record at %u:%u (%s) — skipping", next.id,
+				next.off, type_names[s->type]);
+			sdu_session.scan = next;
 			continue;
 		}
 
@@ -1398,8 +1159,9 @@ static void sdu_send_next_packet(void)
 				(s->type == DASHIO_DSM_MAP && s->replace) ? "replace" : NULL, info,
 				sizeof(sdu_info_buf) - 1);
 			if (info_len <= 0) {
-				LOG_ERR("controlInfo entry too long at index %u — skipping",
-					sdu_session.scan_index);
+				LOG_ERR("controlInfo entry too long at %u:%u — skipping", next.id,
+					next.off);
+				sdu_session.scan = next;
 				continue;
 			}
 			if (n_info > 0) {
@@ -1407,6 +1169,7 @@ static void sdu_send_next_packet(void)
 			}
 		}
 		if ((size_t)info_len >= room) {
+			full = true;
 			break;
 		}
 
@@ -1414,13 +1177,14 @@ static void sdu_send_next_packet(void)
 		 * data are JSON objects; a time graph's is a string.
 		 */
 		size_t item_room = room - info_len;
-		const char *quote = (entry->control_type == DASHIO_DSM_TGRPH) ? "\"" : "";
+		const char *quote = (s->type == DASHIO_DSM_TGRPH) ? "\"" : "";
 		int len = snprintf(&sdu_data_buf[data_len], item_room + 1,
 				   "%s{\"idx\":%d,\"ts\":%llu,\"data\":%s%s%s}",
-				   n_data > 0 ? "," : "", idx, (unsigned long long)entry->timestamp,
-				   quote, sdu_entry_buf, quote);
+				   n_data > 0 ? "," : "", idx, (unsigned long long)rec.ts, quote,
+				   sdu_entry_buf, quote);
 
 		if (len < 0 || (size_t)len > item_room) {
+			full = true;
 			break; /* The next UPDATE has it */
 		}
 		data_len += len;
@@ -1434,24 +1198,29 @@ static void sdu_send_next_packet(void)
 			s->info.full_sent = s->info.send_info;
 			n_info++;
 		}
-		sdu_session.packet_end_ts = entry->timestamp;
+		sdu_session.scan = next;
 	}
 
 	if (n_data == 0 && n_info == 0) {
-		if (sdu_session.scan_index != dsm_store.meta.head_index) {
-			LOG_ERR("SDU entry too large for an UPDATE at index %u",
-				sdu_session.scan_index);
+		if (read_err < 0) {
+			LOG_ERR("Reading the storage log failed: %d", read_err);
+			sdu_session_end(read_err);
+			return;
+		}
+		if (full) {
+			LOG_ERR("A stored value too large for an UPDATE at %u:%u",
+				sdu_session.scan.id, sdu_session.scan.off);
 			sdu_session_end(-EMSGSIZE);
 			return;
 		}
-		/* The server has everything that's left: it's synced, or it would be scanned (and
-		 * counted unsent when the ring evicts it) every session
+		/* The server has everything that's left: an ACK marker, so the next session doesn't
+		 * read it again (and it isn't counted unsent when the log evicts it)
 		 */
 		LOG_INF("SDU session: no new entries to send");
-		dsm_store.meta.last_ack_index = sdu_session.scan_index;
-		dsm_store.meta.fully_synced = true;
+		if (sdu_session.scanned_data) {
+			(void)dsm_log_ack(sdu_session.scan, (uint32_t)utc_now());
+		}
 		loss_reported = false;
-		save_metadata();
 		sdu_session_end(0);
 		return;
 	}
@@ -1468,10 +1237,6 @@ static void sdu_send_next_packet(void)
 	p += snprintf(p, SDU_TRAILER_LEN, "\t%016llx\n", (unsigned long long)sdu_session.tx_hash);
 	sdu_session.tx_len = p - tx_buf;
 
-	/* Where a resend starts from */
-	sdu_session.packet_start_index = sdu_session.scan_index;
-	sdu_session.packet_start_ts = sdu_session.scan_timestamp;
-
 	LOG_INF("Sending packet: %u bytes, %d controls, %d items, hash=%016llx", sdu_session.tx_len,
 		n_info, n_data, (unsigned long long)sdu_session.tx_hash);
 	sdu_transmit();
@@ -1487,8 +1252,6 @@ static void sdu_send_current_packet(void)
 	}
 	LOG_INF("Sending packet (retry): %u bytes, hash=%016llx", sdu_session.tx_len,
 		(unsigned long long)sdu_session.tx_hash);
-	sdu_session.scan_index = sdu_session.packet_start_index;
-	sdu_session.scan_timestamp = sdu_session.packet_start_ts;
 	sdu_transmit();
 }
 
@@ -1547,13 +1310,39 @@ static void sdu_session_start(const dashio_connection_t *connection)
 		sdu_session_end(0);
 		return;
 	}
-	LOG_INF("SDU session: scanning from ts=%lld", (long long)scan_from_ts);
+	if (!log_ready()) {
+		sdu_session_end(-EIO);
+		return;
+	}
+	/* An item the REQUEST doesn't list gets everything */
+	for (size_t i = 0; i < registry_count; i++) {
+		struct request_entry r;
 
-	sdu_session.scan_timestamp = scan_from_ts;
-	sdu_session.packet_start_ts = scan_from_ts;
-	sdu_session.scan_index = dsm_store.meta.last_ack_index;
-	sdu_session.packet_start_index = dsm_store.meta.last_ack_index;
-	sdu_session.packet_end_ts = 0;
+		if (!request_entry(&registry[i], &r)) {
+			scan_from_ts = 0;
+		}
+	}
+
+	/*
+	 * From where the server's ACKs reached, past whole sectors it has: everything in a sector
+	 * is at or before the next sector's first record, so when that's at or before the time the
+	 * server has of every item, there's nothing in the sector to send
+	 */
+	struct dsm_log_pos next;
+	int skipped = 0;
+
+	sdu_session.scan = dsm_log_acked();
+	sdu_session.scanned_data = false;
+	while (scan_from_ts > 0 &&
+	       dsm_log_next_sector_by(sdu_session.scan, (uint32_t)MIN(scan_from_ts, UINT32_MAX),
+				      &next)) {
+		sdu_session.scan = next;
+		sdu_session.scanned_data = true;
+		skipped++;
+	}
+	LOG_INF("SDU session: from %u:%u (%d sectors skipped), the server's oldest ts=%lld",
+		sdu_session.scan.id, sdu_session.scan.off, skipped, (long long)scan_from_ts);
+
 	sdu_session.tx_hash = 0;
 	sdu_session.tx_len = 0;
 	sdu_session.awaiting_publish = false;
@@ -1600,8 +1389,6 @@ static void sdu_session_published(void)
 
 static void sdu_session_ack(void)
 {
-	struct dsm_metadata *meta = &dsm_store.meta;
-
 	if (sdu_session.state == SDU_SESSION_IDLE) {
 		LOG_WRN("ACK received but no session in progress");
 		return;
@@ -1612,17 +1399,12 @@ static void sdu_session_ack(void)
 	sdu_ack_timer_stop();
 	LOG_INF("SDU ACK received");
 
-	meta->last_ack_timestamp = sdu_session.packet_end_ts;
-	meta->last_ack_index = sdu_session.scan_index;
-
-	bool complete = (sdu_session.scan_index == meta->head_index);
-
-	if (complete) {
-		meta->fully_synced = true; /* See struct dsm_metadata */
+	/* The server has everything up to the scan: an ACK marker, for this session's next UPDATE
+	 * and the next session's start
+	 */
+	(void)dsm_log_ack(sdu_session.scan, (uint32_t)utc_now());
+	if (dsm_log_past_data(sdu_session.scan)) {
 		loss_reported = false;
-	}
-	save_metadata();
-	if (complete) {
 		LOG_INF("SDU session complete");
 		sdu_session_end(0);
 		return;
@@ -1683,38 +1465,21 @@ static void sdu_session_timeout(void)
 
 /* ─── The thread ───────────────────────────────────────────────── */
 
-/* Write the queued entries, then the metadata once, and report a lost entry or a clock behind */
+/* Write the queued entries, and report a clock behind */
 static void store_queued(void)
 {
-	static union dsm_entry_buf queued; // Off the stack
-	bool stored = false;
+	static struct dsm_entry queued; // Off the stack
 
 	while (k_msgq_get(&dsm_save_queue, &queued, K_MSEC(1)) == 0) {
-		struct dsm_entry *entry = &queued.entry;
-
-		LOG_DBG("Retrieved from queue: timestamp=%lld, data_id=%llu, type=%d, "
-			"cbor_data_len=%u",
-			(long long)entry->timestamp, (unsigned long long)entry->data_id,
-			entry->control_type, entry->cbor_data_len);
-		LOG_HEXDUMP_DBG(entry->cbor_data, entry->cbor_data_len, "CBOR:");
-
-		int ret = store_entry(entry);
+		int ret = store_entry(&queued);
 
 		if (ret == 0) {
-			stored = true;
 			clock_behind_reported = false;
 		} else if (ret == -ETIME && !clock_behind_reported) {
 			clock_behind_reported = true;
 			dashio_app_event(DASHIO_APP_EVT_STORE_CLOCK_BEHIND, NULL,
-					 dsm_store.meta.newest_timestamp);
+					 dsm_log_newest_ts());
 		}
-		if (lost_timestamp != 0) {
-			dashio_app_event(DASHIO_APP_EVT_STORE_DATA_LOST, NULL, lost_timestamp);
-			lost_timestamp = 0;
-		}
-	}
-	if (stored) {
-		(void)save_metadata();
 	}
 }
 
@@ -1800,17 +1565,14 @@ bool dsm_start(send_callback_t send_callback)
 		dash_dsm_send_cb = send_callback;
 	}
 
-	int rc = nvs_backend_init();
+	/* The log opens on the thread when it's first needed, once the registry is complete */
+	const struct flash_area *fa;
 
-	if (rc) {
-		LOG_ERR("Failed to initialize settings NVS: %d", rc);
+	if (flash_area_open(DSM_PARTITION_ID, &fa) != 0) {
+		LOG_ERR("No storage partition");
 		return false;
 	}
-	rc = dsm_storage_init();
-	if (rc < 0) {
-		LOG_ERR("Failed to initialize time series storage: %d", rc);
-		return false;
-	}
+	flash_area_close(fa);
 	dsm_task_tid =
 		k_thread_create(&dsm_task_thread_data, dsm_task_stack_area,
 				K_THREAD_STACK_SIZEOF(dsm_task_stack_area), dsm_task_function, NULL,

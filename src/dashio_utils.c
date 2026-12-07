@@ -319,7 +319,7 @@ int dashio_factory_reset(void)
 	dashio_app_event(DASHIO_APP_EVT_REBOOTING, NULL, DASHIO_REBOOT_FACTORY_RESET);
 	stop_flash_writers();
 #if IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
-	err = erase_nvs_partition(NVS_DSM_PARTITION_ID);
+	err = erase_nvs_partition(DSM_PARTITION_ID);
 #endif
 #ifdef DASHIO_SETTINGS_PARTITION
 	int ret = erase_nvs_partition(DASHIO_SETTINGS_PARTITION);

@@ -1388,14 +1388,18 @@ if DASHIO
 		bool "Store time graph and event log data for the Dash server"
 		default n
 		depends on DASHIO_DASH_SERVER
-		select ZCBOR
+		depends on FLASH_HAS_PAGE_LAYOUT
+		# FCB depends on FLASH_PAGE_LAYOUT on Zephyr main, and selects it on NCS
+		select FLASH_PAGE_LAYOUT
+		select FCB
 		select POLL
 		select REBOOT
 		help
 			Keeps time graph and event log values in flash, in the board's
 			dsm_data_partition, and uploads them to the Dash server (DATA SDU
 			messages) when MQTT connects, so the Dash app shows their history.
-			The Dash server sets the clock. From DashIO's earlier embedded library.
+			The Dash server sets the clock. The values are kept as a log on the
+			flash circular buffer (FCB). From DashIO's earlier embedded library.
 
 	if DASHIO_STORAGE_MANAGER
 
@@ -1416,18 +1420,19 @@ if DASHIO
 			characters. CONFIG_DASHIO_DSM_MAX_ENTRY_DATA follows it.
 
 	config DASHIO_DSM_MAX_ENTRY_DATA
-		int "Largest stored entry's CBOR data (bytes)"
+		int "Largest stored value (bytes)"
 		default 768 if DASHIO_DSM_MAX_LOG_LINES >= 8
 		default 512 if DASHIO_DSM_MAX_LOG_LINES >= 4
 		default 256
 		range 64 1024
 		help
-			Entries are queued by value, and read back into a static buffer,
-			so this sets their RAM: the save queue holds 10 of them. An event
-			log entry is the largest, about 40 bytes plus 65 a line (3 lines
-			237, 10 lines 690), and a time graph value about 40. A value whose
-			data is longer isn't stored. The default follows
-			CONFIG_DASHIO_DSM_MAX_LOG_LINES.
+			Values are queued by value, and read back into a static buffer,
+			so this sets their RAM: the save queue holds 10 of them. A time
+			graph value takes 5 bytes, an array 1 more than its text, a map
+			point 9, and an event log entry 2 plus the colour, plus 1 more
+			than each line (3 lines of 63 characters with a colour of 15:
+			209). A longer array isn't stored; the build fails if an event
+			log entry of CONFIG_DASHIO_DSM_MAX_LOG_LINES lines doesn't fit.
 
 	config DASHIO_DSM_SDU_PACKET_SIZE
 		int "Largest SDU UPDATE message (bytes)"
