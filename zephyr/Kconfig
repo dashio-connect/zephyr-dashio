@@ -1426,7 +1426,9 @@ if DASHIO
 		help
 			Keeps time graph and event log values in flash, in the board's
 			dsm_data_partition, and uploads them to the Dash server (DATA SDU
-			messages) when MQTT connects, so the Dash app shows their history.
+			messages) when MQTT connects, and while it stays connected every
+			CONFIG_DASHIO_DSM_UPLOAD_INTERVAL seconds, so the Dash app shows
+			their history.
 			The Dash server sets the clock. The values are kept as a log on the
 			flash circular buffer (FCB). From DashIO's earlier embedded library.
 
@@ -1475,6 +1477,18 @@ if DASHIO
 			says. Smaller means more round trips, nothing else: each UPDATE
 			lists only its own lines, tracks and logs. Two
 			buffers of this size are kept (in PSRAM where there is some).
+
+	config DASHIO_DSM_UPLOAD_INTERVAL
+		int "Upload again while connected, every (seconds)"
+		default 300
+		range 0 86400
+		help
+			The Dash server keeps a stored line's, log's or track's history
+			from the uploads, not from the live values the device sends. So
+			while the device stays connected to the server, it uploads the
+			values stored since the last upload this often, and the Dash
+			app's history keeps up. Nothing is sent when nothing new was
+			stored. 0: only on connecting.
 
 	config DASHIO_DSM_MAX_TIME_GRAPHS
 		int "Most time graphs with stored lines"

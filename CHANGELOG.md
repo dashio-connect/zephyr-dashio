@@ -6,6 +6,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Added:
 
+- The storage manager uploads again while the device stays connected to the Dash server: every `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` seconds (300; 0 for only on connecting) when something new was stored. The Dash server keeps a stored line's, log's or track's history from the uploads, not from the live values, so a device that stayed connected had no history after its connection's first upload. `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` now also follows each of these uploads. See [docs/storage.md](docs/storage.md#how-it-works).
 - A sample, `samples/onewire`: the Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield). Every 30 s it searches both buses and reads each DS1820/DS18S20/DS18B20 found. Each sensor has a stored time graph line, there's a table of good and bad reads per sensor and bus, and an event log of failures. It has no settings in the app yet; it's for running the board for days.
 
 ## 0.34.1 (2026-12-09)

@@ -19,6 +19,9 @@
  *   and is sent the stored values after it. A live point it got first, ahead of stored values it
  *   hadn't, would leave those out for good: so a stored control's live points don't go to the
  *   server from its connecting until an upload has completed (dashio_dsm_hold_from_server()).
+ * - The server keeps a stored control's history from the uploads, not from its live values. So
+ *   while the device stays connected, it uploads again every CONFIG_DASHIO_DSM_UPLOAD_INTERVAL
+ *   seconds when something new was stored.
  */
 
 #include <string.h>
@@ -74,15 +77,21 @@ bool dashio_dsm_start(void)
 }
 
 /*
- * An upload runs from the Dash server connecting until DASHIO_APP_EVT_STORE_UPLOAD_ENDED: the
- * server has this long for each step (CLK, then the SDU REQUEST's reply) before it counts as ended.
+ * An upload runs from the Dash server connecting, or the upload interval passing, until
+ * DASHIO_APP_EVT_STORE_UPLOAD_ENDED: the server has this long for each step (CLK on connecting,
+ * then the SDU REQUEST's reply) before it counts as ended.
  */
 #define UPLOAD_STEP_TIMEOUT K_SECONDS(30)
 
 static atomic_t uploading;
 static atomic_t server_behind = ATOMIC_INIT(1); // No upload completed since the server connected
+static atomic_t stored_new;                     // Stored since the last SDU REQUEST
 static dashio_connection_t upload_conn;
-static bool waiting_clock; // Else waiting for the reply to the SDU REQUEST
+static bool server_connected; // DCM work queue only, as are the next two
+static bool waiting_clock;    // Else waiting for the reply to the SDU REQUEST
+
+static void upload_again(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(upload_again_work, upload_again);
 
 bool dashio_store_uploading(void)
 {
@@ -96,6 +105,11 @@ void dashio_dsm_upload_ended(const dashio_connection_t *conn, int err)
 		atomic_clear(&server_behind);
 	}
 	atomic_clear(&uploading); // Before the event, so a listener already sees it
+	if (CONFIG_DASHIO_DSM_UPLOAD_INTERVAL > 0 && stores_controls) {
+		/* Does nothing if the server has gone by then */
+		dashio_work_reschedule(&upload_again_work,
+				       K_SECONDS(CONFIG_DASHIO_DSM_UPLOAD_INTERVAL));
+	}
 	dashio_app_event(DASHIO_APP_EVT_STORE_UPLOAD_ENDED, conn, err);
 }
 
@@ -116,24 +130,65 @@ static void upload_wait(const dashio_connection_t *conn, bool for_clock)
 	dashio_work_reschedule(&upload_timeout_work, UPLOAD_STEP_TIMEOUT);
 }
 
-/*
- * Each connection to the Dash server is an upload. The server sets the clock (its reply to the CLK
- * the device sends on connecting); then the device asks it which stored values it wants. Each
- * ends with DASHIO_APP_EVT_STORE_UPLOAD_ENDED: here when there's nothing to upload, the server
- * doesn't answer or the connection drops while waiting, else when the storage manager's session
- * ends. A clock set by anything else needs no upload.
- */
-static void dsm_event(const struct dashio_app_event_msg *evt)
+/* Ask the server which stored values it has: its reply starts the storage manager's session */
+static void send_request(const dashio_connection_t *conn)
 {
 	static char request[DASHIO_MAX_JSON_DECODE_LEN];
 	int len;
 
+	atomic_clear(&stored_new);
+	len = dsm_build_timestamp_request(request, sizeof(request));
+	if (len <= 0) {
+		LOG_ERR("SDU REQUEST not built: %d", len);
+		(void)k_work_cancel_delayable(&upload_timeout_work);
+		dashio_dsm_upload_ended(conn, len < 0 ? len : -EIO);
+		return;
+	}
+	(void)dashio_send_announce(request);
+	upload_wait(conn, false);
+}
+
+/* The upload interval has passed: upload what was stored since, if the server is still there */
+static void upload_again(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	if (!server_connected || atomic_get(&uploading)) {
+		return; // A new connection uploads anyway; a running upload reschedules this
+	}
+	if (!atomic_get(&stored_new)) {
+		dashio_work_reschedule(&upload_again_work,
+				       K_SECONDS(CONFIG_DASHIO_DSM_UPLOAD_INTERVAL));
+		return;
+	}
+	send_request(&upload_conn);
+}
+
+/* A value or a clear was queued for storing: the next interval's upload has something to send */
+static bool stored(bool ok)
+{
+	if (ok) {
+		atomic_set(&stored_new, 1);
+	}
+	return ok;
+}
+
+/*
+ * Each connection to the Dash server starts an upload, and so, while it lasts, does each upload
+ * interval in which something was stored (upload_again()). On connecting, the server sets the
+ * clock (its reply to the CLK the device sends); then the device asks it which stored values it
+ * wants. Each upload ends with DASHIO_APP_EVT_STORE_UPLOAD_ENDED: here when there's nothing to
+ * upload, the server doesn't answer or the connection drops while waiting, else when the storage
+ * manager's session ends. A clock set by anything else needs no upload.
+ */
+static void dsm_event(const struct dashio_app_event_msg *evt)
+{
 	if (!dashio_conn_is_dash_server(&evt->conn)) {
 		return;
 	}
 	switch (evt->event) {
 	case DASHIO_APP_EVT_MQTT_CONNECTED:
 	case DASHIO_APP_EVT_LTE_CONNECTED:
+		server_connected = true;
 		if (stores_controls) {
 			upload_wait(&evt->conn, true);
 		} else {
@@ -142,6 +197,8 @@ static void dsm_event(const struct dashio_app_event_msg *evt)
 		break;
 	case DASHIO_APP_EVT_MQTT_DISCONNECTED:
 	case DASHIO_APP_EVT_LTE_DISCONNECTED:
+		server_connected = false;
+		(void)k_work_cancel_delayable(&upload_again_work);
 		atomic_set(&server_behind, 1);
 		/* Still waiting for CLK or the reply; a running session ends by itself (no ACKs) */
 		if (k_work_delayable_is_pending(&upload_timeout_work)) {
@@ -153,15 +210,7 @@ static void dsm_event(const struct dashio_app_event_msg *evt)
 		if (!stores_controls) {
 			break;
 		}
-		len = dsm_build_timestamp_request(request, sizeof(request));
-		if (len <= 0) {
-			LOG_ERR("SDU REQUEST not built: %d", len);
-			(void)k_work_cancel_delayable(&upload_timeout_work);
-			dashio_dsm_upload_ended(&evt->conn, len < 0 ? len : -EIO);
-			break;
-		}
-		(void)dashio_send_announce(request);
-		upload_wait(&evt->conn, false);
+		send_request(&evt->conn);
 		break;
 	default:
 		break;
@@ -248,46 +297,49 @@ int dashio_store_add_map_position(const char *control_id, const char *track_id, 
 
 bool dashio_store_clear_time_graph_line(const char *control_id, const char *line_id)
 {
-	return dsm_is_stored(DASHIO_DSM_TGRPH, control_id, line_id) &&
-	       dsm_store_delete(control_id, line_id);
+	return stored(dsm_is_stored(DASHIO_DSM_TGRPH, control_id, line_id) &&
+		      dsm_store_delete(control_id, line_id));
 }
 
 bool dashio_store_clear_map_track(const char *control_id, const char *track_id)
 {
-	return dsm_is_stored(DASHIO_DSM_MAP, control_id, track_id) &&
-	       dsm_store_delete(control_id, track_id);
+	return stored(dsm_is_stored(DASHIO_DSM_MAP, control_id, track_id) &&
+		      dsm_store_delete(control_id, track_id));
 }
 
 bool dashio_store_clear_event_log(const char *control_id)
 {
-	return dsm_is_stored(DASHIO_DSM_LOG, control_id, NULL) &&
-	       dsm_store_delete(control_id, NULL);
+	return stored(dsm_is_stored(DASHIO_DSM_LOG, control_id, NULL) &&
+		      dsm_store_delete(control_id, NULL));
 }
 
 bool dashio_store_map_point(const char *control_id, const char *track_id, double latitude,
 			    double longitude)
 {
-	return clock_is_set() && dsm_store_map_point(control_id, track_id, latitude, longitude);
+	return stored(clock_is_set() &&
+		      dsm_store_map_point(control_id, track_id, latitude, longitude));
 }
 
 bool dashio_store_time_graph_float(const char *control_id, const char *line_id, float value)
 {
-	return clock_is_set() && dsm_store_time_graph_float_data(control_id, line_id, value);
+	return stored(clock_is_set() &&
+		      dsm_store_time_graph_float_data(control_id, line_id, value));
 }
 
 bool dashio_store_time_graph_bool(const char *control_id, const char *line_id, bool value)
 {
-	return clock_is_set() && dsm_store_time_graph_bool_data(control_id, line_id, value);
+	return stored(clock_is_set() && dsm_store_time_graph_bool_data(control_id, line_id, value));
 }
 
 bool dashio_store_time_graph_array(const char *control_id, const char *line_id, const char *values)
 {
-	return clock_is_set() &&
-	       dsm_store_time_graph_array_data(control_id, line_id, values, strlen(values));
+	return stored(clock_is_set() &&
+		      dsm_store_time_graph_array_data(control_id, line_id, values, strlen(values)));
 }
 
 bool dashio_store_event_log(const char *control_id, const char *color, char **lines,
 			    size_t num_lines)
 {
-	return clock_is_set() && dsm_store_event_log_entry(control_id, color, lines, num_lines);
+	return stored(clock_is_set() &&
+		      dsm_store_event_log_entry(control_id, color, lines, num_lines));
 }
