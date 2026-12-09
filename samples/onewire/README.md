@@ -50,11 +50,13 @@ The errors are negative errno values:
 | -74 (`EBADMSG`) | The scratchpad's CRC was wrong |
 | -11 (`EAGAIN`) | The power-on value (85 °C): the sensor reset during the conversion. A floating VDD does this. A real 85 °C reads the same |
 | -5 (`EIO`) | The DS2482 didn't answer on I2C |
+| On a bus, any other | The DS2482 didn't start: the driver's error |
 
 The console has each reading, and each failure with its error. So does the app's debug log (the device's menu, Developer, View Log), with the library's events: connections, the clock, uploads. Like the time graph's live points, it only goes to connections there are at the time.
 
 ## Notes
 
 - A parasite-powered sensor converts with the DS2482's strong pull-up (SPU), so the sensors are read here, not with Zephyr's `ds18b20` driver, which doesn't use it. After each conversion the code writes SPU 0 itself: Zephyr's DS2484 driver keeps its own copy of SPU and writes it back before the next Match ROM, and that reset then misses the presence pulse.
+- A DS2482 that fails to start at boot is tried again at each reading, after freeing the I2C bus (`i2c_recover_bus()`, in case a chip holds SDA low), with `device_init()`; the event log has the failure and the start. One failed after the flash tool reset the ESP32, and stayed down until the next reset before this. Restarting a device that failed needs Zephyr `main`.
 - Each conversion takes 750 ms, one sensor at a time, so eight sensors take about 7 s per reading.
 - The storage manager needs about 22 KB of RAM, so `prj.conf` turns on the Mini's PSRAM.

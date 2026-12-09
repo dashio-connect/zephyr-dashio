@@ -29,6 +29,7 @@
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/w1.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
@@ -55,6 +56,9 @@ static const struct device *const buses[] = {
 	DEVICE_DT_GET(DT_ALIAS(w1_0)),
 	DEVICE_DT_GET(DT_ALIAS(w1_1)),
 };
+/* Both DS2482s are on one I2C bus */
+static const struct device *const i2c = DEVICE_DT_GET(DT_BUS(DT_ALIAS(w1_0)));
+BUILD_ASSERT(DT_SAME_NODE(DT_BUS(DT_ALIAS(w1_0)), DT_BUS(DT_ALIAS(w1_1))));
 
 /* Each slot's line colour: for the live line, and by name for the Dash server's store */
 static const struct {
@@ -104,6 +108,8 @@ static void slots_changed(void)
 /* --- What's known about each bus and sensor --- */
 
 struct bus_state {
+	bool down;  /* The DS2482 hasn't started: tried again each reading */
+	int starts; /* Tries since it first failed */
 	uint32_t searches;
 	uint32_t failed;
 	int found; /* Devices in the last good search, of any family */
@@ -369,6 +375,38 @@ static void search_cb(struct w1_rom rom, void *user_data)
 	}
 }
 
+/*
+ * A DS2482 that failed to start (seen after the flash tool reset the ESP32, perhaps in the middle
+ * of an I2C transfer): free the I2C bus, in case a chip is holding SDA low, and start it again
+ */
+static bool bus_ready(int b)
+{
+	struct bus_state *state = &bus_states[b];
+	char name[8];
+	int ret;
+
+	if (device_is_ready(buses[b])) {
+		return true;
+	}
+	snprintf(name, sizeof(name), "w1-%d", b);
+	if (!state->down) {
+		state->down = true;
+		log_event(EVENT_FAILED, name, "DS2482 at 0x%02x not started", 0x18 + b);
+	}
+	state->starts++;
+	(void)i2c_recover_bus(i2c);
+	ret = device_init(buses[b]);
+	if (ret == 0 || ret == -EALREADY) {
+		state->down = false;
+		log_event(EVENT_RECOVERED, name, "DS2482 started, try %d", state->starts);
+		state->starts = 0;
+		return true;
+	}
+	LOG_WRN("%s: DS2482 start failed: %d", name, ret);
+	state->err = ret;
+	return false;
+}
+
 static void search_bus(int b)
 {
 	struct bus_state *state = &bus_states[b];
@@ -546,12 +584,6 @@ int main(void)
 
 	dashio_init("OneWire", "1-Wire Sensors"); /* Loads the slots too */
 
-	for (int b = 0; b < ARRAY_SIZE(buses); b++) {
-		if (!device_is_ready(buses[b])) {
-			LOG_ERR("w1-%d (DS2482-100 at 0x%02x) not ready", b, 0x18 + b);
-		}
-	}
-
 	dashio_table_init(&table, "SENSORS", 4);
 	row_uptime = dashio_table_add_row(&table, "Uptime", NULL);
 	for (int b = 0; b < ARRAY_SIZE(buses); b++) {
@@ -590,7 +622,7 @@ int main(void)
 		}
 
 		for (int b = 0; b < ARRAY_SIZE(buses); b++) {
-			if (device_is_ready(buses[b])) {
+			if (bus_ready(b)) {
 				search_bus(b);
 			}
 		}
