@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.34.0 (2026-12-09)
+
 Added:
 
 - Power save for a device that connects over LTE now and then (dashio-connect/dash#189). Given the longest LTE stays off between connections (`dashio_lte_set_off_time()`), an EG800G asks the network for PSM, and `dashio_lte_enable(false)` leaves it asleep and still registered, in place of powering it down, when the network's grant covers the off time; `dashio_lte_enable(true)` wakes it, and it connects without attaching again. A new event, `DASHIO_APP_EVT_LTE_PSM`, says it's asleep. `CONFIG_DASHIO_EG800G_PSM` (on) and `CONFIG_DASHIO_EG800G_PSM_MAX_OFF_S` (an hour). See [docs/api.md](docs/api.md#connecting-now-and-then-power-save).
