@@ -52,7 +52,7 @@ static void msg_vprintf(struct msg_writer *w, const char *fmt, va_list args)
 	w->len += ret;
 }
 
-static void msg_printf(struct msg_writer *w, const char *fmt, ...)
+static __printf_like(2, 3) void msg_printf(struct msg_writer *w, const char *fmt, ...)
 {
 	va_list args;
 
@@ -79,7 +79,8 @@ static int msg_end(const struct msg_writer *w)
 }
 
 /* A whole message: "\t<device ID>" then fmt */
-static int device_msg(char *result_msg, ssize_t result_msg_len, const char *fmt, ...)
+static __printf_like(3, 4) int device_msg(char *result_msg, ssize_t result_msg_len, const char *fmt,
+					  ...)
 {
 	struct msg_writer w = MSG_WRITER(result_msg, result_msg_len);
 	va_list args;
@@ -288,7 +289,7 @@ static int time_graph_point_msg(const char *control_id, const char *line_id, con
 		return -EINVAL;
 	}
 	return device_msg(
-		result_msg, result_msg_len, "\tTGRPH\t%s\tBRDCST\t%s\t%s\t%s\t%s\t%s%s%s%s\n",
+		result_msg, result_msg_len, "\tTGRPH\t%s\tBRDCST\t%s\t%s\t%s\t%s\t%s%s%s%s%s\n",
 		control_id, line_id, line_name, line_type, dashio_color_to_str(text_color), axis,
 		clock_set ? "\t" : "", time, clock_set ? "," : "", clock_set ? value : "");
 }
