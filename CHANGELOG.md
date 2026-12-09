@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- Since 0.29.0, `dashio_send_time_graph_line()`, `_bar()` and `_bool()` sent each point without its value (`…LEFT\t2026-12-09T08:05:22Z,`): the format string had a `%s` too few. The Dash app drew nothing for it, and the Dash server stored nothing from it, so a time graph's history only had what the storage manager uploaded. The message formatters are now checked by the compiler (`__printf_like`).
+
 ## 0.35.1 (2026-12-09)
 
 Fixed:
