@@ -8,11 +8,11 @@
  * The 1-Wire sensor board's temperatures on the Dash server, for testing the board over days.
  *
  * Every CONFIG_APP_READ_INTERVAL seconds the device searches both 1-Wire buses (the board's two
- * DS2482-100s), then reads each DS1820, DS18S20 and DS18B20 found so far by its ROM. Each sensor
- * has a line on the time graph, kept in flash and uploaded to the Dash server, so the history has
- * no gaps while the WiFi or the server is down. The table counts each sensor's good and bad reads
- * and each bus's searches; the event log has each run of failures, when it began and when it
- * ended, which the Dash server keeps too.
+ * DS2482-100s), converts every sensor at once, then reads each DS1820, DS18S20 and DS18B20 found
+ * so far by its ROM. Each sensor has a line on the time graph, kept in flash and uploaded to the
+ * Dash server, so the history has no gaps while the WiFi or the server is down. The table counts
+ * each sensor's good and bad reads and each bus's searches; the event log has each run of
+ * failures, when it began and when it ended, which the Dash server keeps too.
  *
  * There's nothing to set in the app but the WiFi and Dash login. A sensor gets the first free slot
  * (T1 to T8) when it's first found, and keeps it: the slots are saved in flash, so a sensor's line
@@ -112,8 +112,12 @@ struct bus_state {
 	int starts; /* Tries since it first failed */
 	uint32_t searches;
 	uint32_t failed;
-	int found; /* Devices in the last good search, of any family */
-	int err;   /* The last search's error, 0 if it worked */
+	int found;       /* Devices in the last good search, of any family */
+	int err;         /* The last search's error, 0 if it worked */
+	bool only_temp;  /* The last good search found only DS18x20s: they convert together */
+	bool converting; /* This reading's conversion started on the whole bus */
+	bool parasite;   /* ...with the strong pull-up */
+	int convert_err; /* ...or failed to start */
 };
 
 struct sensor {
@@ -224,62 +228,51 @@ static int read_power(const struct device *bus, const struct w1_rom *rom)
 	return ret;
 }
 
-/* Converts and reads one sensor: the temperature in thousandths of a degree */
-static int read_temp(const struct device *bus, const struct w1_rom *rom, bool parasite,
-		     int32_t *milli_c)
+/* The strong pull-up (PCTLZ, the board's BSS84) carries a parasite-powered sensor's conversion;
+ * the DS2482 ends it at the next 1-Wire command. Until Zephyr's DS2484 driver clears its copy of
+ * SPU itself, it writes it back before the next Match ROM, and that reset then misreads the
+ * presence pulse: so it's cleared here after each conversion.
+ */
+static int convert(const struct device *bus, bool parasite)
+{
+	int ret;
+
+	if (parasite) {
+		ret = w1_configure(bus, W1_SETTING_STRONG_PULLUP, 1);
+		if (ret < 0) {
+			return ret;
+		}
+	}
+	return w1_write_byte(bus, CMD_CONVERT_T);
+}
+
+static int conversion_done(const struct device *bus, bool parasite)
+{
+	return parasite ? w1_configure(bus, W1_SETTING_STRONG_PULLUP, 0) : 0;
+}
+
+/* Reads a converted sensor: the temperature in thousandths of a degree */
+static int read_scratchpad(const struct device *bus, const struct w1_rom *rom, int32_t *milli_c)
 {
 	uint8_t sp[9];
 	int ret;
 
-	w1_lock_bus(bus);
-
 	ret = select_rom(bus, rom);
 	if (ret < 0) {
-		goto out;
-	}
-
-	/* The strong pull-up (PCTLZ, the board's BSS84) carries a parasite-powered sensor's
-	 * conversion; the DS2482 ends it at the next 1-Wire command
-	 */
-	if (parasite) {
-		ret = w1_configure(bus, W1_SETTING_STRONG_PULLUP, 1);
-		if (ret < 0) {
-			goto out;
-		}
-	}
-	ret = w1_write_byte(bus, CMD_CONVERT_T);
-	if (ret < 0) {
-		goto out;
-	}
-	k_msleep(CONVERSION_MS);
-
-	/* Until Zephyr's DS2484 driver clears its copy of SPU itself, it writes it back before the
-	 * next Match ROM, and that reset then misreads the presence pulse
-	 */
-	if (parasite) {
-		ret = w1_configure(bus, W1_SETTING_STRONG_PULLUP, 0);
-		if (ret < 0) {
-			goto out;
-		}
-	}
-
-	ret = select_rom(bus, rom);
-	if (ret < 0) {
-		goto out;
+		return ret;
 	}
 	ret = w1_write_byte(bus, CMD_READ_SCRATCHPAD);
 	if (ret < 0) {
-		goto out;
+		return ret;
 	}
 	ret = w1_read_block(bus, sp, sizeof(sp));
 	if (ret < 0) {
-		goto out;
+		return ret;
 	}
 
 	if (w1_crc8(sp, 8) != sp[8]) {
 		LOG_HEXDUMP_WRN(sp, sizeof(sp), "Scratchpad CRC error");
-		ret = -EBADMSG;
-		goto out;
+		return -EBADMSG;
 	}
 
 	int16_t raw = (int16_t)sys_get_le16(sp);
@@ -289,8 +282,7 @@ static int read_temp(const struct device *bus, const struct w1_rom *rom, bool pa
 	 */
 	if ((rom->family == FAMILY_DS18S20 && raw == 0x00aa) ||
 	    (rom->family == FAMILY_DS18B20 && raw == 0x0550)) {
-		ret = -EAGAIN;
-		goto out;
+		return -EAGAIN;
 	}
 
 	if (rom->family == FAMILY_DS18S20) {
@@ -301,11 +293,70 @@ static int read_temp(const struct device *bus, const struct w1_rom *rom, bool pa
 	} else {
 		*milli_c = (raw * 1000) / 16;
 	}
+	return 0;
+}
 
-out:
+/* Converts and reads one sensor on its own */
+static int read_temp(const struct device *bus, const struct w1_rom *rom, bool parasite,
+		     int32_t *milli_c)
+{
+	int ret;
+
+	w1_lock_bus(bus);
+	ret = select_rom(bus, rom);
+	if (ret == 0) {
+		ret = convert(bus, parasite);
+	}
+	if (ret == 0) {
+		k_msleep(CONVERSION_MS);
+		ret = conversion_done(bus, parasite);
+	}
+	if (ret == 0) {
+		ret = read_scratchpad(bus, rom, milli_c);
+	}
 	w1_unlock_bus(bus);
 
 	return ret;
+}
+
+/*
+ * Starts every sensor on a bus converting at once: Skip ROM, then Convert T. Read Power Supply
+ * after Skip ROM reads 0 if any device on the bus is parasite powered, and then the strong
+ * pull-up carries them all. The bus stays locked until its sensors have been read.
+ */
+static void start_bus_conversion(int b)
+{
+	struct bus_state *state = &bus_states[b];
+	const struct device *bus = buses[b];
+	struct w1_peripheral_config cfg = {0};
+	int ret;
+
+	w1_lock_bus(bus);
+	state->converting = true;
+	ret = w1_skip_rom(bus, &cfg);
+	if (ret == 0) {
+		ret = w1_write_byte(bus, CMD_READ_POWER);
+	}
+	if (ret == 0) {
+		ret = w1_read_bit(bus);
+	}
+	if (ret >= 0) {
+		state->parasite = (ret == 0);
+		ret = w1_skip_rom(bus, &cfg);
+	}
+	if (ret == 0) {
+		ret = convert(bus, state->parasite);
+	}
+	state->convert_err = ret;
+}
+
+static void end_bus_conversion(int b)
+{
+	struct bus_state *state = &bus_states[b];
+
+	if (state->convert_err == 0) {
+		state->convert_err = conversion_done(buses[b], state->parasite);
+	}
 }
 
 /* --- The slots --- */
@@ -434,11 +485,15 @@ static void search_bus(int b)
 	}
 	state->err = 0;
 	state->found = ret;
+	/* More devices than the search kept count as other kinds */
+	state->only_temp = (ret > 0 && ret == search.count);
 
 	for (int i = 0; i < search.count; i++) {
 		if (search.roms[i].family == FAMILY_DS18S20 ||
 		    search.roms[i].family == FAMILY_DS18B20) {
 			found_sensor(b, &search.roms[i]);
+		} else {
+			state->only_temp = false;
 		}
 	}
 }
@@ -446,11 +501,15 @@ static void search_bus(int b)
 static void read_sensor(int slot)
 {
 	struct sensor *s = &sensors[slot];
+	const struct bus_state *state = &bus_states[saved.bus[slot]];
 	const struct device *bus = buses[saved.bus[slot]];
 	int32_t mc = 0;
 	int ret;
 
-	ret = read_power(bus, &s->rom);
+	ret = state->converting ? state->convert_err : 0;
+	if (ret == 0) {
+		ret = read_power(bus, &s->rom);
+	}
 	if (ret >= 0) {
 		bool parasite = (ret == 0);
 
@@ -459,7 +518,11 @@ static void read_sensor(int slot)
 				  parasite ? "parasite powered" : "on VDD");
 		}
 		s->parasite = parasite;
-		ret = read_temp(bus, &s->rom, s->parasite, &mc);
+		if (state->converting) {
+			ret = read_scratchpad(bus, &s->rom, &mc);
+		} else {
+			ret = read_temp(bus, &s->rom, s->parasite, &mc);
+		}
 	}
 
 	if (ret < 0) {
@@ -626,11 +689,37 @@ int main(void)
 				search_bus(b);
 			}
 		}
+
+		/* Both buses convert together, then each sensor is read */
+		bool converting = false;
+		int64_t started = k_uptime_get();
+
+		for (int b = 0; b < ARRAY_SIZE(buses); b++) {
+			if (device_is_ready(buses[b]) && bus_states[b].only_temp) {
+				start_bus_conversion(b);
+				converting = true;
+			}
+		}
+		if (converting) {
+			k_sleep(K_TIMEOUT_ABS_MS(started + CONVERSION_MS));
+			for (int b = 0; b < ARRAY_SIZE(buses); b++) {
+				if (bus_states[b].converting) {
+					end_bus_conversion(b);
+				}
+			}
+		}
 		for (int slot = 0; slot < MAX_SENSORS; slot++) {
 			if (slot_used(slot) && device_is_ready(buses[saved.bus[slot]])) {
 				read_sensor(slot);
 			}
 		}
+		for (int b = 0; b < ARRAY_SIZE(buses); b++) {
+			if (bus_states[b].converting) {
+				bus_states[b].converting = false;
+				w1_unlock_bus(buses[b]);
+			}
+		}
+		LOG_DBG("Read in %lld ms", k_uptime_get() - started);
 		update_table();
 
 		next += CONFIG_APP_READ_INTERVAL * MSEC_PER_SEC;
