@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.35.1 (2026-12-09)
+
 Fixed:
 
 - 0.35.0's notes on `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` said the Dash server keeps a stored control's history from the uploads only. It keeps the live values too (`STE`); the upload while connected fills in any it didn't get. Corrected in docs/storage.md, the Kconfig help and the code.
