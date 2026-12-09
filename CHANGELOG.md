@@ -8,6 +8,10 @@ Added:
 
 - A sample, `samples/onewire`: the Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield). Every 30 s it searches both buses and reads each DS1820/DS18S20/DS18B20 found. Each sensor has a stored time graph line, there's a table of good and bad reads per sensor and bus, and an event log of failures. It has no settings in the app yet; it's for running the board for days.
 
+Fixed:
+
+- With the storage manager, nothing reached the Dash server's history when the server's SDU REQUEST was over 320 bytes, e.g. eight stored lines and an event log. The connection manager dropped the request ("Received message's strings too long for 320 bytes"), so the upload timed out (-116) and a stored line's live points stayed held back from the server. `CONFIG_DASHIO_RX_STRINGS_SIZE` now defaults to 1088 with the storage manager, enough for the 1024-byte request it accepts, and a build check keeps it there.
+
 ## 0.34.0 (2026-12-09)
 
 Added:

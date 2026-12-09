@@ -35,6 +35,10 @@ BUILD_ASSERT(CONFIG_DASHIO_SERVER_STORE_COUNT >=
 
 static bool stores_controls; // A time graph line, log or map track has been added
 
+/* The server's SDU REQUEST reaches the storage manager as a received message's string */
+BUILD_ASSERT(CONFIG_DASHIO_RX_STRINGS_SIZE >= DASHIO_MAX_JSON_DECODE_LEN,
+	     "CONFIG_DASHIO_RX_STRINGS_SIZE must hold the Dash server's SDU REQUEST");
+
 /* An SDU UPDATE packet is sent as one message */
 BUILD_ASSERT(CONFIG_DASHIO_TX_POOL_SIZE > CONFIG_DASHIO_DSM_SDU_PACKET_SIZE + 256,
 	     "CONFIG_DASHIO_TX_POOL_SIZE must hold an SDU UPDATE packet "
