@@ -2,13 +2,13 @@
 
 The 1-Wire sensor board's temperature sensors on the Dash server, for running the board for days and seeing how it does. It runs on a Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield in dashio-boards): two DS2482-100 1-Wire masters, `w1-0` on J1 and `w1-1` on J3.
 
-Every 30 s the device searches both buses, then reads each DS1820, DS18S20 and DS18B20 found so far, by its ROM. Each sensor has a line on a time graph. The readings are kept in flash and uploaded to the Dash server, so the history has no gaps while the WiFi or the server is down. A table counts each sensor's good and bad reads and each bus's searches, and an event log records when each run of failures began and ended.
+Every 30 s the device searches both buses, then reads each DS1820, DS18S20 and DS18B20 found so far, by its ROM. The table shows every reading. Each sensor has a line on a time graph, with one reading every storage interval: sent live, and kept in flash and uploaded to the Dash server, so the history has no gaps while the WiFi or the server is down. A table counts each sensor's good and bad reads and each bus's searches, and an event log records when each run of failures began and ended.
 
-There's nothing to set in the app yet, apart from the WiFi network and the Dash login.
+Apart from the WiFi network and the Dash login, the app sets one thing: **Store every** (1, 5, 10, 15, 30 or 60 min, 1 min to start with), under the time graph. It's saved in flash (`onewire/store`). A new interval puts the next reading on the graph, then one every interval from there.
 
 | File | |
 |---|---|
-| `src/main.c` | Searches the buses, reads the sensors (with the strong pull-up for parasite power), sends and stores the readings, keeps the counts, saves the slots in flash |
+| `src/main.c` | Searches the buses, reads the sensors (with the strong pull-up for parasite power), sends and stores the readings, keeps the counts, saves the slots and the storage interval in flash |
 | `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
 | `Kconfig` | `CONFIG_APP_READ_INTERVAL`: the seconds between readings, 30 to start with |
 | `prj.conf` | BLE, WiFi, MQTT, the WiFi and Dash login from the app, the debug log, the storage manager, the table, the 1-Wire drivers, PSRAM |
@@ -38,7 +38,8 @@ Each reading reads a sensor by its ROM, whether or not that bus's search found i
 
 | Control | | |
 |---|---|---|
-| Temperatures (`TG1`) | Time graph | A line for each slot, from the Dash server |
+| Temperatures (`TG1`) | Time graph | A line for each slot, a reading every storage interval |
+| Store every (`STORE`) | Selector | How often a reading goes on the time graph |
 | Reads (`SENSORS`) | Table | Uptime. For each bus: the devices the last search found, good and failed searches, and `ok` or its last error. For each sensor: the latest reading, good and bad reads, and `VDD`, `parasite` or its last error |
 | Events (`EVENTS`) | Event log | A new sensor; the first failure of a run, and the reading after it; a change between VDD and parasite power; a change in the number of devices a search finds; the Dash server back after a disconnection, and how long it was away |
 
