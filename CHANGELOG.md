@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.35.0 (2026-12-09)
+
 Added:
 
 - The storage manager uploads again while the device stays connected to the Dash server: every `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` seconds (300; 0 for only on connecting) when something new was stored. The Dash server keeps a stored line's, log's or track's history from the uploads, not from the live values, so a device that stayed connected had no history after its connection's first upload. `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` now also follows each of these uploads. See [docs/storage.md](docs/storage.md#how-it-works).
