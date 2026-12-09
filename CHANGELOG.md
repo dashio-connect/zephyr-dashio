@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.36.1 (2026-12-09)
+
+Changed:
+
+- `samples/onewire` converts all the sensors on a bus at once (Skip ROM, Convert T), both buses together, then reads each by its ROM: a reading takes about 1 s instead of 750 ms a sensor, and the sensors' values are from the same moment. A bus with another kind of 1-Wire device still converts one sensor at a time. The strong pull-up carries the whole bus when any sensor on it is parasite powered.
+
 ## 0.36.0 (2026-12-09)
 
 Added:
