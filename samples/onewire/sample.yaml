@@ -1,0 +1,11 @@
+sample:
+  name: DashIO 1-Wire temperatures
+  description: The 1-Wire sensor board's temperature sensors on the Dash server, with history and read statistics, for testing the board over days
+common:
+  tags: [dashio, mqtt, w1]
+  harness: console
+tests:
+  sample.dashio.onewire:
+    depends_on: [wifi, ble]
+    platform_allow:
+      - esp32s3_dash_device_mini/esp32s3/procpu

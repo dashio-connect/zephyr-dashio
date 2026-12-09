@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Generate this sample's layout, config_1.c64, with python-dashio (pip install dashio).
+
+The controls have the same types and IDs as src/main.c. The time graph's lines come from the
+device, one for each sensor. Raise LAYOUT_REVISION when the layout changes, so the Dash app fetches
+the new one.
+"""
+import dashio
+
+LAYOUT_REVISION = 1
+# The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
+DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH"
+
+
+def make_controls():
+    temps = dashio.DeviceView("dv_temps", "Temperatures")
+    health = dashio.DeviceView("dv_reads", "Reads")
+    graph = dashio.TimeGraph("TG1", "Temperatures", y_axis_label="°C", y_axis_min=0.0, y_axis_max=40.0,
+                             control_position=dashio.ControlPosition(0.0, 0.0, 1.0, 1.0))
+    # Uptime, a row for each bus (devices found, good and failed searches) and one for each sensor
+    # (the latest reading, good and bad reads, its power or last error)
+    table = dashio.Table("SENSORS", "Reads", columns=5, label_width_percent=24,
+                         column_headings=["", "Now", "Good", "Bad", "State"],
+                         control_position=dashio.ControlPosition(0.0, 0.0, 1.0, 0.6))
+    events = dashio.EventLog("EVENTS", "Events", control_position=dashio.ControlPosition(0.0, 0.62, 1.0, 0.38))
+    temps.add_control(graph)
+    health.add_control(table)
+    health.add_control(events)
+    return temps, health, graph, table, events
+
+
+if __name__ == "__main__":
+    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
+    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+    with open("config_1.c64", "w", encoding="utf-8") as f:
+        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+    print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
