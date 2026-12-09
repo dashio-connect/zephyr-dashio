@@ -19,9 +19,9 @@
  *   and is sent the stored values after it. A live point it got first, ahead of stored values it
  *   hadn't, would leave those out for good: so a stored control's live points don't go to the
  *   server from its connecting until an upload has completed (dashio_dsm_hold_from_server()).
- * - The server keeps a stored control's history from the uploads, not from its live values. So
- *   while the device stays connected, it uploads again every CONFIG_DASHIO_DSM_UPLOAD_INTERVAL
- *   seconds when something new was stored.
+ * - The server also keeps the live values (STE). While the device stays connected, it uploads
+ *   again every CONFIG_DASHIO_DSM_UPLOAD_INTERVAL seconds when something new was stored, to fill
+ *   in any live values the server didn't get.
  */
 
 #include <string.h>
