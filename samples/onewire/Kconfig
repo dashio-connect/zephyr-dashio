@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config APP_READ_INTERVAL
+	int "Seconds between readings"
+	default 30
+	range 10 3600
+	help
+	  Each reading searches both 1-Wire buses, then reads every sensor found so far. A
+	  conversion takes 750 ms, so a reading of eight sensors takes about 7 s.
+
+source "Kconfig.zephyr"

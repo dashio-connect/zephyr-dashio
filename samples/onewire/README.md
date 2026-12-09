@@ -1,0 +1,60 @@
+# 1-Wire temperatures
+
+The 1-Wire sensor board's temperature sensors on the Dash server, for running the board for days and seeing how it does. It runs on a Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield in dashio-boards): two DS2482-100 1-Wire masters, `w1-0` on J1 and `w1-1` on J3.
+
+Every 30 s the device searches both buses, then reads each DS1820, DS18S20 and DS18B20 found so far, by its ROM. Each sensor has a line on a time graph. The readings are kept in flash and uploaded to the Dash server, so the history has no gaps while the WiFi or the server is down. A table counts each sensor's good and bad reads and each bus's searches, and an event log records when each run of failures began and ended.
+
+There's nothing to set in the app yet, apart from the WiFi network and the Dash login.
+
+| File | |
+|---|---|
+| `src/main.c` | Searches the buses, reads the sensors (with the strong pull-up for parasite power), sends and stores the readings, keeps the counts, saves the slots in flash |
+| `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
+| `Kconfig` | `CONFIG_APP_READ_INTERVAL`: the seconds between readings, 30 to start with |
+| `prj.conf` | BLE, WiFi, MQTT, the WiFi and Dash login from the app, the debug log, the storage manager, the table, the 1-Wire drivers, PSRAM |
+
+## Build and run
+
+From the top of your west workspace:
+
+```sh
+west build --sysbuild -b esp32s3_dash_device_mini/esp32s3/procpu modules/lib/dashio/samples/onewire
+west flash
+```
+
+`CMakeLists.txt` adds the `dash_onewire` shield. Then, in the Dash app:
+
+1. Press the Mini's BLE button: Bluetooth is off until you do (`CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`). Add the device over Bluetooth. It advertises as `DashIO_OneWire` and is named `1-Wire Sensors`.
+2. In its settings, enter your WiFi network, then your Dash server login.
+3. The device joins WiFi and connects to the Dash server, which sets its clock. Readings are stored from then on.
+
+## The sensors' slots
+
+A sensor takes the first free slot, T1 to T8, when it's first found, and keeps it. The slots are saved in flash (`onewire/slots`), so each sensor keeps its own line and history across restarts, and a sensor moved to the other bus keeps its slot too. A slot's line is named after its sensor's bus and ROM (`w1-1 28acb26a10000032`), as on the console. The Dash server takes the names when the device starts, so a sensor found since then shows its slot's name (`T3`) there until the next restart. A ninth sensor gets no slot, and the console says so. A factory reset (hold the BLE button for 10 s) frees the slots.
+
+Each reading reads a sensor by its ROM, whether or not that bus's search found it. A search failing and a read failing are counted separately.
+
+## What it shows
+
+| Control | | |
+|---|---|---|
+| Temperatures (`TG1`) | Time graph | A line for each slot, from the Dash server |
+| Reads (`SENSORS`) | Table | Uptime. For each bus: the devices the last search found, good and failed searches, and `ok` or its last error. For each sensor: the latest reading, good and bad reads, and `VDD`, `parasite` or its last error |
+| Events (`EVENTS`) | Event log | A new sensor; the first failure of a run, and the reading after it; a change between VDD and parasite power; a change in the number of devices a search finds; the Dash server back after a disconnection, and how long it was away |
+
+The errors are negative errno values:
+
+| Error | |
+|---|---|
+| -19 (`ENODEV`) | No presence pulse: nothing answered the reset, or the Match ROM |
+| -74 (`EBADMSG`) | The scratchpad's CRC was wrong |
+| -11 (`EAGAIN`) | The power-on value (85 °C): the sensor reset during the conversion. A floating VDD does this. A real 85 °C reads the same |
+| -5 (`EIO`) | The DS2482 didn't answer on I2C |
+
+The console has each reading, and each failure with its error. So does the app's debug log (the device's menu, Developer, View Log), with the library's events: connections, the clock, uploads. Like the time graph's live points, it only goes to connections there are at the time.
+
+## Notes
+
+- A parasite-powered sensor converts with the DS2482's strong pull-up (SPU), so the sensors are read here, not with Zephyr's `ds18b20` driver, which doesn't use it. After each conversion the code writes SPU 0 itself: Zephyr's DS2484 driver keeps its own copy of SPU and writes it back before the next Match ROM, and that reset then misses the presence pulse.
+- Each conversion takes 750 ms, one sensor at a time, so eight sensors take about 7 s per reading.
+- The storage manager needs about 22 KB of RAM, so `prj.conf` turns on the Mini's PSRAM.
