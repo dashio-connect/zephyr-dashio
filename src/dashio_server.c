@@ -282,6 +282,11 @@ void dashio_server_suspend(bool suspend)
 	suspended = suspend;
 	apply_transports();
 	k_mutex_unlock(&transport_lock);
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (suspend) { /* Radios off: not asleep in PSM, which still wakes for the network */
+		dashio_lte_power_down();
+	}
+#endif
 	if (!suspend) {
 		alarms_kick(); /* Alarms held through flight mode */
 	}

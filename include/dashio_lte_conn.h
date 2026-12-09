@@ -8,6 +8,7 @@
 #define DASHIO_LTE_CONN_H
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <zephyr/sys/util.h>
 
 #ifdef __cplusplus
@@ -22,8 +23,15 @@ extern "C" {
 /* Find the modem and start its driver; the modem powers up if LTE is enabled */
 bool lte_conn_init(const char *username, const char *password);
 
-/* Turn LTE on or off: off says OFFLINE, disconnects and powers the modem down */
+/* Turn LTE on or off: off says OFFLINE, disconnects and powers the modem down, or (EG800G, with
+ * an off time) leaves it asleep in PSM */
 int dashio_lte_set_enabled(bool enable);
+
+/* Power the modem down, from PSM too (flight mode): no power save */
+void dashio_lte_power_down(void);
+
+/* The longest LTE stays off between connections, for power save: dashio_lte_set_off_time() */
+int dashio_lte_set_psm_off_time(uint32_t max_off_s);
 
 /* End a hold after a permanent reject, and start the modem now if LTE is on */
 int dashio_lte_retry(void);

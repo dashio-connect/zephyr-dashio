@@ -494,6 +494,10 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_LTE_SIGNAL_POOR,   /**< Poor signal holds back the connection to the Dash
 					    *   server, staying registered; value: seconds until the
 					    *   next check */
+	DASHIO_APP_EVT_LTE_PSM,           /**< LTE turned off has left the modem asleep in PSM, still
+					    *   registered, in place of powering it down
+					    *   (dashio_lte_set_off_time()); value: the TAU the network
+					    *   granted, in seconds */
 	DASHIO_APP_EVT_SERVER_APP_ACTIVE, /**< A Dash app is watching through the Dash server; conn: the transport */
 	DASHIO_APP_EVT_SERVER_APP_INACTIVE, /**< None has been, for CONFIG_DASHIO_MQTT_APP_TIMEOUT */
 	DASHIO_APP_EVT_SERVER_LOGIN_REFUSED, /**< The Dash server refused the login; conn: the
@@ -633,6 +637,27 @@ int dashio_mqtt_enable(bool enable);
  *         CONFIG_DASHIO_LTE
  */
 int dashio_lte_enable(bool enable);
+
+/**
+ * @brief Say how long LTE stays off between connections, so the modem can sleep in between.
+ *
+ * For a device that turns LTE on now and then (dashio_lte_enable()). With an EG800G and
+ * CONFIG_DASHIO_EG800G_PSM, an off time above 0 and below CONFIG_DASHIO_EG800G_PSM_MAX_OFF_S asks
+ * the network for power save (PSM) with a periodic TAU of the off time plus 2 minutes. Turning LTE
+ * off then leaves the modem asleep and still registered, in place of powering it down
+ * (DASHIO_APP_EVT_LTE_PSM), when MQTT connected this time and the network granted a TAU that long.
+ * The next dashio_lte_enable(true) wakes it, and it connects without attaching again. Otherwise it
+ * powers down as before. A SIM7672 always powers down.
+ *
+ * The request goes with the attach, so call this before dashio_init() or straight after it (e.g.
+ * once it has loaded your settings): the modem asks a few seconds into its start-up. A change
+ * later is sent once the modem is registered, and used from the next TAU.
+ *
+ * @param max_off_s The longest LTE stays off between connections, in seconds, with any random
+ *                  delay in your schedule included; 0 (the default) for no power save.
+ * @return 0, or -ENOTSUP without CONFIG_DASHIO_LTE
+ */
+int dashio_lte_set_off_time(uint32_t max_off_s);
 
 /**
  * @brief Try LTE again now, after the network refused the SIM, subscription, APN or PLMN.
@@ -788,6 +813,9 @@ bool dashio_flight_mode(void);
  * With CONFIG_DASHIO_FLIGHT_MODE_RADIOS_OFF, flight mode turns WiFi (and so MQTT and TCP) and BLE
  * off; off again, they're back on (BLE only once the BLE button is pressed, with BLE Button Enable
  * on). Publishes DASHIO_APP_EVT_PROV_SET. The application's way out of flight mode, e.g. a switch.
+ *
+ * It saves the setting in the caller's thread, which needs a few KB of stack: call it from main
+ * or a thread of your own, not the system work queue (1 KB on the ESP32-S3).
  *
  * @return 0, -ENOTSUP without CONFIG_DASHIO_APP_SET_FLIGHT_MODE, or a settings error
  */

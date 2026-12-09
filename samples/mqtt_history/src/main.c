@@ -149,6 +149,20 @@ static void server_enable(bool on)
 	}
 }
 
+/*
+ * How long LTE stays off between connections: the upload interval. With an EG800G the modem then
+ * sleeps in PSM in between, still registered, and connects again without an attach.
+ */
+static void set_off_time(void)
+{
+	int every =
+		IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER) ? upload_rate_s[settings.upload_rate] : 0;
+
+	if (IS_ENABLED(CONFIG_DASHIO_LTE)) {
+		(void)dashio_lte_set_off_time(every);
+	}
+}
+
 /* Connect until the stored readings are uploaded, or CONNECT_LIMIT */
 static void upload(void)
 {
@@ -277,6 +291,7 @@ static void handle(const struct command *cmd)
 		if (cmd->position >= 0 && cmd->position < (int)ARRAY_SIZE(upload_rates)) {
 			settings.upload_rate = cmd->position;
 			settings_changed();
+			set_off_time();
 			LOG_INF("Connecting every %s", upload_rates[settings.upload_rate]);
 			/* The new schedule starts now, or after the upload under way */
 			if (upload_rate_s[settings.upload_rate] == 0) {
@@ -341,6 +356,9 @@ static void dashio_events(const struct zbus_channel *chan)
 	case DASHIO_APP_EVT_LTE_REGISTERED:
 		LOG_INF("LTE registered, RSSI %d dBm", (int)evt->value);
 		break;
+	case DASHIO_APP_EVT_LTE_PSM:
+		LOG_INF("LTE modem asleep in PSM, TAU %d s", (int)evt->value);
+		break;
 	case DASHIO_APP_EVT_LTE_ERROR:
 		LOG_ERR("LTE can't run: %d", (int)evt->value);
 		break;
@@ -371,6 +389,7 @@ int main(void)
 	struct command cmd;
 
 	dashio_init("TempLog", "Temperature"); /* Loads the settings too */
+	set_off_time(); /* In time for the modem's start-up, which asks the network for PSM */
 
 	/* Every control's state, for the app's status request and the Dash server's store */
 	dashio_init_dial("TEMP", 0);

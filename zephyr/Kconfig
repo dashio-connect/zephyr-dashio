@@ -1014,6 +1014,30 @@ if DASHIO
 				it back to the factory default (0x80800d5: B1/3/5/7/8/20/28)
 				afterwards.
 
+		config DASHIO_EG800G_PSM
+			bool "EG800G sleeps in PSM between connections"
+			default y
+			depends on DASHIO_MODEM_EG800G_SUPPORT
+			help
+				For a device that connects now and then: given the longest it
+				stays off (dashio_lte_set_off_time()), the EG800G asks the network
+				for power save (PSM), and dashio_lte_enable(false) leaves it
+				asleep and still registered, in place of powering it down, when
+				the network's grant covers the off time. The next connection then
+				needs no attach (DASHIO_APP_EVT_LTE_PSM). Without an off time, or
+				without this option, the module is asked for no PSM at every
+				start (it keeps the setting from earlier firmware).
+
+		config DASHIO_EG800G_PSM_MAX_OFF_S
+			int "Longest off time that uses PSM (seconds)"
+			default 3600
+			range 60 86400
+			depends on DASHIO_EG800G_PSM
+			help
+				PSM is used for off times under this. Longer, powering down
+				probably uses less: the module's PSM floor (about 25 uA) against
+				an attach per connection.
+
 		choice DASHIO_GNSS_MODE
 			prompt "GNSS mode, unless the app sets it"
 			default DASHIO_GNSS_MODE_OFF

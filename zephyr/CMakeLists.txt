@@ -167,6 +167,7 @@ if(CONFIG_DASHIO)
         zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_EG800G_SUPPORT
             ../src/dashio_modem/dashio_eg800g.c
             ../src/dashio_modem/dashio_gnss_lc76.c
+            ../src/dashio_modem/dashio_lte_psm.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_SIM7672_SUPPORT
             ../src/dashio_modem/dashio_sim7672.c

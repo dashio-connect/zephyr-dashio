@@ -599,6 +599,16 @@ int dashio_lte_enable(bool enable)
 #endif
 }
 
+int dashio_lte_set_off_time(uint32_t max_off_s)
+{
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	return dashio_lte_set_psm_off_time(max_off_s);
+#else
+	ARG_UNUSED(max_off_s);
+	return -ENOTSUP;
+#endif
+}
+
 int dashio_lte_retry_now(void)
 {
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
