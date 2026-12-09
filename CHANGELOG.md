@@ -8,6 +8,12 @@ Added:
 
 - A sample, `samples/onewire`: the Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield). Every 30 s it searches both buses and reads each DS1820/DS18S20/DS18B20 found. Each sensor has a stored time graph line, there's a table of good and bad reads per sensor and bus, and an event log of failures. It has no settings in the app yet; it's for running the board for days.
 
+## 0.35.1 (2026-12-09)
+
+Fixed:
+
+- 0.35.0's notes on `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` said the Dash server keeps a stored control's history from the uploads only. It keeps the live values too (`STE`); the upload while connected fills in any it didn't get. Corrected in docs/storage.md, the Kconfig help and the code.
+
 ## 0.35.0 (2026-12-09)
 
 Added:
