@@ -8,6 +8,8 @@ Added:
 
 - A sample, `samples/onewire`: the Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield). Every 30 s it searches both buses and reads each DS1820/DS18S20/DS18B20 found. Each sensor has a stored time graph line, there's a table of good and bad reads per sensor and bus, and an event log of failures. It has no settings in the app yet; it's for running the board for days.
 
+## 0.35.2 (2026-12-09)
+
 Fixed:
 
 - Since 0.29.0, `dashio_send_time_graph_line()`, `_bar()` and `_bool()` sent each point without its value (`…LEFT\t2026-12-09T08:05:22Z,`): the format string had a `%s` too few. The Dash app drew nothing for it, and the Dash server stored nothing from it, so a time graph's history only had what the storage manager uploaded. The message formatters are now checked by the compiler (`__printf_like`).
