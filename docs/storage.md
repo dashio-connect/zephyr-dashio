@@ -82,8 +82,9 @@ Register everything before storing anything, and keep the same lines, tracks and
 
 1. When the device connects to the Dash server, it tells the Dash server which time graphs, event logs and maps it stores (`STE`), and asks it for the time (`CLK`).
 2. The server's reply sets the device's clock (`DASHIO_APP_EVT_CLOCK_SET`). **Values are only stored once the clock is set**, since each one is stamped with the time. After a restart, nothing is stored until something sets it again: the Dash server when the device reconnects, the Dash app, your application (`dashio_clock_set()`), or at startup a battery-backed RTC (`CONFIG_DASHIO_RTC`). See [api.md](api.md#the-clock).
-3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages). Each connection's upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
-4. The Dash app gets the history from the server.
+3. The device then asks the server what it already has, and uploads the rest (`DATA SDU` messages). Each upload ends with `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([api.md](api.md#events)), `value` 0 when it succeeded or had nothing to send; `dashio_store_uploading()` says whether it's still going.
+4. While the device stays connected, it uploads again every `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` seconds (5 minutes) when something new was stored: the server keeps a stored line's, log's or track's history from the uploads, not from the live values. So the history in the app is up to this far behind; set it shorter for a device that's always connected, or 0 to upload only on connecting.
+5. The Dash app gets the history from the server.
 
 If the connection drops, values are still stored, and the device uploads what the server is missing when it reconnects.
 
@@ -105,8 +106,9 @@ Releases before 0.33.0 kept the values in an NVS ring instead. The first start a
 
 A device on a battery may turn its connection to the Dash server on only now and then, e.g. LTE once an hour, store values meanwhile, and turn it off again once the server has them. The upload's end says when:
 
-- Every connection to the Dash server gives one `DASHIO_APP_EVT_STORE_UPLOAD_ENDED`: when the server has everything, when there was nothing to send, or when it gave up (the server didn't answer within 30 s, or the connection dropped). So waiting for it never waits for ever.
+- Every connection to the Dash server gives a `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` for its first upload: when the server has everything, when there was nothing to send, or when it gave up (the server didn't answer within 30 s, or the connection dropped). So waiting for it never waits for ever.
 - `dashio_store_uploading()` is true from connecting until then.
+- A connection that stays on longer than `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` uploads again, with another event; turning it off after the first is fine.
 - Give the connection a limit of your own too, for when it never connects: no network, or the modem can't register.
 - With store and forward (`SAF` in a layout), wait for `DASHIO_APP_EVT_SAF_ENDED` too, so the Dash app's held commands aren't lost ([api.md](api.md#store-and-forward)). It also comes once per connection.
 
@@ -148,6 +150,7 @@ Build with `CONFIG_DASHIO_DASH_SERVER_DEFAULT_LTE`, or turn the default connecti
 | `CONFIG_DASHIO_DSM_MAX_EVENT_LOGS` | 1 | Stored event logs, up to 4 (48 bytes of RAM each) |
 | `CONFIG_DASHIO_DSM_MAX_LOG_LINES` | 3 | Lines in a stored event log entry, up to 10, of up to 63 characters. More lines raise the default entry size below |
 | `CONFIG_DASHIO_DSM_MAX_ENTRY_DATA` | 256 | The largest stored value, in bytes: an array takes 1 more than its text, an event log entry 2 plus its colour plus 1 more than each line. The save queue holds 10 |
+| `CONFIG_DASHIO_DSM_UPLOAD_INTERVAL` | 300 | While connected, upload what was stored since the last upload this often, in seconds; 0 only on connecting |
 | `CONFIG_DASHIO_DSM_STACK_SIZE` | 2560 | The storage manager's thread |
 | `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` | 4096 | The largest upload message, from 1024. Over LTE, uploads are also no larger than the modem's publish limit (`CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500; `_SIM7672_`, 4095), so there's no need to set it for the modem. Two buffers of this size |
 
