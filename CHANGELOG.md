@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.36.2 (2026-12-09)
+
+Changed:
+
+- `samples/onewire` has a "Store every" selector in the app: 1, 5, 10, 15, 30 or 60 min (1 min to start with), saved in flash. One reading each interval goes on the time graph, live and stored for the Dash server, in place of every reading (every 30 s); the table still shows every reading. The layout's revision is 2.
+
 ## 0.36.1 (2026-12-09)
 
 Changed:

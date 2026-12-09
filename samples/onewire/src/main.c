@@ -9,14 +9,16 @@
  *
  * Every CONFIG_APP_READ_INTERVAL seconds the device searches both 1-Wire buses (the board's two
  * DS2482-100s), converts every sensor at once, then reads each DS1820, DS18S20 and DS18B20 found
- * so far by its ROM. Each sensor has a line on the time graph, kept in flash and uploaded to the
- * Dash server, so the history has no gaps while the WiFi or the server is down. The table counts
- * each sensor's good and bad reads and each bus's searches; the event log has each run of
- * failures, when it began and when it ended, which the Dash server keeps too.
+ * so far by its ROM. The table shows every reading. Each sensor has a line on the time graph, with
+ * one reading every storage interval ("Store every" in the app: 1 to 60 min): sent live, and kept
+ * in flash and uploaded to the Dash server, so the history has no gaps while the WiFi or the server
+ * is down. The table counts each sensor's good and bad reads and each bus's searches; the event log
+ * has each run of failures, when it began and when it ended, which the Dash server keeps too.
  *
- * There's nothing to set in the app but the WiFi and Dash login. A sensor gets the first free slot
- * (T1 to T8) when it's first found, and keeps it: the slots are saved in flash, so a sensor's line
- * stays its own across restarts. A factory reset (hold the BLE button for 10 s) frees them.
+ * Apart from the WiFi and Dash login, the app sets only the storage interval. A sensor gets the
+ * first free slot (T1 to T8) when it's first found, and keeps it: the slots are saved in flash, so
+ * a sensor's line stays its own across restarts. A factory reset (hold the BLE button for 10 s)
+ * frees them.
  *
  * The sensors are read here, not with Zephyr's ds18b20 driver, for the board's strong pull-up: a
  * parasite-powered sensor's conversion needs it, and the driver doesn't use it.
@@ -51,6 +53,12 @@ LOG_MODULE_REGISTER(onewire, LOG_LEVEL_INF);
 #define MAX_SENSORS   8
 #define GRAPH         "TG1"
 #define LOG_ID        "EVENTS"
+#define STORE_RATE    "STORE"
+
+/* "Store every": the choices in the app, and their minutes */
+static const char *store_rates[] = {"1 min", "5 min", "10 min", "15 min", "30 min", "60 min"};
+static const int store_rate_min[] = {1, 5, 10, 15, 30, 60};
+BUILD_ASSERT(ARRAY_SIZE(store_rates) == ARRAY_SIZE(store_rate_min));
 
 static const struct device *const buses[] = {
 	DEVICE_DT_GET(DT_ALIAS(w1_0)),
@@ -71,17 +79,30 @@ static const struct {
 	{DASHIO_COLOR_GOLD, "gold"},     {DASHIO_COLOR_PINK, "pink"},
 };
 
-/* --- The slots, saved in flash. dashio_init() loads them. --- */
+/* --- The slots and the storage interval, saved in flash. dashio_init() loads them. --- */
 
 static struct saved_slots {
 	uint64_t rom[MAX_SENSORS]; /* 0: free */
 	uint8_t bus[MAX_SENSORS];
 } saved;
 
+static atomic_t store_rate;    /* Index into store_rates: 1 min until the app sets another */
+static atomic_t store_changed; /* Set by the app: store at the next reading, then every interval */
+
 static int slots_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
 	struct saved_slots loaded;
 
+	if (strcmp(name, "store") == 0) {
+		uint8_t rate;
+
+		if (len != sizeof(rate) || read_cb(cb_arg, &rate, sizeof(rate)) != sizeof(rate) ||
+		    rate >= ARRAY_SIZE(store_rates)) {
+			return -EINVAL;
+		}
+		atomic_set(&store_rate, rate);
+		return 0;
+	}
 	if (strcmp(name, "slots") != 0) {
 		return -ENOENT;
 	}
@@ -498,7 +519,8 @@ static void search_bus(int b)
 	}
 }
 
-static void read_sensor(int slot)
+/* Each reading goes to the table; store: this reading is also the time graph's, live and stored */
+static void read_sensor(int slot, bool store)
 {
 	struct sensor *s = &sensors[slot];
 	const struct bus_state *state = &bus_states[saved.bus[slot]];
@@ -554,9 +576,11 @@ static void read_sensor(int slot)
 
 	float celsius = (float)mc / 1000.0f;
 
-	dashio_send_time_graph_line(GRAPH, s->line_id, s->name, line_colors[slot].color, 'L',
-				    celsius);
-	(void)dashio_store_time_graph_float(GRAPH, s->line_id, celsius);
+	if (store) {
+		dashio_send_time_graph_line(GRAPH, s->line_id, s->name, line_colors[slot].color,
+					    'L', celsius);
+		(void)dashio_store_time_graph_float(GRAPH, s->line_id, celsius);
+	}
 	if (s->row >= 0) {
 		dashio_table_add_data_float(&table, s->row, 0, celsius);
 	}
@@ -641,11 +665,34 @@ static void dashio_events(const struct zbus_channel *chan)
 ZBUS_LISTENER_DEFINE(dashio_events_listener, dashio_events);
 ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, dashio_events_listener, 0);
 
+/* --- "Store every", from the app --- */
+
+static void store_rate_handler(const dashio_rx_msg_t *msg)
+{
+	int position = msg->control_data.rx_int_value;
+
+	if (position >= 0 && position < (int)ARRAY_SIZE(store_rates)) {
+		uint8_t rate = position;
+
+		atomic_set(&store_rate, rate);
+		atomic_set(&store_changed, 1);
+		if (settings_save_one("onewire/store", &rate, sizeof(rate)) != 0) {
+			LOG_ERR("Storage interval not saved");
+		}
+		LOG_INF("Storing every %s", store_rates[rate]);
+	}
+	dashio_send_selector_position(STORE_RATE, atomic_get(&store_rate));
+}
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_SELECTOR, STORE_RATE, store_rate_handler);
+
 int main(void)
 {
 	int64_t next;
+	int64_t next_store;
 
-	dashio_init("OneWire", "1-Wire Sensors"); /* Loads the slots too */
+	dashio_init("OneWire", "1-Wire Sensors"); /* Loads the slots and the storage interval too */
+	dashio_init_selector(STORE_RATE, atomic_get(&store_rate), store_rates,
+			     ARRAY_SIZE(store_rates));
 
 	dashio_table_init(&table, "SENSORS", 4);
 	row_uptime = dashio_table_add_row(&table, "Uptime", NULL);
@@ -675,10 +722,28 @@ int main(void)
 						 line_colors[slot].name, 'L');
 	}
 
-	LOG_INF("Reading every %d s", CONFIG_APP_READ_INTERVAL);
+	LOG_INF("Reading every %d s, storing every %s", CONFIG_APP_READ_INTERVAL,
+		store_rates[atomic_get(&store_rate)]);
 	next = k_uptime_get();
+	next_store = next;
 	while (true) {
 		atomic_val_t back = atomic_set(&server_back_after, 0);
+		int64_t now = k_uptime_get();
+		bool store = false;
+
+		if (atomic_set(&store_changed, 0) != 0) {
+			next_store = now;
+		}
+		if (now >= next_store) {
+			int64_t every_ms = (int64_t)store_rate_min[atomic_get(&store_rate)] *
+					   SEC_PER_MIN * MSEC_PER_SEC;
+
+			store = true;
+			next_store += every_ms;
+			if (next_store <= now) { /* Fell behind: start again from now */
+				next_store = now + every_ms;
+			}
+		}
 
 		if (back != 0) {
 			log_event(EVENT_INFO, "Dash server", "Back after %ld s", (long)back);
@@ -710,7 +775,7 @@ int main(void)
 		}
 		for (int slot = 0; slot < MAX_SENSORS; slot++) {
 			if (slot_used(slot) && device_is_ready(buses[saved.bus[slot]])) {
-				read_sensor(slot);
+				read_sensor(slot, store);
 			}
 		}
 		for (int b = 0; b < ARRAY_SIZE(buses); b++) {
