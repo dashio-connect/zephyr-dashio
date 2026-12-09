@@ -52,7 +52,7 @@ The application's own lines can also go to the Dash app's debug log, with `CONFI
 | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | 1024 | The longest message sent |
 | `CONFIG_DASHIO_TX_POOL_SIZE`, `CONFIG_DASHIO_TX_BUF_COUNT` | 8192, 16 | Messages waiting to be sent. When it's full, a send waits up to 500 ms, then fails |
 | `CONFIG_DASHIO_RX_BUF_COUNT` | 2 | Messages being received at once, 1 KB each (more with OTA; 2.3 KB with certificates) |
-| `CONFIG_DASHIO_RX_STRINGS_SIZE` | 256 (320 with BLE security) | Text in each received message waiting for the connection manager |
+| `CONFIG_DASHIO_RX_STRINGS_SIZE` | 256 (320 with BLE security, 1088 with the storage manager) | Text in each received message waiting for the connection manager. The storage manager needs room for the Dash server's SDU REQUEST, which lists every stored line (up to 1024 bytes); 8 messages can wait, so 1088 costs about 8.5 KB (in PSRAM on an ESP32 with it) |
 | `CONFIG_DASHIO_DCM_STACK_SIZE` | 3072 (4096 with BLE security) | The connection manager thread, which runs your handlers |
 | `CONFIG_DASHIO_BLE_STACK_SIZE`, `CONFIG_DASHIO_MQTT_RX_STACK_SIZE`, `_MQTT_TX_STACK_SIZE`, `_TCP_*_STACK_SIZE`, `_DSM_STACK_SIZE` | Measured, with a margin | The other threads |
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
@@ -104,7 +104,7 @@ In the BLE build, the library's 24 KB or so is:
 
 Outside the library, it turns on NVS's lookup cache (`CONFIG_NVS_LOOKUP_CACHE`, 512 bytes for Zephyr's 128 entries, `CONFIG_NVS_LOOKUP_CACHE_SIZE`). Without it every settings read, the library's and protected storage's, scans the whole settings store: on a gateway with certificates, `dashio_init()` kept the CPU busy for 1.2 s instead of 0.1 s.
 
-With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storage manager's line registry is 17 KB with the default 6 time graphs of 6 lines.
+With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storage manager's line registry is 17 KB with the default 6 time graphs of 6 lines. It also needs 6 KB more for the queue of received messages, to hold the Dash server's SDU REQUEST (`CONFIG_DASHIO_RX_STRINGS_SIZE`, 1088; the table above was measured before that).
 
 ### Cutting RAM
 

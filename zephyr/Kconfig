@@ -220,12 +220,17 @@ if DASHIO
 
 	config DASHIO_RX_STRINGS_SIZE
 		int "Space for a received message's strings (bytes)"
+		default 1088 if DASHIO_STORAGE_MANAGER # The Dash server's SDU REQUEST, up to 1024
 		default 320 if DASHIO_BLE_SECURITY # An ENC message's counter, tag and ciphertext
 		default 256
 		help
 			Each received message waiting to be handled keeps its own copy of its
 			strings: text, credentials and request IDs. A message whose strings are
-			longer is dropped, with an error logged.
+			longer is dropped, with an error logged. With the storage manager it
+			must hold the Dash server's SDU REQUEST, which lists every stored line,
+			track and log (about 30 bytes each): up to 1024 bytes, which the
+			storage manager accepts. 8 messages can wait, so each byte here is 8
+			of RAM (PSRAM with CONFIG_DASHIO_BUFFERS_IN_PSRAM).
 
 	config DASHIO_BUFFERS_IN_PSRAM
 		bool "Put the library's large buffers in PSRAM"
