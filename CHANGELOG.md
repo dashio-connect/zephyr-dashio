@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.34.1 (2026-12-09)
+
+Fixed:
+
+- With the storage manager, nothing reached the Dash server's history when the server's SDU REQUEST was over 320 bytes, e.g. eight stored lines and an event log. The connection manager dropped the request ("Received message's strings too long for 320 bytes"), so the upload timed out (-116) and a stored line's live points stayed held back from the server. `CONFIG_DASHIO_RX_STRINGS_SIZE` now defaults to 1088 with the storage manager, enough for the 1024-byte request it accepts, and a build check keeps it there.
+
 ## 0.34.0 (2026-12-09)
 
 Added:
