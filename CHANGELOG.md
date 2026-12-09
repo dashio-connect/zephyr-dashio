@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.36.0 (2026-12-09)
+
 Added:
 
 - A sample, `samples/onewire`: the Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield). Every 30 s it searches both buses and reads each DS1820/DS18S20/DS18B20 found. Each sensor has a stored time graph line, there's a table of good and bad reads per sensor and bus, and an event log of failures. It has no settings in the app yet; it's for running the board for days.
