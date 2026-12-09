@@ -2,7 +2,7 @@
 
 The 1-Wire sensor board's temperature sensors on the Dash server, for running the board for days and seeing how it does. It runs on a Dash Device Mini with the 1-Wire sensor board (the `dash_onewire` shield in dashio-boards): two DS2482-100 1-Wire masters, `w1-0` on J1 and `w1-1` on J3.
 
-Every 30 s the device searches both buses, then reads each DS1820, DS18S20 and DS18B20 found so far, by its ROM. Each sensor has a line on a time graph. The readings are kept in flash and uploaded to the Dash server every minute (`CONFIG_DASHIO_DSM_UPLOAD_INTERVAL`), so the history has no gaps while the WiFi or the server is down. The server keeps the history from the uploads only, so the graph's history is up to a minute behind; the live points show while the app is open. A table counts each sensor's good and bad reads and each bus's searches, and an event log records when each run of failures began and ended.
+Every 30 s the device searches both buses, then reads each DS1820, DS18S20 and DS18B20 found so far, by its ROM. Each sensor has a line on a time graph. The readings are kept in flash and uploaded to the Dash server, so the history has no gaps while the WiFi or the server is down. A table counts each sensor's good and bad reads and each bus's searches, and an event log records when each run of failures began and ended.
 
 There's nothing to set in the app yet, apart from the WiFi network and the Dash login.
 
