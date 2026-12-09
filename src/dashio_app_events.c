@@ -58,6 +58,7 @@ static const struct debug_event debug_events[] = {
 	[DASHIO_APP_EVT_LTE_POWERED_DOWN] = {"LTE powered down", DASHIO_COLOR_WHITE, true},
 	[DASHIO_APP_EVT_LTE_ERROR] = {"LTE error", DASHIO_COLOR_RED},
 	[DASHIO_APP_EVT_LTE_SIGNAL_POOR] = {"LTE signal poor", DASHIO_COLOR_RED},
+	[DASHIO_APP_EVT_LTE_PSM] = {"LTE asleep in PSM, TAU", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SERVER_APP_ACTIVE] = {"Server app active", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SERVER_APP_INACTIVE] = {"Server app inactive", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SERVER_LOGIN_REFUSED] = {"Server login refused", DASHIO_COLOR_RED},

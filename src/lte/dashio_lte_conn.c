@@ -71,7 +71,8 @@ static K_MUTEX_DEFINE(lte_lock);
 static bool lte_initialized;   // lte_conn_init() has set up the driver
 static bool lte_failed;        // The modem isn't the driver's: never started again
 static bool lte_wanted = true; // dashio_lte_set_enabled()
-static bool lte_running;       // Started, and not yet powered down
+static bool lte_running;       // Started, and not yet powered down or asleep
+static bool lte_asleep;        // Asleep in PSM (EG800G): the next start wakes it
 static bool lte_restart;       // Start again once powered down: new settings
 static atomic_t lte_connected; // MQTT connected through the modem
 
@@ -277,6 +278,7 @@ static void lte_start(void)
 		return;
 	}
 	lte_running = true;
+	lte_asleep = false; // Waking, if it was asleep
 	(void)dashio_work_reschedule(&registration_work, K_SECONDS(1));
 	apply_gnss();
 }
@@ -291,12 +293,13 @@ static void start_if_wanted(void)
 
 /*
  * Stop the modem. The driver publishes OFFLINE and disconnects cleanly first, so the server doesn't
- * publish the will. Call with lte_lock held.
+ * publish the will. With may_sleep, an EG800G may sleep in PSM in place of powering down
+ * (dashio_lte_set_off_time()); without, one asleep is powered off. Call with lte_lock held.
  */
-static void lte_stop(void)
+static void lte_stop(bool may_sleep)
 {
-	if (lte_running) {
-		dashio_modem_request_stop();
+	if (lte_running || (lte_asleep && !may_sleep)) {
+		dashio_modem_request_stop(may_sleep);
 	}
 }
 
@@ -335,7 +338,8 @@ static void restart_after_powerdown(struct k_work *work)
 {
 	ARG_UNUSED(work);
 	k_mutex_lock(&lte_lock, K_FOREVER);
-	if (lte_restart) {
+	/* Asleep: turned on again while it was going to sleep, which the start then wakes */
+	if (lte_restart || lte_asleep) {
 		lte_restart = false;
 		start_if_wanted();
 	}
@@ -350,11 +354,25 @@ static void on_powerdown(int err)
 	on_mqtt_connect(false, DASHIO_LTE_ERR_NONE);
 	k_mutex_lock(&lte_lock, K_FOREVER);
 	lte_running = false;
+	lte_asleep = false;
 	gnss_started = false; // Powered down with the modem
 	k_mutex_unlock(&lte_lock);
 	powerdown_err = err;
 	atomic_set(&powered_down, 1);
 	(void)dashio_work_reschedule(&registration_work, K_NO_WAIT);
+	dashio_work_submit(&restart_work);
+}
+
+/* From the driver's thread: the modem is asleep in PSM, still registered, in place of powering down */
+static void on_psm(int tau_s)
+{
+	LOG_INF("LTE modem asleep in PSM, TAU %d s", tau_s);
+	on_mqtt_connect(false, DASHIO_LTE_ERR_NONE);
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	lte_running = false;
+	lte_asleep = true;
+	k_mutex_unlock(&lte_lock);
+	lte_event(DASHIO_APP_EVT_LTE_PSM, tau_s);
 	dashio_work_submit(&restart_work);
 }
 
@@ -578,9 +596,9 @@ static void on_publish(const char *topic, int message_id, int error)
 static void restart(void)
 {
 	k_mutex_lock(&lte_lock, K_FOREVER);
-	if (lte_running) {
+	if (lte_running || lte_asleep) { // One asleep in PSM is powered off: a wake keeps the old settings
 		lte_restart = true;
-		lte_stop();
+		lte_stop(false);
 	} else {
 		start_if_wanted();
 	}
@@ -690,6 +708,7 @@ bool lte_conn_init(const char *user, const char *pass)
 	dashio_modem_set_cert_cbs(cert_login, cert_failed);
 #endif
 	dashio_modem_set_sub_refused_cb(sub_refused);
+	dashio_modem_set_psm_cb(on_psm);
 #if defined(CONFIG_DASHIO_GNSS_TRACK_ID) && IS_ENABLED(CONFIG_DASHIO_STORAGE_MANAGER)
 	(void)dashio_store_add_map_track(CONFIG_DASHIO_GNSS_MAP_ID, CONFIG_DASHIO_GNSS_TRACK_ID,
 					 CONFIG_DASHIO_GNSS_TRACK_ID, "");
@@ -721,9 +740,31 @@ int dashio_lte_set_enabled(bool enable)
 		start_if_wanted();
 	} else if (lte_initialized) {
 		lte_restart = false;
-		lte_stop();
+		lte_stop(true);
 	}
 	k_mutex_unlock(&lte_lock);
+	return 0;
+}
+
+void dashio_lte_power_down(void)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (lte_initialized) {
+		lte_stop(false);
+	}
+	k_mutex_unlock(&lte_lock);
+}
+
+int dashio_lte_set_psm_off_time(uint32_t max_off_s)
+{
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	bool changed = (modem_config.psm_off_s != max_off_s);
+
+	modem_config.psm_off_s = max_off_s;
+	k_mutex_unlock(&lte_lock);
+	if (changed && lte_initialized) {
+		dashio_modem_off_time_changed();
+	}
 	return 0;
 }
 
