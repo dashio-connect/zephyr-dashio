@@ -10,7 +10,7 @@
  *
  * With CONFIG_SCREENSHOT_TAPS, tap the screen instead, as a finger would on the SDL touch input,
  * and save it after each tap: the views, the buttons, the selector, a slider dragged, a Menu
- * opened and closed.
+ * opened and closed, the screen woken; then the same with the keys.
  */
 
 #include <stdio.h>
@@ -66,13 +66,24 @@ static void save(int n)
 }
 
 #if IS_ENABLED(CONFIG_SCREENSHOT_TAPS)
-/* A tap at x, y, or a drag from there to to_x; for the 240x320 portrait screen */
+/*
+ * After wait_ms, a tap at x, y, or a drag from there to to_x, for the 240x320 portrait screen; or
+ * keys pressed one after the other
+ */
 struct tap {
 	const char *what;
 	int16_t x;
 	int16_t y;
 	int16_t to_x;
+	uint16_t wait_ms;
+	uint16_t keys[6];
 };
+
+#define KEYS(...)                                                                                  \
+	-1, -1, 0, 0,                                                                              \
+	{                                                                                          \
+		__VA_ARGS__                                                                        \
+	}
 
 static const struct tap taps[] = {
 	{"the first view", -1, -1, 0},
@@ -81,10 +92,26 @@ static const struct tap taps[] = {
 	{"Lights: on", 200, 105, 0},
 	{"Mode: the next", 120, 45, 0},
 	{"Level: dragged", 55, 165, 190},
-	{"Settings: open", 120, 280, 0},
+	{"Fan: on", 120, 105, 0},
+	{"Settings: open, the fans' speeds as two bars", 120, 280, 0},
 	{"Close", 216, 39, 0},
-	{"the header: back to the first view", 120, 12, 0},
+	{"the header: back to the first view, the status box's caption", 120, 12, 0},
+	{"the header after the screen has gone off: only wakes it", 120, 12, 0, 4000},
+	{"Keys: down, the Target knob", KEYS(INPUT_KEY_DOWN)},
+	{"Keys: right twice, the target up 10%", KEYS(INPUT_KEY_RIGHT, INPUT_KEY_RIGHT)},
+	{"Keys: up, enter: the next view", KEYS(INPUT_KEY_UP, INPUT_KEY_ENTER)},
+	{"Keys: down, enter: the next mode", KEYS(INPUT_KEY_DOWN, INPUT_KEY_ENTER)},
+	{"Keys: down 4 times, left: the level down 5%",
+	 KEYS(INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_LEFT)},
 };
+
+static void key(const struct device *dev, uint16_t code)
+{
+	input_report_key(dev, code, 1, true, K_FOREVER);
+	k_sleep(K_MSEC(100));
+	input_report_key(dev, code, 0, true, K_FOREVER);
+	k_sleep(K_MSEC(100));
+}
 
 static void touch(const struct device *dev, int16_t x, int16_t y, bool down)
 {
@@ -97,11 +124,16 @@ static void touch(const struct device *dev, int16_t x, int16_t y, bool down)
 static void tap_through(void)
 {
 	const struct device *dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_touch));
+	const struct device *keys = DEVICE_DT_GET(DT_NODELABEL(keys));
 
-	k_sleep(K_SECONDS(2));
+	k_sleep(K_SECONDS(1));
 	for (int n = 0; n < ARRAY_SIZE(taps); n++) {
 		const struct tap *t = &taps[n];
 
+		k_sleep(K_MSEC(t->wait_ms));
+		for (int k = 0; k < ARRAY_SIZE(t->keys) && t->keys[k] != 0; k++) {
+			key(keys, t->keys[k]);
+		}
 		if (t->x >= 0) {
 			touch(dev, t->x, t->y, true);
 			for (int i = 1; t->to_x != 0 && i <= 8; i++) {

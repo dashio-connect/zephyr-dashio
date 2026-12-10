@@ -88,6 +88,9 @@ static inline const struct dashio_display_widget_ctx *dashio_display_event_ctx(l
 	return lv_event_get_user_data(e);
 }
 
+/* Outline obj when keys or an encoder focus it, for an object without LVGL's theme */
+void dashio_display_focus_style(lv_obj_t *obj);
+
 /* The Dash app's colour for a palette index, or fallback for none or a bad index */
 lv_color_t dashio_display_color(dashio_display_color_t color, lv_color_t fallback);
 

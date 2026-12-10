@@ -12,6 +12,10 @@
  *
  * A tap that changes what's on the screen (the header, a Menu) asks for it, and it's done once
  * LVGL has finished with the tap: an event's callback never deletes the objects LVGL is in.
+ *
+ * Keys and encoders (zephyr,lvgl-keypad-input, zephyr,lvgl-encoder-input) move between the header
+ * and the controls a user can set, in an LVGL group: the view's, or an open panel's. While the
+ * screen is off they have a group of their own, with just the cover that wakes it.
  */
 
 #include <math.h>
@@ -49,7 +53,13 @@ static size_t num_in_view; // shown[] before an open panel's controls
 static uint16_t current_view;
 static lv_obj_t *header_title;
 static lv_obj_t *view_area;
-static lv_obj_t *panel; // A Menu's or ButtonGroup's controls, over the view; NULL when closed
+static lv_obj_t *panel;      // A Menu's or ButtonGroup's controls, over the view; NULL when closed
+static lv_obj_t *wake_cover; // Over everything while the screen is off: the waking tap stops here
+
+/* What keys and encoders move between: the header and the view's controls, or a panel's */
+static lv_group_t *view_group;
+static lv_group_t *panel_group; // NULL when no panel is open
+static lv_group_t *sleep_group; // While the screen is off: the cover
 
 /* What a tap asked for, done once LVGL returns */
 static struct {
@@ -57,6 +67,28 @@ static struct {
 	const struct dashio_display_control *open; // A container to open
 	bool close;                                // The panel's close button
 } pending;
+static bool screen_off;
+static bool covered; // wake_cover is showing
+
+/* Give the keypads and encoders a group */
+static void keys_use(lv_group_t *group)
+{
+	for (lv_indev_t *indev = lv_indev_get_next(NULL); indev != NULL;
+	     indev = lv_indev_get_next(indev)) {
+		lv_indev_type_t type = lv_indev_get_type(indev);
+
+		if (type == LV_INDEV_TYPE_KEYPAD || type == LV_INDEV_TYPE_ENCODER) {
+			lv_indev_set_group(indev, group);
+		}
+	}
+}
+
+/* Controls made from now on join group (the widgets that take input join the default group) */
+static void group_use(lv_group_t *group)
+{
+	lv_group_set_default(group);
+	keys_use(group);
+}
 
 /* The screen's fonts, smallest first */
 static const lv_font_t *const fonts[] = {
@@ -346,6 +378,11 @@ void dashio_display_view_show(uint16_t index)
 	num_shown = 0;
 	panel = NULL; // view_area's child: cleaned with it
 	lv_obj_clean(view_area);
+	if (panel_group != NULL) {
+		lv_group_delete(panel_group);
+		panel_group = NULL;
+		group_use(view_group);
+	}
 	lv_obj_set_style_bg_color(lv_screen_active(),
 				  dashio_display_color(v->color, lv_color_black()), 0);
 	lv_label_set_text_fmt(header_title, "%s  %u/%u", v->title, index + 1, layout->num_views);
@@ -370,6 +407,9 @@ static void panel_close(void)
 		lv_obj_delete(panel);
 		panel = NULL;
 		num_shown = num_in_view;
+		lv_group_delete(panel_group);
+		panel_group = NULL;
+		group_use(view_group);
 	}
 }
 
@@ -394,6 +434,9 @@ static void panel_open(const struct dashio_display_control *container)
 	for (uint16_t i = 0; i < v->num_controls; i++) {
 		n += (layout->controls[v->first_control + i].container == index);
 	}
+	/* Keys move between the panel's close button and its controls only */
+	panel_group = lv_group_create();
+	group_use(panel_group);
 	LOG_INF("Open %s: %u controls", container->id, n);
 
 	panel = plain_obj(view_area);
@@ -519,6 +562,46 @@ void dashio_display_view_msg(const struct dashio_display_msg *msg)
 	}
 }
 
+/* Pressed: a touch, a key or an encoder's button */
+static bool any_pressed(void)
+{
+	for (lv_indev_t *indev = lv_indev_get_next(NULL); indev != NULL;
+	     indev = lv_indev_get_next(indev)) {
+		if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void dashio_display_focus_style(lv_obj_t *obj)
+{
+	lv_obj_set_style_outline_width(obj, 2, LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_outline_color(obj, lv_palette_main(LV_PALETTE_BLUE), LV_STATE_FOCUS_KEY);
+	lv_obj_set_style_outline_pad(obj, -2, LV_STATE_FOCUS_KEY);
+}
+
+void dashio_display_view_sleep(bool sleep)
+{
+	const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
+
+	LOG_INF("Screen %s", sleep ? "off" : "on");
+	screen_off = sleep;
+	if (sleep) {
+		covered = true;
+		dashio_lv_set_hidden(wake_cover, false);
+		keys_use(sleep_group);
+		lv_refr_now(NULL); // Drawn with the cover, then not again until woken
+		lv_timer_pause(lv_display_get_refr_timer(NULL));
+		(void)display_blanking_on(display);
+	} else {
+		/* What changed while it was off, drawn at once */
+		lv_timer_resume(lv_display_get_refr_timer(NULL));
+		lv_refr_now(NULL);
+		(void)display_blanking_off(display);
+	}
+}
+
 int dashio_display_view_init(void)
 {
 	const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
@@ -532,12 +615,18 @@ int dashio_display_view_init(void)
 	lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
 	dashio_lv_set_scrollable(screen, false);
 
+	view_group = lv_group_create();
+	sleep_group = lv_group_create();
+	group_use(view_group);
+
 	lv_obj_t *header = plain_obj(screen);
 
 	lv_obj_set_size(header, LV_PCT(100), HEADER_HEIGHT);
 	lv_obj_set_style_bg_color(header, lv_color_hex(0x202020), 0);
 	lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
 	lv_obj_add_event_cb(header, header_clicked, LV_EVENT_CLICKED, NULL);
+	lv_group_add_obj(view_group, header);
+	dashio_display_focus_style(header);
 	header_title = lv_label_create(header);
 	lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
 	lv_obj_set_style_text_font(header_title, dashio_display_font(HEADER_HEIGHT - 6), 0);
@@ -549,6 +638,13 @@ int dashio_display_view_init(void)
 			lv_display_get_vertical_resolution(NULL) - HEADER_HEIGHT);
 	lv_obj_set_style_pad_all(view_area, 2, 0);
 	lv_obj_update_layout(screen);
+
+	wake_cover = plain_obj(lv_layer_top());
+	lv_obj_set_size(wake_cover, LV_PCT(100), LV_PCT(100));
+	dashio_lv_set_clickable(wake_cover, true);
+	dashio_lv_set_hidden(wake_cover, true);
+	lv_group_remove_obj(wake_cover);
+	lv_group_add_obj(sleep_group, wake_cover);
 
 	dashio_display_view_show(0);
 	/* The controls' states, as the Dash app asks on opening the device; kept as they arrive */
@@ -564,6 +660,12 @@ uint32_t dashio_display_view_run(void)
 {
 	uint32_t next = lv_timer_handler();
 
+	if (!screen_off && covered && !any_pressed()) {
+		/* Woken, and let go: only now, so what woke it doesn't reach a control */
+		covered = false;
+		dashio_lv_set_hidden(wake_cover, true);
+		keys_use((panel_group != NULL) ? panel_group : view_group);
+	}
 	if (pending.step == 0 && pending.open == NULL && !pending.close) {
 		return next;
 	}

@@ -648,6 +648,17 @@ if DASHIO
 				nobody is using: they wait while the screen is being touched.
 				0 shows the first view until the user taps the header.
 
+		config DASHIO_DISPLAY_OFF_SECONDS
+			int "Seconds untouched before the screen goes off (0: never)"
+			default 0
+			help
+				The screen goes off (display_blanking_on()) once nobody has
+				touched it for this long, and on again at a touch, which only
+				wakes it: the controls don't get it. Whether the backlight goes
+				off too is up to the display's driver. While it's off LVGL
+				keeps the device's values but doesn't draw them; it draws
+				them all on waking.
+
 		config DASHIO_DISPLAY_STATE_SIZE
 			int "Longest value kept for a control"
 			range 16 512

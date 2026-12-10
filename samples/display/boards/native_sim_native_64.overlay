@@ -1,3 +1,7 @@
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <zephyr/dt-bindings/lvgl/lvgl.h>
+
 /* A portrait screen, as a small TFT on a device would be */
 &sdl_dc {
 	width = <240>;
@@ -9,5 +13,44 @@
 	lvgl_pointer {
 		compatible = "zephyr,lvgl-pointer-input";
 		input = <&input_sdl_touch>;
+	};
+};
+
+/*
+ * Five keys on the emulated GPIO (or the screenshot keys): up and down move between the header and
+ * the controls, left and right set a Knob or Slider, enter presses
+ */
+/ {
+	keys: keys {
+		compatible = "gpio-keys";
+
+		key_up {
+			gpios = <&gpio0 1 GPIO_ACTIVE_HIGH>;
+			zephyr,code = <INPUT_KEY_UP>;
+		};
+		key_down {
+			gpios = <&gpio0 2 GPIO_ACTIVE_HIGH>;
+			zephyr,code = <INPUT_KEY_DOWN>;
+		};
+		key_left {
+			gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
+			zephyr,code = <INPUT_KEY_LEFT>;
+		};
+		key_right {
+			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+			zephyr,code = <INPUT_KEY_RIGHT>;
+		};
+		key_enter {
+			gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+			zephyr,code = <INPUT_KEY_ENTER>;
+		};
+	};
+
+	lvgl_keypad {
+		compatible = "zephyr,lvgl-keypad-input";
+		input = <&keys>;
+		input-codes = <INPUT_KEY_UP INPUT_KEY_DOWN INPUT_KEY_LEFT INPUT_KEY_RIGHT
+			       INPUT_KEY_ENTER>;
+		lvgl-codes = <LV_KEY_PREV LV_KEY_NEXT LV_KEY_LEFT LV_KEY_RIGHT LV_KEY_ENTER>;
 	};
 };

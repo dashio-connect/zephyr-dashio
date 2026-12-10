@@ -7,7 +7,7 @@ LAYOUT_REVISION raised.
 """
 import dashio
 
-LAYOUT_REVISION = 1
+LAYOUT_REVISION = 2
 DEVICE_SETUP = "NAME"
 
 
@@ -49,7 +49,9 @@ def make_controls():
         dashio.Label("NOTE", "Shown on the device and in the app", control_position=pos(0.0, 0.62, 1.0, 0.16)),
         menu,
     ]
-    in_menu = dashio.Slider("FANSPD", "Fan speed", bar_min=0, bar_max=100)
+    # The knob sets the fan speed; the bars are the two fans' speeds, as measured
+    in_menu = dashio.Slider("FANSPD", "Fan speed", bar_min=0, bar_max=100,
+                            bar_mode=dashio.BarMode.MSG, bar_color=dashio.Color.DODGER_BLUE)
     for control in climate_controls:
         climate.add_control(control)
     for control in control_controls:

@@ -8,9 +8,9 @@ The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress
 | `config_1.c64` | The layout, drawn on the screen and in the app |
 | `layout.py` | Makes `config_1.c64` with python-dashio |
 | `prj.conf` | `CONFIG_DASHIO_DISPLAY`, LVGL and its fonts |
-| `boards/native_sim*` | A 240×320 portrait screen, the views turning every 3 s, and a screenshot every 2 s |
+| `boards/native_sim*` | A 240×320 portrait screen with touch and five keys (on the emulated GPIO), the views turning every 3 s, and a screenshot every 2 s |
 | `src/screenshot.c` | `native_sim` only: saves the screen to `screen_<n>.ppm`; with `taps.conf`, taps through it first |
-| `taps.conf` | Taps the header, buttons, selector, a slider and the Settings menu, saving the screen after each |
+| `taps.conf` | Taps the header, buttons, selector, a slider and the Settings menu, then wakes the screen once it has gone off, then does some of it with the keys, saving the screen after each step |
 
 ## Build and run on native_sim
 
@@ -31,12 +31,12 @@ magick screen_0.ppm screen_1.ppm +append screens.png
 
 `SDL_RENDER_DRIVER=software` is needed offscreen: with the default renderer the screen reads back black.
 
-To check the input, tap through the screen instead (`taps.conf` stops the views turning by themselves). It saves `screen_0.ppm` to `screen_8.ppm`, one after each tap, and prints what each shows:
+To check the input, tap through the screen instead (`taps.conf` stops the views turning by themselves, and turns the screen off after 3 s untouched). It saves `screen_0.ppm` to `screen_15.ppm`, one after each tap, and prints what each shows:
 
 ```sh
 west build -b native_sim/native/64 modules/lib/dashio/samples/display -- -DEXTRA_CONF_FILE=taps.conf
-for i in 0 1 2 3 4 5 6 7 8; do : > screen_$i.ppm; done
-SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software timeout 10 ./build/zephyr/zephyr.exe
+for i in $(seq 0 15); do : > screen_$i.ppm; done
+SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software timeout 22 ./build/zephyr/zephyr.exe
 ```
 
 ## On a board

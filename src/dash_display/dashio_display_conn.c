@@ -78,6 +78,28 @@ static void display_take(struct net_buf *buf)
 }
 
 #define VIEW_MS (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC)
+#define OFF_MS  (CONFIG_DASHIO_DISPLAY_OFF_SECONDS * MSEC_PER_SEC)
+
+static __maybe_unused bool asleep;
+
+/*
+ * With CONFIG_DASHIO_DISPLAY_OFF_SECONDS, the screen goes off once nobody has touched it for as
+ * long, and on again at a touch. Returns the milliseconds until it next needs looking at.
+ */
+static uint32_t screen_power(void)
+{
+#if CONFIG_DASHIO_DISPLAY_OFF_SECONDS > 0
+	uint32_t idle = lv_display_get_inactive_time(NULL);
+
+	if (asleep != (idle >= OFF_MS)) {
+		asleep = !asleep;
+		dashio_display_view_sleep(asleep);
+	}
+	return asleep ? LV_NO_TIMER_READY : OFF_MS - idle;
+#else
+	return LV_NO_TIMER_READY;
+#endif
+}
 
 /*
  * With CONFIG_DASHIO_DISPLAY_VIEW_SECONDS, the views turn once nobody has touched the screen for
@@ -92,7 +114,7 @@ static uint32_t turn_views(void)
 	if (now >= turn_at) {
 		int64_t idle = lv_display_get_inactive_time(NULL);
 
-		if (idle >= VIEW_MS) {
+		if (idle >= VIEW_MS && !asleep) {
 			dashio_display_view_next(1);
 			idle = 0;
 		}
@@ -124,7 +146,8 @@ static void display_thread_function(void *p1, void *p2, void *p3)
 	while (1) {
 		uint32_t lvgl_next = dashio_display_view_run();
 		uint32_t turn_next = turn_views();
-		uint32_t next = MIN(lvgl_next, turn_next);
+		uint32_t power_next = screen_power();
+		uint32_t next = MIN(lvgl_next, MIN(turn_next, power_next));
 		k_timeout_t wait = (next == LV_NO_TIMER_READY) ? K_FOREVER : K_MSEC(next);
 		struct net_buf *buf = dashio_tx_queue_get(&display_tx_queue, wait);
 

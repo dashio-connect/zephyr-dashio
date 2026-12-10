@@ -15,6 +15,6 @@ config SCREENSHOT_TAPS
 	help
 	  In place of the screenshots every few seconds: taps the screen as a finger would (the
 	  views, the buttons, the selector, a slider, a Menu), and saves it after each tap to
-	  screen_0.ppm... screen_8.ppm. Build with taps.conf.
+	  screen_0.ppm... screen_15.ppm. Build with taps.conf.
 
 source "Kconfig.zephyr"
