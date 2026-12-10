@@ -6,7 +6,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Added:
 
-- `CONFIG_DASHIO_DISPLAY` (work in progress, #40): the device's own screen, as a connection like BLE or serial, `DASHIO_DISPLAY_CONN`. It gets the controls' states as every connection does, the ones `dashio_init_*()` keeps too, and decodes them (PKG included). Nothing is drawn yet.
+- `CONFIG_DASHIO_DISPLAY` (work in progress, #40): the device's own screen, as a connection like BLE or serial, `DASHIO_DISPLAY_CONN`. It gets the controls' states as every connection does, the ones `dashio_init_*()` keeps too, and decodes them (PKG included). Its layout is built in: `config_display.c64` if the application has one, else the `config_N.c64` for `CONFIG_DASHIO_DISPLAY_COLUMNS` (default 1), written into tables at build time with the Dash app's colours. Nothing is drawn yet.
 
 Changed:
 

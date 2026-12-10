@@ -618,6 +618,16 @@ if DASHIO
 			help
 				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
+		config DASHIO_DISPLAY_COLUMNS
+			int "The screen's number of columns, to choose its layout"
+			range 1 3
+			default 1
+			help
+				The screen shows config_display.c64, if the application has one: a
+				layout for the screen alone. Otherwise it shows the config_N.c64 the
+				Dash app would get with this many columns: the largest N not above
+				it, else the smallest. 1 is a phone's layout, for a portrait screen.
+
 		config DASHIO_DISPLAY_MSG_SIZE
 			int "Longest message the screen takes"
 			default DASHIO_MAX_TX_MESSAGE_LENGTH

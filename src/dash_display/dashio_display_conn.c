@@ -20,6 +20,7 @@
 #include <dashio_display_conn.h>
 #include <dashio_internals.h>
 
+#include "dashio_display_layout.h"
 #include "dashio_display_msg.h"
 
 LOG_MODULE_REGISTER(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
@@ -57,13 +58,23 @@ int dashio_display_send(const char *body)
 	return (handed_on == 1) ? 0 : -EBADMSG;
 }
 
-/* For now each message is logged; the view takes them next */
+/* For now each message for a control in the layout is logged, with its view; the view comes next */
 static void display_on_msg(const struct dashio_display_msg *msg, void *ctx)
 {
 	ARG_UNUSED(ctx);
 
-	LOG_INF("%s %s %s", msg->type_name, (msg->num_fields > 0) ? msg->fields[0] : "",
-		(msg->num_fields > 1) ? msg->fields[1] : "");
+	if (msg->num_fields < 2) {
+		return; // A control's message has its ID and a value
+	}
+	const struct dashio_display_control *c =
+		dashio_display_layout_find(&dashio_display_layout, msg->type, msg->fields[0]);
+
+	if (c == NULL) {
+		LOG_DBG("%s %s not shown", msg->type_name, msg->fields[0]);
+		return;
+	}
+	LOG_INF("%s %s %s (view %s)", msg->type_name, msg->fields[0], msg->fields[1],
+		dashio_display_layout.views[c->view].id);
 }
 
 static void display_take(struct net_buf *buf)
@@ -109,6 +120,8 @@ bool dashio_display_conn_init(void)
 		&display_thread_data, display_stack_area, K_THREAD_STACK_SIZEOF(display_stack_area),
 		display_thread_function, NULL, NULL, NULL, DISPLAY_PRIORITY, 0, K_NO_WAIT);
 	k_thread_name_set(tid, "DashIO Display");
-	LOG_INF("Display connection started");
+	LOG_INF("Display connection started: %s, %u views, %u controls",
+		dashio_display_layout.source, dashio_display_layout.num_views,
+		dashio_display_layout.num_controls);
 	return true;
 }
