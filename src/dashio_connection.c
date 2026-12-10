@@ -61,6 +61,11 @@ void dashio_conn_serial_init(dashio_connection_t *conn, uint8_t port)
 	};
 }
 
+void dashio_conn_display_init(dashio_connection_t *conn)
+{
+	*conn = (dashio_connection_t){.connection = DASHIO_DISPLAY_CONN};
+}
+
 void dashio_conn_all_init(dashio_connection_t *conn)
 {
 	*conn = (dashio_connection_t){.connection = DASHIO_ALL_CONN};

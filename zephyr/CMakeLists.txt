@@ -210,6 +210,12 @@ if(CONFIG_DASHIO)
             ../src/serial/dashio_serial_conn.c
         )
     endif()
+    if(CONFIG_DASHIO_DISPLAY)
+        zephyr_library_sources(
+            ../src/dash_display/dashio_display_conn.c
+            ../src/dash_display/dashio_display_msg.c
+        )
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c

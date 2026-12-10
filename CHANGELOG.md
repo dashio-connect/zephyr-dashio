@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- `CONFIG_DASHIO_DISPLAY` (work in progress, #40): the device's own screen, as a connection like BLE or serial, `DASHIO_DISPLAY_CONN`. It gets the controls' states as every connection does, the ones `dashio_init_*()` keeps too, and decodes them (PKG included). Nothing is drawn yet.
+
+Changed:
+
+- `dashio_connection_type` has `DASHIO_DISPLAY_CONN` before `DASHIO_ALL_CONN`, so `DASHIO_ALL_CONN`'s value is one higher. Code that uses the names is unaffected.
+
 ## 0.36.2 (2026-12-09)
 
 Changed:

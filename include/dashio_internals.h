@@ -46,6 +46,7 @@ extern "C" {
 #define DASHIO_MQTT_CONN_BIT      (1 << DASHIO_MQTT_CONN)
 #define DASHIO_LTE_CONN_BIT       (1 << DASHIO_LTE_CONN)
 #define DASHIO_SERIAL_CONN_BIT    (1 << DASHIO_SERIAL_CONN)
+#define DASHIO_DISPLAY_CONN_BIT   (1 << DASHIO_DISPLAY_CONN)
 
 /* Build DASHIO_ALL_CONN_BIT step by step */
 #define DASHIO_ALL_CONN_BIT_BASE 0x00
@@ -83,9 +84,15 @@ extern "C" {
 #define DASHIO_ALL_CONN_BIT_SERIAL 0
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+#define DASHIO_ALL_CONN_BIT_DISPLAY DASHIO_DISPLAY_CONN_BIT
+#else
+#define DASHIO_ALL_CONN_BIT_DISPLAY 0
+#endif
+
 #define DASHIO_ALL_CONN_BIT                                                                        \
 	(DASHIO_ALL_CONN_BIT_BASE | DASHIO_ALL_CONN_BIT_BLE | DASHIO_ALL_CONN_BIT_TCP |            \
-	 DASHIO_DASH_SERVER_BITS | DASHIO_ALL_CONN_BIT_SERIAL)
+	 DASHIO_DASH_SERVER_BITS | DASHIO_ALL_CONN_BIT_SERIAL | DASHIO_ALL_CONN_BIT_DISPLAY)
 
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
 #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
@@ -692,6 +699,7 @@ void dashio_conn_ble_peripheral_init(dashio_connection_t *conn, uint16_t handle)
 void dashio_conn_mqtt_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
 void dashio_conn_lte_init(dashio_connection_t *conn, dashio_dash_msg_type dash_msg_type);
 void dashio_conn_serial_init(dashio_connection_t *conn, uint8_t port);
+void dashio_conn_display_init(dashio_connection_t *conn);
 void dashio_conn_all_init(dashio_connection_t *conn);
 
 /* The Dash server, over whichever of WiFi MQTT and LTE is enabled */

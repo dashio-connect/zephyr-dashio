@@ -603,6 +603,35 @@ if DASHIO
 			default 1024
 	endif
 
+	config DASHIO_DISPLAY
+		bool "The layout on the device's own screen"
+		help
+			The device shows its layout on a screen of its own, as a Dash app would. The
+			screen is a connection like BLE or serial: it gets the controls' states as
+			every connection does, and using a control on it sends the message the app
+			would. Work in progress (#40).
+
+	if DASHIO_DISPLAY
+		config DASHIO_DISPLAY_LOG_LEVEL
+			int "DashIO display log level"
+			default 0
+			help
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_DISPLAY_MSG_SIZE
+			int "Longest message the screen takes"
+			default DASHIO_MAX_TX_MESSAGE_LENGTH
+			help
+				A message is copied to be decoded. Longer ones, such as a table's
+				rows or a data transfer, aren't shown.
+
+		config DASHIO_DISPLAY_STACK_SIZE
+			int "Display thread stack size"
+			default 2048
+			help
+				The thread decodes the device's messages and draws the screen.
+	endif
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool "Use Networking"
