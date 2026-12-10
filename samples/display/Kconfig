@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SCREENSHOT_SECONDS
+	int "native_sim: save the screen every this many seconds (0: never)"
+	depends on ARCH_POSIX
+	default 0
+	help
+	  Saves the screen to screen_0.ppm, screen_1.ppm... (up to 9) in the directory it runs in,
+	  which must exist already: native_sim's host calls can't create a file with a mode. Run
+	  with SDL_VIDEODRIVER=offscreen to need no window.
+
+source "Kconfig.zephyr"

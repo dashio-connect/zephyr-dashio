@@ -179,6 +179,10 @@ struct dashio_display_layout {
 	uint16_t num_controls;
 };
 
+/* The Dash app's colours, 0xRRGGBB, by the index messages give them by */
+extern const uint32_t dashio_display_palette[];
+extern const uint8_t dashio_display_palette_size;
+
 /* The layout the build wrote */
 extern const struct dashio_display_layout dashio_display_layout;
 

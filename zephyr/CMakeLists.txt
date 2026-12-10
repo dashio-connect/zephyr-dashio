@@ -235,6 +235,8 @@ if(CONFIG_DASHIO)
             ../src/dash_display/dashio_display_conn.c
             ../src/dash_display/dashio_display_layout.c
             ../src/dash_display/dashio_display_msg.c
+            ../src/dash_display/dashio_display_view.c
+            ../src/dash_display/dashio_display_widgets.c
             ${DASHIO_DISPLAY_OUTPUT}
         )
         zephyr_library_include_directories(../src/dash_display)

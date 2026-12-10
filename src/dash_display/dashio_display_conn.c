@@ -16,12 +16,14 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <lvgl.h>
 
 #include <dashio_display_conn.h>
 #include <dashio_internals.h>
 
 #include "dashio_display_layout.h"
 #include "dashio_display_msg.h"
+#include "dashio_display_view.h"
 
 LOG_MODULE_REGISTER(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
 
@@ -58,23 +60,11 @@ int dashio_display_send(const char *body)
 	return (handed_on == 1) ? 0 : -EBADMSG;
 }
 
-/* For now each message for a control in the layout is logged, with its view; the view comes next */
 static void display_on_msg(const struct dashio_display_msg *msg, void *ctx)
 {
 	ARG_UNUSED(ctx);
 
-	if (msg->num_fields < 2) {
-		return; // A control's message has its ID and a value
-	}
-	const struct dashio_display_control *c =
-		dashio_display_layout_find(&dashio_display_layout, msg->type, msg->fields[0]);
-
-	if (c == NULL) {
-		LOG_DBG("%s %s not shown", msg->type_name, msg->fields[0]);
-		return;
-	}
-	LOG_INF("%s %s %s (view %s)", msg->type_name, msg->fields[0], msg->fields[1],
-		dashio_display_layout.views[c->view].id);
+	dashio_display_view_msg(msg);
 }
 
 static void display_take(struct net_buf *buf)
@@ -93,18 +83,37 @@ static void display_thread_function(void *p1, void *p2, void *p3)
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	/* dashio_init_*() sends the screen its states; STATUS gets any kept before it started */
-	if (dashio_display_send("STATUS") != 0) {
-		LOG_ERR("STATUS not sent");
-	}
-	while (1) {
+	/* dashio_init_*() sends the screen its states; the first view asks for STATUS too */
+	bool shown = (dashio_display_view_init() == 0);
+
+	while (!shown) {
+		/* No screen: the queue is started, so keep giving its buffers back */
 		struct net_buf *buf = dashio_tx_queue_get(&display_tx_queue, K_FOREVER);
 
-		if (buf == NULL) {
-			continue;
+		if (buf != NULL) {
+			net_buf_unref(buf);
 		}
-		display_take(buf);
-		net_buf_unref(buf);
+	}
+	int64_t turn_at = k_uptime_get() + CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC;
+
+	while (1) {
+		uint32_t next = dashio_display_view_run();
+		int64_t now = k_uptime_get();
+
+		if (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS > 0) {
+			if (now >= turn_at) {
+				dashio_display_view_next(1);
+				turn_at = now + CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC;
+			}
+			next = MIN(next, (uint32_t)(turn_at - now));
+		}
+		k_timeout_t wait = (next == LV_NO_TIMER_READY) ? K_FOREVER : K_MSEC(next);
+		struct net_buf *buf = dashio_tx_queue_get(&display_tx_queue, wait);
+
+		if (buf != NULL) {
+			display_take(buf);
+			net_buf_unref(buf);
+		}
 	}
 }
 

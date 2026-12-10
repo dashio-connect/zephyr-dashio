@@ -1,0 +1,5 @@
+/* A portrait screen, as a small TFT on a device would be */
+&sdl_dc {
+	width = <240>;
+	height = <320>;
+};

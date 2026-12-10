@@ -603,8 +603,13 @@ if DASHIO
 			default 1024
 	endif
 
+	DT_CHOSEN_DASHIO_DISPLAY := zephyr,display
+
 	config DASHIO_DISPLAY
 		bool "The layout on the device's own screen"
+		depends on $(dt_chosen_enabled,$(DT_CHOSEN_DASHIO_DISPLAY))
+		select LVGL
+		select DISPLAY
 		help
 			The device shows its layout on a screen of its own, as a Dash app would. The
 			screen is a connection like BLE or serial: it gets the controls' states as
@@ -635,11 +640,26 @@ if DASHIO
 				A message is copied to be decoded. Longer ones, such as a table's
 				rows or a data transfer, aren't shown.
 
+		config DASHIO_DISPLAY_VIEW_SECONDS
+			int "Seconds each view is shown, turning over by itself (0: never)"
+			default 0
+			help
+				For a screen without input: the views take turns. 0 shows the
+				first view until the user changes it.
+
+		config DASHIO_DISPLAY_VIEW_CONTROLS
+			int "Most controls in a view"
+			default 32
+			help
+				Each control on the screen takes about 32 bytes; a view with more
+				shows the first this many.
+
 		config DASHIO_DISPLAY_STACK_SIZE
 			int "Display thread stack size"
-			default 2048
+			default 4096
 			help
-				The thread decodes the device's messages and draws the screen.
+				The thread decodes the device's messages and draws the screen with
+				LVGL.
 	endif
 
 	# Base networking support

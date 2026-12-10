@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Generate config_1.c64, this sample's layout, with python-dashio (pip install dashio).
+
+The same layout is drawn on the device's screen (CONFIG_DASHIO_DISPLAY) and in the Dash app. The
+controls have the same types and IDs as src/main.c. Run it again after changing the layout, with
+LAYOUT_REVISION raised.
+"""
+import dashio
+
+LAYOUT_REVISION = 1
+DEVICE_SETUP = "NAME"
+
+
+def pos(x, y, width, height):
+    return dashio.ControlPosition(x, y, width, height)
+
+
+def make_controls():
+    climate = dashio.DeviceView("dv_clim", "Climate", style=dashio.DeviceViewStyle.BORDERS,
+                                control_color=dashio.Color.WHITE_SMOKE,
+                                control_border_color=dashio.Color.DIM_GRAY)
+    controls = dashio.DeviceView("dv_ctrl", "Controls", style=dashio.DeviceViewStyle.BORDERS,
+                                 control_color=dashio.Color.WHITE_SMOKE,
+                                 control_border_color=dashio.Color.DIM_GRAY)
+    climate_controls = [
+        dashio.Dial("TEMP", "Temperature", dial_min=0, dial_max=40, red_value=30, units="°C",
+                    precision=dashio.Precision.ONE, style=dashio.DialStyle.PIE, dial_fill_color=dashio.Color.ORANGE,
+                    control_position=pos(0.0, 0.0, 0.5, 0.36)),
+        dashio.Dial("HUMID", "Humidity", dial_min=0, dial_max=100, red_value=85, units="%",
+                    precision=dashio.Precision.OFF, style=dashio.DialStyle.BAR, dial_fill_color=dashio.Color.DODGER_BLUE,
+                    control_position=pos(0.5, 0.0, 0.5, 0.36)),
+        dashio.Knob("TARGET", "Target", dial_min=5, dial_max=35, red_value=30,
+                    dial_mode=dashio.DialMode.FOLLOW, control_position=pos(0.2, 0.38, 0.6, 0.38)),
+        dashio.TextBox("STATUS", "Status", text_align=dashio.TextAlignment.CENTER,
+                       control_position=pos(0.0, 0.8, 1.0, 0.18)),
+    ]
+    menu = dashio.Menu("SETTINGS", "Settings", text="More", control_position=pos(0.0, 0.82, 1.0, 0.16))
+    control_controls = [
+        dashio.Selector("MODE", "Mode", selection=["Auto", "Manual", "Off"],
+                        control_position=pos(0.0, 0.0, 1.0, 0.18)),
+        dashio.Button("HEATER", "Heater", text="Heat", on_color=dashio.Color.RED,
+                      off_color=dashio.Color.DIM_GRAY, control_position=pos(0.0, 0.2, 0.33, 0.2)),
+        dashio.Button("FAN", "Fan", text="Fan", on_color=dashio.Color.DODGER_BLUE,
+                      off_color=dashio.Color.DIM_GRAY, control_position=pos(0.335, 0.2, 0.33, 0.2)),
+        dashio.Button("LIGHTS", "Lights", text="Light", on_color=dashio.Color.GOLD,
+                      off_color=dashio.Color.DIM_GRAY, control_position=pos(0.67, 0.2, 0.33, 0.2)),
+        dashio.Slider("LEVEL", "Level", bar_min=0, bar_max=100, red_value=90,
+                      bar_color=dashio.Color.LIME_GREEN, control_position=pos(0.0, 0.42, 1.0, 0.18)),
+        dashio.Label("NOTE", "Shown on the device and in the app", control_position=pos(0.0, 0.62, 1.0, 0.16)),
+        menu,
+    ]
+    in_menu = dashio.Slider("FANSPD", "Fan speed", bar_min=0, bar_max=100)
+    for control in climate_controls:
+        climate.add_control(control)
+    for control in control_controls:
+        controls.add_control(control)
+    menu.add_control(in_menu)
+    return [climate, controls] + climate_controls + control_controls + [in_menu]
+
+
+def write_layout():
+    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
+    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+    with open("config_1.c64", "w", encoding="utf-8") as f:
+        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+    print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
+
+
+if __name__ == "__main__":
+    write_layout()
