@@ -433,7 +433,10 @@ static void button_clicked(lv_event_t *e)
 	(void)dashio_display_send_control("BTTN", dashio_display_event_ctx(e)->control, NULL);
 }
 
-/* ON or OFF in the button's colour for it; anything else (NA, FLASH) as the app shows NA, dimmed */
+/*
+ * ON or OFF in the button's colour for it; anything else (NA, or FLASH, which is to be deprecated)
+ * as the app shows NA, dimmed
+ */
 static void button_show(const struct dashio_display_widget_ctx *ctx, const char *state)
 {
 	const struct dashio_display_button *p = &ctx->control->params.button;
