@@ -644,8 +644,20 @@ if DASHIO
 			int "Seconds each view is shown, turning over by itself (0: never)"
 			default 0
 			help
-				For a screen without input: the views take turns. 0 shows the
-				first view until the user changes it.
+				The views take turns, for a screen without input, or one
+				nobody is using: they wait while the screen is being touched.
+				0 shows the first view until the user taps the header.
+
+		config DASHIO_DISPLAY_STATE_SIZE
+			int "Longest value kept for a control"
+			range 16 512
+			default 64
+			help
+				The screen keeps each control's last message (and a Knob's
+				dial, a Slider's bar or a TextBox's caption), so a view shows
+				its values as soon as it's drawn. This is the longest kept, in
+				bytes; it takes twice this for each control in the layout. A
+				longer one is shown when it arrives but isn't kept.
 
 		config DASHIO_DISPLAY_VIEW_CONTROLS
 			int "Most controls in a view"

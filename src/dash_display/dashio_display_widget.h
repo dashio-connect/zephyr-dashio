@@ -68,6 +68,26 @@ static inline void dashio_lv_set_flag(lv_obj_t *obj, lv_obj_flag_t flag, bool en
 #define dashio_lv_set_scrollable(obj, en) dashio_lv_set_flag(obj, LV_OBJ_FLAG_SCROLLABLE, en)
 #endif
 
+/*
+ * Send the device a message from the screen, as the Dash app would: "<type>\t<id>" and, if value
+ * isn't NULL, "\t<value>". The device's reply comes back as a message like any other.
+ */
+int dashio_display_send_control(const char *type_name, const struct dashio_display_control *c,
+				const char *value);
+
+/* Send a float value: "SLDR\t<id>\t42.5" */
+int dashio_display_send_float(const char *type_name, const struct dashio_display_control *c,
+			      float value);
+
+/* Open a Menu's or ButtonGroup's controls in a panel over the view, once LVGL has run */
+void dashio_display_open(const struct dashio_display_control *container);
+
+/* The widget a control's event is for: the ctx given as the event's user data */
+static inline const struct dashio_display_widget_ctx *dashio_display_event_ctx(lv_event_t *e)
+{
+	return lv_event_get_user_data(e);
+}
+
 /* The Dash app's colour for a palette index, or fallback for none or a bad index */
 lv_color_t dashio_display_color(dashio_display_color_t color, lv_color_t fallback);
 

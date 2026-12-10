@@ -1,15 +1,16 @@
 # Display
 
-The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress: #40). The library draws `config_1.c64`, the same layout the Dash app gets, with LVGL; the values change every second. On a screen without input the two views take turns.
+The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress: #40). The library draws `config_1.c64`, the same layout the Dash app gets, with LVGL. The climate's values change every second. The buttons, mode, level, target and fan speed (under Settings) are the user's, from the screen or the app: each has a handler that sends back the new state, which the screen then shows. Tap the header for the next view; left alone, the two views take turns.
 
 | File | |
 |---|---|
-| `src/main.c` | The firmware: the controls and their changing values |
+| `src/main.c` | The firmware: the controls, their changing values, and the handlers for the ones the user sets |
 | `config_1.c64` | The layout, drawn on the screen and in the app |
 | `layout.py` | Makes `config_1.c64` with python-dashio |
 | `prj.conf` | `CONFIG_DASHIO_DISPLAY`, LVGL and its fonts |
 | `boards/native_sim*` | A 240×320 portrait screen, the views turning every 3 s, and a screenshot every 2 s |
-| `src/screenshot.c` | `native_sim` only: saves the screen to `screen_<n>.ppm` |
+| `src/screenshot.c` | `native_sim` only: saves the screen to `screen_<n>.ppm`; with `taps.conf`, taps through it first |
+| `taps.conf` | Taps the header, buttons, selector, a slider and the Settings menu, saving the screen after each |
 
 ## Build and run on native_sim
 
@@ -20,7 +21,7 @@ west build -b native_sim/native/64 modules/lib/dashio/samples/display
 ./build/zephyr/zephyr.exe
 ```
 
-The screen opens in a window. Without one (over ssh), run it offscreen and look at the screenshots, which must exist before it runs:
+The screen opens in a window, and takes clicks as taps. Without one (over ssh), run it offscreen and look at the screenshots, which must exist before it runs:
 
 ```sh
 for i in 0 1 2 3 4; do : > screen_$i.ppm; done
@@ -29,6 +30,14 @@ magick screen_0.ppm screen_1.ppm +append screens.png
 ```
 
 `SDL_RENDER_DRIVER=software` is needed offscreen: with the default renderer the screen reads back black.
+
+To check the input, tap through the screen instead (`taps.conf` stops the views turning by themselves). It saves `screen_0.ppm` to `screen_8.ppm`, one after each tap, and prints what each shows:
+
+```sh
+west build -b native_sim/native/64 modules/lib/dashio/samples/display -- -DEXTRA_CONF_FILE=taps.conf
+for i in 0 1 2 3 4 5 6 7 8; do : > screen_$i.ppm; done
+SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software timeout 10 ./build/zephyr/zephyr.exe
+```
 
 ## On a board
 

@@ -25,6 +25,20 @@ static dashio_controls_t control_of(dashio_controls_t type)
 	}
 }
 
+dashio_controls_t dashio_display_second_type(dashio_controls_t control_type)
+{
+	switch (control_type) {
+	case DASHIO_CONTROL_KNOB:
+		return DASHIO_CONTROL_KNOB_DIAL;
+	case DASHIO_CONTROL_SLIDER:
+		return DASHIO_CONTROL_BAR;
+	case DASHIO_CONTROL_TEXT:
+		return DASHIO_CONTROL_TEXT_CAPTION;
+	default:
+		return DASHIO_CONTROL_INVALID;
+	}
+}
+
 const struct dashio_display_control *
 dashio_display_layout_find(const struct dashio_display_layout *layout, dashio_controls_t type,
 			   const char *control_id)

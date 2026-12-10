@@ -8,8 +8,13 @@
  * The first widgets: Dial, Knob, Slider, Button, TextBox, Selector, and Menu and ButtonGroup as
  * buttons. Each draws in its control's area; its objects are the area's children, in the order it
  * creates them. Their look follows the Dash app's controls loosely for now (#44).
+ *
+ * Touched, a widget sends the device what the Dash app would, and shows what the device sends back:
+ * a Button doesn't change colour until the device says it's on. A Knob or Slider being dragged
+ * ignores the device's values until it's let go.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,6 +36,18 @@ static int32_t steps(float value, float min, float max)
 	float f = (value - min) / (max - min);
 
 	return (int32_t)(CLAMP(f, 0.0f, 1.0f) * ARC_STEPS);
+}
+
+/* A control's value, from where a Knob or Slider is set, ARC_STEPS between min and max */
+static float value_of(int32_t at, float min, float max)
+{
+	return min + (max - min) * (float)at / ARC_STEPS;
+}
+
+/* Being dragged: the device's values wait until it's let go */
+static bool held(lv_obj_t *obj)
+{
+	return lv_obj_has_state(obj, LV_STATE_PRESSED);
 }
 
 static lv_obj_t *value_label(const struct dashio_display_widget_ctx *ctx, lv_obj_t *parent)
@@ -112,6 +129,16 @@ DASHIO_DISPLAY_WIDGET_DEFINE(dial, DASHIO_CONTROL_DIAL, dial_create, dial_update
 
 /* Knob: "\t<id>\tKNOB\t<control>\t<value>\n" for the knob, KBDL for its dial */
 
+static void knob_released(lv_event_t *e)
+{
+	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
+	const struct dashio_display_knob *p = &ctx->control->params.knob;
+
+	(void)dashio_display_send_float(
+		"KNOB", ctx->control,
+		value_of(lv_arc_get_value(lv_event_get_target_obj(e)), p->min, p->max));
+}
+
 static void knob_create(const struct dashio_display_widget_ctx *ctx)
 {
 	const struct dashio_display_knob *p = &ctx->control->params.knob;
@@ -121,7 +148,7 @@ static void knob_create(const struct dashio_display_widget_ctx *ctx)
 	lv_obj_set_style_bg_color(
 		arc, dashio_display_color(p->knob_color, lv_palette_main(LV_PALETTE_RED)),
 		LV_PART_KNOB);
-	dashio_lv_set_clickable(arc, false); // Input comes later
+	lv_obj_add_event_cb(arc, knob_released, LV_EVENT_RELEASED, (void *)ctx);
 
 	lv_obj_t *label = value_label(ctx, ctx->area);
 
@@ -140,7 +167,7 @@ static void knob_update(const struct dashio_display_widget_ctx *ctx,
 	if (msg->num_fields < 2 || !dashio_display_parse_float(msg->fields[1], &value)) {
 		return;
 	}
-	if (msg->type == DASHIO_CONTROL_KNOB) {
+	if (msg->type == DASHIO_CONTROL_KNOB && !held(arc)) {
 		lv_arc_set_value(arc, steps(value, p->min, p->max));
 	}
 	/* The value shown: the dial's, or the knob's when the dial follows it */
@@ -153,6 +180,16 @@ static void knob_update(const struct dashio_display_widget_ctx *ctx,
 DASHIO_DISPLAY_WIDGET_DEFINE(knob, DASHIO_CONTROL_KNOB, knob_create, knob_update);
 
 /* Slider: "\t<id>\tSLDR\t<control>\t<value>\n" for the knob, BAR for its bar (not shown yet) */
+
+static void slider_released(lv_event_t *e)
+{
+	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
+	const struct dashio_display_slider *p = &ctx->control->params.slider;
+
+	(void)dashio_display_send_float(
+		"SLDR", ctx->control,
+		value_of(lv_slider_get_value(lv_event_get_target_obj(e)), p->min, p->max));
+}
 
 static void slider_create(const struct dashio_display_widget_ctx *ctx)
 {
@@ -175,27 +212,28 @@ static void slider_create(const struct dashio_display_widget_ctx *ctx)
 	lv_obj_set_style_bg_color(
 		slider, dashio_display_color(p->knob_color, lv_palette_main(LV_PALETTE_RED)),
 		LV_PART_KNOB);
-	dashio_lv_set_clickable(slider, false); // Input comes later
+	lv_obj_add_event_cb(slider, slider_released, LV_EVENT_RELEASED, (void *)ctx);
 }
 
 static void slider_update(const struct dashio_display_widget_ctx *ctx,
 			  const struct dashio_display_msg *msg)
 {
 	const struct dashio_display_slider *p = &ctx->control->params.slider;
+	lv_obj_t *slider = lv_obj_get_child(ctx->area, 0);
 	float value;
 
 	if (msg->type != DASHIO_CONTROL_SLIDER || msg->num_fields < 2 ||
-	    !dashio_display_parse_float(msg->fields[1], &value)) {
+	    !dashio_display_parse_float(msg->fields[1], &value) || held(slider)) {
 		return;
 	}
-	lv_slider_set_value(lv_obj_get_child(ctx->area, 0), steps(value, p->min, p->max),
-			    LV_ANIM_OFF);
+	lv_slider_set_value(slider, steps(value, p->min, p->max), LV_ANIM_OFF);
 }
 
 DASHIO_DISPLAY_WIDGET_DEFINE(slider, DASHIO_CONTROL_SLIDER, slider_create, slider_update);
 
 /* A button filling the area, with a centred label: Buttons, Menus and ButtonGroups */
-static lv_obj_t *area_button(const struct dashio_display_widget_ctx *ctx, const char *text)
+static lv_obj_t *area_button(const struct dashio_display_widget_ctx *ctx, const char *text,
+			     lv_event_cb_t clicked)
 {
 	lv_obj_t *button = lv_button_create(ctx->area);
 	int32_t pad = 3;
@@ -203,7 +241,7 @@ static lv_obj_t *area_button(const struct dashio_display_widget_ctx *ctx, const 
 	lv_obj_set_size(button, ctx->width - 2 * pad, ctx->height - 2 * pad);
 	lv_obj_center(button);
 	lv_obj_set_style_shadow_width(button, 0, 0);
-	dashio_lv_set_clickable(button, false); // Input comes later
+	lv_obj_add_event_cb(button, clicked, LV_EVENT_CLICKED, (void *)ctx);
 
 	lv_obj_t *label = lv_label_create(button);
 
@@ -217,10 +255,15 @@ static lv_obj_t *area_button(const struct dashio_display_widget_ctx *ctx, const 
 
 /* Button: "\t<id>\tBTTN\t<control>\t<ON|OFF|FLASH>[\t<icon>[\t<text>]]\n" */
 
+static void button_clicked(lv_event_t *e)
+{
+	(void)dashio_display_send_control("BTTN", dashio_display_event_ctx(e)->control, NULL);
+}
+
 static void button_create(const struct dashio_display_widget_ctx *ctx)
 {
 	const struct dashio_display_button *p = &ctx->control->params.button;
-	lv_obj_t *button = area_button(ctx, p->text);
+	lv_obj_t *button = area_button(ctx, p->text, button_clicked);
 
 	lv_obj_set_style_bg_color(
 		button, dashio_display_color(p->off_color, lv_palette_main(LV_PALETTE_GREY)), 0);
@@ -248,13 +291,18 @@ static void button_update(const struct dashio_display_widget_ctx *ctx,
 
 DASHIO_DISPLAY_WIDGET_DEFINE(button, DASHIO_CONTROL_BUTTON, button_create, button_update);
 
-/* Menu and ButtonGroup: a button that will open its controls */
+/* Menu and ButtonGroup: a button that opens its controls */
+
+static void container_clicked(lv_event_t *e)
+{
+	dashio_display_open(dashio_display_event_ctx(e)->control);
+}
 
 static void container_create(const struct dashio_display_widget_ctx *ctx)
 {
 	const struct dashio_display_container *p = &ctx->control->params.container;
 
-	area_button(ctx, (p->text[0] != '\0') ? p->text : LV_SYMBOL_LIST);
+	area_button(ctx, (p->text[0] != '\0') ? p->text : LV_SYMBOL_LIST, container_clicked);
 }
 
 static void container_update(const struct dashio_display_widget_ctx *ctx,
@@ -323,9 +371,31 @@ DASHIO_DISPLAY_WIDGET_DEFINE(text, DASHIO_CONTROL_TEXT, text_create, text_update
 
 /* Selector: "\t<id>\tSLCTR\t<control>\t<index>[\t<item>...]\n", the items replacing the layout's */
 
+/*
+ * The selector's index and number of items, as the device last sent them, are kept in its label's
+ * user data. A tap asks for the next item, as picking it in the app's list would.
+ */
+#define SELECTOR_STATE(index, count) ((void *)(uintptr_t)(((count) << 16) | (index)))
+#define SELECTOR_INDEX(state)        ((uint16_t)(uintptr_t)(state))
+#define SELECTOR_COUNT(state)        ((uint16_t)((uintptr_t)(state) >> 16))
+
+static void selector_clicked(lv_event_t *e)
+{
+	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
+	void *state = lv_obj_get_user_data(lv_obj_get_child(ctx->area, 0));
+	char next[8];
+
+	if (SELECTOR_COUNT(state) == 0) {
+		return;
+	}
+	snprintf(next, sizeof(next), "%u", (SELECTOR_INDEX(state) + 1) % SELECTOR_COUNT(state));
+	(void)dashio_display_send_control("SLCTR", ctx->control, next);
+}
+
 static void selector_create(const struct dashio_display_widget_ctx *ctx)
 {
 	area_label(ctx, LV_TEXT_ALIGN_CENTER);
+	lv_obj_add_event_cb(ctx->area, selector_clicked, LV_EVENT_CLICKED, (void *)ctx);
 }
 
 static void selector_update(const struct dashio_display_widget_ctx *ctx,
@@ -344,12 +414,14 @@ static void selector_update(const struct dashio_display_widget_ctx *ctx,
 		return;
 	}
 	const char *item = NULL;
+	size_t count = (msg->num_fields > 2) ? msg->num_fields - 2 : p->num_items;
 
 	if (msg->num_fields > 2) {
-		item = (index < msg->num_fields - 2) ? msg->fields[2 + index] : NULL;
-	} else if (index < p->num_items) {
+		item = (index < count) ? msg->fields[2 + index] : NULL;
+	} else if (index < count) {
 		item = p->items[index];
 	}
+	lv_obj_set_user_data(label, SELECTOR_STATE(MIN(index, UINT16_MAX), MIN(count, UINT16_MAX)));
 	lv_label_set_text_fmt(label, "%s " LV_SYMBOL_DOWN, (item != NULL) ? item : NO_VALUE_TEXT);
 }
 

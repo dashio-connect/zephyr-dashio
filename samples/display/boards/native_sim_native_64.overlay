@@ -3,3 +3,11 @@
 	width = <240>;
 	height = <320>;
 };
+
+/* Taps on the window (or the screenshot taps) for LVGL */
+/ {
+	lvgl_pointer {
+		compatible = "zephyr,lvgl-pointer-input";
+		input = <&input_sdl_touch>;
+	};
+};

@@ -304,10 +304,14 @@ def generate(layout, source, types):
     out += ["};", "", "const uint32_t dashio_display_palette[] = {"]
     out += [f"\t0x{r:02X}{g:02X}{b:02X}, /* {i} {name} */" for i, (name, r, g, b) in enumerate(COLORS)]
     out += ["};", f"const uint8_t dashio_display_palette_size = {len(COLORS)};", "",
+            "/* Each control's last messages, so a view shows its values as soon as it's drawn */",
+            f"static char states[{max(len(controls), 1)} * DASHIO_DISPLAY_STATE_SLOTS]"
+            "[DASHIO_DISPLAY_STATE_SIZE];", "",
             "const struct dashio_display_layout dashio_display_layout = {",
             f"\t.source = {c_string(source)},",
             "\t.views = views,",
             "\t.controls = controls,",
+            "\t.states = states,",
             f"\t.num_views = {len(views)},",
             f"\t.num_controls = {len(controls)},",
             "};", ""]

@@ -7,7 +7,11 @@
 /*
  * The screen's views, drawn with LVGL from the layout's tables. One view is on the screen at a
  * time: a header with its title, then its controls, each in a frame (background, border, title)
- * with its widget inside. Only the screen's thread calls these, so nothing else touches LVGL.
+ * with its widget inside. A Menu's or ButtonGroup's controls open in a panel over the view. Only
+ * the screen's thread calls these, so nothing else touches LVGL.
+ *
+ * A tap that changes what's on the screen (the header, a Menu) asks for it, and it's done once
+ * LVGL has finished with the tap: an event's callback never deletes the objects LVGL is in.
  */
 
 #include <math.h>
@@ -29,6 +33,8 @@ LOG_MODULE_DECLARE(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
 #define HEADER_HEIGHT 24
 #define FRAME_RADIUS  4
 #define TITLE_PAD     2
+#define PANEL_ROWS    3  // A panel's controls each take a third of it, or less when there are more
+#define PANEL_ROW_MIN 40 // Rows no shorter than this: the panel scrolls
 
 /* A control on the screen */
 struct shown {
@@ -39,9 +45,18 @@ struct shown {
 static const struct dashio_display_layout *layout = &dashio_display_layout;
 static struct shown shown[CONFIG_DASHIO_DISPLAY_VIEW_CONTROLS];
 static size_t num_shown;
+static size_t num_in_view; // shown[] before an open panel's controls
 static uint16_t current_view;
 static lv_obj_t *header_title;
 static lv_obj_t *view_area;
+static lv_obj_t *panel; // A Menu's or ButtonGroup's controls, over the view; NULL when closed
+
+/* What a tap asked for, done once LVGL returns */
+static struct {
+	int step;                                  // Views on (header)
+	const struct dashio_display_control *open; // A container to open
+	bool close;                                // The panel's close button
+} pending;
 
 /* The screen's fonts, smallest first */
 static const lv_font_t *const fonts[] = {
@@ -169,23 +184,19 @@ static const lv_font_t *title_font(const struct dashio_display_view *v, int32_t 
 	return dashio_display_font(MIN(size + 4, frame_h / 3));
 }
 
-static void show_control(const struct dashio_display_control *c,
-			 const struct dashio_display_view *v)
+/* A control in a frame at fx, fy, fw by fh in parent: returns its place in shown[], or NULL */
+static struct shown *show_control_at(const struct dashio_display_control *c,
+				     const struct dashio_display_view *v, lv_obj_t *parent,
+				     int32_t fx, int32_t fy, int32_t fw, int32_t fh)
 {
-	int32_t w = lv_obj_get_content_width(view_area);
-	int32_t h = lv_obj_get_content_height(view_area);
-	int32_t fx = c->x * w / DASHIO_DISPLAY_RATIO_ONE;
-	int32_t fy = c->y * h / DASHIO_DISPLAY_RATIO_ONE;
-	int32_t fw = MAX(c->width * w / DASHIO_DISPLAY_RATIO_ONE, 8);
-	int32_t fh = MAX(c->height * h / DASHIO_DISPLAY_RATIO_ONE, 8);
 	lv_color_t fg = dashio_display_color(v->ctrl_color, lv_color_white());
 
 	if (num_shown == ARRAY_SIZE(shown)) {
 		LOG_WRN("%s not shown: CONFIG_DASHIO_DISPLAY_VIEW_CONTROLS is %d", c->id,
 			CONFIG_DASHIO_DISPLAY_VIEW_CONTROLS);
-		return;
+		return NULL;
 	}
-	lv_obj_t *frame = plain_obj(view_area);
+	lv_obj_t *frame = plain_obj(parent);
 
 	lv_obj_set_pos(frame, fx, fy);
 	lv_obj_set_size(frame, fw, fh);
@@ -246,6 +257,79 @@ static void show_control(const struct dashio_display_control *c,
 	if (s->widget != NULL) {
 		s->widget->create(&s->ctx);
 	}
+	return s;
+}
+
+/* A control placed in its view, where the layout puts it */
+static void show_control(const struct dashio_display_control *c,
+			 const struct dashio_display_view *v)
+{
+	int32_t w = lv_obj_get_content_width(view_area);
+	int32_t h = lv_obj_get_content_height(view_area);
+
+	(void)show_control_at(c, v, view_area, c->x * w / DASHIO_DISPLAY_RATIO_ONE,
+			      c->y * h / DASHIO_DISPLAY_RATIO_ONE,
+			      MAX(c->width * w / DASHIO_DISPLAY_RATIO_ONE, 8),
+			      MAX(c->height * h / DASHIO_DISPLAY_RATIO_ONE, 8));
+}
+
+/* A control's state slots: its own type's last message, then its second type's */
+static char *state_slot(const struct dashio_display_control *c, size_t slot)
+{
+	return layout->states[(c - layout->controls) * DASHIO_DISPLAY_STATE_SLOTS + slot];
+}
+
+/* Keep a message's fields, tab separated, for when its control's view is shown again */
+static void store(const struct dashio_display_control *c, const struct dashio_display_msg *msg)
+{
+	char *state = state_slot(c, (msg->type == c->type) ? 0 : 1);
+	size_t len = 0;
+
+	for (size_t i = 0; i < msg->num_fields; i++) {
+		size_t n = strlen(msg->fields[i]);
+
+		if (len + (i > 0) + n >= DASHIO_DISPLAY_STATE_SIZE) {
+			LOG_DBG("%s's value too long to keep", c->id);
+			state[0] = '\0';
+			return;
+		}
+		if (i > 0) {
+			state[len++] = '\t';
+		}
+		memcpy(&state[len], msg->fields[i], n);
+		len += n;
+	}
+	state[len] = '\0';
+}
+
+/* Show a control's kept messages */
+static void replay(struct shown *s)
+{
+	const struct dashio_display_control *c = s->ctx.control;
+	dashio_controls_t types[DASHIO_DISPLAY_STATE_SLOTS] = {c->type,
+							       dashio_display_second_type(c->type)};
+
+	if (s->widget == NULL) {
+		return;
+	}
+	for (size_t slot = 0; slot < DASHIO_DISPLAY_STATE_SLOTS; slot++) {
+		char copy[DASHIO_DISPLAY_STATE_SIZE];
+		struct dashio_display_msg msg = {.type = types[slot]};
+		char *next = copy;
+
+		if (types[slot] == DASHIO_CONTROL_INVALID || state_slot(c, slot)[0] == '\0') {
+			continue;
+		}
+		strcpy(copy, state_slot(c, slot));
+		while (next != NULL && msg.num_fields < ARRAY_SIZE(msg.fields)) {
+			msg.fields[msg.num_fields++] = next;
+			next = strchr(next, '\t');
+			if (next != NULL) {
+				*next++ = '\0';
+			}
+		}
+		s->widget->update(&s->ctx, &msg);
+	}
 }
 
 void dashio_display_view_show(uint16_t index)
@@ -260,6 +344,7 @@ void dashio_display_view_show(uint16_t index)
 	LOG_INF("View %u: %s", index, v->title);
 	current_view = index;
 	num_shown = 0;
+	panel = NULL; // view_area's child: cleaned with it
 	lv_obj_clean(view_area);
 	lv_obj_set_style_bg_color(lv_screen_active(),
 				  dashio_display_color(v->color, lv_color_black()), 0);
@@ -272,10 +357,135 @@ void dashio_display_view_show(uint16_t index)
 			show_control(c, v);
 		}
 	}
-	/* The controls' states, as the Dash app asks on opening the device */
-	if (dashio_display_send("STATUS") != 0) {
-		LOG_WRN("STATUS not sent");
+	num_in_view = num_shown;
+	/* The values the controls had: each control's last message, then its second type's */
+	for (size_t i = 0; i < num_shown; i++) {
+		replay(&shown[i]);
 	}
+}
+
+static void panel_close(void)
+{
+	if (panel != NULL) {
+		lv_obj_delete(panel);
+		panel = NULL;
+		num_shown = num_in_view;
+	}
+}
+
+static void panel_close_clicked(lv_event_t *e)
+{
+	ARG_UNUSED(e);
+	pending.close = true;
+}
+
+/* A Menu's or ButtonGroup's controls, a row each, in a panel over the view */
+static void panel_open(const struct dashio_display_control *container)
+{
+	const struct dashio_display_view *v = &layout->views[current_view];
+	uint16_t index = container - layout->controls;
+	int32_t w = lv_obj_get_content_width(view_area);
+	int32_t h = lv_obj_get_content_height(view_area);
+	const lv_font_t *font = dashio_display_font(HEADER_HEIGHT - 6);
+	int32_t bar_h = lv_font_get_line_height(font) + 2 * TITLE_PAD + 4;
+	uint16_t n = 0;
+
+	panel_close();
+	for (uint16_t i = 0; i < v->num_controls; i++) {
+		n += (layout->controls[v->first_control + i].container == index);
+	}
+	LOG_INF("Open %s: %u controls", container->id, n);
+
+	panel = plain_obj(view_area);
+	lv_obj_set_size(panel, w, h);
+	lv_obj_set_style_bg_color(panel, dashio_display_color(v->color, lv_color_black()), 0);
+	lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+	dashio_lv_set_clickable(panel, true); // Taps stop here, not on the view underneath
+
+	/* The container's title, and a button to close it */
+	lv_obj_t *close = lv_button_create(panel);
+	lv_obj_t *close_label = lv_label_create(close);
+
+	lv_obj_set_size(close, bar_h * 3 / 2, bar_h - 4);
+	lv_obj_align(close, LV_ALIGN_TOP_RIGHT, -2, 2);
+	lv_obj_set_style_shadow_width(close, 0, 0);
+	lv_label_set_text(close_label, LV_SYMBOL_CLOSE);
+	lv_obj_set_style_text_font(close_label, font, 0);
+	lv_obj_center(close_label);
+	lv_obj_add_event_cb(close, panel_close_clicked, LV_EVENT_CLICKED, NULL);
+
+	lv_obj_t *title = lv_label_create(panel);
+
+	lv_label_set_text(title, (container->title[0] != '\0') ? container->title : container->id);
+	lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
+	lv_obj_set_width(title, w - bar_h * 2);
+	lv_obj_set_style_text_font(title, font, 0);
+	lv_obj_set_style_text_color(title, dashio_display_color(v->ctrl_color, lv_color_white()),
+				    0);
+	lv_obj_align(title, LV_ALIGN_TOP_LEFT, 4, (bar_h - lv_font_get_line_height(font)) / 2);
+
+	/* The controls, a row each, scrolling when there are many */
+	lv_obj_t *rows = plain_obj(panel);
+	int32_t row_h = MAX((h - bar_h) / MAX(n, PANEL_ROWS), PANEL_ROW_MIN);
+	int32_t y = 0;
+
+	lv_obj_set_pos(rows, 0, bar_h);
+	lv_obj_set_size(rows, w, h - bar_h);
+	dashio_lv_set_scrollable(rows, true);
+	for (uint16_t i = 0; i < v->num_controls; i++) {
+		const struct dashio_display_control *c = &layout->controls[v->first_control + i];
+		struct shown *s;
+
+		if (c->container != index) {
+			continue;
+		}
+		s = show_control_at(c, v, rows, 0, y, w, row_h - 2);
+		if (s != NULL) {
+			replay(s);
+		}
+		y += row_h;
+	}
+}
+
+void dashio_display_open(const struct dashio_display_control *container)
+{
+	pending.open = container;
+}
+
+static void header_clicked(lv_event_t *e)
+{
+	ARG_UNUSED(e);
+	pending.step++;
+}
+
+int dashio_display_send_control(const char *type_name, const struct dashio_display_control *c,
+				const char *value)
+{
+	char body[64];
+	int len = (value != NULL)
+			  ? snprintk(body, sizeof(body), "%s\t%s\t%s", type_name, c->id, value)
+			  : snprintk(body, sizeof(body), "%s\t%s", type_name, c->id);
+
+	if (len < 0 || (size_t)len >= sizeof(body)) {
+		return -EMSGSIZE;
+	}
+	LOG_DBG("Sent %s %s %s", type_name, c->id, (value != NULL) ? value : "");
+	return dashio_display_send(body);
+}
+
+int dashio_display_send_float(const char *type_name, const struct dashio_display_control *c,
+			      float value)
+{
+	char text[24];
+	char *end;
+
+	/* Three decimals at most, without the trailing zeros: 42.5, 7 */
+	dashio_display_format(text, sizeof(text), value, 3, NULL);
+	end = &text[strlen(text) - 1];
+	while (strchr(text, '.') != NULL && (*end == '0' || *end == '.')) {
+		*end-- = '\0';
+	}
+	return dashio_display_send_control(type_name, c, text);
 }
 
 void dashio_display_view_next(int step)
@@ -294,7 +504,11 @@ void dashio_display_view_msg(const struct dashio_display_msg *msg)
 	const struct dashio_display_control *c =
 		dashio_display_layout_find(layout, msg->type, msg->fields[0]);
 
-	if (c == NULL || c->view != current_view) {
+	if (c == NULL) {
+		return;
+	}
+	store(c, msg);
+	if (c->view != current_view) {
 		return;
 	}
 	for (size_t i = 0; i < num_shown; i++) {
@@ -323,6 +537,7 @@ int dashio_display_view_init(void)
 	lv_obj_set_size(header, LV_PCT(100), HEADER_HEIGHT);
 	lv_obj_set_style_bg_color(header, lv_color_hex(0x202020), 0);
 	lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
+	lv_obj_add_event_cb(header, header_clicked, LV_EVENT_CLICKED, NULL);
 	header_title = lv_label_create(header);
 	lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
 	lv_obj_set_style_text_font(header_title, dashio_display_font(HEADER_HEIGHT - 6), 0);
@@ -336,6 +551,10 @@ int dashio_display_view_init(void)
 	lv_obj_update_layout(screen);
 
 	dashio_display_view_show(0);
+	/* The controls' states, as the Dash app asks on opening the device; kept as they arrive */
+	if (dashio_display_send("STATUS") != 0) {
+		LOG_WRN("STATUS not sent");
+	}
 	lv_timer_handler();
 	display_blanking_off(display);
 	return 0;
@@ -343,5 +562,20 @@ int dashio_display_view_init(void)
 
 uint32_t dashio_display_view_run(void)
 {
-	return lv_timer_handler();
+	uint32_t next = lv_timer_handler();
+
+	if (pending.step == 0 && pending.open == NULL && !pending.close) {
+		return next;
+	}
+	if (pending.step != 0) {
+		dashio_display_view_next(pending.step); // Closes a panel too
+	} else if (pending.close) {
+		panel_close();
+	} else {
+		panel_open(pending.open);
+	}
+	pending.step = 0;
+	pending.open = NULL;
+	pending.close = false;
+	return 0; // Draw it now
 }

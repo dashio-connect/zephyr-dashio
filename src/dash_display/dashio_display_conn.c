@@ -77,13 +77,40 @@ static void display_take(struct net_buf *buf)
 	(void)dashio_display_decode(display_msg, buf->len, display_on_msg, NULL);
 }
 
+#define VIEW_MS (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC)
+
+/*
+ * With CONFIG_DASHIO_DISPLAY_VIEW_SECONDS, the views turn once nobody has touched the screen for
+ * as long. Returns the milliseconds until the next turn.
+ */
+static uint32_t turn_views(void)
+{
+#if CONFIG_DASHIO_DISPLAY_VIEW_SECONDS > 0
+	static int64_t turn_at = VIEW_MS;
+	int64_t now = k_uptime_get();
+
+	if (now >= turn_at) {
+		int64_t idle = lv_display_get_inactive_time(NULL);
+
+		if (idle >= VIEW_MS) {
+			dashio_display_view_next(1);
+			idle = 0;
+		}
+		turn_at = now + VIEW_MS - idle;
+	}
+	return (uint32_t)(turn_at - now);
+#else
+	return LV_NO_TIMER_READY;
+#endif
+}
+
 static void display_thread_function(void *p1, void *p2, void *p3)
 {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	/* dashio_init_*() sends the screen its states; the first view asks for STATUS too */
+	/* dashio_init_*() sends the screen its states; the view asks for STATUS too */
 	bool shown = (dashio_display_view_init() == 0);
 
 	while (!shown) {
@@ -94,19 +121,10 @@ static void display_thread_function(void *p1, void *p2, void *p3)
 			net_buf_unref(buf);
 		}
 	}
-	int64_t turn_at = k_uptime_get() + CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC;
-
 	while (1) {
-		uint32_t next = dashio_display_view_run();
-		int64_t now = k_uptime_get();
-
-		if (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS > 0) {
-			if (now >= turn_at) {
-				dashio_display_view_next(1);
-				turn_at = now + CONFIG_DASHIO_DISPLAY_VIEW_SECONDS * MSEC_PER_SEC;
-			}
-			next = MIN(next, (uint32_t)(turn_at - now));
-		}
+		uint32_t lvgl_next = dashio_display_view_run();
+		uint32_t turn_next = turn_views();
+		uint32_t next = MIN(lvgl_next, turn_next);
 		k_timeout_t wait = (next == LV_NO_TIMER_READY) ? K_FOREVER : K_MSEC(next);
 		struct net_buf *buf = dashio_tx_queue_get(&display_tx_queue, wait);
 

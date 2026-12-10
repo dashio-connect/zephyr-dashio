@@ -9,4 +9,12 @@ config SCREENSHOT_SECONDS
 	  which must exist already: native_sim's host calls can't create a file with a mode. Run
 	  with SDL_VIDEODRIVER=offscreen to need no window.
 
+config SCREENSHOT_TAPS
+	bool "native_sim: tap through the screen, saving it after each tap"
+	depends on ARCH_POSIX && INPUT
+	help
+	  In place of the screenshots every few seconds: taps the screen as a finger would (the
+	  views, the buttons, the selector, a slider, a Menu), and saves it after each tap to
+	  screen_0.ppm... screen_8.ppm. Build with taps.conf.
+
 source "Kconfig.zephyr"

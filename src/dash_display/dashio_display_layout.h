@@ -25,6 +25,18 @@
 #define DASHIO_DISPLAY_COLOR_NONE UINT32_MAX
 typedef uint32_t dashio_display_color_t;
 
+/*
+ * Each control's last messages, kept so a view shows its values as soon as it's drawn: two slots of
+ * this size for each control, its own message and its second type's (KBDL, BAR, TXTC), the fields
+ * after the type joined by tabs. A longer message isn't kept.
+ */
+#ifdef CONFIG_DASHIO_DISPLAY_STATE_SIZE
+#define DASHIO_DISPLAY_STATE_SIZE CONFIG_DASHIO_DISPLAY_STATE_SIZE
+#else
+#define DASHIO_DISPLAY_STATE_SIZE 64
+#endif
+#define DASHIO_DISPLAY_STATE_SLOTS 2
+
 /* No container (a control placed in its view) */
 #define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
 
@@ -175,6 +187,8 @@ struct dashio_display_layout {
 	const char *source; // The layout it came from, e.g. "config_1.c64"
 	const struct dashio_display_view *views;
 	const struct dashio_display_control *controls; // By view, in the layout's order
+	/* DASHIO_DISPLAY_STATE_SLOTS slots for each control, by its index, then slot */
+	char (*states)[DASHIO_DISPLAY_STATE_SIZE];
 	uint16_t num_views;
 	uint16_t num_controls;
 };
@@ -190,6 +204,9 @@ extern const struct dashio_display_layout dashio_display_layout;
  * The control a message is for, or NULL if the layout doesn't show it. A Knob's dial (KBDL), a
  * Slider's bar (BAR) and a TextBox's caption (TXTC) are for the Knob, Slider and TextBox.
  */
+/* A control type's second message type (KBDL, BAR, TXTC), or DASHIO_CONTROL_INVALID */
+dashio_controls_t dashio_display_second_type(dashio_controls_t control_type);
+
 const struct dashio_display_control *
 dashio_display_layout_find(const struct dashio_display_layout *layout, dashio_controls_t type,
 			   const char *control_id);
