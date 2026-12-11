@@ -210,6 +210,37 @@ if(CONFIG_DASHIO)
             ../src/serial/dashio_serial_conn.c
         )
     endif()
+    if(CONFIG_DASHIO_DISPLAY)
+        # The screen's layout tables, from config_display.c64 or a config_N.c64
+        set(DASHIO_DISPLAY_LAYOUTS)
+        foreach(name config_1 config_2 config_3 config_display)
+            if(EXISTS ${DASHIO_LAYOUT_DIR}/${name}.c64)
+                list(APPEND DASHIO_DISPLAY_LAYOUTS ${DASHIO_LAYOUT_DIR}/${name}.c64)
+            endif()
+        endforeach()
+        set(DASHIO_DISPLAY_GEN ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_display_gen.py)
+        set(DASHIO_DISPLAY_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_display_layout_data.c)
+        add_custom_command(
+            OUTPUT ${DASHIO_DISPLAY_OUTPUT}
+            COMMAND ${PYTHON_EXECUTABLE} -B ${DASHIO_DISPLAY_GEN} ${DASHIO_DISPLAY_OUTPUT}
+                    ${DASHIO_DISPLAY_LAYOUTS} --columns ${CONFIG_DASHIO_DISPLAY_COLUMNS}
+                    --gperf ${DASHIO_GPERF_INPUT}
+            DEPENDS ${DASHIO_DISPLAY_GEN} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_colors.py
+                    ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_config_parser.py
+                    ${DASHIO_DISPLAY_LAYOUTS} ${DASHIO_GPERF_INPUT}
+            COMMENT "Generating DashIO display layout"
+            VERBATIM
+        )
+        zephyr_library_sources(
+            ../src/dash_display/dashio_display_conn.c
+            ../src/dash_display/dashio_display_layout.c
+            ../src/dash_display/dashio_display_msg.c
+            ../src/dash_display/dashio_display_view.c
+            ../src/dash_display/dashio_display_widgets.c
+            ${DASHIO_DISPLAY_OUTPUT}
+        )
+        zephyr_library_include_directories(../src/dash_display)
+    endif()
     if(CONFIG_DASHIO_NETWORKING)
         zephyr_library_sources(
             ../src/dashio_network.c

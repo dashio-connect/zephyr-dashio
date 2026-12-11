@@ -1,0 +1,214 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * The screen's layout: its views and the controls in them, as constant tables. The build writes
+ * them from a config_N.c64 layout (scripts/dashio_display_gen.py), so the device needs no JSON or
+ * inflate for it. The screen reads them only through struct dashio_display_layout, so a layout
+ * decoded at run time could fill the same structures.
+ */
+
+#ifndef DASHIO_DISPLAY_LAYOUT_H
+#define DASHIO_DISPLAY_LAYOUT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <dashio_controls.h>
+
+/* Positions and sizes are ratios of the view's width and height, as this fraction of 1 */
+#define DASHIO_DISPLAY_RATIO_ONE 10000
+
+/* A colour, 0xRRGGBB, resolved from the Dash app's palette; or none (the view's default) */
+#define DASHIO_DISPLAY_COLOR_NONE UINT32_MAX
+typedef uint32_t dashio_display_color_t;
+
+/*
+ * Each control's last messages, kept so a view shows its values as soon as it's drawn: two slots of
+ * this size for each control, its own message and its second type's (KBDL, BAR, TXTC), the fields
+ * after the type joined by tabs. A longer message isn't kept.
+ */
+#ifdef CONFIG_DASHIO_DISPLAY_STATE_SIZE
+#define DASHIO_DISPLAY_STATE_SIZE CONFIG_DASHIO_DISPLAY_STATE_SIZE
+#else
+#define DASHIO_DISPLAY_STATE_SIZE 64
+#endif
+#define DASHIO_DISPLAY_STATE_SLOTS 2
+
+/* No container (a control placed in its view) */
+#define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
+
+enum dashio_display_title_pos {
+	DASHIO_DISPLAY_TITLE_NONE,
+	DASHIO_DISPLAY_TITLE_TOP,
+	DASHIO_DISPLAY_TITLE_TOP_LEFT,
+	DASHIO_DISPLAY_TITLE_BOTTOM,
+};
+
+enum dashio_display_align {
+	DASHIO_DISPLAY_ALIGN_LEFT,
+	DASHIO_DISPLAY_ALIGN_CENTER,
+	DASHIO_DISPLAY_ALIGN_RIGHT,
+};
+
+enum dashio_display_dial_style {
+	DASHIO_DISPLAY_DIAL_PIE,
+	DASHIO_DISPLAY_DIAL_PIE_INVERTED,
+	DASHIO_DISPLAY_DIAL_BAR,
+};
+
+enum dashio_display_number_pos {
+	DASHIO_DISPLAY_NUMBER_OFF,
+	DASHIO_DISPLAY_NUMBER_LEFT,
+	DASHIO_DISPLAY_NUMBER_RIGHT,
+	DASHIO_DISPLAY_NUMBER_CENTER,
+};
+
+struct dashio_display_dial {
+	float min;
+	float max;
+	float red_value;
+	dashio_display_color_t fill_color;
+	dashio_display_color_t pointer_color;
+	const char *units;
+	uint8_t style;      // enum dashio_display_dial_style
+	uint8_t number_pos; // enum dashio_display_number_pos
+	uint8_t precision;
+	bool show_min_max;
+};
+
+struct dashio_display_button {
+	const char *icon; // The Dash app's icon name, "" for none
+	const char *text;
+	dashio_display_color_t on_color;
+	dashio_display_color_t off_color;
+	bool highlight; // ButtonStyle "highlight", else "basic"
+	bool enabled;
+};
+
+struct dashio_display_slider {
+	float min;
+	float max;
+	float red_value;
+	dashio_display_color_t bar_color;
+	dashio_display_color_t knob_color;
+	bool bar_follows; // BarMode FOLLOW, else MSG
+	bool segmented;   // SliderBarStyle "seg", else "solid"
+	bool show_min_max;
+	bool send_on_release;
+	bool enabled;
+};
+
+struct dashio_display_knob {
+	float min;
+	float max;
+	float red_value;
+	dashio_display_color_t dial_color;
+	dashio_display_color_t knob_color;
+	bool pan;          // KnobStyle PAN, else NORMAL
+	bool dial_follows; // DialMode FOLLOW, else MSG
+	bool show_min_max;
+	bool send_on_release;
+};
+
+struct dashio_display_text {
+	const char *text;
+	const char *units;
+	const char *format;   // TextFormat: NONE, NUM, DATETIME...
+	const char *keyboard; // Keyboard: NONE (no input), ALL, NUM...
+	uint8_t align;        // enum dashio_display_align
+	uint8_t precision;
+	bool caption_sent; // CaptionMode SENT, else MSG
+};
+
+struct dashio_display_label {
+	dashio_display_color_t color;
+	const char *style; // LabelStyle: BASIC, GROUP, BORDER, FILL
+};
+
+struct dashio_display_selector {
+	const char *const *items;
+	uint8_t num_items;
+};
+
+/* A Menu or ButtonGroup */
+struct dashio_display_container {
+	const char *icon;
+	const char *text;
+	bool highlight;
+};
+
+struct dashio_display_control {
+	const char *id;
+	uint64_t id_hash; // fnv1a_hash() of id, to find the control a message is for
+	dashio_controls_t type;
+	const char *title;
+	uint16_t x, y, width, height; // In DASHIO_DISPLAY_RATIO_ONE of the view
+	uint8_t title_pos;            // enum dashio_display_title_pos
+	uint8_t view;                 // The view it's in (in its container's view, if it has one)
+	uint16_t container; // The Menu or ButtonGroup it's in, or DASHIO_DISPLAY_NO_CONTAINER
+	union {
+		struct dashio_display_dial dial;
+		struct dashio_display_button button;
+		struct dashio_display_slider slider;
+		struct dashio_display_knob knob;
+		struct dashio_display_text text;
+		struct dashio_display_label label;
+		struct dashio_display_selector selector;
+		struct dashio_display_container container;
+	} params; // By type; nothing for a type the screen doesn't draw
+};
+
+struct dashio_display_view {
+	const char *id;
+	const char *title;
+	const char *icon;
+	dashio_display_color_t color;      // The view's background
+	dashio_display_color_t ctrl_color; // Controls' foreground
+	dashio_display_color_t ctrl_border_color;
+	dashio_display_color_t ctrl_bkgnd_color;
+	dashio_display_color_t ctrl_title_box_color;
+	uint8_t ctrl_bkgnd_transparency; // 0 to 100
+	uint8_t ctrl_title_box_transparency;
+	uint8_t ctrl_title_font_size;
+	uint8_t ctrl_max_font_size;
+	uint8_t num_columns; // Of the Dash app's columns the view is wide
+	uint8_t grid_columns;
+	uint8_t grid_rows;
+	bool borders; // DeviceViewStyle BORDERS, else BASIC
+	uint16_t
+		first_control; // Its controls are first_control to first_control + num_controls - 1
+	uint16_t num_controls;
+};
+
+struct dashio_display_layout {
+	const char *source; // The layout it came from, e.g. "config_1.c64"
+	const struct dashio_display_view *views;
+	const struct dashio_display_control *controls; // By view, in the layout's order
+	/* DASHIO_DISPLAY_STATE_SLOTS slots for each control, by its index, then slot */
+	char (*states)[DASHIO_DISPLAY_STATE_SIZE];
+	uint16_t num_views;
+	uint16_t num_controls;
+};
+
+/* The Dash app's colours, 0xRRGGBB, by the index messages give them by */
+extern const uint32_t dashio_display_palette[];
+extern const uint8_t dashio_display_palette_size;
+
+/* The layout the build wrote */
+extern const struct dashio_display_layout dashio_display_layout;
+
+/*
+ * The control a message is for, or NULL if the layout doesn't show it. A Knob's dial (KBDL), a
+ * Slider's bar (BAR) and a TextBox's caption (TXTC) are for the Knob, Slider and TextBox.
+ */
+/* A control type's second message type (KBDL, BAR, TXTC), or DASHIO_CONTROL_INVALID */
+dashio_controls_t dashio_display_second_type(dashio_controls_t control_type);
+
+const struct dashio_display_control *
+dashio_display_layout_find(const struct dashio_display_layout *layout, dashio_controls_t type,
+			   const char *control_id);
+
+#endif /* DASHIO_DISPLAY_LAYOUT_H */

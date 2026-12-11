@@ -287,6 +287,7 @@ typedef enum {
 	DASHIO_MQTT_CONN, /**< The Dash server, over WiFi (or Ethernet) */
 	DASHIO_LTE_CONN,  /**< The Dash server, through an LTE modem */
 	DASHIO_SERIAL_CONN,
+	DASHIO_DISPLAY_CONN, /**< The device's own screen (CONFIG_DASHIO_DISPLAY) */
 	DASHIO_ALL_CONN
 } dashio_connection_type;
 

@@ -89,6 +89,7 @@ static const char *const conn_names[] = {
 	[DASHIO_MQTT_CONN] = "MQTT",
 	[DASHIO_LTE_CONN] = "LTE",
 	[DASHIO_SERIAL_CONN] = "serial",
+	[DASHIO_DISPLAY_CONN] = "display",
 };
 
 /* On the DCM's work queue, as dashio_send_debug_log() may wait for a buffer */

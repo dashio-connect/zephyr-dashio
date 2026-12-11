@@ -1,0 +1,13 @@
+sample:
+  name: DashIO display
+  description: The layout on the device's own screen, drawn by the library with LVGL
+common:
+  tags: [dashio, display, lvgl]
+  harness: console
+tests:
+  sample.dashio.display:
+    integration_platforms:
+      - native_sim/native/64
+    platform_allow:
+      - native_sim
+      - native_sim/native/64

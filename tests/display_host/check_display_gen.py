@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Check scripts/dashio_display_gen.py: which layout it chooses, where it places controls, and that
+its tables compile, for a layout made here and for every sample's layouts."""
+import base64
+import json
+import subprocess
+import sys
+import tempfile
+import zlib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts"))
+import dashio_display_gen as gen  # noqa: E402
+
+GPERF = REPO / "src" / "dashio_controls.gperf"
+TYPES = gen.known_types(GPERF)
+
+
+def fail(text):
+    print("FAIL " + text)
+    sys.exit(1)
+
+
+def compile_c(text, name):
+    with tempfile.TemporaryDirectory() as tmp:
+        c = Path(tmp) / "layout.c"
+        c.write_text(text + "\nint main(void) { return dashio_display_layout.num_views < 0; }\n")
+        result = subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{REPO}/include",
+                                 f"-I{REPO}/src/dash_display", "-o", str(Path(tmp) / "a.out"), str(c)],
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            fail(f"{name} doesn't compile:\n{result.stderr}")
+
+
+def cfg64(layout):
+    deflate = zlib.compressobj(wbits=-15)
+    return base64.b64encode(deflate.compress(json.dumps(layout).encode()) + deflate.flush()).decode()
+
+
+# Which layout
+paths = ["a/config_1.c64", "a/config_3.c64"]
+for columns, want in ((1, "config_1"), (2, "config_1"), (3, "config_3")):
+    if not gen.choose_layout(paths, columns).endswith(want + ".c64"):
+        fail(f"{columns} columns chose {gen.choose_layout(paths, columns)}")
+if not gen.choose_layout(["a/config_2.c64"], 1).endswith("config_2.c64"):
+    fail("the smallest when none fits")
+if not gen.choose_layout(paths + ["a/config_display.c64"], 1).endswith("config_display.c64"):
+    fail("config_display.c64 first")
+if gen.choose_layout([], 1) is not None:
+    fail("no layouts")
+print("ok   choosing the layout")
+
+# Placing controls
+layout = {
+    "CFG": {"deviceSetup": "BLE", "cfgRev": 1},
+    "DVVW": [{"controlID": "v1", "title": "One", "color": "Royal blue", "ctrlColor": "44"},
+             {"controlID": "v2", "title": "Two", "ctrlColor": "#12aBcD"}],
+    "DIAL": [{"controlID": "LOW", "parentID": "v1", "xPositionRatio": 0.5, "yPositionRatio": 0.5,
+              "widthRatio": 0.5, "heightRatio": 0.5, "dialFillColor": "4", "style": "pieinv",
+              "units": "°C \"q\" ?? \\"},
+             {"controlID": "HIGH", "parentID": "v1", "xPositionRatio": 0.5, "yPositionRatio": 0.0},
+             {"controlID": "LEFT", "parentID": "v1", "xPositionRatio": 0.0, "yPositionRatio": 0.0}],
+    "MENU": [{"controlID": "M", "parentID": "v2", "text": "Menu"},
+             {"controlID": "SETUP", "parentID": "PROV"}],
+    "SLDR": [{"controlID": "IN_M", "parentID": "M"}],
+    "TEXT": [{"controlID": "IN_PROV", "parentID": "SETUP"},
+             {"controlID": "LOST", "parentID": "nowhere", "textAlign": "middle"}],
+    "SLCTR": [{"controlID": "S", "parentID": "v2", "selection": ["a", "b"]},
+              {"controlID": "E", "parentID": "v2", "selection": []}],
+    "WHAT": [{"controlID": "W", "parentID": "v2"}],
+    "LBL": [{"controlID": "L", "parentID": "v2", "color": "999"}],
+}
+text, warnings = gen.generate(layout, "test.c64", TYPES)
+compile_c(text, "the test layout")
+order = [line.split('"')[1] for line in text.splitlines() if line.strip().startswith("{.id = ") and "id_hash" not in line
+         and "selection" not in line]
+controls = order[:order.index("v1")]
+# v1 by position; v2's have none, so they keep the layout's order; a Menu's controls come last
+if controls[:3] != ["LEFT", "HIGH", "LOW"] or set(controls[3:7]) != {"M", "S", "E", "L"} or \
+        controls[7:] != ["IN_M"]:
+    fail(f"control order {controls}")
+for want in ("0xF5F5F5", "0x12ABCD", ".color = 0x4169E1", "DASHIO_DISPLAY_DIAL_PIE_INVERTED", f".container = {controls.index('M')}",
+             ".first_control = 0, .num_controls = 3".replace(", ", ",\n\t "),
+             ".first_control = 3,\n\t .num_controls = 5", r'"\302\260C \"q\" \077\077 \\"'):
+    if want not in text:
+        fail(f"{want!r} not in the tables:\n{text}")
+for want in ("LOST: parent 'nowhere'", "WHAT W: the library doesn't know", "LBL L: colour '999'"):
+    if not any(want in w for w in warnings):
+        fail(f"no warning {want!r}: {warnings}")
+if any("IN_PROV" in w or "SETUP" in w for w in warnings):
+    fail(f"warned about the provisioning menu: {warnings}")
+print("ok   placing controls, colours, strings and warnings")
+
+text, warnings = gen.generate({}, "empty", TYPES)
+compile_c(text, "no layout")
+print("ok   no layout")
+
+# Every sample's and test's layouts
+for layout_dir in sorted(p.parent for p in REPO.glob("*/*/config_1.c64")):
+    paths = [str(p) for p in layout_dir.glob("config_*.c64")]
+    for columns in (1, 2, 3):
+        path = gen.choose_layout(paths, columns)
+        text, warnings = gen.generate(gen.decode_dashio_config(path), Path(path).name, TYPES)
+        if warnings:
+            fail(f"{path}: {warnings}")
+        compile_c(text, path)
+    print(f"ok   {layout_dir.relative_to(REPO)}")
+print("All passed")

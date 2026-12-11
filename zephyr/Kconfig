@@ -603,6 +603,88 @@ if DASHIO
 			default 1024
 	endif
 
+	DT_CHOSEN_DASHIO_DISPLAY := zephyr,display
+
+	config DASHIO_DISPLAY
+		bool "The layout on the device's own screen"
+		depends on $(dt_chosen_enabled,$(DT_CHOSEN_DASHIO_DISPLAY))
+		select LVGL
+		select DISPLAY
+		help
+			The device shows its layout on a screen of its own, as a Dash app would. The
+			screen is a connection like BLE or serial: it gets the controls' states as
+			every connection does, and using a control on it sends the message the app
+			would. Work in progress (#40).
+
+	if DASHIO_DISPLAY
+		config DASHIO_DISPLAY_LOG_LEVEL
+			int "DashIO display log level"
+			default 0
+			help
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_DISPLAY_COLUMNS
+			int "The screen's number of columns, to choose its layout"
+			range 1 3
+			default 1
+			help
+				The screen shows config_display.c64, if the application has one: a
+				layout for the screen alone. Otherwise it shows the config_N.c64 the
+				Dash app would get with this many columns: the largest N not above
+				it, else the smallest. 1 is a phone's layout, for a portrait screen.
+
+		config DASHIO_DISPLAY_MSG_SIZE
+			int "Longest message the screen takes"
+			default DASHIO_MAX_TX_MESSAGE_LENGTH
+			help
+				A message is copied to be decoded. Longer ones, such as a table's
+				rows or a data transfer, aren't shown.
+
+		config DASHIO_DISPLAY_VIEW_SECONDS
+			int "Seconds each view is shown, turning over by itself (0: never)"
+			default 0
+			help
+				The views take turns, for a screen without input, or one
+				nobody is using: they wait while the screen is being touched.
+				0 shows the first view until the user taps the header.
+
+		config DASHIO_DISPLAY_OFF_SECONDS
+			int "Seconds untouched before the screen goes off (0: never)"
+			default 0
+			help
+				The screen goes off (display_blanking_on()) once nobody has
+				touched it for this long, and on again at a touch, which only
+				wakes it: the controls don't get it. Whether the backlight goes
+				off too is up to the display's driver. While it's off LVGL
+				keeps the device's values but doesn't draw them; it draws
+				them all on waking.
+
+		config DASHIO_DISPLAY_STATE_SIZE
+			int "Longest value kept for a control"
+			range 16 512
+			default 64
+			help
+				The screen keeps each control's last message (and a Knob's
+				dial, a Slider's bar or a TextBox's caption), so a view shows
+				its values as soon as it's drawn. This is the longest kept, in
+				bytes; it takes twice this for each control in the layout. A
+				longer one is shown when it arrives but isn't kept.
+
+		config DASHIO_DISPLAY_VIEW_CONTROLS
+			int "Most controls in a view"
+			default 32
+			help
+				Each control on the screen takes about 32 bytes; a view with more
+				shows the first this many.
+
+		config DASHIO_DISPLAY_STACK_SIZE
+			int "Display thread stack size"
+			default 4096
+			help
+				The thread decodes the device's messages and draws the screen with
+				LVGL.
+	endif
+
 	# Base networking support
 	config DASHIO_NETWORKING
 		bool "Use Networking"

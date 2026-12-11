@@ -25,8 +25,9 @@
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
-	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_SERIAL)
-#error "At least one DashIO transport (BLE, TCP, MQTT, LTE or serial) must be enabled"
+	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_SERIAL) &&               \
+	!IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+#error "At least one DashIO connection (BLE, TCP, MQTT, LTE, serial or display) must be enabled"
 #endif
 
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
@@ -41,6 +42,9 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* The controls placed in Menus and ButtonGroups, and the state buffers the controls need,
  * generated from the application's layouts */
 #include "dashio_layout.h"
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+#include <dashio_display_conn.h>
+#endif
 
 /* Buffers for the controls' states: Selectors, TextBoxes and AudioVisuals take a long one */
 #define DASHIO_SMALL_POOL_SIZE (DASHIO_LAYOUT_SMALL_STATES + CONFIG_DASHIO_EXTRA_STATES)
@@ -617,6 +621,12 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 	slot->length = len;
 	if (err != 0 || !send) {
 		slot->sent_hash = 0; // Goes with the next send, even unchanged
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+		/* dashio_init_*(): the screen shows the state at once; the apps get it on STATUS */
+		if (err == 0) {
+			(void)tx_send_copy(slot->message, len, dashio_display_conn());
+		}
+#endif
 	} else {
 		uint64_t hash = fnv1a_hash(slot->message, len);
 

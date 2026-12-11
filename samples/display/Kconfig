@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config SCREENSHOT_SECONDS
+	int "native_sim: save the screen every this many seconds (0: never)"
+	depends on ARCH_POSIX
+	default 0
+	help
+	  Saves the screen to screen_0.ppm, screen_1.ppm... (up to 9) in the directory it runs in,
+	  which must exist already: native_sim's host calls can't create a file with a mode. Run
+	  with SDL_VIDEODRIVER=offscreen to need no window.
+
+config SCREENSHOT_TAPS
+	bool "native_sim: tap through the screen, saving it after each tap"
+	depends on ARCH_POSIX && INPUT
+	help
+	  In place of the screenshots every few seconds: taps the screen as a finger would (the
+	  views, the buttons, the selector, a slider, a Menu), and saves it after each tap to
+	  screen_0.ppm... screen_15.ppm. Build with taps.conf.
+
+source "Kconfig.zephyr"

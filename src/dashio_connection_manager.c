@@ -32,6 +32,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_SERIAL)
 #include <dashio_serial_conn.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+#include <dashio_display_conn.h>
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 #include <dashio_network.h>
 #if IS_ENABLED(CONFIG_DASHIO_TCP)
@@ -361,6 +364,12 @@ bool dashio_init(const char *device_type, const char *device_name)
 		ok = false;
 	}
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+	if (!dashio_display_conn_init()) {
+		LOG_ERR("Display not started");
+		ok = false;
+	}
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 	err = dashio_net_init();
 	if (err) {
@@ -678,6 +687,10 @@ bool dashio_connected(dashio_connection_type type)
 #if IS_ENABLED(CONFIG_DASHIO_SERIAL)
 	case DASHIO_SERIAL_CONN:
 		return serial_is_enabled(); // A UART can't tell whether a host is there
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
+	case DASHIO_DISPLAY_CONN:
+		return true;
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_MQTT_CONN:
