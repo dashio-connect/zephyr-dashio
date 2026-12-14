@@ -27,4 +27,11 @@ void dashio_display_number(char *buf, size_t size, double value, uint8_t precisi
 void dashio_display_number_sci(char *buf, size_t size, double value, uint8_t precision,
 			       int sci_digits);
 
+/*
+ * value as Swift's Double description shows it, as a Table does with its precision off: the
+ * fewest digits that read back as value, ".0" on a whole number, scientific below 0.0001 and
+ * above 2^53 ("12.0", "0.1", "1e-05")
+ */
+void dashio_display_number_plain(char *buf, size_t size, double value);
+
 #endif /* DASHIO_DISPLAY_NUMBER_H */

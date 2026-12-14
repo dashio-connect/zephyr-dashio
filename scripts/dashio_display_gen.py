@@ -70,7 +70,7 @@ COLOR_NAMES = {name.replace(" ", "").lower(): i for i, (name, _, _, _) in enumer
 DRAWN = {"DIAL": "DIAL", "KNOB": "KNOB", "SLDR": "SLIDER", "BTTN": "BUTTON", "MENU": "MENU",
          "BTGP": "BUTTON_GROUP", "TEXT": "TEXT_BOX", "SLCTR": "SELECTOR", "LBL": "LABEL",
          "DIR": "DIRECTION", "CHRT": "CHART",
-         "TGRPH": "TIME_GRAPH", "LOG": "EVENT_LOG"}
+         "TGRPH": "TIME_GRAPH", "LOG": "EVENT_LOG", "TBL": "TABLE"}
 
 
 class LayoutError(Exception):
@@ -166,6 +166,25 @@ def precision(value):
         return max(0, min(6, int(value)))
     except (TypeError, ValueError):
         return 2
+
+
+def int_in(value, low, high, default):
+    """value as an int from low to high, else default"""
+    try:
+        return max(low, min(high, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def table_columns(entry):
+    """A Table's columns, its label's and its values'"""
+    return int_in(entry.get("columns"), 1, 10, 2)
+
+
+def table_headings(entry, key):
+    """A Table's column or row headings, at most 32 characters each, as the rows keep them"""
+    headings = entry.get(key) or []
+    return [str(h)[:32] for h in headings] if isinstance(headings, list) else []
 
 
 def known_types(gperf_path):
@@ -264,6 +283,15 @@ def params(gen, control_type, entry, where, index):
             f".key_left = {c_bool(str(e('positionOfKey', '')).lower() == 'top left')}"]) + "}"
     if control_type == "LOG":
         return f".event_log = &event_log_{index}"
+    if control_type == "TBL":
+        headings = table_headings(entry, "colHeadings")
+        return ".table = {" + ", ".join([
+            f".headings = {'headings_' + str(index) if headings else 'NULL'}",
+            f".rows = table_{index}", f".num_headings = {len(headings)}",
+            f".columns = {table_columns(entry)}",
+            f".font_size = {int_in(e('fontSize'), 8, 30, 12)}",
+            f".label_pcnt = {int_in(e('labelWidthPcnt'), 30, 70, 50)}",
+            f".precision = {precision(e('precision'))}"]) + "}"
     if control_type == "TGRPH":
         try:
             y_bars = max(2, min(10, int(e("yAxisNumBars", 5))))
@@ -377,6 +405,21 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
             out.append(f"static struct dashio_display_time_lines time_graph_{i};")
         if control_type == "LOG":
             out.append(f"static struct dashio_display_events event_log_{i};")
+        if control_type == "TBL":
+            headings = table_headings(entry, "colHeadings")
+            if headings:
+                out.append(f"static const char *const headings_{i}[] = "
+                           f"{{{', '.join(c_string(h) for h in headings)}}};")
+            # Its row headings: the rows' labels until the device sends the rows, as many as
+            # CONFIG_DASHIO_DISPLAY_TABLE_ROWS keeps
+            tabs = "\t" * (table_columns(entry) - 1)
+            out.append(f"static struct dashio_display_table_row "
+                       f"table_{i}[DASHIO_DISPLAY_TABLE_ROWS] = {{")
+            for r, heading in enumerate(table_headings(entry, "rowHeadings")[:40]):
+                out += [f"#if {r} < DASHIO_DISPLAY_TABLE_ROWS",
+                        f"\t[{r}] = {{.text = {c_string(tabs + heading)}, "
+                        f".fields = {table_columns(entry)}}},", "#endif"]
+            out.append("};")
     out += ["", "static const struct dashio_display_control controls[] = {"]
     for i, (control_type, entry, view, container) in enumerate(controls):
         where = f"{control_type} {entry['controlID']}"

@@ -27,6 +27,7 @@ from dashio import (ButtonState, ButtonStyle, Color, DialNumberPosition, DialSty
 from dashio.iotcontrol.enums import (BarMode, ButtonGroupStyle, ChartLineType,
                                      ChartXAxisLabelsStyle, DeviceViewStyle, DialMode, Keyboard,
                                      MenuStyle, TextFormat, TimeGraphLineType)
+from dashio.iotcontrol.control import PRECISION_SIGNIFICANT_DIGITS, format_value
 from dashio.iotcontrol.time_graph import DataPoint
 
 LAYOUT_REVISION = 2
@@ -243,6 +244,20 @@ def make_views():
         dashio.EventLog("L_NONE", "Nothing yet", title_position=TitlePosition.TOP,
                         control_position=cell(0, 2, 1, 3)),
     ]))
+
+    # Tables: two columns with headings, the units after the values, a missing row, text and
+    # numbers with the precision off; four columns at three figures, the units by the labels,
+    # more rows than fit
+    v = view("dv_tbl", "Tables", color=Color.MIDNIGHT_BLUE, control_color=Color.WHITE,
+             control_background_color=Color.NAVY_BLUE, control_title_box_color=Color.NAVY_BLUE)
+    views.append((v, [
+        dashio.Table("TB_SENS", "Sensors", columns=2, column_headings=["Sensor", "Reading"],
+                     font_size=16, control_position=cell(0, 0, 1, 2)),
+        dashio.Table("TB_ZONES", "Zones", columns=4, precision=Precision.THREE,
+                     column_headings=["Zone", "Min", "Now", "Max"], font_size=14,
+                     label_width_percent=40, title_position=TitlePosition.TOP,
+                     control_position=cell(0, 1, 1, 2)),
+    ]))
     return views
 
 
@@ -350,6 +365,21 @@ EVENT_LOGS = {
 }
 
 
+# Each Table's rows: {control ID: [(label, [values], units) or None for none, ...]}, from row 0
+TABLES = {
+    "TB_SENS": [
+        ("Temperature", [21.5], "°C"),
+        ("Humidity", [64], "%"),
+        None,
+        ("Pressure", [1013.25], "hPa"),
+        ("Pump", ["Running"], None),
+        ("Battery", [12], "V"),
+    ],
+    "TB_ZONES": [(f"Zone {z}", [16 + z / 4, 19.125 + z / 3, 23.5 + z / 7], "°C")
+                 for z in range(1, 21)],
+}
+
+
 def make_controls():
     """Every control: views, then each view's controls, then what's in its menus"""
     controls = []
@@ -377,6 +407,9 @@ def set_values(controls):
             event = dashio.EventData("\n".join(lines), color)
             event.timestamp = now - datetime.timedelta(minutes=minutes)
             by_id[control_id].add_event_data(event)
+    for control_id, rows in TABLES.items():
+        for row in rows:
+            by_id[control_id].add_table_row(dashio.TableRow(*row) if row else None)
     for control_id, lines in TIME_GRAPHS.items():
         for line_id, name, line_type, color, right, step, values in lines:
             line = dashio.TimeGraphLine(name, line_type, color, max_data_points=len(values),
@@ -470,6 +503,17 @@ def write_c():
             texts = ", ".join('"' + line.replace('"', '\\"') + '"' for line in event_lines)
             lines += [f'event_log("{control_id}", {minutes}, (dashio_color_t){color.value}, '
                       f"(const char *const[]){{{texts}}}, {len(event_lines)});"]
+    for control_id, rows in TABLES.items():
+        for n, row in enumerate(rows):
+            # The fields as python-dashio's Table sends them
+            fields = []
+            if row:
+                label, values, units = row
+                fields = [format_value(v, PRECISION_SIGNIFICANT_DIGITS) for v in values] + [label]
+                fields += [units] if units is not None else []
+            texts = ", ".join('"' + f.replace('"', '\\"') + '"' for f in fields) or "NULL"
+            lines += [f'table_row("{control_id}", {n}, (const char *const[]){{{texts}}}, '
+                      f"{len(fields)});"]
     with open("src/values.inc", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print("Wrote src/values.inc")

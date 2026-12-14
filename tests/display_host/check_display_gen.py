@@ -22,12 +22,12 @@ def fail(text):
     sys.exit(1)
 
 
-def compile_c(text, name):
+def compile_c(text, name, flags=()):
     with tempfile.TemporaryDirectory() as tmp:
         c = Path(tmp) / "layout.c"
         c.write_text(text + "\nint main(void) { return dashio_display_layout.num_views < 0; }\n")
         result = subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{REPO}/include",
-                                 f"-I{REPO}/src/dash_display", "-o", str(Path(tmp) / "a.out"), str(c)],
+                                 f"-I{REPO}/src/dash_display", *flags, "-o", str(Path(tmp) / "a.out"), str(c)],
                                 capture_output=True, text=True)
         if result.returncode != 0:
             fail(f"{name} doesn't compile:\n{result.stderr}")
@@ -116,6 +116,25 @@ except gen.LayoutError as e:
         fail(f"refused a control the screen doesn't draw: {e}")
 gen.generate(layout, "test.c64", TYPES, drawn={"DIAL", "MENU", "LBL", "SLDR", "SLCTR"})
 print("ok   control types left out")
+
+# A Table's settings, its column headings, and its row headings as its rows' labels (after its
+# values' fields), as many as the build keeps
+text, _ = gen.generate({"DVVW": [{"controlID": "v4"}],
+                        "TBL": [{"controlID": "T", "parentID": "v4", "columns": 3,
+                                 "labelWidthPcnt": 90, "precision": 2,
+                                 "colHeadings": ["Name", "Min", "Max"],
+                                 "rowHeadings": ["Row A", "Row B", "Row C"]},
+                                {"controlID": "T2", "parentID": "v4"}]},
+                       "table.c64", TYPES)
+for want in (".num_headings = 3", ".columns = 3", ".label_pcnt = 70", ".precision = 2",
+             '"Name", "Min", "Max"', '[2] = {.text = "\\011\\011Row C", .fields = 3}',
+             ".headings = NULL", ".font_size = 12", ".label_pcnt = 50", ".columns = 2"):
+    if want not in text:
+        fail(f"{want!r} not in the Table's tables:\n{text}")
+compile_c(text, "a Table")
+compile_c(text, "a Table keeping 2 rows", ["-DCONFIG_DASHIO_DISPLAY_TABLE_ROWS=2",
+                                           "-DCONFIG_DASHIO_DISPLAY_TABLE_ROW_TEXT=64"])
+print("ok   a Table's headings and row headings")
 
 text, warnings = gen.generate({}, "empty", TYPES)
 compile_c(text, "no layout")

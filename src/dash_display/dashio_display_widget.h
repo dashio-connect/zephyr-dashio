@@ -145,6 +145,10 @@ void dashio_display_time_graph_store(const struct dashio_display_control *c,
 void dashio_display_event_log_store(const struct dashio_display_control *c,
 				    const struct dashio_display_msg *msg);
 
+/* Keep a Table's row from its message, or clear it or them all (dashio_display_table.c) */
+void dashio_display_table_store(const struct dashio_display_control *c,
+				const struct dashio_display_msg *msg);
+
 /*
  * An event's text, as an Event Log's card shows it, from the top of a, wrapped at its width:
  * "Time: ...", "Device: ..." and its first line in font, its other lines in body. Returns how high

@@ -76,6 +76,15 @@ typedef uint32_t dashio_display_color_t;
 #define DASHIO_DISPLAY_EVENT_LOG_TEXT   256
 #endif
 
+/* A Table's rows, and the bytes kept of each */
+#ifdef CONFIG_DASHIO_DISPLAY_TABLE_ROWS
+#define DASHIO_DISPLAY_TABLE_ROWS     CONFIG_DASHIO_DISPLAY_TABLE_ROWS
+#define DASHIO_DISPLAY_TABLE_ROW_TEXT CONFIG_DASHIO_DISPLAY_TABLE_ROW_TEXT
+#else
+#define DASHIO_DISPLAY_TABLE_ROWS     40
+#define DASHIO_DISPLAY_TABLE_ROW_TEXT 128
+#endif
+
 /* No container (a control placed in its view) */
 #define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
 
@@ -322,6 +331,25 @@ struct dashio_display_events {
 	uint16_t count;
 };
 
+/*
+ * A Table's row: "\t<id>\tTBL\t<control>\t<row>\t<value>...\t<label>\t<units>", the fields
+ * after the row number kept as they came, tab separated
+ */
+struct dashio_display_table_row {
+	char text[DASHIO_DISPLAY_TABLE_ROW_TEXT];
+	uint8_t fields; // 0 for no row
+};
+
+struct dashio_display_table {
+	const char *const *headings;           // The columns', the label's first
+	struct dashio_display_table_row *rows; // DASHIO_DISPLAY_TABLE_ROWS
+	uint8_t num_headings;
+	uint8_t columns;    // The label's and the values', 1 to 10
+	uint8_t font_size;  // Points
+	uint8_t label_pcnt; // The label column's width, percent of the table's
+	uint8_t precision;  // Significant figures, 0 for off
+};
+
 struct dashio_display_selector {
 	const char *const *items;
 	uint8_t num_items;
@@ -356,6 +384,7 @@ struct dashio_display_control {
 		struct dashio_display_chart chart;
 		struct dashio_display_time_graph time_graph;
 		struct dashio_display_events *event_log;
+		struct dashio_display_table table;
 		struct dashio_display_container container;
 	} params; // By type; nothing for a type the screen doesn't draw
 };

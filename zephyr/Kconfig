@@ -814,6 +814,35 @@ if DASHIO
 			help
 				The bytes kept of an event's lines; the rest are cut off.
 
+		config DASHIO_DISPLAY_TABLE
+			bool "Table"
+			default y
+			help
+				Its column headings, then its rows under them, scrolled when
+				there are more than fit: each row's label (with its units when
+				there are more than two columns) and its values (its units after
+				the value when there are two). A row the device hasn't sent shows
+				as a half-height gap.
+
+		config DASHIO_DISPLAY_TABLE_ROWS
+			int "Each Table's rows"
+			depends on DASHIO_DISPLAY_TABLE
+			range 1 40
+			default 40
+			help
+				The rows a Table keeps, numbered from 0; a row past these isn't
+				shown. The app shows 40. Each takes
+				CONFIG_DASHIO_DISPLAY_TABLE_ROW_TEXT bytes and one more.
+
+		config DASHIO_DISPLAY_TABLE_ROW_TEXT
+			int "Each Table row's text"
+			depends on DASHIO_DISPLAY_TABLE
+			range 64 1024
+			default 128
+			help
+				The bytes kept of a row's values, label and units, tab separated;
+				the rest are cut off.
+
 		endmenu
 
 		config DASHIO_DISPLAY_TEXT_LOG_SIZE

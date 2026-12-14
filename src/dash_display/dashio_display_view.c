@@ -571,6 +571,12 @@ static void store(const struct dashio_display_control *c, const struct dashio_di
 		return;
 	}
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_TABLE)
+	if (c->type == DASHIO_CONTROL_TABLE) {
+		dashio_display_table_store(c, msg); // A row a message
+		return;
+	}
+#endif
 	if (IS_ENABLED(CONFIG_DASHIO_DISPLAY_TEXT_BOX) && c->type == DASHIO_CONTROL_TEXT &&
 	    msg->type == c->type && c->params.text.log != NULL && msg->num_fields > 1) {
 		log_add(c, msg);

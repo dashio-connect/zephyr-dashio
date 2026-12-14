@@ -12,6 +12,7 @@
  */
 
 #include <math.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #define SCI_DIGITS 4     // Scientific from 10^4 up, and below 10 / 10^4
 #define ZERO_BELOW 1e-16 // Shown as 0
 #define MAX_DIGITS 17
+#define ZEROS      "0000000000000000" // As many as a plain number pads with
 
 /* The power of ten of a's first significant digit: floor(log10(a)), right at the powers of ten */
 static int exponent_of(double a)
@@ -130,4 +132,71 @@ void dashio_display_number_sci(char *buf, size_t size, double value, uint8_t pre
 	}
 	fixed(num, n, decimals);
 	snprintf(buf, size, "%s%s", (n == 0) ? "" : sign, num);
+}
+
+/*
+ * Swift's Double description, which the app's Table shows with its precision off: the fewest
+ * digits that read back as the same double, with ".0" on a whole number ("12.0", "0.1"), and
+ * scientific below 0.0001 and above 2^53 ("1e-05", "1.5e+16")
+ */
+void dashio_display_number_plain(char *buf, size_t size, double value)
+{
+	const char *sign = signbit(value) ? "-" : "";
+	double a = fabs(value);
+	char d[MAX_DIGITS + 4] = "0";
+	char text[MAX_DIGITS + 16];
+	int len = 1;
+	bool found = false;
+	int e;
+
+	if (isnan(value)) {
+		snprintf(buf, size, "nan");
+		return;
+	}
+	if (isinf(value)) {
+		snprintf(buf, size, "%sinf", sign);
+		return;
+	}
+	if (a == 0.0) {
+		snprintf(buf, size, "%s0.0", sign);
+		return;
+	}
+	e = exponent_of(a);
+	/*
+	 * The fewest digits that strtod() reads back as a: d.ddd times 10^e. Dividing isn't exact,
+	 * so the figures either side are tried too; at 16 and 17 figures, where two can read back
+	 * as a, the nearer isn't always the one taken.
+	 */
+	for (int digits = 1; digits <= MAX_DIGITS && !found; digits++) {
+		double n = rint(a / pow(10, e - digits + 1));
+
+		for (int i = 0; i < 3 && !found; i++) {
+			double m = n + ((i == 0) ? 0.0 : (i == 1) ? -1.0 : 1.0);
+
+			if (m < pow(10, digits - 1) || m >= pow(10, digits)) {
+				continue; // Not this many figures: 9.96 to one is 10
+			}
+			len = digits_of((uint64_t)m, digits, d);
+			snprintf(text, sizeof(text), "%se%d", d, e - digits + 1);
+			found = (strtod(text, NULL) == a);
+		}
+	}
+	while (len > 1 && d[len - 1] == '0') {
+		d[--len] = '\0';
+	}
+
+	if (e < -4 || a > 9007199254740992.0) {
+		snprintf(buf, size, "%s%c%s%.*se%c%02d", sign, d[0], (len > 1) ? "." : "", len - 1,
+			 &d[1], (e < 0) ? '-' : '+', abs(e));
+		return;
+	}
+	if (e < 0) {
+		snprintf(buf, size, "%s0.%.*s%s", sign, -e - 1, ZEROS, d);
+		return;
+	}
+	if (len <= e + 1) {
+		snprintf(buf, size, "%s%s%.*s.0", sign, d, e + 1 - len, ZEROS);
+		return;
+	}
+	snprintf(buf, size, "%s%.*s.%s", sign, e + 1, d, &d[e + 1]);
 }

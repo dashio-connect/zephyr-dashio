@@ -161,7 +161,7 @@ static void screenshot_thread(void *p1, void *p2, void *p3)
 	return;
 #endif
 	k_sleep(K_MSEC(CONFIG_SCREENSHOT_DELAY_MS));
-	for (int n = 0; n < 10 && CONFIG_SCREENSHOT_SECONDS > 0; n++) {
+	for (int n = 0; n < CONFIG_SCREENSHOT_COUNT && CONFIG_SCREENSHOT_SECONDS > 0; n++) {
 		k_sleep(K_SECONDS(CONFIG_SCREENSHOT_SECONDS));
 		save(n);
 	}

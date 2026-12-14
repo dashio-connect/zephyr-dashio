@@ -74,6 +74,20 @@ static void event_log(const char *control_id, int minutes_ago, dashio_color_t co
 	dashio_send_message(msg, len, dashio_display_conn());
 }
 
+/* A Table's row: its values, label and units, or with count 0 none */
+static void table_row(const char *control_id, int row, const char *const *fields, int count)
+{
+	char msg[256];
+	int len = snprintf(msg, sizeof(msg), "\t%s\tTBL\t%s\t%d", dashio_device.device_id,
+			   control_id, row);
+
+	for (int i = 0; i < count; i++) {
+		len += snprintf(&msg[len], sizeof(msg) - len, "\t%s", fields[i]);
+	}
+	len += snprintf(&msg[len], sizeof(msg) - len, "\n");
+	dashio_send_message(msg, len, dashio_display_conn());
+}
+
 int main(void)
 {
 	struct timespec now = {.tv_sec = GALLERY_NOW};
