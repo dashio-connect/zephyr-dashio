@@ -548,8 +548,8 @@ static void tg_draw(lv_event_t *e)
 	if (p->lines->offset != 0) {
 		int64_t from = now - p->lines->offset - (int64_t)ts->span * ts->unit;
 
-		dashio_display_text_start_time(start, sizeof(start), from,
-					       CONFIG_DASHIO_DISPLAY_UTC_OFFSET);
+		dashio_display_text_nice_time(start, sizeof(start), from,
+					      CONFIG_DASHIO_DISPLAY_UTC_OFFSET, false);
 	}
 
 	struct dashio_graph_setup s = tg_setup(p, (p->lines->offset != 0) ? start : NULL);

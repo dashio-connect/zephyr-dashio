@@ -239,7 +239,8 @@ if(CONFIG_DASHIO)
                 DIAL:DIAL:dial KNOB:KNOB:knob SLIDER:SLDR:slider BUTTON:BTTN:button
                 MENU:MENU:container BUTTON_GROUP:BTGP:container TEXT_BOX:TEXT:textbox
                 SELECTOR:SLCTR:selector LABEL:LBL:label DIRECTION:DIR:direction
-                CHART:CHRT:chart TIME_GRAPH:TGRPH:time_graph)
+                CHART:CHRT:chart TIME_GRAPH:TGRPH:time_graph
+                EVENT_LOG:LOG:event_log)
             string(REPLACE ":" ";" parts ${control})
             list(GET parts 0 option)
             list(GET parts 1 type)

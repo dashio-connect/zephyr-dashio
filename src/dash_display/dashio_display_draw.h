@@ -62,6 +62,13 @@ void dashio_draw_text(lv_layer_t *layer, const lv_area_t *area, const char *text
 /* The width of one line of text in font */
 int32_t dashio_draw_text_width(const char *text, const lv_font_t *font);
 
+/* The height of text in font, wrapped at width */
+int32_t dashio_draw_text_height(const char *text, const lv_font_t *font, int32_t width);
+
+/* Text from the area's top left, wrapped at its width and cut off at its bottom */
+void dashio_draw_text_wrapped(lv_layer_t *layer, const lv_area_t *area, const char *text,
+			      const lv_font_t *font, lv_color_t color, lv_opa_t opa);
+
 /*
  * A value with its units after it, smaller and raised, as the app shows a Dial's: in area,
  * aligned in it, the value in font and the units in units_font

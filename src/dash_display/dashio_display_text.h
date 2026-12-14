@@ -35,9 +35,11 @@ void dashio_display_text_format(char *buf, size_t size, const char *raw,
 bool dashio_display_text_epoch(const char *iso, int64_t *secs);
 
 /*
- * A time, seconds since 1970 UTC, as a scrolled Time Graph shows where it starts (NiceDateTime,
- * long date, short time): "15 December 2026 at 8:56 AM", in the screen's time zone
+ * A time, seconds since 1970 UTC, as the app's NiceDateTime shows it in the screen's time zone:
+ * a long date and a medium time, "15 December 2026 at 8:56:05 AM" (an Event Log's events), or
+ * without the seconds, a short time (where a scrolled Time Graph starts)
  */
-void dashio_display_text_start_time(char *buf, size_t size, int64_t secs, int32_t offset_min);
+void dashio_display_text_nice_time(char *buf, size_t size, int64_t secs, int32_t offset_min,
+				   bool seconds);
 
 #endif /* DASHIO_DISPLAY_TEXT_H */

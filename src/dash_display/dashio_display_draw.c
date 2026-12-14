@@ -170,6 +170,27 @@ void dashio_draw_text(lv_layer_t *layer, const lv_area_t *area, const char *text
 	lv_draw_label(layer, &dsc, &at);
 }
 
+int32_t dashio_draw_text_height(const char *text, const lv_font_t *font, int32_t width)
+{
+	lv_point_t size;
+
+	lv_text_get_size(&size, text, font, 0, 0, width, LV_TEXT_FLAG_NONE);
+	return size.y;
+}
+
+void dashio_draw_text_wrapped(lv_layer_t *layer, const lv_area_t *area, const char *text,
+			      const lv_font_t *font, lv_color_t color, lv_opa_t opa)
+{
+	lv_draw_label_dsc_t dsc;
+
+	if (text == NULL || text[0] == '\0') {
+		return;
+	}
+	label_dsc(&dsc, text, font, color, opa, LV_TEXT_ALIGN_LEFT);
+	dsc.flag = LV_TEXT_FLAG_NONE; // Wrapped at the area's width
+	lv_draw_label(layer, &dsc, area);
+}
+
 void dashio_draw_value(lv_layer_t *layer, const lv_area_t *area, const char *value,
 		       const char *units, const lv_font_t *font, const lv_font_t *units_font,
 		       lv_color_t color, lv_opa_t opa, lv_text_align_t align)

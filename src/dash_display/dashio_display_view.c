@@ -76,6 +76,7 @@ static struct {
 	bool close;                                  // The pop-up's Close button, or an item
 	const struct dashio_display_control *choose; // A Selector's list to open
 	const struct dashio_display_control *enter;  // A TextBox's input to open
+	const struct dashio_display_control *events; // An Event Log's events to open
 } pending;
 static bool screen_off;
 static bool covered; // wake_cover is showing
@@ -555,6 +556,12 @@ static void store(const struct dashio_display_control *c, const struct dashio_di
 #if IS_ENABLED(CONFIG_DASHIO_DISPLAY_CHART)
 	if (c->type == DASHIO_CONTROL_CHART) {
 		dashio_display_chart_store(c, msg); // Its lines, kept apart: too long for a slot
+		return;
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_EVENT_LOG)
+	if (c->type == DASHIO_CONTROL_LOG) {
+		dashio_display_event_log_store(c, msg);
 		return;
 	}
 #endif
@@ -1270,6 +1277,131 @@ static void enter_open(const struct dashio_display_control *c)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_EVENT_LOG)
+/* The Events pop-up: EventLogVC's table of EventCells */
+#define EVENT_SPACE  4.0f  // HALF_SPACE: round each card
+#define EVENT_TOP    8.0f  // UITextView's text container inset
+#define EVENT_SIDE   5.0f  // ...and its line fragment padding
+#define EVENT_RADIUS 6.0f  // ICON_RADIUS
+#define EVENT_FONT   17.0f // FONT_SIZE
+#define EVENT_BODY   0.8f  // BODY_TEXT_FONT_FACTOR: an event's lines after its first
+
+static const struct dashio_display_control *events_for;
+
+static const lv_font_t *event_font(bool body)
+{
+	return dashio_display_font_size(px(view_pt(), EVENT_FONT * (body ? EVENT_BODY : 1.0f)));
+}
+
+/* A card's text area, inside its card at a */
+static lv_area_t event_text_area(const lv_area_t *a)
+{
+	float pt = view_pt();
+	int32_t space = px(pt, EVENT_SPACE);
+
+	return (lv_area_t){.x1 = a->x1 + space + px(pt, EVENT_SIDE),
+			   .x2 = a->x2 - space - px(pt, EVENT_SIDE),
+			   .y1 = a->y1 + space + px(pt, EVENT_TOP),
+			   .y2 = a->y2 - space - px(pt, EVENT_TOP)};
+}
+
+static void event_card_draw(lv_event_t *e)
+{
+	lv_obj_t *obj = lv_event_get_target_obj(e);
+	uint16_t i = (uint16_t)(uintptr_t)lv_obj_get_user_data(obj);
+	const struct dashio_display_event *ev = &events_for->params.event_log->events[i];
+	lv_layer_t *layer = lv_event_get_layer(e);
+	lv_color_t color = lv_color_hex(ev->color);
+	int32_t space = px(view_pt(), EVENT_SPACE);
+	lv_area_t a;
+
+	lv_obj_get_coords(obj, &a);
+
+	lv_area_t card = {
+		.x1 = a.x1 + space, .x2 = a.x2 - space, .y1 = a.y1 + space, .y2 = a.y2 - space};
+	lv_area_t text = event_text_area(&a);
+
+	dashio_draw_rect(layer, &card, px(view_pt(), EVENT_RADIUS), 0, color, LV_OPA_COVER);
+	(void)dashio_display_event_draw(layer, &text, ev, event_font(false), event_font(true),
+					dashio_display_contrast(color));
+}
+
+static void events_none_draw(lv_event_t *e)
+{
+	const struct dashio_display_view *v = &layout->views[current_view];
+	lv_area_t a;
+
+	lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+	dashio_draw_text(lv_event_get_layer(e), &a, "No Events", event_font(false),
+			 dashio_display_color(v->ctrl_color, lv_color_white()), LV_OPA_COVER,
+			 LV_TEXT_ALIGN_CENTER);
+}
+
+static void events_open(const struct dashio_display_control *c)
+{
+	const struct dashio_display_view *v = &layout->views[current_view];
+	const struct dashio_display_events *log = c->params.event_log;
+	float pt = view_pt();
+	int32_t w = MIN(lv_display_get_horizontal_resolution(NULL) - px(pt, POP_SIDE),
+			px(pt, POP_MAX_W)) -
+		    2 * MAX(px(pt, POP_BORDER), 1);
+	static int32_t heights[DASHIO_DISPLAY_EVENT_LOG_EVENTS];
+	int32_t content = 0;
+
+	if (over_pop.shade != NULL || log == NULL) {
+		return;
+	}
+	events_for = c;
+	/* Each card as high as its text */
+	for (uint16_t i = 0; i < log->count; i++) {
+		lv_area_t probe = {.x1 = 0, .x2 = w - 1, .y1 = 0, .y2 = LV_COORD_MAX / 2};
+		lv_area_t text = event_text_area(&probe);
+
+		heights[i] =
+			dashio_display_event_draw(NULL, &text, &log->events[i], event_font(false),
+						  event_font(true), lv_color_black()) +
+			2 * px(pt, EVENT_SPACE + EVENT_TOP);
+		content += heights[i];
+	}
+	if (log->count == 0) {
+		content = px(pt, POP_ROW);
+	}
+
+	lv_obj_t *rows = popup_frame(&over_pop, v, "Events", content);
+	int32_t y = 0;
+
+	if (log->count == 0) {
+		lv_obj_t *none = plain_obj(rows);
+
+		lv_obj_set_size(none, w, content);
+		lv_obj_add_event_cb(none, events_none_draw, LV_EVENT_DRAW_MAIN, NULL);
+		return;
+	}
+	for (uint16_t i = 0; i < log->count; i++) {
+		lv_obj_t *card = plain_obj(rows);
+
+		lv_obj_set_pos(card, 0, y);
+		lv_obj_set_size(card, w, heights[i]);
+		lv_obj_set_user_data(card, (void *)(uintptr_t)i);
+		lv_obj_add_event_cb(card, event_card_draw, LV_EVENT_DRAW_MAIN, NULL);
+		y += heights[i];
+	}
+	/* The newest, at the bottom, in view, as the app scrolls to it */
+	lv_obj_update_layout(rows);
+	lv_obj_scroll_to_y(rows, LV_COORD_MAX, LV_ANIM_OFF);
+}
+#else
+static void events_open(const struct dashio_display_control *c)
+{
+	ARG_UNUSED(c);
+}
+#endif /* CONFIG_DASHIO_DISPLAY_EVENT_LOG */
+
+void dashio_display_event_list(const struct dashio_display_control *log)
+{
+	pending.events = log;
+}
+
 void dashio_display_enter_text(const struct dashio_display_control *text)
 {
 	pending.enter = text;
@@ -1447,7 +1579,7 @@ uint32_t dashio_display_view_run(void)
 		keys_use(lv_group_get_default());
 	}
 	if (pending.step == 0 && pending.open == NULL && !pending.close && pending.choose == NULL &&
-	    pending.enter == NULL) {
+	    pending.enter == NULL && pending.events == NULL) {
 		return next;
 	}
 	if (pending.step != 0) {
@@ -1458,11 +1590,14 @@ uint32_t dashio_display_view_run(void)
 		choice_open(pending.choose);
 	} else if (pending.enter != NULL) {
 		enter_open(pending.enter);
+	} else if (pending.events != NULL) {
+		events_open(pending.events);
 	} else {
 		panel_open(pending.open);
 	}
 	pending.step = 0;
 	pending.open = NULL;
+	pending.events = NULL;
 	pending.close = false;
 	pending.choose = NULL;
 	pending.enter = NULL;

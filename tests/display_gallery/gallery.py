@@ -232,6 +232,17 @@ def make_views():
         dashio.TimeGraph("TG_BOOL", "Pump", y_axis_label="", y_axis_min=0, y_axis_max=1,
                          y_axis_num_bars=3, control_position=cell(0, 1, 1, 2)),
     ]))
+
+    # Event logs: the newest of three events, its title at the bottom; one with none, its title at
+    # the top; a light view
+    v = view("dv_log", "Event logs", color=Color.LIGHT_GRAY, control_color=Color.BLACK,
+             control_background_color=Color.WHITE, control_title_box_color=Color.WHITE,
+             control_border_color=Color.GRAY)
+    views.append((v, [
+        dashio.EventLog("L_ALARMS", "Alarms", control_position=cell(0, 0, 1, 3, 1, 2)),
+        dashio.EventLog("L_NONE", "Nothing yet", title_position=TitlePosition.TOP,
+                        control_position=cell(0, 2, 1, 3)),
+    ]))
     return views
 
 
@@ -327,6 +338,18 @@ TIME_GRAPHS = {
 }
 
 
+# Each Event Log's events: {control ID: [(minutes ago, colour, lines), ...]}, oldest first
+EVENT_LOGS = {
+    "L_ALARMS": [
+        (95, Color.YELLOW, ["Door open", "Back door", "Open for 5 minutes"]),
+        (40, Color.LIME, ["Door closed", "Back door"]),
+        (3, Color.RED, ["High temperature", "Greenhouse: 41.5 °C",
+                        "Above the 35 °C limit for 10 minutes; the vents are open and the "
+                        "fans are on"]),
+    ],
+}
+
+
 def make_controls():
     """Every control: views, then each view's controls, then what's in its menus"""
     controls = []
@@ -349,6 +372,11 @@ def set_values(controls):
             by_id[control_id].add_line(line_id, line)
         by_id[control_id].send_chart()
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    for control_id, events in EVENT_LOGS.items():
+        for minutes, color, lines in events:
+            event = dashio.EventData("\n".join(lines), color)
+            event.timestamp = now - datetime.timedelta(minutes=minutes)
+            by_id[control_id].add_event_data(event)
     for control_id, lines in TIME_GRAPHS.items():
         for line_id, name, line_type, color, right, step, values in lines:
             line = dashio.TimeGraphLine(name, line_type, color, max_data_points=len(values),
@@ -437,6 +465,11 @@ def write_c():
             lines += [f'time_graph("{control_id}", "{line_id}", "{name}", "{line_type.value}", '
                       f"(dashio_color_t){color.value}, '{'R' if right else 'L'}', {step}, "
                       f"(const char *const[]){{{texts}}}, {len(values)});"]
+    for control_id, events in EVENT_LOGS.items():
+        for minutes, color, event_lines in events:
+            texts = ", ".join('"' + line.replace('"', '\\"') + '"' for line in event_lines)
+            lines += [f'event_log("{control_id}", {minutes}, (dashio_color_t){color.value}, '
+                      f"(const char *const[]){{{texts}}}, {len(event_lines)});"]
     with open("src/values.inc", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print("Wrote src/values.inc")

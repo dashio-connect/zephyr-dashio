@@ -8,8 +8,8 @@
  * For each "<format> <precision> <offset minutes> <raw>" argument group, print
  * dashio_display_text_format()'s text on a line, then "+units" if the units follow it. SUBS
  * replaces "1" with "One" and "0" with "Zero". Format 100 prints dashio_display_text_epoch()'s
- * seconds for raw ("no" if it isn't a date and time), 101 dashio_display_text_start_time()'s text
- * for raw seconds.
+ * seconds for raw ("no" if it isn't a date and time), 101 dashio_display_text_nice_time()'s text
+ * for raw seconds, 102 the same with the seconds.
  */
 
 #include <stdio.h>
@@ -41,10 +41,10 @@ int main(int argc, char **argv)
 			}
 			continue;
 		}
-		if (p.format == 101) {
-			dashio_display_text_start_time(buf, sizeof(buf),
-						       strtoll(argv[i + 3], NULL, 10),
-						       atoi(argv[i + 2]));
+		if (p.format == 101 || p.format == 102) {
+			dashio_display_text_nice_time(buf, sizeof(buf),
+						      strtoll(argv[i + 3], NULL, 10),
+						      atoi(argv[i + 2]), p.format == 102);
 			printf("%s\n", buf);
 			continue;
 		}

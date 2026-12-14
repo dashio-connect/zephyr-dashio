@@ -70,7 +70,7 @@ COLOR_NAMES = {name.replace(" ", "").lower(): i for i, (name, _, _, _) in enumer
 DRAWN = {"DIAL": "DIAL", "KNOB": "KNOB", "SLDR": "SLIDER", "BTTN": "BUTTON", "MENU": "MENU",
          "BTGP": "BUTTON_GROUP", "TEXT": "TEXT_BOX", "SLCTR": "SELECTOR", "LBL": "LABEL",
          "DIR": "DIRECTION", "CHRT": "CHART",
-         "TGRPH": "TIME_GRAPH"}
+         "TGRPH": "TIME_GRAPH", "LOG": "EVENT_LOG"}
 
 
 class LayoutError(Exception):
@@ -262,6 +262,8 @@ def params(gen, control_type, entry, where, index):
             f".x_bars = {bars('xAxisNumBars')}", f".y_bars = {bars('yAxisNumBars')}",
             f".x_between = {c_bool(str(e('xAxisLabelsStyle', '')).lower().startswith('between'))}",
             f".key_left = {c_bool(str(e('positionOfKey', '')).lower() == 'top left')}"]) + "}"
+    if control_type == "LOG":
+        return f".event_log = &event_log_{index}"
     if control_type == "TGRPH":
         try:
             y_bars = max(2, min(10, int(e("yAxisNumBars", 5))))
@@ -373,6 +375,8 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
             out.append(f"static struct dashio_display_chart_line chart_{i}[DASHIO_DISPLAY_CHART_LINES];")
         if control_type == "TGRPH":
             out.append(f"static struct dashio_display_time_lines time_graph_{i};")
+        if control_type == "LOG":
+            out.append(f"static struct dashio_display_events event_log_{i};")
     out += ["", "static const struct dashio_display_control controls[] = {"]
     for i, (control_type, entry, view, container) in enumerate(controls):
         where = f"{control_type} {entry['controlID']}"

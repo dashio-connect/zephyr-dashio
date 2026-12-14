@@ -14,11 +14,13 @@ fixed values, so the screen can be compared with the Dash app control by control
 | Directions and titles | NSEW, degrees, degrees with text; each title position; a larger title font, title boxes half transparent |
 | Charts | Lines on both axes over bars, with every axis title; segmented and peak bars, the x numbers between the grid lines, no y numbers |
 | Time graphs | At 30 minutes: lines on both axes over steps (BAR), a break in one; booleans and a line with no y numbers |
+| Event logs | The newest of three events, a long line wrapped; a log with no events, its title at the top; a light view |
 
 Some values are past the control's red value, so the red parts show. `VALUES` in `gallery.py` lists
-them all, `CHARTS` the Charts' lines and `TIME_GRAPHS` the Time Graphs'. On the screen the clock starts
-at 2026-12-15 12:00 UTC, so the Time Graphs' points (sent to the screen as the device would send them
-from its store) are the same each run.
+them all, `CHARTS` the Charts' lines, `TIME_GRAPHS` the Time Graphs' and `EVENT_LOGS` the Event Logs'
+events. On the screen the clock starts at 2026-12-15 12:00 UTC, so the Time Graphs' points and the
+Event Logs' events (sent to the screen as the device would send them from its store) are the same
+each run.
 
 ## In the Dash app
 

@@ -141,6 +141,22 @@ void dashio_display_chart_store(const struct dashio_display_control *c,
 void dashio_display_time_graph_store(const struct dashio_display_control *c,
 				     const struct dashio_display_msg *msg);
 
+/* Keep an Event Log's event from its message, for when it's drawn (dashio_display_event_log.c) */
+void dashio_display_event_log_store(const struct dashio_display_control *c,
+				    const struct dashio_display_msg *msg);
+
+/*
+ * An event's text, as an Event Log's card shows it, from the top of a, wrapped at its width:
+ * "Time: ...", "Device: ..." and its first line in font, its other lines in body. Returns how high
+ * it is; layer NULL only measures it.
+ */
+int32_t dashio_display_event_draw(lv_layer_t *layer, const lv_area_t *a,
+				  const struct dashio_display_event *ev, const lv_font_t *font,
+				  const lv_font_t *body, lv_color_t color);
+
+/* Open an Event Log's events in the app's Events pop-up, once LVGL is done with the tap */
+void dashio_display_event_list(const struct dashio_display_control *log);
+
 /* The widget a control's event is for: the ctx given as the event's user data */
 static inline const struct dashio_display_widget_ctx *dashio_display_event_ctx(lv_event_t *e)
 {

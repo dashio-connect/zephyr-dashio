@@ -67,6 +67,15 @@ typedef uint32_t dashio_display_color_t;
 #define DASHIO_DISPLAY_TIME_GRAPH_POINTS 1024
 #endif
 
+/* An Event Log's events, as many as each keeps, and each one's text */
+#ifdef CONFIG_DASHIO_DISPLAY_EVENT_LOG_EVENTS
+#define DASHIO_DISPLAY_EVENT_LOG_EVENTS CONFIG_DASHIO_DISPLAY_EVENT_LOG_EVENTS
+#define DASHIO_DISPLAY_EVENT_LOG_TEXT   CONFIG_DASHIO_DISPLAY_EVENT_LOG_TEXT
+#else
+#define DASHIO_DISPLAY_EVENT_LOG_EVENTS 32
+#define DASHIO_DISPLAY_EVENT_LOG_TEXT   256
+#endif
+
 /* No container (a control placed in its view) */
 #define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
 
@@ -300,6 +309,19 @@ struct dashio_display_time_graph {
 	bool key_left;  // The key top left, else top right
 };
 
+/* An Event Log's event: "\t<id>\tLOG\t<control>\t<time>\t<colour>\t<line>..." */
+struct dashio_display_event {
+	int64_t time; // Seconds since 1970 UTC, 0 for none
+	dashio_display_color_t color;
+	char text[DASHIO_DISPLAY_EVENT_LOG_TEXT]; // Its lines, each ended by a newline
+};
+
+/* What an Event Log keeps: its events, oldest first */
+struct dashio_display_events {
+	struct dashio_display_event events[DASHIO_DISPLAY_EVENT_LOG_EVENTS];
+	uint16_t count;
+};
+
 struct dashio_display_selector {
 	const char *const *items;
 	uint8_t num_items;
@@ -333,6 +355,7 @@ struct dashio_display_control {
 		struct dashio_display_direction direction;
 		struct dashio_display_chart chart;
 		struct dashio_display_time_graph time_graph;
+		struct dashio_display_events *event_log;
 		struct dashio_display_container container;
 	} params; // By type; nothing for a type the screen doesn't draw
 };

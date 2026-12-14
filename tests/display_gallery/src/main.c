@@ -53,6 +53,27 @@ static void time_graph(const char *control_id, const char *line_id, const char *
 	}
 }
 
+/* An Event Log's event, minutes_ago before now, as the device would send it from its store */
+static void event_log(const char *control_id, int minutes_ago, dashio_color_t color,
+		      const char *const *lines, int count)
+{
+	time_t t = GALLERY_NOW - (time_t)minutes_ago * 60;
+	struct tm utc;
+	char msg[512];
+	int len;
+
+	gmtime_r(&t, &utc);
+	len = snprintf(msg, sizeof(msg), "\t%s\tLOG\t%s\t%04d-%02d-%02dT%02d:%02d:%02dZ\t%s",
+		       dashio_device.device_id, control_id, utc.tm_year + 1900, utc.tm_mon + 1,
+		       utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec,
+		       dashio_color_to_str(color));
+	for (int i = 0; i < count; i++) {
+		len += snprintf(&msg[len], sizeof(msg) - len, "\t%s", lines[i]);
+	}
+	len += snprintf(&msg[len], sizeof(msg) - len, "\n");
+	dashio_send_message(msg, len, dashio_display_conn());
+}
+
 int main(void)
 {
 	struct timespec now = {.tv_sec = GALLERY_NOW};

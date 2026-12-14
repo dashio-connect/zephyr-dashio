@@ -787,6 +787,33 @@ if DASHIO
 				The points a line keeps: when they're all used, the oldest quarter
 				goes to make room.
 
+		config DASHIO_DISPLAY_EVENT_LOG
+			bool "Event Log"
+			default y
+			help
+				Its newest event, in the event's colour: its time, the device's
+				name and its lines, or No Events. Tapped, it lists every event it
+				has kept in a pop-up, the newest at the bottom. It shows the events
+				the device sends while the screen runs.
+
+		config DASHIO_DISPLAY_EVENT_LOG_EVENTS
+			int "Each Event Log's events"
+			depends on DASHIO_DISPLAY_EVENT_LOG
+			range 1 1000
+			default 32
+			help
+				The events an Event Log keeps; the oldest goes to make room for a
+				new one. Each takes CONFIG_DASHIO_DISPLAY_EVENT_LOG_TEXT bytes and
+				16 more.
+
+		config DASHIO_DISPLAY_EVENT_LOG_TEXT
+			int "Each event's text"
+			depends on DASHIO_DISPLAY_EVENT_LOG
+			range 32 4096
+			default 256
+			help
+				The bytes kept of an event's lines; the rest are cut off.
+
 		endmenu
 
 		config DASHIO_DISPLAY_TEXT_LOG_SIZE
@@ -801,13 +828,15 @@ if DASHIO
 
 		config DASHIO_DISPLAY_UTC_OFFSET
 			int "The screen's time zone: minutes ahead of UTC"
-			depends on DASHIO_DISPLAY_TEXT_BOX || DASHIO_DISPLAY_TIME_GRAPH
+			depends on DASHIO_DISPLAY_TEXT_BOX || DASHIO_DISPLAY_TIME_GRAPH || \
+				   DASHIO_DISPLAY_EVENT_LOG
 			range -720 840
 			default 0
 			help
 				A TextBox in a date and time format shows a time with a zone
 				(2026-12-15T08:00:00Z) in this one, as the app shows it in the
-				phone's, and a Time Graph scrolled back the time it starts at.
+				phone's, as do an Event Log's events and a Time Graph scrolled back
+				the time it starts at.
 				Daylight saving isn't followed. A time without a zone is shown as
 				it is.
 

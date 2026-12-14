@@ -68,3 +68,6 @@ time_graph("TG_LINES", "TEMP", "Temp", "LINE", (dashio_color_t)5, 'L', 60, (cons
 time_graph("TG_LINES", "HUM", "Humidity", "LINE", (dashio_color_t)88, 'R', 60, (const char *const[]){"60.0", "55.9", "51.8", "48.0", "44.5", "41.5", "39.0", "37.0", "35.7", "35.1", "35.1", "35.9", "37.3", "39.3", "41.9", "45.0", "48.6", "52.4", "56.5", "60.6", "64.8", "68.8", "72.5", "75.9", "78.9", "81.4", "83.2", "84.4", "85.0", "84.8", "84.0"}, 31);
 time_graph("TG_BOOL", "PUMP", "Pump on", "BOOL", (dashio_color_t)12, 'L', 150, (const char *const[]){"T", "T", "F", "F", "F", "T", "F", "T", "T", "T", "F", "F", "T"}, 13);
 time_graph("TG_BOOL", "LEVEL", "Level", "LINE", (dashio_color_t)1, 'L', 120, (const char *const[]){"0.2", "0.32", "0.44", "0.56", "0.68", "0.8", "0.2", "0.32", "0.44", "0.56", "0.68", "0.8", "0.2", "0.32", "0.44", "0.56"}, 16);
+event_log("L_ALARMS", 95, (dashio_color_t)9, (const char *const[]){"Door open", "Back door", "Open for 5 minutes"}, 3);
+event_log("L_ALARMS", 40, (dashio_color_t)12, (const char *const[]){"Door closed", "Back door"}, 2);
+event_log("L_ALARMS", 3, (dashio_color_t)4, (const char *const[]){"High temperature", "Greenhouse: 41.5 °C", "Above the 35 °C limit for 10 minutes; the vents are open and the fans are on"}, 3);
