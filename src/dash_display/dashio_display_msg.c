@@ -28,12 +28,10 @@ static int split_fields(char *tok, struct dashio_display_msg *msg)
 
 	msg->type_name = tok;
 	msg->num_fields = 0;
-	while ((tab = strchr(tok, '\t')) != NULL) {
+	/* The last field keeps the rest, tabs and all: a Chart's values, a long Selector's items */
+	while (msg->num_fields < DASHIO_DISPLAY_MAX_FIELDS && (tab = strchr(tok, '\t')) != NULL) {
 		*tab = '\0';
 		tok = tab + 1;
-		if (msg->num_fields == DASHIO_DISPLAY_MAX_FIELDS) {
-			return -EMSGSIZE;
-		}
 		msg->fields[msg->num_fields++] = tok;
 	}
 	msg->type = parse_dashio_control(msg->type_name);

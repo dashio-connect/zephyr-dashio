@@ -734,6 +734,59 @@ if DASHIO
 			bool "Direction"
 			default y
 
+		config DASHIO_DISPLAY_CHART
+			bool "Chart"
+			default y
+			help
+				Its lines, bars, segmented and peak bars on its axes, and its key.
+				Tapped, the key shows or hides.
+
+		config DASHIO_DISPLAY_CHART_LINES
+			int "Each Chart's lines"
+			depends on DASHIO_DISPLAY_CHART
+			range 1 20
+			default 8
+			help
+				The lines a Chart keeps, as the app keeps 20; a line past these
+				isn't shown. Each takes about 4 bytes a point.
+
+		config DASHIO_DISPLAY_CHART_POINTS
+			int "Points in each Chart line"
+			depends on DASHIO_DISPLAY_CHART
+			range 2 4096
+			default 200
+			help
+				A line's points past these aren't shown. A line's message must fit
+				in CONFIG_DASHIO_DISPLAY_MSG_SIZE too.
+
+		config DASHIO_DISPLAY_TIME_GRAPH
+			bool "Time Graph"
+			default y
+			help
+				Its lines, bars (steps filled to 0) and booleans over the last
+				stretch of time, at the layout's time scale, and its key. The
+				toolbar zooms out and in and goes back to now, a drag scrolls back
+				in time, and a tap shows or hides the key. It shows the points the
+				device sends while the screen is on, which need the clock set.
+
+		config DASHIO_DISPLAY_TIME_GRAPH_LINES
+			int "Each Time Graph's lines"
+			depends on DASHIO_DISPLAY_TIME_GRAPH
+			range 1 20
+			default 8
+			help
+				The lines a Time Graph keeps; a line past these isn't shown. Each
+				takes 16 bytes a point.
+
+		config DASHIO_DISPLAY_TIME_GRAPH_POINTS
+			int "Points in each Time Graph line"
+			depends on DASHIO_DISPLAY_TIME_GRAPH
+			range 2 65535
+			default 1024
+			help
+				The points a line keeps: when they're all used, the oldest quarter
+				goes to make room.
+
 		endmenu
 
 		config DASHIO_DISPLAY_TEXT_LOG_SIZE
@@ -748,14 +801,15 @@ if DASHIO
 
 		config DASHIO_DISPLAY_UTC_OFFSET
 			int "The screen's time zone: minutes ahead of UTC"
-			depends on DASHIO_DISPLAY_TEXT_BOX
+			depends on DASHIO_DISPLAY_TEXT_BOX || DASHIO_DISPLAY_TIME_GRAPH
 			range -720 840
 			default 0
 			help
 				A TextBox in a date and time format shows a time with a zone
 				(2026-12-15T08:00:00Z) in this one, as the app shows it in the
-				phone's. Daylight saving isn't followed. A time without a zone
-				is shown as it is.
+				phone's, and a Time Graph scrolled back the time it starts at.
+				Daylight saving isn't followed. A time without a zone is shown as
+				it is.
 
 		config DASHIO_DISPLAY_VIEW_CONTROLS
 			int "Most controls in a view"

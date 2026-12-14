@@ -37,6 +37,7 @@ ROW_HALF = 4.0  # dashio_display_rows.c
 ROW_STD = 8.0
 ROW_TEXT = 17.0 * 1.2  # ROW_FONT * ROW_LINE, in float
 ROW_ICON = 28.0
+TG_BUTTON = 26.0  # dashio_display_time_graph.c: a Time Graph's toolbar icons
 DIR_SPACE = 0.92  # dashio_display_widgets.c: a Direction
 DIR_POINTER = 9.0
 DIR_POINTER_GAP = 1.1
@@ -124,6 +125,10 @@ class Screen:
         if text:
             size -= px(pt, f32(ROW_TEXT)) + half
         return max(size, 0)
+
+    def time_graph_icon_size(self):
+        """A Time Graph's toolbar icon, in pixels"""
+        return px(self.pt, TG_BUTTON)
 
     def direction_icon_sizes(self, area_w, area_h, th):
         """A Direction's pointer and Port/Starboard bow, in pixels, as dashio_display_widgets.c's

@@ -238,7 +238,8 @@ if(CONFIG_DASHIO)
         foreach(control
                 DIAL:DIAL:dial KNOB:KNOB:knob SLIDER:SLDR:slider BUTTON:BTTN:button
                 MENU:MENU:container BUTTON_GROUP:BTGP:container TEXT_BOX:TEXT:textbox
-                SELECTOR:SLCTR:selector LABEL:LBL:label DIRECTION:DIR:direction)
+                SELECTOR:SLCTR:selector LABEL:LBL:label DIRECTION:DIR:direction
+                CHART:CHRT:chart TIME_GRAPH:TGRPH:time_graph)
             string(REPLACE ":" ";" parts ${control})
             list(GET parts 0 option)
             list(GET parts 1 type)
@@ -250,6 +251,9 @@ if(CONFIG_DASHIO)
         endforeach()
         if(CONFIG_DASHIO_DISPLAY_BUTTON OR CONFIG_DASHIO_DISPLAY_MENU)
             zephyr_library_sources(../src/dash_display/dashio_display_tap.c)
+        endif()
+        if(CONFIG_DASHIO_DISPLAY_CHART OR CONFIG_DASHIO_DISPLAY_TIME_GRAPH)
+            zephyr_library_sources(../src/dash_display/dashio_display_graph.c)
         endif()
         string(REPLACE ";" "," DASHIO_DISPLAY_CONTROLS "${DASHIO_DISPLAY_CONTROLS}")
         list(APPEND DASHIO_DISPLAY_ARGS "--controls=${DASHIO_DISPLAY_CONTROLS}")

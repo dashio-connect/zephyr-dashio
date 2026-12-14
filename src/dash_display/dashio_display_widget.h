@@ -130,6 +130,17 @@ void dashio_display_keep(const struct dashio_display_control *c, size_t slot, co
  */
 void dashio_display_enter_text(const struct dashio_display_control *text);
 
+/*
+ * Keep a Chart line's message in its lines (dashio_display_chart.c): kept whether or not the
+ * Chart is shown, as the app keeps them
+ */
+void dashio_display_chart_store(const struct dashio_display_control *c,
+				const struct dashio_display_msg *msg);
+
+/* Keep a Time Graph's points from its message, for when it's drawn */
+void dashio_display_time_graph_store(const struct dashio_display_control *c,
+				     const struct dashio_display_msg *msg);
+
 /* The widget a control's event is for: the ctx given as the event's user data */
 static inline const struct dashio_display_widget_ctx *dashio_display_event_ctx(lv_event_t *e)
 {

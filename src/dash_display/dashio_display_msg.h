@@ -15,7 +15,10 @@
 #include <stddef.h>
 #include <dashio_controls.h>
 
-/* Most fields after a message's control type; a message with more is dropped */
+/*
+ * Most fields after a message's control type. A message with more has the rest in its last field,
+ * not split at its tabs.
+ */
 #define DASHIO_DISPLAY_MAX_FIELDS 16
 
 /*

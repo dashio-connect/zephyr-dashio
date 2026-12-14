@@ -20,4 +20,11 @@
  */
 void dashio_display_number(char *buf, size_t size, double value, uint8_t precision);
 
+/*
+ * The same, scientific from 10^sci_digits up and below 10 / 10^sci_digits (FormatNumber's
+ * engNotationPrecision): a chart's x axis labels use 5
+ */
+void dashio_display_number_sci(char *buf, size_t size, double value, uint8_t precision,
+			       int sci_digits);
+
 #endif /* DASHIO_DISPLAY_NUMBER_H */

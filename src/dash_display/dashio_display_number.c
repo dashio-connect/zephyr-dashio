@@ -20,8 +20,7 @@
 #include "dashio_display_number.h"
 
 #define OFF_DIGITS 8     // Precision off
-#define SCI_ABOVE  1e4   // Scientific from here up...
-#define SCI_BELOW  1e-3  // ...and below this
+#define SCI_DIGITS 4     // Scientific from 10^4 up, and below 10 / 10^4
 #define ZERO_BELOW 1e-16 // Shown as 0
 #define MAX_DIGITS 17
 
@@ -80,6 +79,12 @@ static void fixed(char *out, uint64_t n, int decimals)
 
 void dashio_display_number(char *buf, size_t size, double value, uint8_t precision)
 {
+	dashio_display_number_sci(buf, size, value, precision, SCI_DIGITS);
+}
+
+void dashio_display_number_sci(char *buf, size_t size, double value, uint8_t precision,
+			       int sci_digits)
+{
 	int digits = (precision == 0) ? OFF_DIGITS : MIN(precision, OFF_DIGITS);
 	double a = fabs(value);
 	const char *sign = (value < 0) ? "-" : "";
@@ -99,7 +104,7 @@ void dashio_display_number(char *buf, size_t size, double value, uint8_t precisi
 	}
 	int e = exponent_of(a);
 
-	if (a >= SCI_ABOVE || a < SCI_BELOW) {
+	if (a >= pow(10, sci_digits) || a < 10 / pow(10, sci_digits)) {
 		/* d.ddd, then the exponent */
 		uint64_t n = (uint64_t)rint(a / pow(10, e) * pow(10, digits - 1));
 

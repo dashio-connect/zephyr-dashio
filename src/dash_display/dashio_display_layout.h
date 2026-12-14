@@ -44,6 +44,29 @@ typedef uint32_t dashio_display_color_t;
 #define DASHIO_DISPLAY_TEXT_LOG_SIZE 1024
 #endif
 
+/*
+ * A Chart's lines, as many as each Chart keeps and the most points each holds (the app keeps 20
+ * lines); a line's ID and name are cut to fit
+ */
+#ifdef CONFIG_DASHIO_DISPLAY_CHART_LINES
+#define DASHIO_DISPLAY_CHART_LINES  CONFIG_DASHIO_DISPLAY_CHART_LINES
+#define DASHIO_DISPLAY_CHART_POINTS CONFIG_DASHIO_DISPLAY_CHART_POINTS
+#else
+#define DASHIO_DISPLAY_CHART_LINES  8
+#define DASHIO_DISPLAY_CHART_POINTS 200
+#endif
+#define DASHIO_DISPLAY_CHART_ID_SIZE   16
+#define DASHIO_DISPLAY_CHART_NAME_SIZE 32
+
+/* A Time Graph's lines, as many as each keeps and the most points each holds */
+#ifdef CONFIG_DASHIO_DISPLAY_TIME_GRAPH_LINES
+#define DASHIO_DISPLAY_TIME_GRAPH_LINES  CONFIG_DASHIO_DISPLAY_TIME_GRAPH_LINES
+#define DASHIO_DISPLAY_TIME_GRAPH_POINTS CONFIG_DASHIO_DISPLAY_TIME_GRAPH_POINTS
+#else
+#define DASHIO_DISPLAY_TIME_GRAPH_LINES  8
+#define DASHIO_DISPLAY_TIME_GRAPH_POINTS 1024
+#endif
+
 /* No container (a control placed in its view) */
 #define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
 
@@ -101,6 +124,41 @@ enum dashio_display_direction_style {
 	DASHIO_DISPLAY_DIRECTION_NSEW,
 	DASHIO_DISPLAY_DIRECTION_DEG,
 	DASHIO_DISPLAY_DIRECTION_DEGPS, // Port and starboard, 0 to 180 each way
+};
+
+enum dashio_display_chart_line_type {
+	DASHIO_DISPLAY_CHART_LINE,
+	DASHIO_DISPLAY_CHART_BAR,
+	DASHIO_DISPLAY_CHART_SEGBAR,
+	DASHIO_DISPLAY_CHART_PEAKBAR,
+};
+
+enum dashio_display_time_graph_line_type {
+	DASHIO_DISPLAY_TIME_GRAPH_LINE,
+	DASHIO_DISPLAY_TIME_GRAPH_BAR,  // Steps, filled to 0
+	DASHIO_DISPLAY_TIME_GRAPH_BOOL, // Steps, filled below: true at the top, false off the
+					// bottom
+};
+
+/* The app's time scales, from 5 minutes to a year: the layout's "timeScale" */
+enum dashio_display_time_scale {
+	DASHIO_DISPLAY_TIME_5_MINS,
+	DASHIO_DISPLAY_TIME_15_MINS,
+	DASHIO_DISPLAY_TIME_30_MINS,
+	DASHIO_DISPLAY_TIME_1_HOUR,
+	DASHIO_DISPLAY_TIME_3_HOURS,
+	DASHIO_DISPLAY_TIME_6_HOURS,
+	DASHIO_DISPLAY_TIME_12_HOURS,
+	DASHIO_DISPLAY_TIME_1_DAY,
+	DASHIO_DISPLAY_TIME_2_DAYS,
+	DASHIO_DISPLAY_TIME_3_DAYS,
+	DASHIO_DISPLAY_TIME_1_WEEK,
+	DASHIO_DISPLAY_TIME_2_WEEKS,
+	DASHIO_DISPLAY_TIME_1_MONTH,
+	DASHIO_DISPLAY_TIME_3_MONTHS,
+	DASHIO_DISPLAY_TIME_6_MONTHS,
+	DASHIO_DISPLAY_TIME_1_YEAR,
+	DASHIO_DISPLAY_TIME_SCALES,
 };
 
 enum dashio_display_number_pos {
@@ -182,6 +240,66 @@ struct dashio_display_direction {
 	uint8_t precision;
 };
 
+/* A Chart's line, from its last message: "\t<id>\tCHRT\t<control>\t<line>\t<name>\t<type>..." */
+struct dashio_display_chart_line {
+	char id[DASHIO_DISPLAY_CHART_ID_SIZE]; // "" for a free one
+	char name[DASHIO_DISPLAY_CHART_NAME_SIZE];
+	float values[DASHIO_DISPLAY_CHART_POINTS]; // NAN for none
+	uint16_t count;
+	dashio_display_color_t color;
+	uint8_t type; // enum dashio_display_chart_line_type
+	bool right;   // On the right axis
+};
+
+struct dashio_display_chart {
+	const char *x_label; // An axis's labels show only when it has a title, as the app's do
+	const char *y_label;
+	const char *y_label_rt;
+	float x_min, x_max;
+	float y_min, y_max;
+	float y_min_rt, y_max_rt;
+	struct dashio_display_chart_line *lines; // DASHIO_DISPLAY_CHART_LINES, in arrival order
+	uint8_t x_bars, y_bars;                  // Grid lines
+	bool x_between;                          // The x labels between the lines, else on them
+	bool key_left;                           // The key top left, else top right
+};
+
+/* A Time Graph's point: when, and its value (NAN for a break) */
+struct dashio_display_time_point {
+	int64_t time; // Seconds since 1970 UTC
+	float value;  // A BOOL line's: 1 or 0
+};
+
+/* A Time Graph's line, its points oldest first */
+struct dashio_display_time_line {
+	char id[DASHIO_DISPLAY_CHART_ID_SIZE]; // "" for a free one
+	char name[DASHIO_DISPLAY_CHART_NAME_SIZE];
+	struct dashio_display_time_point points[DASHIO_DISPLAY_TIME_GRAPH_POINTS];
+	uint16_t count;
+	dashio_display_color_t color;
+	uint8_t type; // enum dashio_display_time_graph_line_type
+	bool right;   // On the right axis
+};
+
+/* What a Time Graph keeps: its lines, and where it's zoomed and scrolled to */
+struct dashio_display_time_lines {
+	struct dashio_display_time_line lines[DASHIO_DISPLAY_TIME_GRAPH_LINES]; // In arrival order
+	int64_t offset; // Seconds scrolled back from now
+	uint8_t scale;  // enum dashio_display_time_scale
+	bool zoomed;    // scale is set, else the layout's
+};
+
+struct dashio_display_time_graph {
+	const char *y_label; // An axis's labels show only when it has a title, as the app's do
+	const char *y_label_rt;
+	float y_min, y_max;
+	float y_min_rt, y_max_rt;
+	struct dashio_display_time_lines *lines;
+	uint8_t y_bars; // Grid lines
+	uint8_t scale;  // enum dashio_display_time_scale
+	bool key_left;  // The key top left, else top right
+};
+
 struct dashio_display_selector {
 	const char *const *items;
 	uint8_t num_items;
@@ -213,6 +331,8 @@ struct dashio_display_control {
 		struct dashio_display_label label;
 		struct dashio_display_selector selector;
 		struct dashio_display_direction direction;
+		struct dashio_display_chart chart;
+		struct dashio_display_time_graph time_graph;
 		struct dashio_display_container container;
 	} params; // By type; nothing for a type the screen doesn't draw
 };

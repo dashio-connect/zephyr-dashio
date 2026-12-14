@@ -552,6 +552,18 @@ static void store(const struct dashio_display_control *c, const struct dashio_di
 	char *state = state_slot(c, (msg->type == c->type) ? 0 : 1);
 	size_t len = 0;
 
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_CHART)
+	if (c->type == DASHIO_CONTROL_CHART) {
+		dashio_display_chart_store(c, msg); // Its lines, kept apart: too long for a slot
+		return;
+	}
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_TIME_GRAPH)
+	if (c->type == DASHIO_CONTROL_TIME_GRAPH) {
+		dashio_display_time_graph_store(c, msg);
+		return;
+	}
+#endif
 	if (IS_ENABLED(CONFIG_DASHIO_DISPLAY_TEXT_BOX) && c->type == DASHIO_CONTROL_TEXT &&
 	    msg->type == c->type && c->params.text.log != NULL && msg->num_fields > 1) {
 		log_add(c, msg);

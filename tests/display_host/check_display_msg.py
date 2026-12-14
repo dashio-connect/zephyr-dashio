@@ -20,8 +20,8 @@ MAX_FIELDS = 16
 
 def ref_msg(device_id, text):
     """One message's line for the harness's output, or None if the decoder drops it"""
-    tokens = text.split("\t")
-    if not tokens[0] or len(tokens) - 1 > MAX_FIELDS:
+    tokens = text.split("\t", MAX_FIELDS)  # The rest stays in the last field
+    if not tokens[0]:
         return None
     kind = "k" if tokens[0] in KNOWN else "?"
     return "|".join([device_id, tokens[0], kind] + tokens[1:])
@@ -40,8 +40,8 @@ def reference(data: bytes):
         if "\t" not in line:
             continue
         device_id, rest = line.split("\t", 1)
-        tokens = rest.split("\t")
-        if not tokens[0] or len(tokens) - 1 > MAX_FIELDS:
+        tokens = rest.split("\t", MAX_FIELDS)
+        if not tokens[0]:
             continue
         if tokens[0] == "PKG":
             if len(tokens) != 3 or tokens[1] != "JAOS":
@@ -89,7 +89,7 @@ check("blank lines", f"\n\n\t{DEV}\tDIAL\tTEMP\t3\n\n".encode())
 check("unknown type", f"\t{DEV}\tFOO\tX\t1\n".encode())
 check("empty fields", f"\t{DEV}\tTEXT\tT\t\t\n".encode())
 check("no type", f"\t{DEV}\n\t{DEV}\t\tX\n".encode(), ["count 0"])
-check("too many fields", ("\t" + DEV + "\tTEXT" + "\tx" * (MAX_FIELDS + 1) + "\n"
+check("more fields than the most, the rest in the last", ("\t" + DEV + "\tTEXT" + "\tx" * (MAX_FIELDS + 1) + "\n"
                           + "\t" + DEV + "\tTEXT" + "\tx" * MAX_FIELDS + "\n").encode())
 check("NUL in a line", f"\t{DEV}\tDIAL\tA\t1\0\n\t{DEV}\tDIAL\tB\t2\n".encode(),
       [f"{DEV}|DIAL|k|B|2", "count 1"])

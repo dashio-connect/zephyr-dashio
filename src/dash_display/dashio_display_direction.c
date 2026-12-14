@@ -187,6 +187,11 @@ static void dir_draw(lv_event_t *e)
 		}
 	}
 
+	/* No direction (NA): the pointer and text greyed out, as the app shows them */
+	bool valid = (st->has & BIT(0)) != 0;
+	lv_color_t ink = valid ? ctx->color : dashio_display_contrast(ctx->fill);
+	lv_opa_t ink_opa = valid ? LV_OPA_COVER : GREY_OPA;
+
 	/* The text and units, in the direction's square */
 	if (has_text) {
 		float size = r.size;
@@ -217,7 +222,7 @@ static void dir_draw(lv_event_t *e)
 						(int32_t)vw, (int32_t)vh);
 
 		dashio_draw_text(layer, &at, shown, dashio_display_fit_font(shown, vh, (int32_t)vw),
-				 ctx->color, LV_OPA_COVER, LV_TEXT_ALIGN_CENTER);
+				 ink, ink_opa, LV_TEXT_ALIGN_CENTER);
 		if (p->units[0] != '\0') {
 			float uw = vw * 3.0f / 4.0f;
 			float uh = vh * UNITS_SIZE;
@@ -225,15 +230,17 @@ static void dir_draw(lv_event_t *e)
 						       (int32_t)uw, (int32_t)uh);
 
 			dashio_draw_text(layer, &u, p->units,
-					 dashio_display_fit_font(p->units, uh, (int32_t)uw),
-					 ctx->color, LV_OPA_COVER, LV_TEXT_ALIGN_CENTER);
+					 dashio_display_fit_font(p->units, uh, (int32_t)uw), ink,
+					 ink_opa, LV_TEXT_ALIGN_CENTER);
 		}
 	}
 
-	/* The pointer: just outside the rose, turned to the direction */
-	if ((st->has & BIT(0)) != 0) {
+	/* The pointer: just outside the rose, turned to the direction (its last one, greyed, for
+	 * NA) */
+	{
 		float pointer = r.r * 2.0f / DIR_POINTER;
-		float angle = (float)(((int)st->values[0] + p->cal_angle) % 360);
+		long turned = (lround(st->values[0]) + p->cal_angle) % 360;
+		float angle = (float)((turned < 0) ? turned + 360 : turned);
 		float rad = angle * DIR_DEG_TO_RAD;
 		float dist = pointer * (DIR_POINTER / 2.0f + DIR_POINTER_GAP - 0.5f);
 
@@ -241,8 +248,10 @@ static void dir_draw(lv_event_t *e)
 			layer, dashio_display_icon_find("Direction"),
 			r.cx + (int32_t)lroundf(sinf(rad) * dist),
 			r.cy - (int32_t)lroundf(cosf(rad) * dist), (int32_t)(pointer + 0.5f), angle,
-			dashio_display_color(p->pointer_color, lv_palette_main(LV_PALETTE_GREY)),
-			LV_OPA_COVER);
+			valid ? dashio_display_color(p->pointer_color,
+						     lv_palette_main(LV_PALETTE_GREY))
+			      : ink,
+			ink_opa);
 	}
 }
 
@@ -260,7 +269,7 @@ static void dir_update(const struct dashio_display_widget_ctx *ctx,
 		ctx->state->values[0] = value;
 		ctx->state->has |= BIT(0);
 	} else {
-		ctx->state->has &= ~BIT(0); // NA: no pointer
+		ctx->state->has &= ~BIT(0); // NA: greyed out where it was
 	}
 	lv_obj_invalidate(ctx->area);
 }

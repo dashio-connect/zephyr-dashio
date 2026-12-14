@@ -5,6 +5,7 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
 
 #include <zephyr/sys/util.h>
 
@@ -214,4 +215,73 @@ void dashio_draw_value(lv_layer_t *layer, const lv_area_t *area, const char *val
 		label_dsc(&dsc, units, units_font, color, opa, LV_TEXT_ALIGN_LEFT);
 		lv_draw_label(layer, &dsc, &u);
 	}
+}
+
+void dashio_draw_bar(lv_layer_t *layer, const lv_area_t *r, bool across, float percent,
+		     float red_percent, int segments, float space, int32_t radius, lv_color_t color,
+		     lv_opa_t opa)
+{
+	lv_color_t red = lv_palette_main(LV_PALETTE_RED);
+	int32_t len = across ? lv_area_get_width(r) : lv_area_get_height(r);
+	float pos = CLAMP(percent, 0.0f, 100.0f) * len / 100;
+	float red_pos = red_percent * len / 100;
+
+	if (segments <= 1) {
+		int32_t to = (int32_t)lroundf(MIN(pos, red_pos));
+		int32_t end = (int32_t)lroundf(pos);
+		lv_area_t part = *r;
+
+		if (across) {
+			part.x2 = r->x1 + to - 1;
+			dashio_draw_rect(layer, &part, 0, 0, color, opa);
+			part.x1 = r->x1 + to;
+			part.x2 = r->x1 + end - 1;
+		} else {
+			part.y1 = r->y2 + 1 - to;
+			dashio_draw_rect(layer, &part, 0, 0, color, opa);
+			part.y2 = r->y2 - to;
+			part.y1 = r->y2 + 1 - end;
+		}
+		if (end > to) {
+			dashio_draw_rect(layer, &part, 0, 0, red, opa);
+		}
+		return;
+	}
+	/* The app's count of lit segments, in its integer arithmetic */
+	int lit = abs(segments * ((int)lroundf(percent) + 50 / segments) / 100);
+	float seg = (float)len / segments;
+
+	for (int i = 0; i < MIN(lit, segments); i++) {
+		float near = i * seg + space; // From the bar's start: the bottom, or the left
+		float far = near + seg - space;
+		bool is_red = (near + far) / 2 > red_pos;
+		lv_area_t part = *r;
+
+		if (across) {
+			part.x1 = r->x1 + (int32_t)lroundf(near);
+			part.x2 = r->x1 + (int32_t)lroundf(far) - 1;
+		} else {
+			part.y2 = r->y2 - (int32_t)lroundf(near - space) - (int32_t)lroundf(space);
+			part.y1 = part.y2 - (int32_t)lroundf(seg - space) + 1;
+		}
+		dashio_draw_rect(layer, &part, radius, 0, is_red ? red : color, opa);
+	}
+}
+
+void dashio_draw_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, int32_t width,
+		      lv_color_t color, lv_opa_t opa, bool rounded)
+{
+	lv_draw_line_dsc_t dsc;
+
+	lv_draw_line_dsc_init(&dsc);
+	dsc.p1.x = (lv_value_precise_t)x1;
+	dsc.p1.y = (lv_value_precise_t)y1;
+	dsc.p2.x = (lv_value_precise_t)x2;
+	dsc.p2.y = (lv_value_precise_t)y2;
+	dsc.width = MAX(width, 1);
+	dsc.color = color;
+	dsc.opa = opa;
+	dsc.round_start = rounded;
+	dsc.round_end = rounded;
+	lv_draw_line(layer, &dsc);
 }

@@ -13,7 +13,9 @@ control type; the views differ in style (BORDERS or BASIC), colours and transpar
 is every value the gallery shows, so the screen's build can show the same ones.
 """
 import base64
+import datetime
 import json
+import math
 import sys
 import time
 import zlib
@@ -22,8 +24,10 @@ import dashio
 from dashio import (ButtonState, ButtonStyle, Color, DialNumberPosition, DialStyle,
                     DirectionStyle, Icon, KnobStyle, LabelStyle, Precision, SliderBarStyle,
                     TextAlignment, TitlePosition)
-from dashio.iotcontrol.enums import (BarMode, ButtonGroupStyle, DeviceViewStyle, DialMode,
-                                     Keyboard, MenuStyle, TextFormat)
+from dashio.iotcontrol.enums import (BarMode, ButtonGroupStyle, ChartLineType,
+                                     ChartXAxisLabelsStyle, DeviceViewStyle, DialMode, Keyboard,
+                                     MenuStyle, TextFormat, TimeGraphLineType)
+from dashio.iotcontrol.time_graph import DataPoint
 
 LAYOUT_REVISION = 2
 DEVICE_SETUP = ""
@@ -204,6 +208,30 @@ def make_views():
                        keyboard_type=Keyboard.NONE, text_align=TextAlignment.CENTER,
                        control_position=cell(1, 3, 2, 4)),
     ]))
+
+    # Charts: lines on both axes over bars, with every label; segmented and peak bars, the x labels
+    # between the grid lines and no y labels
+    v = view("dv_chrt", "Charts", color=Color.MIDNIGHT_BLUE)
+    views.append((v, [
+        dashio.Chart("C_LINES", "Lines", x_axis_label="Hour", x_axis_min=0, x_axis_max=22,
+                     x_axis_num_bars=6, y_axis_label="Temperature", y_axis_min=0,
+                     y_axis_max=40, y_axis_label_rt="Humidity", y_axis_min_rt=0,
+                     y_axis_max_rt=100, control_position=cell(0, 0, 1, 2)),
+        dashio.Chart("C_BARS", "Bars", x_axis_label="Zone", x_axis_min=1, x_axis_max=6,
+                     x_axis_num_bars=7, x_axis_labels_style=ChartXAxisLabelsStyle.BETWEEN,
+                     y_axis_min=0, y_axis_max=10, control_position=cell(0, 1, 1, 2)),
+    ]))
+
+    # Time graphs at the app's 30 minutes: lines on both axes over steps, a break; booleans and a
+    # line with no numbers
+    v = view("dv_tgrph", "Time graphs", color=Color.DARK_SLATE_GRAY)
+    views.append((v, [
+        dashio.TimeGraph("TG_LINES", "Weather", y_axis_label="Temperature", y_axis_min=0,
+                         y_axis_max=40, y_axis_label_rt="Humidity", y_axis_min_rt=0,
+                         y_axis_max_rt=100, control_position=cell(0, 0, 1, 2)),
+        dashio.TimeGraph("TG_BOOL", "Pump", y_axis_label="", y_axis_min=0, y_axis_max=1,
+                         y_axis_num_bars=3, control_position=cell(0, 1, 1, 2)),
+    ]))
     return views
 
 
@@ -259,6 +287,46 @@ VALUES = {
 }
 
 
+# Each Chart's lines: {control ID: [(line ID, name, type, colour, right axis, values), ...]}
+CHARTS = {
+    "C_LINES": [
+        ("RAIN", "Rain", ChartLineType.BAR, Color.TEAL, False,
+         [2, 5, 0, 0, 8, 12, 6, 3, 0, 1, 4, 2]),
+        ("TEMP", "Temp", ChartLineType.LINE, Color.ORANGE_RED, False,
+         [12, 11.5, 13, 16, 21, 26, 30, 32, 29, 24, 18, 14]),
+        ("HUM", "Humidity", ChartLineType.LINE, Color.DODGER_BLUE, True,
+         [90, 92, 88, 75, 60, 48, 40, 38, 45, 60, 75, 85]),
+    ],
+    "C_BARS": [
+        ("LEVEL", "Level", ChartLineType.SEGBAR, Color.LIME, False, [3, 7.5, 9, 5, 1.5, 6]),
+        ("PEAK", "Peak", ChartLineType.PEAKBAR, Color.ORANGE, False, [4, 8.5, 10, 6.5, 2, 9]),
+    ],
+}
+
+
+def _temperature(i):
+    return "B" if i == 12 else round(20 + 8 * math.sin(i / 5), 1)
+
+
+# Each Time Graph's lines: {control ID: [(line ID, name, type, colour, right axis, seconds apart,
+# values, the last now), ...]}; "B" is a break
+TIME_GRAPHS = {
+    "TG_LINES": [
+        ("RAIN", "Rain", TimeGraphLineType.BAR, Color.TEAL, False, 300, [0, 2, 5, 3, 0, 8, 4]),
+        ("TEMP", "Temp", TimeGraphLineType.LINE, Color.ORANGE_RED, False, 60,
+         [_temperature(i) for i in range(31)]),
+        ("HUM", "Humidity", TimeGraphLineType.LINE, Color.DODGER_BLUE, True, 60,
+         [round(60 - 25 * math.sin(i / 6), 1) for i in range(31)]),
+    ],
+    "TG_BOOL": [
+        ("PUMP", "Pump on", TimeGraphLineType.BOOL, Color.LIME, False, 150,
+         [True, True, False, False, False, True, False, True, True, True, False, False, True]),
+        ("LEVEL", "Level", TimeGraphLineType.LINE, Color.WHITE, False, 120,
+         [round(0.2 + 0.6 * (i % 6) / 5, 2) for i in range(16)]),
+    ],
+}
+
+
 def make_controls():
     """Every control: views, then each view's controls, then what's in its menus"""
     controls = []
@@ -274,6 +342,22 @@ def set_values(controls):
     for control_id, values in VALUES.items():
         for name, value in values.items():
             setattr(by_id[control_id], name, value)
+    for control_id, lines in CHARTS.items():
+        for line_id, name, line_type, color, right, values in lines:
+            line = dashio.ChartLine(name, line_type, color, right)
+            line.data = values
+            by_id[control_id].add_line(line_id, line)
+        by_id[control_id].send_chart()
+    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    for control_id, lines in TIME_GRAPHS.items():
+        for line_id, name, line_type, color, right, step, values in lines:
+            line = dashio.TimeGraphLine(name, line_type, color, max_data_points=len(values),
+                                        right_axis=right)
+            for i, value in enumerate(values):
+                point = DataPoint(value)
+                point.timestamp = now - datetime.timedelta(seconds=(len(values) - 1 - i) * step)
+                line.data.append(point)
+            by_id[control_id].add_line(line_id, line)
 
 
 def write_layout():
@@ -333,6 +417,26 @@ def write_c():
     lines = ["/* Written by gallery.py --c from its VALUES: the values each control shows */", ""]
     for control_id, values in VALUES.items():
         lines += c_calls(control_id, values)
+    for n, (control_id, chart_lines) in enumerate(CHARTS.items()):
+        chart = f"chart_{n}"
+        lines += [f"static dashio_chart_control_t {chart};",
+                  f'dashio_chart_init(&{chart}, "{control_id}");']
+        for line_id, name, line_type, color, right, values in chart_lines:
+            side = "R" if right else "L"
+            data = ", ".join(f"{float(v)}f" for v in values)
+            lines += [f'dashio_chart_add_line(&{chart}, "{line_id}", "{name}", '
+                      f"DASHIO_CHART_LINE_TYPE_{line_type.name}, "
+                      f"(dashio_color_t){color.value}, '{side}');",
+                      f'dashio_chart_add_data(&{chart}, "{line_id}", '
+                      f"(const float[]){{{data}}}, {len(values)});"]
+        lines.append(f"dashio_send_chart(&{chart});")
+    for control_id, tg_lines in TIME_GRAPHS.items():
+        for line_id, name, line_type, color, right, step, values in tg_lines:
+            texts = ", ".join('"' + ("T" if v is True else "F" if v is False else str(v)) + '"'
+                              for v in values)
+            lines += [f'time_graph("{control_id}", "{line_id}", "{name}", "{line_type.value}", '
+                      f"(dashio_color_t){color.value}, '{'R' if right else 'L'}', {step}, "
+                      f"(const char *const[]){{{texts}}}, {len(values)});"]
     with open("src/values.inc", "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print("Wrote src/values.inc")

@@ -1,6 +1,9 @@
 """A TextBox's formats as the Dash app shows them (TextBoxControl's DrawText). The dates and
 intervals are the app's own unit tests (KBSettingsTest), run in New Zealand in daylight saving
-(UTC+13), and in the en_NZ locale but for its narrow space before PM."""
+(UTC+13), and in the en_NZ locale but for its narrow space before PM. Then a Time Graph's times:
+its points' ISO 8601 times as seconds, and where it starts when scrolled back (NiceDateTime, a
+long date and a short time), checked against Python's datetime."""
+import datetime
 import subprocess
 import sys
 
@@ -34,6 +37,29 @@ CASES = [
     (SUBS, 0, 0, "1 0 10", "One Zero OneZero"),
     (NONE, 0, 0, "Left aligned", "Left aligned"),
 ]
+EPOCH, START = 100, 101
+
+
+def epoch(iso):
+    t = datetime.datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=datetime.timezone.utc)
+    return str(int(t.timestamp()))
+
+
+def start(secs, offset):
+    t = datetime.datetime.fromtimestamp(secs, datetime.timezone(datetime.timedelta(minutes=offset)))
+    return f"{t.day} {t:%B %Y} at {(t.hour + 11) % 12 + 1}:{t:%M %p}"
+
+
+for iso in ("2026-12-15T12:00:00Z", "2026-12-15T12:00:00", "1999-12-31T23:59:59+13:00",
+            "2024-02-29T06:30:15.250-05:30", "1970-01-01T00:00:00Z"):
+    CASES.append((EPOCH, 0, 0, iso, epoch(iso)))
+for iso in ("2026-12-15", "12:00:00Z", "soon"):
+    CASES.append((EPOCH, 0, 0, iso, "no"))
+for secs, offset in ((1797336000, 0), (1797336000, NZDT), (1797300000, -330), (0, 0),
+                     (1709188215, 330)):
+    CASES.append((START, 0, offset, str(secs), start(secs, offset)))
 args = [str(a) for case in CASES for a in case[:4]]
 got = subprocess.run([harness, *args], capture_output=True, text=True, check=True).stdout.split("\n")
 failed = 0

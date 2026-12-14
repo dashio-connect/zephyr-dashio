@@ -48,6 +48,10 @@ COLOR_NONE = "DASHIO_DISPLAY_COLOR_NONE"
 NO_CONTAINER = "DASHIO_DISPLAY_NO_CONTAINER"
 RATIO_ONE = 10000
 TAPPABLE = ("BTTN",) + CONTAINERS
+# The app's time scales, in enum dashio_display_time_scale's order
+TIME_SCALES = ["5 minutes", "15 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours",
+               "1 day", "2 days", "3 days", "1 week", "2 weeks", "1 month", "3 months", "6 months",
+               "1 year"]
 PANEL_ICON_SIZE = 48  # Pixels: icons when the screen's size isn't known, scaled to fit
 TITLE_POS = {"none": "NONE", "top": "TOP", "topleft": "TOP_LEFT", "bottom": "BOTTOM"}
 ALIGN = {"left": "LEFT", "center": "CENTER", "right": "RIGHT"}
@@ -65,7 +69,8 @@ COLOR_NAMES = {name.replace(" ", "").lower(): i for i, (name, _, _, _) in enumer
 # Kconfig option's name after CONFIG_DASHIO_DISPLAY_
 DRAWN = {"DIAL": "DIAL", "KNOB": "KNOB", "SLDR": "SLIDER", "BTTN": "BUTTON", "MENU": "MENU",
          "BTGP": "BUTTON_GROUP", "TEXT": "TEXT_BOX", "SLCTR": "SELECTOR", "LBL": "LABEL",
-         "DIR": "DIRECTION"}
+         "DIR": "DIRECTION", "CHRT": "CHART",
+         "TGRPH": "TIME_GRAPH"}
 
 
 class LayoutError(Exception):
@@ -239,6 +244,43 @@ def params(gen, control_type, entry, where, index):
             f".cal_angle = {max(-360, min(360, cal))}",
             f".style = {gen.enum(DIRECTION_STYLE, 'DIRECTION', e('style'), 'nsew', where)}",
             f".precision = {precision(e('precision'))}"]) + "}"
+    if control_type == "CHRT":
+        def bars(key):
+            try:
+                return max(2, min(10, int(e(key, 5))))
+            except (TypeError, ValueError):
+                return 5
+        return ".chart = {" + ", ".join([
+            f".x_label = {c_string(e('xAxisLabel', ''))}",
+            f".y_label = {c_string(e('yAxisLabel', ''))}",
+            f".y_label_rt = {c_string(e('yAxisLabelRt', ''))}",
+            f".x_min = {c_float(e('xAxisMin', 0))}", f".x_max = {c_float(e('xAxisMax', 1000))}",
+            f".y_min = {c_float(e('yAxisMin', 0))}", f".y_max = {c_float(e('yAxisMax', 1000))}",
+            f".y_min_rt = {c_float(e('yAxisMinRt', 0))}",
+            f".y_max_rt = {c_float(e('yAxisMaxRt', 1000))}",
+            f".lines = chart_{index}",
+            f".x_bars = {bars('xAxisNumBars')}", f".y_bars = {bars('yAxisNumBars')}",
+            f".x_between = {c_bool(str(e('xAxisLabelsStyle', '')).lower().startswith('between'))}",
+            f".key_left = {c_bool(str(e('positionOfKey', '')).lower() == 'top left')}"]) + "}"
+    if control_type == "TGRPH":
+        try:
+            y_bars = max(2, min(10, int(e("yAxisNumBars", 5))))
+        except (TypeError, ValueError):
+            y_bars = 5
+        scale = str(e("timeScale", "") or "").strip().lower()
+        if scale not in TIME_SCALES:
+            if scale:
+                gen.warn(f"{where}: time scale {scale!r} isn't one of the app's; 30 minutes")
+            scale = "30 minutes"
+        return ".time_graph = {" + ", ".join([
+            f".y_label = {c_string(e('yAxisLabel', ''))}",
+            f".y_label_rt = {c_string(e('yAxisLabelRt', ''))}",
+            f".y_min = {c_float(e('yAxisMin', 0))}", f".y_max = {c_float(e('yAxisMax', 1000))}",
+            f".y_min_rt = {c_float(e('yAxisMinRt', 0))}",
+            f".y_max_rt = {c_float(e('yAxisMaxRt', 1000))}",
+            f".lines = &time_graph_{index}", f".y_bars = {y_bars}",
+            f".scale = {TIME_SCALES.index(scale)}",
+            f".key_left = {c_bool(str(e('positionOfKey', '')).lower() == 'top left')}"]) + "}"
     if control_type in CONTAINERS:
         return ".container = {" + ", ".join([
             f".icon = {c_string(e('iconName', ''))}", f".text = {c_string(e('text', ''))}",
@@ -327,6 +369,10 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
                 out.append(f"static const char *const replace_{i}[] = {{{', '.join(pairs)}}};")
             if str(entry.get("format", "")).upper() == "LOG":
                 out.append(f"static char log_{i}[DASHIO_DISPLAY_TEXT_LOG_SIZE];")
+        if control_type == "CHRT":
+            out.append(f"static struct dashio_display_chart_line chart_{i}[DASHIO_DISPLAY_CHART_LINES];")
+        if control_type == "TGRPH":
+            out.append(f"static struct dashio_display_time_lines time_graph_{i};")
     out += ["", "static const struct dashio_display_control controls[] = {"]
     for i, (control_type, entry, view, container) in enumerate(controls):
         where = f"{control_type} {entry['controlID']}"
@@ -426,6 +472,12 @@ def icon_sizes(gen, controls, views, screen, all_icons):
             sizes.setdefault(icon_index("Direction"), set()).add(max(pointer, 1))
             if str(entry.get("style", "")).lower() == "degps":
                 sizes.setdefault(icon_index("Yacht bow"), set()).add(max(bow, 1))
+            continue
+        if control_type == "TGRPH":
+            # Its toolbar: menu, zoom out and in, now
+            size = PANEL_ICON_SIZE if screen is None else screen.time_graph_icon_size()
+            for icon in ("Menu", "Zoom Out", "Zoom In", "Right Double 2"):
+                sizes.setdefault(icon_index(icon), set()).add(size)
             continue
         if control_type not in TAPPABLE:
             continue

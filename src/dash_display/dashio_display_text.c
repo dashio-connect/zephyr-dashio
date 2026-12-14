@@ -241,6 +241,32 @@ static bool nice_date(char *buf, size_t size, const char *raw, bool long_style, 
 	return true;
 }
 
+bool dashio_display_text_epoch(const char *iso, int64_t *secs)
+{
+	struct when w;
+
+	if (!parse_when(iso, &w) || !w.date || !w.time) {
+		return false;
+	}
+	*secs = (int64_t)days_from_civil(w.year, w.month, w.day) * 86400 + w.hour * 3600 +
+		w.minute * 60 + w.second - (int64_t)w.zone_min * 60;
+	return true;
+}
+
+void dashio_display_text_start_time(char *buf, size_t size, int64_t secs, int32_t offset_min)
+{
+	struct when w = {.date = true, .time = true, .zone = true};
+	long days = (long)((secs >= 0) ? secs / 86400 : -((-secs + 86399) / 86400));
+	long in_day = (long)(secs - (int64_t)days * 86400);
+
+	civil_from_days(days, &w.year, &w.month, &w.day);
+	w.hour = (int)(in_day / 3600);
+	w.minute = (int)(in_day / 60 % 60);
+	to_screen_zone(&w, offset_min);
+	snprintf(buf, size, "%d %s %d at %d:%02d %s", w.day, months[w.month - 1], w.year,
+		 (w.hour + 11) % 12 + 1, w.minute, (w.hour < 12) ? "AM" : "PM");
+}
+
 /* text with from replaced by to, everywhere, in place */
 static void substitute(char *buf, size_t size, const char *from, const char *to)
 {

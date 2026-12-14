@@ -17,7 +17,6 @@
 
 #include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include <zephyr/sys/util.h>
@@ -44,60 +43,6 @@
 static bool slider_across(const struct dashio_display_widget_ctx *ctx)
 {
 	return ctx->width > ctx->height;
-}
-
-/* One bar in r, filled to percent, red past red_percent: solid, or in segments */
-static void slider_bar_draw(lv_layer_t *layer, const lv_area_t *r, bool across, float percent,
-			    float red_percent, int segments, float pt, lv_color_t color,
-			    lv_opa_t opa)
-{
-	lv_color_t red = lv_palette_main(LV_PALETTE_RED);
-	int32_t len = across ? lv_area_get_width(r) : lv_area_get_height(r);
-	float pos = CLAMP(percent, 0.0f, 100.0f) * len / 100;
-	float red_pos = red_percent * len / 100;
-
-	if (segments <= 1) {
-		int32_t to = (int32_t)lroundf(MIN(pos, red_pos));
-		int32_t end = (int32_t)lroundf(pos);
-		lv_area_t part = *r;
-
-		if (across) {
-			part.x2 = r->x1 + to - 1;
-			dashio_draw_rect(layer, &part, 0, 0, color, opa);
-			part.x1 = r->x1 + to;
-			part.x2 = r->x1 + end - 1;
-		} else {
-			part.y1 = r->y2 + 1 - to;
-			dashio_draw_rect(layer, &part, 0, 0, color, opa);
-			part.y2 = r->y2 - to;
-			part.y1 = r->y2 + 1 - end;
-		}
-		if (end > to) {
-			dashio_draw_rect(layer, &part, 0, 0, red, opa);
-		}
-		return;
-	}
-	/* The app's count of lit segments, in its integer arithmetic */
-	int lit = abs(segments * ((int)lroundf(percent) + 50 / segments) / 100);
-	float seg = (float)len / segments;
-	float space = SLIDER_SEG_SPACE * pt;
-	int32_t radius = (int32_t)lroundf(SLIDER_SEG_R * pt);
-
-	for (int i = 0; i < MIN(lit, segments); i++) {
-		float near = i * seg + space; // From the bar's start: the bottom, or the left
-		float far = near + seg - space;
-		bool is_red = (near + far) / 2 > red_pos;
-		lv_area_t part = *r;
-
-		if (across) {
-			part.x1 = r->x1 + (int32_t)lroundf(near);
-			part.x2 = r->x1 + (int32_t)lroundf(far) - 1;
-		} else {
-			part.y2 = r->y2 - (int32_t)lroundf(near - space) - (int32_t)lroundf(space);
-			part.y1 = part.y2 - (int32_t)lroundf(seg - space) + 1;
-		}
-		dashio_draw_rect(layer, &part, radius, 0, is_red ? red : color, opa);
-	}
 }
 
 /* Where a slider across shows its minimum (at the left) or maximum: the area's whole height */
@@ -169,6 +114,8 @@ static void slider_draw(lv_event_t *e)
 		lv_color_t color = valid ? dashio_display_color(p->bar_color, ctx->color) : grey;
 		lv_opa_t opa = valid ? LV_OPA_COVER : GREY_OPA;
 		bool two = !p->bar_follows && (st->has & BIT(SLIDER_BAR2));
+		float space = SLIDER_SEG_SPACE * pt;
+		int32_t radius = (int32_t)lroundf(SLIDER_SEG_R * pt);
 
 		if (two) {
 			int32_t gap2 = (int32_t)lroundf(SLIDER_TWO_GAP * pt);
@@ -182,14 +129,14 @@ static void slider_draw(lv_event_t *e)
 				b1.x2 = bar.x1 + lv_area_get_width(&bar) / 2 - gap2 - 1;
 				b2.x1 = bar.x2 + 1 - lv_area_get_width(&bar) / 2 + gap2;
 			}
-			slider_bar_draw(layer, &b1, across, slider_percent(p, st->values[bar1]),
-					red_at, segments, pt, color, opa);
-			slider_bar_draw(layer, &b2, across,
+			dashio_draw_bar(layer, &b1, across, slider_percent(p, st->values[bar1]),
+					red_at, segments, space, radius, color, opa);
+			dashio_draw_bar(layer, &b2, across,
 					slider_percent(p, st->values[SLIDER_BAR2]), red_at,
-					segments, pt, color, opa);
+					segments, space, radius, color, opa);
 		} else {
-			slider_bar_draw(layer, &bar, across, slider_percent(p, st->values[bar1]),
-					red_at, segments, pt, color, opa);
+			dashio_draw_bar(layer, &bar, across, slider_percent(p, st->values[bar1]),
+					red_at, segments, space, radius, color, opa);
 		}
 	}
 	if (!p->enabled) {

@@ -28,4 +28,16 @@ void dashio_display_text_format(char *buf, size_t size, const char *raw,
 				const struct dashio_display_text *p, int32_t offset_min,
 				bool *units);
 
+/*
+ * An ISO 8601 date and time ("2026-12-15T08:56:00Z"), as seconds since 1970 UTC; one without a
+ * zone is taken as UTC. False for anything else, a date or a time alone included.
+ */
+bool dashio_display_text_epoch(const char *iso, int64_t *secs);
+
+/*
+ * A time, seconds since 1970 UTC, as a scrolled Time Graph shows where it starts (NiceDateTime,
+ * long date, short time): "15 December 2026 at 8:56 AM", in the screen's time zone
+ */
+void dashio_display_text_start_time(char *buf, size_t size, int64_t secs, int32_t offset_min);
+
 #endif /* DASHIO_DISPLAY_TEXT_H */

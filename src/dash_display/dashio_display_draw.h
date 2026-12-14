@@ -31,6 +31,18 @@ void dashio_draw_wedge(lv_layer_t *layer, int32_t cx, int32_t cy, float r, float
 void dashio_draw_spoke(lv_layer_t *layer, int32_t cx, int32_t cy, float r_in, float r_out,
 		       float angle, int32_t width, lv_color_t color, bool rounded);
 
+/* A line from (x1, y1) to (x2, y2), its ends rounded or square */
+void dashio_draw_line(lv_layer_t *layer, float x1, float y1, float x2, float y2, int32_t width,
+		      lv_color_t color, lv_opa_t opa, bool rounded);
+
+/*
+ * A bar in r (KBGraphs' GraphBarVert and GraphBarHoriz), filled to percent from the bottom (or the
+ * left, across), red past red_percent: solid, or in segments space apart with corners of radius
+ */
+void dashio_draw_bar(lv_layer_t *layer, const lv_area_t *r, bool across, float percent,
+		     float red_percent, int segments, float space, int32_t radius, lv_color_t color,
+		     lv_opa_t opa);
+
 /* A filled circle */
 void dashio_draw_dot(lv_layer_t *layer, int32_t cx, int32_t cy, float r, lv_color_t color,
 		     lv_opa_t opa);
