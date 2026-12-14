@@ -1,0 +1,33 @@
+# Display gallery
+
+Every control the device's screen (`CONFIG_DASHIO_DISPLAY`, #44) draws, in each of its styles, with
+fixed values, so the screen can be compared with the Dash app control by control.
+
+| View | What's on it |
+|---|---|
+| Pie dials | Pie and Pie Inverted, the number left, right, centre and off, with and without min and max |
+| Bar dials | The rest of Pie Inverted, and the Bar dials the same way |
+| Knobs | The dial following the knob or set on its own, Normal and Pan, min and max; a coloured view, the controls' fill half transparent |
+| Sliders | Segmented and solid, two bars, a bar alone (disabled), upright and across; no borders (`BASIC`) |
+| Buttons | Basic and highlight, on and off, text, icon and both, narrow and wide; a Menu and a ButtonGroup |
+| Text and labels | Text boxes (aligned left, centre with a caption, right with units), a Selector, the four label styles; the app's light theme |
+| Directions and titles | NSEW, degrees, degrees with text; each title position; a larger title font, title boxes half transparent |
+
+Some values are past the control's red value, so the red parts show. `VALUES` in `gallery.py` lists
+them all.
+
+## In the Dash app
+
+Run the gallery as a device on this computer, over TCP, with python-dashio (Python 3.11 or later):
+
+```sh
+pip install dashio          # or PYTHONPATH=<python-dashio checkout>
+python3 gallery.py --serve
+```
+
+Find "Display gallery" in the Dash app on the same network, and screenshot each view, with the phone
+upright and the view one column wide.
+
+## On the screen
+
+`python3 gallery.py` writes `config_1.c64`, the same layout, for a `native_sim` build of the screen.

@@ -37,6 +37,13 @@ typedef uint32_t dashio_display_color_t;
 #endif
 #define DASHIO_DISPLAY_STATE_SLOTS 2
 
+/* A Log TextBox's lines, "<text>\t<colour>\n" each, newest last; the oldest go to make room */
+#ifdef CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE
+#define DASHIO_DISPLAY_TEXT_LOG_SIZE CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE
+#else
+#define DASHIO_DISPLAY_TEXT_LOG_SIZE 1024
+#endif
+
 /* No container (a control placed in its view) */
 #define DASHIO_DISPLAY_NO_CONTAINER UINT16_MAX
 
@@ -57,6 +64,43 @@ enum dashio_display_dial_style {
 	DASHIO_DISPLAY_DIAL_PIE,
 	DASHIO_DISPLAY_DIAL_PIE_INVERTED,
 	DASHIO_DISPLAY_DIAL_BAR,
+};
+
+/* A TextBox's TextFormat */
+enum dashio_display_text_format {
+	DASHIO_DISPLAY_FORMAT_NONE,
+	DASHIO_DISPLAY_FORMAT_NUM,
+	DASHIO_DISPLAY_FORMAT_DATETIME,
+	DASHIO_DISPLAY_FORMAT_DTLONG,
+	DASHIO_DISPLAY_FORMAT_INTVL,
+	DASHIO_DISPLAY_FORMAT_LOG,
+	DASHIO_DISPLAY_FORMAT_SUBS,
+};
+
+/* A TextBox's Keyboard: none, else what its input takes */
+enum dashio_display_keyboard {
+	DASHIO_DISPLAY_KBD_NONE,
+	DASHIO_DISPLAY_KBD_ALL,
+	DASHIO_DISPLAY_KBD_NUM,
+	DASHIO_DISPLAY_KBD_INT,
+	DASHIO_DISPLAY_KBD_HEX,
+	DASHIO_DISPLAY_KBD_DATE,
+	DASHIO_DISPLAY_KBD_TIME,
+	DASHIO_DISPLAY_KBD_DATETIME,
+	DASHIO_DISPLAY_KBD_INTVL,
+};
+
+enum dashio_display_label_style {
+	DASHIO_DISPLAY_LABEL_BASIC,  // Its title as text, no border
+	DASHIO_DISPLAY_LABEL_BORDER, // Its title as text, a border
+	DASHIO_DISPLAY_LABEL_GROUP,  // A titled border around other controls
+	DASHIO_DISPLAY_LABEL_FILL,   // ...filled in its colour
+};
+
+enum dashio_display_direction_style {
+	DASHIO_DISPLAY_DIRECTION_NSEW,
+	DASHIO_DISPLAY_DIRECTION_DEG,
+	DASHIO_DISPLAY_DIRECTION_DEGPS, // Port and starboard, 0 to 180 each way
 };
 
 enum dashio_display_number_pos {
@@ -114,18 +158,28 @@ struct dashio_display_knob {
 };
 
 struct dashio_display_text {
-	const char *text;
 	const char *units;
-	const char *format;   // TextFormat: NONE, NUM, DATETIME...
-	const char *keyboard; // Keyboard: NONE (no input), ALL, NUM...
-	uint8_t align;        // enum dashio_display_align
-	uint8_t precision;
-	bool caption_sent; // CaptionMode SENT, else MSG
+	const char *const *replace; // SUBS: from, to, from, to...
+	char *log;                  // LOG: its lines, DASHIO_DISPLAY_TEXT_LOG_SIZE
+	uint8_t num_replace;        // Pairs
+	uint8_t format;             // enum dashio_display_text_format
+	uint8_t keyboard;           // enum dashio_display_keyboard
+	uint8_t align;              // enum dashio_display_align
+	uint8_t precision;          // Significant figures, 0 for off
+	bool caption_sent;          // CaptionMode SENT (the caption shows what was sent), else MSG
 };
 
 struct dashio_display_label {
 	dashio_display_color_t color;
-	const char *style; // LabelStyle: BASIC, GROUP, BORDER, FILL
+	uint8_t style; // enum dashio_display_label_style
+};
+
+struct dashio_display_direction {
+	dashio_display_color_t pointer_color;
+	const char *units;
+	int16_t cal_angle; // Degrees added to the device's direction
+	uint8_t style;     // enum dashio_display_direction_style
+	uint8_t precision;
 };
 
 struct dashio_display_selector {
@@ -138,6 +192,7 @@ struct dashio_display_container {
 	const char *icon;
 	const char *text;
 	bool highlight;
+	bool grid; // A ButtonGroup's buttons in a grid (gridView), else in rows
 };
 
 struct dashio_display_control {
@@ -157,6 +212,7 @@ struct dashio_display_control {
 		struct dashio_display_text text;
 		struct dashio_display_label label;
 		struct dashio_display_selector selector;
+		struct dashio_display_direction direction;
 		struct dashio_display_container container;
 	} params; // By type; nothing for a type the screen doesn't draw
 };
@@ -170,7 +226,8 @@ struct dashio_display_view {
 	dashio_display_color_t ctrl_border_color;
 	dashio_display_color_t ctrl_bkgnd_color;
 	dashio_display_color_t ctrl_title_box_color;
-	uint8_t ctrl_bkgnd_transparency; // 0 to 100
+	dashio_display_color_t ctrl_tap_color; // What can be tapped, NONE for the control colour
+	uint8_t ctrl_bkgnd_transparency;       // 0 to 100
 	uint8_t ctrl_title_box_transparency;
 	uint8_t ctrl_title_font_size;
 	uint8_t ctrl_max_font_size;
@@ -192,6 +249,25 @@ struct dashio_display_layout {
 	uint16_t num_views;
 	uint16_t num_controls;
 };
+
+/*
+ * An icon, as the build made it from the Dash app's SVG: alpha, size by size pixels, a row at a
+ * time. The build makes each icon the layout uses at the size each control draws it
+ * (CONFIG_DASHIO_DISPLAY_ICONS_ALL: every icon at those sizes).
+ */
+struct dashio_display_icon {
+	const uint8_t *alpha;
+	uint16_t size;
+	uint8_t name; // In dashio_display_icon_names[]
+};
+
+/* The app's icon names, in its order: a message may give one by its index */
+extern const char *const dashio_display_icon_names[];
+extern const uint8_t dashio_display_num_icon_names;
+
+/* The icons made, by name, then size, smallest first */
+extern const struct dashio_display_icon dashio_display_icons[];
+extern const uint16_t dashio_display_num_icons;
 
 /* The Dash app's colours, 0xRRGGBB, by the index messages give them by */
 extern const uint32_t dashio_display_palette[];

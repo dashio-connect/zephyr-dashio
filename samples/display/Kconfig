@@ -9,6 +9,14 @@ config SCREENSHOT_SECONDS
 	  which must exist already: native_sim's host calls can't create a file with a mode. Run
 	  with SDL_VIDEODRIVER=offscreen to need no window.
 
+config SCREENSHOT_DELAY_MS
+	int "native_sim: wait this much longer for the first screenshot"
+	depends on ARCH_POSIX
+	default 0
+	help
+	  Moves the screenshots off the moments the views turn
+	  (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS), so each shows one view drawn whole.
+
 config SCREENSHOT_TAPS
 	bool "native_sim: tap through the screen, saving it after each tap"
 	depends on ARCH_POSIX && INPUT

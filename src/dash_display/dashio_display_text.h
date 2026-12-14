@@ -1,0 +1,31 @@
+/*
+ * Copyright (c) 2026 DashIO Connect Ltd
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#ifndef DASHIO_DISPLAY_TEXT_H
+#define DASHIO_DISPLAY_TEXT_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "dashio_display_layout.h"
+
+/*
+ * A TextBox's text as the Dash app shows it, by the box's format (TextBoxControl's DrawText):
+ * - NUM: the number at the box's precision; with precision off, as Swift prints a Double
+ *   ("42.5", "42.0"); nothing if it isn't a number. *units is set when the units follow it.
+ * - DATETIME, DTLONG: an ISO 8601 date and time, date or time, as "21 Oct 2021 at 9:21:55 PM"
+ *   (long: "21 October 2021 at 9:21:55 PM UTC+13"), in the screen's time zone, offset_min ahead
+ *   of UTC; one without a zone is shown as it is. Anything else as it came.
+ * - INTVL: whole seconds as "0 hrs : 3 mins : 51 secs" (the hours at most 23).
+ * - SUBS: each of the box's substitutions made, in turn.
+ * - NONE, LOG: as it came.
+ */
+void dashio_display_text_format(char *buf, size_t size, const char *raw,
+				const struct dashio_display_text *p, int32_t offset_min,
+				bool *units);
+
+#endif /* DASHIO_DISPLAY_TEXT_H */

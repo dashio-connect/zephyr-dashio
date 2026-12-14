@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   width="44"
+   height="44"
+   version="1.1"
+   id="svg1414"
+   sodipodi:docname="location_44.svg"
+   inkscape:version="1.0beta2 (2b71d25, 2019-12-03)">
+  <metadata
+     id="metadata1420">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs
+     id="defs1418" />
+  <sodipodi:namedview
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     inkscape:document-rotation="0"
+     borderopacity="1"
+     objecttolerance="10"
+     gridtolerance="10"
+     guidetolerance="10"
+     inkscape:pageopacity="0"
+     inkscape:pageshadow="2"
+     inkscape:window-width="1208"
+     inkscape:window-height="765"
+     id="namedview1416"
+     showgrid="false"
+     inkscape:zoom="6.1818182"
+     inkscape:cx="7.9264706"
+     inkscape:cy="23.455882"
+     inkscape:window-x="206"
+     inkscape:window-y="25"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="svg1414" />
+  <path
+     inkscape:connector-curvature="0"
+     d="M 39.314955,6.8120385 23.408474,38.629969 Q 22.98599,39.5 21.991812,39.5 q -0.124341,0 -0.37284,-0.04974 -0.546733,-0.12434 -0.882363,-0.559263 -0.335445,-0.435016 -0.335445,-0.981847 V 23.591311 H 6.085331 q -0.5468256,0 -0.9818361,-0.335633 -0.4349183,-0.335634 -0.5590755,-0.882466 -0.1243413,-0.546923 0.099381,-1.044018 0.2236302,-0.497187 0.7207192,-0.74578 L 37.178403,4.6739878 Q 37.501506,4.5 37.899214,4.5 q 0.671075,0 1.118427,0.4723183 0.37284,0.3479755 0.459787,0.8575966 0.08704,0.5096211 -0.161552,0.9819394 z"
+     fill="#007aff"
+     id="path1412"
+     style="fill:#000000;fill-opacity:1;stroke-width:0.921052" />
+</svg>

@@ -12,10 +12,21 @@ decoding JSON.
 - The views are the layout's DeviceViews, in its order. A control placed in a view is in it; one in
   a Menu or ButtonGroup is in its container's view, with the container noted. Controls in the
   provisioning menu (PROV) are left out: the Dash app shows them in a menu of its own.
+- A control's x and width are in the view's columns (0 to its numColumns), as the Dash app measures
+  them; y and height are fractions of its height. The tables hold all four as parts of the view.
 - In a view, the controls are sorted top to bottom, then left to right, so moving the focus from
   control to control follows reading order; a container's controls come after the view's.
+- Each control type the screen draws is built only when its option is on (--controls,
+  CONFIG_DASHIO_DISPLAY_<type>): a layout with a control of a type left out fails the build,
+  naming the controls and the options they need.
 - Colours are resolved from the Dash app's palette (dashio_colors.py) to 0xRRGGBB. A layout gives
   one by its index or, in older layouts, by its name.
+- Icons: each one the layout's Buttons, Menus and ButtonGroups use is drawn from the app's SVG
+  (dashio_svg.py) at each size the screen draws it, which dashio_display_geom.py works out from
+  the screen's size (--screen); with --all-icons, every icon at those sizes, for icons a device
+  names in its messages. A Menu's or ButtonGroup's own controls are drawn in its pop-up, a row
+  each or a ButtonGroup's grid cells, whose sizes follow from the screen's too. Without
+  --screen, icons are made at PANEL_ICON_SIZE and scaled.
 """
 
 import argparse
@@ -25,6 +36,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dashio_display_geom  # noqa: E402
+import dashio_icons  # noqa: E402
+import dashio_svg  # noqa: E402
 from dashio_colors import COLORS  # noqa: E402
 from dashio_config_parser import decode_dashio_config  # noqa: E402
 
@@ -33,11 +47,29 @@ CONTAINERS = ("MENU", "BTGP")
 COLOR_NONE = "DASHIO_DISPLAY_COLOR_NONE"
 NO_CONTAINER = "DASHIO_DISPLAY_NO_CONTAINER"
 RATIO_ONE = 10000
+TAPPABLE = ("BTTN",) + CONTAINERS
+PANEL_ICON_SIZE = 48  # Pixels: icons when the screen's size isn't known, scaled to fit
 TITLE_POS = {"none": "NONE", "top": "TOP", "topleft": "TOP_LEFT", "bottom": "BOTTOM"}
 ALIGN = {"left": "LEFT", "center": "CENTER", "right": "RIGHT"}
 DIAL_STYLE = {"pie": "PIE", "pieinv": "PIE_INVERTED", "bar": "BAR"}
 NUMBER_POS = {"off": "OFF", "left": "LEFT", "right": "RIGHT", "center": "CENTER"}
+TEXT_FORMAT = {k: k.upper() for k in ("none", "num", "datetime", "dtlong", "intvl", "log", "subs")}
+KEYBOARD = {"none": "NONE", "all": "ALL", "num": "NUM", "int": "INT", "hex": "HEX", "date": "DATE",
+            "time": "TIME", "datetime": "DATETIME", "intvl": "INTVL"}
+LABEL_STYLE = {"basic": "BASIC", "border": "BORDER", "group": "GROUP", "fill": "FILL"}
+DIRECTION_STYLE = {"nsew": "NSEW", "deg": "DEG", "degps": "DEGPS"}
 COLOR_NAMES = {name.replace(" ", "").lower(): i for i, (name, _, _, _) in enumerate(COLORS)}
+
+
+# The control types the screen draws, each built when its option is on (--controls), the
+# Kconfig option's name after CONFIG_DASHIO_DISPLAY_
+DRAWN = {"DIAL": "DIAL", "KNOB": "KNOB", "SLDR": "SLIDER", "BTTN": "BUTTON", "MENU": "MENU",
+         "BTGP": "BUTTON_GROUP", "TEXT": "TEXT_BOX", "SLCTR": "SELECTOR", "LBL": "LABEL",
+         "DIR": "DIRECTION"}
+
+
+class LayoutError(Exception):
+    """The layout has controls the build leaves out"""
 
 
 class Gen:
@@ -100,11 +132,20 @@ def c_bool(value):
     return "true" if value else "false"
 
 
-def ratio(value):
+def ratio(value, columns=1):
+    """A layout's position or size, in RATIO_ONE parts of the view. The Dash app measures x and
+    width in columns, 0 to the view's numColumns, and y and height as fractions of its height."""
     try:
-        return max(0, min(RATIO_ONE, round(float(value) * RATIO_ONE)))
-    except (TypeError, ValueError):
+        return max(0, min(RATIO_ONE, round(float(value) / columns * RATIO_ONE)))
+    except (TypeError, ValueError, ZeroDivisionError):
         return 0
+
+
+def view_columns(view):
+    try:
+        return max(1, int(view.get("numColumns", 1) or 1))
+    except (TypeError, ValueError):
+        return 1
 
 
 def fnv1a(text):
@@ -128,7 +169,7 @@ def known_types(gperf_path):
     return dict(re.findall(r"^([A-Z0-9_]+),\s*(DASHIO_CONTROL_\w+)", body, re.M))
 
 
-def params(gen, control_type, entry, where):
+def params(gen, control_type, entry, where, index):
     """The control's params, as a C designated initializer, or None for a type with none"""
     e = entry.get
     if control_type == "DIAL":
@@ -171,21 +212,38 @@ def params(gen, control_type, entry, where):
             f".show_min_max = {c_bool(e('showMinMax'))}",
             f".send_on_release = {c_bool(e('sendOnlyOnRelease'))}"]) + "}"
     if control_type == "TEXT":
+        fmt = gen.enum(TEXT_FORMAT, "FORMAT", e("format"), "none", where)
+        replace = e("replace") if isinstance(e("replace"), dict) else {}
         return ".text = {" + ", ".join([
-            f".text = {c_string(e('text', ''))}", f".units = {c_string(e('units', ''))}",
-            f".format = {c_string(e('format', 'NONE'))}",
-            f".keyboard = {c_string(e('kbdType', 'NONE'))}",
+            f".units = {c_string(e('units', ''))}",
+            f".replace = {'replace_' + str(index) if replace else 'NULL'}",
+            f".log = {'log_' + str(index) if fmt.endswith('_LOG') else 'NULL'}",
+            f".num_replace = {min(len(replace), 255)}",
+            f".format = {fmt}",
+            f".keyboard = {gen.enum(KEYBOARD, 'KBD', e('kbdType'), 'none', where)}",
             f".align = {gen.enum(ALIGN, 'ALIGN', e('textAlign'), 'left', where)}",
             f".precision = {precision(e('precision'))}",
             f".caption_sent = {c_bool(str(e('captionMode', '')).upper() == 'SENT')}"]) + "}"
     if control_type == "LBL":
         return ".label = {" + ", ".join([
             f".color = {gen.color(e('color'), where)}",
-            f".style = {c_string(e('style', 'BASIC'))}"]) + "}"
+            f".style = {gen.enum(LABEL_STYLE, 'LABEL', e('style'), 'basic', where)}"]) + "}"
+    if control_type == "DIR":
+        try:
+            cal = int(round(float(e("calAngle", 0) or 0)))
+        except (TypeError, ValueError):
+            cal = 0
+        return ".direction = {" + ", ".join([
+            f".pointer_color = {gen.color(e('pointerColor'), where)}",
+            f".units = {c_string(e('units', ''))}",
+            f".cal_angle = {max(-360, min(360, cal))}",
+            f".style = {gen.enum(DIRECTION_STYLE, 'DIRECTION', e('style'), 'nsew', where)}",
+            f".precision = {precision(e('precision'))}"]) + "}"
     if control_type in CONTAINERS:
         return ".container = {" + ", ".join([
             f".icon = {c_string(e('iconName', ''))}", f".text = {c_string(e('text', ''))}",
-            f".highlight = {c_bool(str(e('style', '')).lower() == 'highlight')}"]) + "}"
+            f".highlight = {c_bool(str(e('style', '')).lower() == 'highlight')}",
+            f".grid = {c_bool(control_type == 'BTGP' and e('gridView', True))}"]) + "}"
     return None  # SLCTR's items are written separately
 
 
@@ -202,8 +260,11 @@ def choose_layout(paths, columns):
     return by_column[max(fitting) if fitting else min(by_column)]
 
 
-def generate(layout, source, types):
+def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
+    """The C file's text and its warnings. drawn: the control types built (DRAWN's keys), all of
+    them if None; a control of another of DRAWN's types raises LayoutError"""
     gen = Gen(source)
+    left_out = []
     views = [v for v in layout.get("DVVW", []) if isinstance(v, dict) and v.get("controlID")]
     view_index = {v["controlID"]: i for i, v in enumerate(views)}
 
@@ -234,10 +295,18 @@ def generate(layout, source, types):
         if control_type not in types:
             gen.warn(f"{control_type} {entry['controlID']}: the library doesn't know the type; not shown")
             continue
-        order = (1 if container else 0, container or "",
+        if drawn is not None and control_type in DRAWN and control_type not in drawn:
+            left_out.append(f"{control_type} {entry['controlID']}: "
+                            f"needs CONFIG_DASHIO_DISPLAY_{DRAWN[control_type]}")
+            continue
+        # Labels first, as the app sends them to the back: drawn under the controls they group
+        order = (1 if container else 0, container or "", 0 if control_type == "LBL" else 1,
                  float(entry.get("yPositionRatio", 0) or 0), float(entry.get("xPositionRatio", 0) or 0))
         placed[view].append((order, control_type, entry, container))
 
+    if left_out:
+        raise LayoutError(f"{source}: the screen leaves out controls the layout has:\n  " +
+                          "\n  ".join(left_out))
     controls = []  # (control type, entry, view, container ID)
     first = []
     for view in range(len(views)):
@@ -251,6 +320,13 @@ def generate(layout, source, types):
         if control_type == "SLCTR":
             items = [c_string(s) for s in entry.get("selection", []) or []]
             out.append(f"static const char *const selection_{i}[] = {{{', '.join(items) or 'NULL'}}};")
+        if control_type == "TEXT":
+            replace = entry.get("replace")
+            if isinstance(replace, dict) and replace:
+                pairs = [c_string(str(x)) for k, v in replace.items() for x in (k, v)]
+                out.append(f"static const char *const replace_{i}[] = {{{', '.join(pairs)}}};")
+            if str(entry.get("format", "")).upper() == "LOG":
+                out.append(f"static char log_{i}[DASHIO_DISPLAY_TEXT_LOG_SIZE];")
     out += ["", "static const struct dashio_display_control controls[] = {"]
     for i, (control_type, entry, view, container) in enumerate(controls):
         where = f"{control_type} {entry['controlID']}"
@@ -259,8 +335,10 @@ def generate(layout, source, types):
             f".id_hash = 0x{fnv1a(entry['controlID']):016X}ULL",
             f".type = {types[control_type]}",
             f".title = {c_string(entry.get('title', ''))}",
-            f".x = {ratio(entry.get('xPositionRatio'))}", f".y = {ratio(entry.get('yPositionRatio'))}",
-            f".width = {ratio(entry.get('widthRatio'))}", f".height = {ratio(entry.get('heightRatio'))}",
+            f".x = {ratio(entry.get('xPositionRatio'), view_columns(views[view]))}",
+            f".y = {ratio(entry.get('yPositionRatio'))}",
+            f".width = {ratio(entry.get('widthRatio'), view_columns(views[view]))}",
+            f".height = {ratio(entry.get('heightRatio'))}",
             f".title_pos = {gen.enum(TITLE_POS, 'TITLE', entry.get('titlePosition'), 'bottom', where)}",
             f".view = {view}",
             f".container = {index_of[container] if container else NO_CONTAINER}",
@@ -269,7 +347,7 @@ def generate(layout, source, types):
             count = len(entry.get("selection", []) or [])
             fields.append(f".params.selector = {{.items = selection_{i}, .num_items = {min(count, 255)}}}")
         else:
-            p = params(gen, control_type, entry, where)
+            p = params(gen, control_type, entry, where, i)
             if p:
                 fields.append(f".params{p}")
         out.append("\t{" + ",\n\t ".join(fields) + "},")
@@ -288,6 +366,7 @@ def generate(layout, source, types):
             f".ctrl_border_color = {gen.color(v('ctrlBorderColor'), where)}",
             f".ctrl_bkgnd_color = {gen.color(v('ctrlBkgndColor'), where)}",
             f".ctrl_title_box_color = {gen.color(v('ctrlTitleBoxColor'), where)}",
+            f".ctrl_tap_color = {gen.color(v('ctrlUItapColor'), where)}",
             f".ctrl_bkgnd_transparency = {int(v('ctrlBkgndTransparency', 0) or 0)}",
             f".ctrl_title_box_transparency = {int(v('ctrlTitleBoxTransparency', 0) or 0)}",
             f".ctrl_title_font_size = {int(v('ctrlTitleFontSize', 16) or 16)}",
@@ -301,7 +380,9 @@ def generate(layout, source, types):
         out.append("\t{" + ",\n\t ".join(fields) + "},")
     if not views:
         out.append("\t{0}, /* None: an empty array isn't C */")
-    out += ["};", "", "const uint32_t dashio_display_palette[] = {"]
+    out += ["};", ""]
+    out += icons_c(icon_sizes(gen, controls, views, screen, all_icons))
+    out += ["const uint32_t dashio_display_palette[] = {"]
     out += [f"\t0x{r:02X}{g:02X}{b:02X}, /* {i} {name} */" for i, (name, r, g, b) in enumerate(COLORS)]
     out += ["};", f"const uint8_t dashio_display_palette_size = {len(COLORS)};", "",
             "/* Each control's last messages, so a view shows its values as soon as it's drawn */",
@@ -320,13 +401,118 @@ def generate(layout, source, types):
     return "\n".join(out), gen.warnings
 
 
+def control_area(screen, entry, view):
+    """A control's area on the screen: (width, height, title box's height)"""
+    title_font = int(view.get("ctrlTitleFontSize", 16) or 16)
+    has_title = (str(entry.get("titlePosition", "bottom")).replace(" ", "").lower() != "none"
+                 and entry.get("title", "") != "")
+    columns = view_columns(view)
+    return screen.area(ratio(entry.get("xPositionRatio"), columns), ratio(entry.get("yPositionRatio")),
+                       ratio(entry.get("widthRatio"), columns), ratio(entry.get("heightRatio")),
+                       title_font, has_title)
+
+
+def icon_sizes(gen, controls, views, screen, all_icons):
+    """{icon index: set of sizes} for the tappable controls' icons"""
+    sizes = {}
+    every = set()  # All tappable controls' sizes, for --all-icons
+    boxes = {e["controlID"]: (t, e) for t, e, _, _ in controls if t in CONTAINERS}
+    for control_type, entry, view, container in controls:
+        if control_type == "DIR":
+            # Its pointer, and a Port/Starboard one's bow
+            pointer, bow = PANEL_ICON_SIZE, PANEL_ICON_SIZE
+            if screen is not None and not container:
+                pointer, bow = screen.direction_icon_sizes(*control_area(screen, entry, views[view]))
+            sizes.setdefault(icon_index("Direction"), set()).add(max(pointer, 1))
+            if str(entry.get("style", "")).lower() == "degps":
+                sizes.setdefault(icon_index("Yacht bow"), set()).add(max(bow, 1))
+            continue
+        if control_type not in TAPPABLE:
+            continue
+        where = f"{control_type} {entry['controlID']}"
+        name = entry.get("iconName", "") or ""
+        found = dashio_icons.find(name)
+        if found is None and dashio_icons._key(name) not in ("", dashio_icons._key("None")):
+            gen.warn(f"{where}: icon {name!r} isn't one of the Dash app's; none is shown")
+        v = views[view].get
+        title_font = int(v("ctrlTitleFontSize", 16) or 16)
+        highlight = str(entry.get("style", "")).lower() == "highlight"
+        text = entry.get("text", "") or ""
+        if screen is None:
+            here = {PANEL_ICON_SIZE}
+        elif container:
+            # In a pop-up: a row's icon, or a grid cell's, with text and without
+            holder = boxes[container]
+            if holder[0] == "BTGP" and holder[1].get("gridView", True):
+                here = {screen.cell_icon_size(t) for t in ("", "x")}
+            else:
+                here = {screen.row_icon_size()}
+            here.discard(0)
+        else:
+            area = control_area(screen, entry, views[view])
+            if control_type == "BTTN":
+                # A Button's text and icon may change: with text and without, and an icon that
+                # moves the text aside or doesn't (Dot)
+                cases = [(t, o) for t in ("", "x") for o in (True, False)]
+            else:
+                cases = [(text, found is None or found[0] != "Dot")]
+            here = {screen.tap_icon_size(*area, title_font, highlight, t, o) for t, o in cases}
+            here.discard(0)
+        every |= here
+        if found and found[1] is not None:
+            sizes.setdefault(icon_index(found[0]), set()).update(here)
+    if all_icons:
+        for i, (_, svg) in enumerate(dashio_icons.ICONS):
+            if svg is not None:
+                sizes.setdefault(i, set()).update(every or {PANEL_ICON_SIZE})
+    return sizes
+
+
+def icon_index(name):
+    return [n for n, _ in dashio_icons.ICONS].index(name)
+
+
+def icons_c(sizes):
+    """The icon tables, as C"""
+    out = ["/* The Dash app's icons (scripts/icons), as alpha images */",
+           "const char *const dashio_display_icon_names[] = {"]
+    out += [f"\t{c_string(name)}," for name, _ in dashio_icons.ICONS]
+    out += ["};", f"const uint8_t dashio_display_num_icon_names = {len(dashio_icons.ICONS)};", ""]
+    table = []
+    for index in sorted(sizes):
+        name, svg = dashio_icons.ICONS[index]
+        for size in sorted(sizes[index]):
+            alpha = dashio_svg.rasterise(dashio_icons.ICON_DIR / svg, size)
+            label = f"icon_{index}_{size}"
+            out.append(f"/* {name}, {size} x {size} */")
+            out.append(f"static const uint8_t {label}[] = {{")
+            for row in range(0, len(alpha), 16):
+                out.append("\t" + ", ".join(f"0x{b:02X}" for b in alpha[row:row + 16]) + ",")
+            out.append("};")
+            table.append(f"\t{{.alpha = {label}, .size = {size}, .name = {index}}}, /* {name} */")
+    out += ["", "const struct dashio_display_icon dashio_display_icons[] = {"]
+    out += table or ["\t{0}, /* None: an empty array isn't C */"]
+    out += ["};", f"const uint16_t dashio_display_num_icons = {len(table)};", ""]
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", help="C file to write")
     parser.add_argument("layouts", nargs="*", help="config_N.c64 and config_display.c64 files")
     parser.add_argument("--columns", type=int, default=1, help="CONFIG_DASHIO_DISPLAY_COLUMNS")
     parser.add_argument("--gperf", required=True, help="src/dashio_controls.gperf, for the control types")
+    parser.add_argument("--screen", help="The screen's size, WIDTHxHEIGHT pixels, for the icons' sizes")
+    parser.add_argument("--controls",
+                        help="The control types built, comma separated (CONFIG_DASHIO_DISPLAY_<type>); "
+                        "all if not given")
+    parser.add_argument("--all-icons", action="store_true",
+                        help="Every icon, not only the layout's (CONFIG_DASHIO_DISPLAY_ICONS_ALL)")
     args = parser.parse_args()
+    screen = None
+    if args.screen:
+        width, height = (int(n) for n in args.screen.lower().split("x"))
+        screen = dashio_display_geom.Screen(width, height)
 
     path = choose_layout(args.layouts, args.columns)
     if path is None:
@@ -335,7 +521,12 @@ def main():
         layout, source = decode_dashio_config(path), Path(path).name
         if layout is None:
             sys.exit(f"dashio_display_gen: can't decode {path}")
-    text, warnings = generate(layout, source, known_types(args.gperf))
+    drawn = None if args.controls is None else {t for t in args.controls.split(",") if t}
+    try:
+        text, warnings = generate(layout, source, known_types(args.gperf), screen, args.all_icons,
+                                  drawn)
+    except LayoutError as e:
+        sys.exit(f"dashio_display_gen: error: {e}")
     for warning in warnings:
         print("dashio_display_gen: warning: " + warning, file=sys.stderr)
     Path(args.output).write_text(text)

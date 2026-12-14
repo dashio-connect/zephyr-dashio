@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" height="44" width="44">
+  <g transform="translate(0.39565783,-0.41839046)">
+    <rect width="8" height="8" x="4.4043422" y="5.2183905" ry="0.83573681" opacity="0.85" fill="#000000"/>
+    <rect ry="0.83573681" y="18.485312" x="4.4043422" height="8" width="8" opacity="0.85" fill="#000000"/>
+    <rect width="8" height="8" x="4.4043422" y="31.752234" ry="0.83573681" opacity="0.85" fill="#000000"/>
+    <rect ry="0.83573681" y="5.2183905" x="17.771008" height="8" width="8" opacity="0.85" fill="#000000"/>
+    <rect width="8" height="8" x="17.771008" y="18.485312" ry="0.83573681" opacity="0.85" fill="#000000"/>
+    <rect ry="0.83573681" y="31.752234" x="17.771008" height="8" width="8" opacity="0.85" fill="#000000"/>
+    <rect width="8" height="8" x="31.137674" y="5.2183905" ry="0.83573681" opacity="0.85" fill="#000000"/>
+    <rect ry="0.83573681" y="18.485312" x="31.137674" height="8" width="8" opacity="0.85" fill="#000000"/>
+    <rect width="8" height="8" x="31.137674" y="31.752234" ry="0.83573681" opacity="0.85" fill="#000000"/>
+  </g>
+</svg>

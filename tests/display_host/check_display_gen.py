@@ -92,6 +92,31 @@ if any("IN_PROV" in w or "SETUP" in w for w in warnings):
     fail(f"warned about the provisioning menu: {warnings}")
 print("ok   placing controls, colours, strings and warnings")
 
+# x and width in the view's columns, y and height in fractions of it
+text, _ = gen.generate({"DVVW": [{"controlID": "v3", "numColumns": 3}],
+                        "DIAL": [{"controlID": "WIDE", "parentID": "v3", "xPositionRatio": 1.5,
+                                  "yPositionRatio": 0.25, "widthRatio": 1.5, "heightRatio": 0.5}]},
+                       "columns.c64", TYPES)
+if ".x = 5000,\n\t .y = 2500,\n\t .width = 5000,\n\t .height = 5000" not in text:
+    fail(f"three columns' x and width:\n{text}")
+print("ok   x and width in columns")
+
+# A control of a type the build leaves out (CONFIG_DASHIO_DISPLAY_<type>) is refused, each named
+# with its option; one in the provisioning menu isn't drawn, so isn't
+try:
+    gen.generate(layout, "test.c64", TYPES, drawn={"DIAL", "MENU", "LBL"})
+    fail("a layout with controls the build leaves out was taken")
+except gen.LayoutError as e:
+    for want in ("SLDR IN_M: needs CONFIG_DASHIO_DISPLAY_SLIDER",
+                 "SLCTR S: needs CONFIG_DASHIO_DISPLAY_SELECTOR",
+                 "SLCTR E: needs CONFIG_DASHIO_DISPLAY_SELECTOR"):
+        if want not in str(e):
+            fail(f"{want!r} not in {e}")
+    if "IN_PROV" in str(e) or "WHAT" in str(e):
+        fail(f"refused a control the screen doesn't draw: {e}")
+gen.generate(layout, "test.c64", TYPES, drawn={"DIAL", "MENU", "LBL", "SLDR", "SLCTR"})
+print("ok   control types left out")
+
 text, warnings = gen.generate({}, "empty", TYPES)
 compile_c(text, "no layout")
 print("ok   no layout")

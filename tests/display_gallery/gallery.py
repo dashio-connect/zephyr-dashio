@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""The display gallery: every control the device's screen draws, in each of its styles, with fixed
+values, to compare the screen (CONFIG_DASHIO_DISPLAY) with the Dash app.
+
+  python3 gallery.py           writes config_1.c64, the layout, for a native_sim build of it
+  python3 gallery.py --serve   runs the same controls on this computer over TCP, with the same
+                               values, for the Dash app to show; screenshot each view
+  python3 gallery.py --c       writes src/values.inc, the calls that show the same values on the
+                               screen (the native_sim build of this directory)
+
+Needs python-dashio (pip install dashio, or PYTHONPATH=<python-dashio>). Each view is about one
+control type; the views differ in style (BORDERS or BASIC), colours and transparency too. VALUES
+is every value the gallery shows, so the screen's build can show the same ones.
+"""
+import base64
+import json
+import sys
+import time
+import zlib
+
+import dashio
+from dashio import (ButtonState, ButtonStyle, Color, DialNumberPosition, DialStyle,
+                    DirectionStyle, Icon, KnobStyle, LabelStyle, Precision, SliderBarStyle,
+                    TextAlignment, TitlePosition)
+from dashio.iotcontrol.enums import (BarMode, ButtonGroupStyle, DeviceViewStyle, DialMode,
+                                     Keyboard, MenuStyle, TextFormat)
+
+LAYOUT_REVISION = 2
+DEVICE_SETUP = ""
+
+
+def cell(col, row, cols, rows, width=1, height=1):
+    """A control's place: col and row of a cols x rows grid on the view, width and height cells"""
+    return dashio.ControlPosition(col / cols, row / rows, width / cols, height / rows)
+
+
+def view(view_id, title, **kwargs):
+    """A view, dark by default, with borders"""
+    args = {"style": DeviceViewStyle.BORDERS, "color": Color.BLACK,
+            "control_color": Color.WHITE_SMOKE, "control_border_color": Color.DIM_GRAY,
+            "control_background_color": Color.BLACK, "control_title_box_color": Color.BLACK,
+            "control_title_font_size": 16, "control_max_font_size": 32}
+    args.update(kwargs)
+    return dashio.DeviceView(view_id, title, **args)
+
+
+def dial(control_id, title, style, number_position, show_min_max, at, **kwargs):
+    return dashio.Dial(control_id, title, style=style, number_position=number_position,
+                       show_min_max=show_min_max, dial_fill_color=Color.ORANGE,
+                       pointer_color=Color.DODGER_BLUE, control_position=at, **kwargs)
+
+
+def make_views():
+    """The views and their controls: [(view, [control, ...]), ...], with the menus' contents"""
+    views = []
+
+    # Pie and Pie Inverted dials, each place for the number, with and without min and max
+    v = view("dv_pie", "Pie dials")
+    views.append((v, [
+        dial("D_PIE_L", "Pie left", DialStyle.PIE, DialNumberPosition.LEFT, False, cell(0, 0, 2, 3)),
+        dial("D_PIE_R", "Pie right", DialStyle.PIE, DialNumberPosition.RIGHT, True, cell(1, 0, 2, 3),
+             units="°C", precision=Precision.ONE),
+        dial("D_PIE_C", "Pie center", DialStyle.PIE, DialNumberPosition.CENTER, False, cell(0, 1, 2, 3),
+             units="%"),
+        dial("D_PIE_O", "Pie off", DialStyle.PIE, DialNumberPosition.OFF, True, cell(1, 1, 2, 3)),
+        dial("D_INV_L", "Inverted left", DialStyle.PIEINV, DialNumberPosition.LEFT, False,
+             cell(0, 2, 2, 3)),
+        dial("D_INV_R", "Inverted right", DialStyle.PIEINV, DialNumberPosition.RIGHT, True,
+             cell(1, 2, 2, 3), precision=Precision.TWO),
+    ]))
+
+    # More Pie Inverted, and the Bar dials
+    v = view("dv_bar", "Bar dials")
+    views.append((v, [
+        dial("D_INV_C", "Inverted center", DialStyle.PIEINV, DialNumberPosition.CENTER, True,
+             cell(0, 0, 2, 3)),
+        dial("D_INV_O", "Inverted off", DialStyle.PIEINV, DialNumberPosition.OFF, False,
+             cell(1, 0, 2, 3)),
+        dial("D_BAR_L", "Bar left", DialStyle.BAR, DialNumberPosition.LEFT, True, cell(0, 1, 2, 3),
+             units="%"),
+        dial("D_BAR_R", "Bar right", DialStyle.BAR, DialNumberPosition.RIGHT, False, cell(1, 1, 2, 3)),
+        dial("D_BAR_C", "Bar center", DialStyle.BAR, DialNumberPosition.CENTER, True, cell(0, 2, 2, 3),
+             units="kW", precision=Precision.ONE),
+        dial("D_BAR_O", "Bar off", DialStyle.BAR, DialNumberPosition.OFF, False, cell(1, 2, 2, 3)),
+    ]))
+
+    # Knobs: the dial following the knob or its own value, Normal and Pan; a background colour
+    # with the controls' fill half transparent
+    v = view("dv_knob", "Knobs", color=Color.NAVY_BLUE, control_background_color=Color.BLACK,
+             control_background_transparency=50, control_border_color=Color.SILVER)
+    views.append((v, [
+        dashio.Knob("K_FOLLOW", "Follows", dial_mode=DialMode.FOLLOW, control_position=cell(0, 0, 2, 2)),
+        dashio.Knob("K_MSG", "Dial its own", dial_mode=DialMode.MSG, dial_color=Color.LIME_GREEN,
+                    knob_color=Color.GOLD, control_position=cell(1, 0, 2, 2)),
+        dashio.Knob("K_PAN", "Pan", knob_style=KnobStyle.PAN, dial_min=-100, dial_max=100,
+                    red_value=80, control_position=cell(0, 1, 2, 2)),
+        dashio.Knob("K_MINMAX", "Min and max", show_min_max=True, control_position=cell(1, 1, 2, 2)),
+    ]))
+
+    # Sliders: segmented and solid, one bar and two, a bar alone (disabled, as on a mini view),
+    # upright and across. No borders on this view
+    v = view("dv_sldr", "Sliders", style=DeviceViewStyle.BASIC)
+    views.append((v, [
+        dashio.Slider("S_SEG", "Seg", bar_style=SliderBarStyle.SEG, bar_max=100, red_value=75,
+                      control_position=cell(0, 0, 4, 5, 1, 3)),
+        dashio.Slider("S_SOLID", "Solid", bar_style=SliderBarStyle.SOLID, bar_max=100, red_value=75,
+                      bar_color=Color.LIME_GREEN, control_position=cell(1, 0, 4, 5, 1, 3)),
+        dashio.Slider("S_TWO", "Two bars", bar_style=SliderBarStyle.SEG, bar_max=100, red_value=75,
+                      bar_mode=BarMode.MSG, control_position=cell(2, 0, 4, 5, 1, 3)),
+        dashio.Slider("S_BAR", "Bar only", bar_style=SliderBarStyle.SOLID, bar_max=100, red_value=75,
+                      slider_enabled=False, show_min_max=True, bar_color=Color.ORANGE,
+                      bar_mode=BarMode.MSG,
+                      control_position=cell(3, 0, 4, 5, 1, 3)),
+        dashio.Slider("S_H_SEG", "Across, seg", bar_style=SliderBarStyle.SEG, bar_max=100,
+                      red_value=75, control_position=cell(0, 3, 1, 5)),
+        dashio.Slider("S_HSOLID", "Across, solid, min and max", bar_style=SliderBarStyle.SOLID,
+                      bar_max=100, red_value=75, show_min_max=True, bar_color=Color.LIME_GREEN,
+                      control_position=cell(0, 4, 1, 5)),
+    ]))
+
+    # Buttons: basic and highlight, on and off, text, icon, both; narrow and wide. A Menu and a
+    # ButtonGroup, as they show on the view
+    v = view("dv_bttn", "Buttons")
+    menu = dashio.Menu("M_BASIC", "Menu", text="Settings", style=MenuStyle.BASIC, icon_name=Icon.COG,
+                       control_position=cell(0, 4, 2, 5))
+    group = dashio.ButtonGroup("G_HIGH", "Group", text="", style=ButtonGroupStyle.HIGHLIGHT,
+                               icon=Icon.MENU, control_position=cell(1, 4, 2, 5))
+    in_menu = [dashio.Slider("M_LEVEL", "Level", bar_max=100)]
+    in_group = [dashio.Button("G_ONE", "One", text="One"), dashio.Button("G_TWO", "Two", text="Two")]
+    for control in in_menu:
+        menu.add_control(control)
+    for control in in_group:
+        group.add_button(control)
+    views.append((v, [
+        dashio.Button("B_TXT_ON", "Basic on", text="Heat", on_color=Color.RED,
+                      off_color=Color.DIM_GRAY, control_position=cell(0, 0, 3, 5)),
+        dashio.Button("B_TXTOFF", "Basic off", text="Heat", on_color=Color.RED,
+                      off_color=Color.DIM_GRAY, control_position=cell(1, 0, 3, 5)),
+        dashio.Button("B_HI_ON", "Highlight on", text="Fan", style=ButtonStyle.HIGHLIGHT,
+                      on_color=Color.DODGER_BLUE, off_color=Color.DIM_GRAY,
+                      control_position=cell(2, 0, 3, 5)),
+        dashio.Button("B_HI_OFF", "Highlight off", text="Fan", style=ButtonStyle.HIGHLIGHT,
+                      on_color=Color.DODGER_BLUE, off_color=Color.DIM_GRAY,
+                      control_position=cell(0, 1, 3, 5)),
+        dashio.Button("B_ICONON", "Icon on", icon_name=Icon.LIGHT_BULB, on_color=Color.GOLD,
+                      off_color=Color.DIM_GRAY, control_position=cell(1, 1, 3, 5)),
+        dashio.Button("B_HIICON", "Highlight icon", icon_name=Icon.FAN, style=ButtonStyle.HIGHLIGHT,
+                      on_color=Color.GOLD, off_color=Color.DIM_GRAY, control_position=cell(2, 1, 3, 5)),
+        dashio.Button("B_WIDEON", "Wide, icon and text, on", icon_name=Icon.LIGHT_BULB,
+                      text="Lights", on_color=Color.GOLD, off_color=Color.DIM_GRAY,
+                      control_position=cell(0, 2, 1, 5)),
+        dashio.Button("B_WIDEHI", "Wide, highlight, off", icon_name=Icon.PADLOCK, text="Locked",
+                      style=ButtonStyle.HIGHLIGHT, on_color=Color.LIME_GREEN, off_color=Color.RED,
+                      control_position=cell(0, 3, 1, 5)),
+        menu,
+        group,
+    ], in_menu + in_group))
+
+    # Text boxes, a selector and the label styles; the light theme's colours
+    v = view("dv_text", "Text and labels", color=Color.GAINSBORO, control_color=Color.DARK_GRAY,
+             control_border_color=Color.GRAY, control_background_color=Color.WHITE,
+             control_title_box_color=Color.MAROON)
+    views.append((v, [
+        dashio.TextBox("T_LEFT", "Left", text_align=TextAlignment.LEFT, keyboard_type=Keyboard.NONE,
+                       control_position=cell(0, 0, 2, 6, 2, 1)),
+        dashio.TextBox("T_CAPT", "Centre, with a caption", text_align=TextAlignment.CENTER,
+                       keyboard_type=Keyboard.NONE, control_position=cell(0, 1, 2, 6, 2, 1)),
+        dashio.TextBox("T_NUM", "Right, a number with units", text_align=TextAlignment.RIGHT,
+                       text_format=TextFormat.NUM, units="kW", precision=Precision.TWO,
+                       keyboard_type=Keyboard.NUM, control_position=cell(0, 2, 2, 6, 2, 1)),
+        dashio.Selector("SEL", "Selector", selection=["Auto", "Manual", "Off"],
+                        control_position=cell(0, 3, 2, 6, 2, 1)),
+        dashio.Label("L_BASIC", "Basic", style=LabelStyle.BASIC, color=Color.MAROON,
+                     control_position=cell(0, 4, 2, 6)),
+        dashio.Label("L_BORDER", "Border", style=LabelStyle.BORDER, color=Color.MAROON,
+                     control_position=cell(1, 4, 2, 6)),
+        dashio.Label("L_GROUP", "Group border", style=LabelStyle.GROUP, color=Color.TEAL,
+                     control_position=cell(0, 5, 2, 6)),
+        dashio.Label("L_FILL", "Group fill", style=LabelStyle.FILL, color=Color.TEAL,
+                     control_position=cell(1, 5, 2, 6)),
+    ]))
+
+    # Directions, and each title position; title boxes half transparent, a larger title font
+    v = view("dv_dirn", "Directions and titles", color=Color.DARK_SLATE_GRAY,
+             control_title_box_color=Color.TEAL, control_title_box_transparency=50,
+             control_border_color=Color.WHITE_SMOKE, control_title_font_size=20)
+    views.append((v, [
+        dashio.Direction("DIR_NSEW", "NSEW", style=DirectionStyle.NSEW,
+                         control_position=cell(0, 0, 3, 4, 1, 2)),
+        dashio.Direction("DIR_DEG", "Degrees", style=DirectionStyle.DEG, pointer_color=Color.ORANGE,
+                         control_position=cell(1, 0, 3, 4, 1, 2)),
+        dashio.Direction("DIR_DPS", "With text", style=DirectionStyle.DEGPS, units="kn",
+                         control_position=cell(2, 0, 3, 4, 1, 2)),
+        dashio.TextBox("T_NONE", "No title", title_position=TitlePosition.NONE,
+                       keyboard_type=Keyboard.NONE, text_align=TextAlignment.CENTER,
+                       control_position=cell(0, 2, 2, 4)),
+        dashio.TextBox("T_TOP", "Top", title_position=TitlePosition.TOP,
+                       keyboard_type=Keyboard.NONE, text_align=TextAlignment.CENTER,
+                       control_position=cell(1, 2, 2, 4)),
+        dashio.TextBox("T_TOPL", "Top left", title_position=TitlePosition.TOPLEFT,
+                       keyboard_type=Keyboard.NONE, text_align=TextAlignment.CENTER,
+                       control_position=cell(0, 3, 2, 4)),
+        dashio.TextBox("T_BOTTOM", "Bottom", title_position=TitlePosition.BOTTOM,
+                       keyboard_type=Keyboard.NONE, text_align=TextAlignment.CENTER,
+                       control_position=cell(1, 3, 2, 4)),
+    ]))
+    return views
+
+
+# What each control shows: {control ID: {attribute: value}}, set in this order. Some dials and
+# bars are past their red value (75 unless given), so the red parts show. Text is white unless
+# given a colour, so the light view's is black
+VALUES = {
+    "D_PIE_L": {"dial_value": 42},
+    "D_PIE_R": {"dial_value": 21.5},
+    "D_PIE_C": {"dial_value": 88},
+    "D_PIE_O": {"dial_value": 60},
+    "D_INV_L": {"dial_value": 30},
+    "D_INV_R": {"dial_value": 81.25},
+    "D_INV_C": {"dial_value": 55},
+    "D_INV_O": {"dial_value": 90},
+    "D_BAR_L": {"dial_value": 64},
+    "D_BAR_R": {"dial_value": 85},
+    "D_BAR_C": {"dial_value": 12.5},
+    "D_BAR_O": {"dial_value": 100},
+    "K_FOLLOW": {"knob_value": 40},
+    "K_MSG": {"knob_value": 30, "knob_dial_value": 80},
+    "K_PAN": {"knob_value": -25},
+    "K_MINMAX": {"knob_value": 90},
+    "S_SEG": {"slider_value": 60},
+    "S_SOLID": {"slider_value": 85},
+    "S_TWO": {"slider_value": 50, "bar1_value": 40, "bar2_value": 80},
+    "S_BAR": {"bar1_value": 65},
+    "S_H_SEG": {"slider_value": 30},
+    "S_HSOLID": {"slider_value": 80},
+    "M_LEVEL": {"slider_value": 50},
+    "B_TXT_ON": {"btn_state": ButtonState.ON},
+    "B_TXTOFF": {"btn_state": ButtonState.OFF},
+    "B_HI_ON": {"btn_state": ButtonState.ON},
+    "B_HI_OFF": {"btn_state": ButtonState.OFF},
+    "B_ICONON": {"btn_state": ButtonState.ON},
+    "B_HIICON": {"btn_state": ButtonState.OFF},
+    "B_WIDEON": {"btn_state": ButtonState.ON},
+    "B_WIDEHI": {"btn_state": ButtonState.OFF},
+    "G_ONE": {"btn_state": ButtonState.ON},
+    "G_TWO": {"btn_state": ButtonState.OFF},
+    "T_LEFT": {"color": Color.BLACK, "text": "Left aligned"},
+    "T_CAPT": {"color": Color.BLACK, "caption_color": Color.MAROON, "text": "Running",
+               "caption": "for 3 hours"},
+    "T_NUM": {"color": Color.BLACK, "text": "42.5"},
+    "SEL": {"position": 1},
+    "DIR_NSEW": {"direction_value": 45},
+    "DIR_DEG": {"direction_value": 200},
+    "DIR_DPS": {"direction_value": 300, "direction_text": "12"},
+    "T_NONE": {"text": "None"},
+    "T_TOP": {"text": "Top"},
+    "T_TOPL": {"text": "Top left"},
+    "T_BOTTOM": {"text": "Bottom"},
+}
+
+
+def make_controls():
+    """Every control: views, then each view's controls, then what's in its menus"""
+    controls = []
+    for v, on_view, *inside in make_views():
+        for control in on_view:
+            v.add_control(control)
+        controls += [v, *on_view, *(inside[0] if inside else [])]
+    return controls
+
+
+def set_values(controls):
+    by_id = {c.control_id: c for c in controls}
+    for control_id, values in VALUES.items():
+        for name, value in values.items():
+            setattr(by_id[control_id], name, value)
+
+
+def write_layout():
+    # Not dashio.decode_cfg64(): it inflates with a 512-byte window, too small for this layout
+    cfg64 = dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION)
+    cfg = json.loads(zlib.decompress(base64.b64decode(cfg64), wbits=-15))
+    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+    with open("config_1.c64", "w", encoding="utf-8") as f:
+        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+    print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
+
+
+def c_calls(control_id, values):
+    """The library's calls that show values, for the screen's build"""
+    def num(v):
+        return f"{float(v)}f"
+
+    def text(v):
+        return '"' + v.replace('"', '\\"') + '"'
+
+    calls = []
+    v = dict(values)
+    if "dial_value" in v:
+        calls.append(f'dashio_init_dial("{control_id}", {num(v["dial_value"])});')
+    if "knob_value" in v:
+        calls.append(f'dashio_init_knob("{control_id}", {num(v["knob_value"])});')
+    if "knob_dial_value" in v:
+        calls.append(f'dashio_init_knob_dial("{control_id}", {num(v["knob_dial_value"])});')
+    if "slider_value" in v:
+        calls.append(f'dashio_init_slider("{control_id}", {num(v["slider_value"])});')
+    if "bar2_value" in v:
+        calls.append(f'dashio_init_double_bar("{control_id}", {num(v["bar1_value"])}, '
+                     f'{num(v["bar2_value"])});')
+    elif "bar1_value" in v:
+        calls.append(f'dashio_init_single_bar("{control_id}", {num(v["bar1_value"])});')
+    if "btn_state" in v:
+        calls.append(f'dashio_init_button("{control_id}", DASHIO_BUTTON_{v["btn_state"].name});')
+    if "text" in v:
+        color = v.get("color", Color.WHITE).value
+        calls.append(f'dashio_init_text_box("{control_id}", {text(v["text"])}, '
+                     f'(dashio_color_t){color});')
+    if "caption" in v:
+        color = v.get("caption_color", Color.WHITE).value
+        calls.append(f'dashio_init_text_box_caption("{control_id}", {text(v["caption"])}, '
+                     f'(dashio_color_t){color});')
+    if "position" in v:
+        calls.append(f'dashio_init_selector_position("{control_id}", {v["position"]});')
+    if "direction_text" in v:
+        calls.append(f'dashio_init_direction_text("{control_id}", {num(v["direction_value"])}, '
+                     f'{text(v["direction_text"])});')
+    elif "direction_value" in v:
+        calls.append(f'dashio_init_direction("{control_id}", {num(v["direction_value"])});')
+    return calls
+
+
+def write_c():
+    lines = ["/* Written by gallery.py --c from its VALUES: the values each control shows */", ""]
+    for control_id, values in VALUES.items():
+        lines += c_calls(control_id, values)
+    with open("src/values.inc", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print("Wrote src/values.inc")
+
+
+def serve():
+    controls = make_controls()
+    device = dashio.Device("DisplayGallery", "gallery1", "Display gallery")
+    dashio.TCPConnection().add_device(device)
+    for control in controls:
+        device.add_control(control)
+    set_values(controls)
+    print("Serving the gallery over TCP: add it in the Dash app, Ctrl-C to stop")
+    while True:
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    if "--serve" in sys.argv:
+        serve()
+    elif "--c" in sys.argv:
+        write_c()
+    else:
+        write_layout()

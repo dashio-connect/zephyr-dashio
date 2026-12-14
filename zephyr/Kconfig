@@ -662,13 +662,100 @@ if DASHIO
 		config DASHIO_DISPLAY_STATE_SIZE
 			int "Longest value kept for a control"
 			range 16 512
-			default 64
+			default 128
 			help
 				The screen keeps each control's last message (and a Knob's
 				dial, a Slider's bar or a TextBox's caption), so a view shows
 				its values as soon as it's drawn. This is the longest kept, in
 				bytes; it takes twice this for each control in the layout. A
-				longer one is shown when it arrives but isn't kept.
+				TextBox, Selector or Direction is drawn from what's kept: a
+				longer message clears it. A Dial, Knob or Slider shows a longer
+				one when it arrives.
+
+		menu "Controls the screen draws"
+
+		comment "A control type left out makes the build fail if the layout has one"
+
+		config DASHIO_DISPLAY_DIAL
+			bool "Dial"
+			default y
+
+		config DASHIO_DISPLAY_KNOB
+			bool "Knob"
+			default y
+
+		config DASHIO_DISPLAY_SLIDER
+			bool "Slider"
+			default y
+			help
+				In a view, and as a row of an open Menu.
+
+		config DASHIO_DISPLAY_BUTTON
+			bool "Button"
+			default y
+			help
+				In a view, and in an open Menu or ButtonGroup.
+
+		config DASHIO_DISPLAY_MENU
+			bool "Menu"
+			default y
+			help
+				Tapped, opens its controls in a pop-up. The controls in it need
+				their own options.
+
+		config DASHIO_DISPLAY_BUTTON_GROUP
+			bool "ButtonGroup"
+			default y
+			select DASHIO_DISPLAY_BUTTON
+			help
+				Tapped, opens its Buttons in a pop-up.
+
+		config DASHIO_DISPLAY_TEXT_BOX
+			bool "TextBox"
+			default y
+			imply LV_USE_KEYBOARD
+			imply LV_USE_TEXTAREA
+			help
+				In a view, and as a row of an open Menu. One with a keyboard type
+				opens an input with LVGL's keyboard (LV_USE_KEYBOARD and
+				LV_USE_TEXTAREA).
+
+		config DASHIO_DISPLAY_SELECTOR
+			bool "Selector"
+			default y
+			help
+				In a view, and as a row of an open Menu. Tapped, opens its list.
+
+		config DASHIO_DISPLAY_LABEL
+			bool "Label"
+			default y
+
+		config DASHIO_DISPLAY_DIRECTION
+			bool "Direction"
+			default y
+
+		endmenu
+
+		config DASHIO_DISPLAY_TEXT_LOG_SIZE
+			int "Each Log TextBox's lines"
+			depends on DASHIO_DISPLAY_TEXT_BOX
+			range 64 65536
+			default 1024
+			help
+				A TextBox in the Log format shows its last lines, newest at the
+				bottom, as the app does. Each has this many bytes for them,
+				kept while other views are shown; the oldest go to make room.
+
+		config DASHIO_DISPLAY_UTC_OFFSET
+			int "The screen's time zone: minutes ahead of UTC"
+			depends on DASHIO_DISPLAY_TEXT_BOX
+			range -720 840
+			default 0
+			help
+				A TextBox in a date and time format shows a time with a zone
+				(2026-12-15T08:00:00Z) in this one, as the app shows it in the
+				phone's. Daylight saving isn't followed. A time without a zone
+				is shown as it is.
 
 		config DASHIO_DISPLAY_VIEW_CONTROLS
 			int "Most controls in a view"
@@ -676,6 +763,17 @@ if DASHIO
 			help
 				Each control on the screen takes about 32 bytes; a view with more
 				shows the first this many.
+
+		config DASHIO_DISPLAY_ICONS_ALL
+			bool "Every icon, for icons the device names"
+			depends on DASHIO_DISPLAY_BUTTON || DASHIO_DISPLAY_MENU
+			help
+				The build makes each icon the layout's Buttons, Menus and
+				ButtonGroups use, at the size the screen draws it. A device can
+				give a Button another icon in its messages: with this, the build
+				makes every one of the Dash app's icons, at each of those sizes,
+				about 60 icons a size. Without it, an icon the build didn't make
+				isn't shown.
 
 		config DASHIO_DISPLAY_STACK_SIZE
 			int "Display thread stack size"

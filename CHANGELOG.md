@@ -4,6 +4,22 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Changed:
+
+- `CONFIG_DASHIO_DISPLAY` (work in progress, #44 under #40) draws the controls as the Dash app does, custom drawn with LVGL:
+  - Dial, Knob and Slider, each style.
+  - Button, Menu and ButtonGroup with the app's icons. The icons are rasterised at build time from the app's SVGs, at each size the screen draws them (worked out from the `zephyr,display` node's width and height). `CONFIG_DASHIO_DISPLAY_ICONS_ALL` adds every icon, for icons a device names in its messages.
+  - A Menu or ButtonGroup opens as the app's pop-up: a shaded screen, a window with its title and a Close button. A Menu has a row for each of its Buttons (a pill, or a switch), Sliders, Selectors (whose list opens over it) and TextBoxes. A ButtonGroup shows its buttons in a grid of cells (or rows when `gridView` is off). Both are sorted by control ID, as the app sorts them.
+  - TextBox: its text across the box, aligned as set, with its units (NUM) and caption; each format the app has (number, date and time, interval, log, substitutions). A box with a keyboard opens an input pop-up with LVGL's keyboard (`imply LV_USE_KEYBOARD`, `LV_USE_TEXTAREA`); what it sends shows greyed until the device replies. `CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE` is a log box's lines, `CONFIG_DASHIO_DISPLAY_UTC_OFFSET` the screen's time zone for dates (fixed, no daylight saving).
+  - Selector: the chosen item, in the view's tap colour; a tap opens its list in a pop-up (it used to step to the next item), the keys starting at the chosen item.
+  - Label: each style (basic, border, group border, group fill), drawn behind the view's other controls.
+  - Direction: each style (NSEW, degrees, port and starboard with the yacht's bow), its pointer and text.
+  - The view's tap colour (`ctrlUItapColor`) for what can be tapped, as in the app.
+  - Fonts are picked by size as the app sizes its own, not by line height, which made them a step too large; any Montserrat size the application enables is used.
+- `CONFIG_DASHIO_DISPLAY_STATE_SIZE` defaults to 128.
+- `CONFIG_DASHIO_DISPLAY_DIAL`, `_KNOB`, `_SLIDER`, `_BUTTON`, `_MENU`, `_BUTTON_GROUP`, `_TEXT_BOX`, `_SELECTOR`, `_LABEL` and `_DIRECTION` (all on by default) choose the control types the screen is built to draw, each in a file of its own. A layout with a control whose type is left out fails the build, naming each such control and the option it needs. A ButtonGroup selects Button. `CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE` and `_UTC_OFFSET` depend on `_TEXT_BOX`, and `_ICONS_ALL` on `_BUTTON` or `_MENU`. The keyboard's `imply LV_USE_KEYBOARD` and `LV_USE_TEXTAREA` moved from `CONFIG_DASHIO_DISPLAY` to `_TEXT_BOX`.
+- The layout generator reads a control's x and width in the view's columns (`numColumns`), as the app does.
+
 ## 0.37.0 (2026-12-11)
 
 Added:
