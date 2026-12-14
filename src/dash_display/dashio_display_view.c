@@ -18,6 +18,7 @@
  * screen is off they have a group of their own, with just the cover that wakes it.
  */
 
+#include <ctype.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -244,12 +245,37 @@ lv_color_t dashio_display_color(dashio_display_color_t color, lv_color_t fallbac
 	return (color == DASHIO_DISPLAY_COLOR_NONE) ? fallback : lv_color_hex(color);
 }
 
-lv_color_t dashio_display_msg_color(const char *index, lv_color_t fallback)
+lv_color_t dashio_display_msg_color(const char *color, lv_color_t fallback)
 {
+	char name[32];
+	size_t n = 0;
 	char *end;
-	unsigned long i = (index != NULL) ? strtoul(index, &end, 10) : 0;
+	unsigned long i;
 
-	if (index == NULL || *index == '\0' || *end != '\0' || i >= dashio_display_palette_size) {
+	if (color == NULL || *color == '\0') {
+		return fallback;
+	}
+	if (color[0] == '#' && strlen(color) == 7 &&
+	    strspn(&color[1], "0123456789abcdefABCDEF") == 6) {
+		return lv_color_hex(strtoul(&color[1], NULL, 16));
+	}
+	/* A name, as the palette's: upper case, without spaces, GREY as GRAY */
+	for (const char *s = color; *s != '\0' && n < sizeof(name) - 1; s++) {
+		if (*s != ' ') {
+			name[n++] = (char)toupper((unsigned char)*s);
+		}
+	}
+	name[n] = '\0';
+	for (char *grey = strstr(name, "GREY"); grey != NULL; grey = strstr(grey, "GREY")) {
+		grey[2] = 'A';
+	}
+	for (i = 0; i < dashio_display_palette_size; i++) {
+		if (strcmp(name, dashio_display_palette_names[i]) == 0) {
+			return lv_color_hex(dashio_display_palette[i]);
+		}
+	}
+	i = strtoul(color, &end, 10);
+	if (*end != '\0' || i >= dashio_display_palette_size) {
 		return fallback;
 	}
 	return lv_color_hex(dashio_display_palette[i]);

@@ -70,7 +70,8 @@ COLOR_NAMES = {name.replace(" ", "").lower(): i for i, (name, _, _, _) in enumer
 DRAWN = {"DIAL": "DIAL", "KNOB": "KNOB", "SLDR": "SLIDER", "BTTN": "BUTTON", "MENU": "MENU",
          "BTGP": "BUTTON_GROUP", "TEXT": "TEXT_BOX", "SLCTR": "SELECTOR", "LBL": "LABEL",
          "DIR": "DIRECTION", "CHRT": "CHART",
-         "TGRPH": "TIME_GRAPH", "LOG": "EVENT_LOG", "TBL": "TABLE"}
+         "TGRPH": "TIME_GRAPH", "LOG": "EVENT_LOG", "TBL": "TABLE",
+         "CLR": "COLOR_PICKER"}
 
 
 class LayoutError(Exception):
@@ -283,6 +284,15 @@ def params(gen, control_type, entry, where, index):
             f".key_left = {c_bool(str(e('positionOfKey', '')).lower() == 'top left')}"]) + "}"
     if control_type == "LOG":
         return f".event_log = &event_log_{index}"
+    if control_type == "CLR":
+        # The app's style is SPEC; anything else (python-dashio's SPECTRUM too) is its wheel
+        style = str(e("pickerStyle", "") or "").upper()
+        if style not in ("WHEEL", "SPEC", ""):
+            gen.warn(f"{where}: picker style {style!r} isn't the app's SPEC; drawn as a wheel, "
+                     "as the app draws it")
+        return ".color_picker = {" + ", ".join([
+            f".spectrum = {c_bool(style == 'SPEC')}",
+            f".send_on_release = {c_bool(e('sendOnlyOnRelease', False))}"]) + "}"
     if control_type == "TBL":
         headings = table_headings(entry, "colHeadings")
         return ".table = {" + ", ".join([
@@ -478,6 +488,10 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
     out += ["const uint32_t dashio_display_palette[] = {"]
     out += [f"\t0x{r:02X}{g:02X}{b:02X}, /* {i} {name} */" for i, (name, r, g, b) in enumerate(COLORS)]
     out += ["};", f"const uint8_t dashio_display_palette_size = {len(COLORS)};", "",
+            "/* Their names as a message may give them: upper case, without spaces */",
+            "const char *const dashio_display_palette_names[] = {"]
+    out += [f"\t{c_string(name.replace(' ', '').upper())}," for name, _, _, _ in COLORS]
+    out += ["};", "",
             "/* Each control's last messages, so a view shows its values as soon as it's drawn */",
             f"static char states[{max(len(controls), 1)} * DASHIO_DISPLAY_STATE_SLOTS]"
             "[DASHIO_DISPLAY_STATE_SIZE];", "",

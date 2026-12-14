@@ -350,6 +350,11 @@ struct dashio_display_table {
 	uint8_t precision;  // Significant figures, 0 for off
 };
 
+struct dashio_display_color_picker {
+	bool spectrum;        // PickerStyle SPEC, else the wheel
+	bool send_on_release; // Else sent as the finger moves
+};
+
 struct dashio_display_selector {
 	const char *const *items;
 	uint8_t num_items;
@@ -385,6 +390,7 @@ struct dashio_display_control {
 		struct dashio_display_time_graph time_graph;
 		struct dashio_display_events *event_log;
 		struct dashio_display_table table;
+		struct dashio_display_color_picker color_picker;
 		struct dashio_display_container container;
 	} params; // By type; nothing for a type the screen doesn't draw
 };
@@ -444,6 +450,7 @@ extern const uint16_t dashio_display_num_icons;
 /* The Dash app's colours, 0xRRGGBB, by the index messages give them by */
 extern const uint32_t dashio_display_palette[];
 extern const uint8_t dashio_display_palette_size;
+extern const char *const dashio_display_palette_names[]; // Upper case, without spaces
 
 /* The layout the build wrote */
 extern const struct dashio_display_layout dashio_display_layout;

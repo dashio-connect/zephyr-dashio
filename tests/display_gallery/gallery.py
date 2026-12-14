@@ -245,6 +245,20 @@ def make_views():
                         control_position=cell(0, 2, 1, 3)),
     ]))
 
+    # Colour pickers: a wheel wider than high (its slider at the side) and one higher than wide
+    # (its slider under it); the spectrum, as the app's PickerStyle SPEC (python-dashio writes
+    # SPECTRUM, which the app draws as a wheel)
+    v = view("dv_clr", "Colour pickers", color=Color.DIM_GRAY, control_color=Color.WHITE,
+             control_background_color=Color.BLACK)
+    spectrum = dashio.ColorPicker("CP_SPEC", "Spectrum", control_position=cell(1, 1, 2, 3, 1, 2))
+    spectrum._configs[0].cfg["pickerStyle"] = "SPEC"  # pylint: disable=protected-access
+    views.append((v, [
+        dashio.ColorPicker("CP_WIDE", "Wheel", control_position=cell(0, 0, 1, 3)),
+        dashio.ColorPicker("CP_TALL", "Wheel, upright", title_position=TitlePosition.TOP,
+                           control_position=cell(0, 1, 2, 3, 1, 2)),
+        spectrum,
+    ]))
+
     # Tables: two columns with headings, the units after the values, a missing row, text and
     # numbers with the precision off; four columns at three figures, the units by the labels,
     # more rows than fit
@@ -310,6 +324,9 @@ VALUES = {
     "T_TOP": {"text": "Top"},
     "T_TOPL": {"text": "Top left"},
     "T_BOTTOM": {"text": "Bottom"},
+    "CP_WIDE": {"color_value": "#3a7bd5"},
+    "CP_TALL": {"color_value": "#e0702a"},
+    "CP_SPEC": {"color_value": "#2ab07f"},
 }
 
 
@@ -464,6 +481,9 @@ def c_calls(control_id, values):
         color = v.get("caption_color", Color.WHITE).value
         calls.append(f'dashio_init_text_box_caption("{control_id}", {text(v["caption"])}, '
                      f'(dashio_color_t){color});')
+    if "color_value" in v:
+        rgb = [int(v["color_value"][i:i + 2], 16) for i in (1, 3, 5)]
+        calls.append(f'dashio_init_color_picker("{control_id}", {rgb[0]}, {rgb[1]}, {rgb[2]});')
     if "position" in v:
         calls.append(f'dashio_init_selector_position("{control_id}", {v["position"]});')
     if "direction_text" in v:

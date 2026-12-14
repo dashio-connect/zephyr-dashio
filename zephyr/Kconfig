@@ -843,6 +843,18 @@ if DASHIO
 				The bytes kept of a row's values, label and units, tab separated;
 				the rest are cut off.
 
+		config DASHIO_DISPLAY_COLOR_PICKER
+			bool "Colour picker"
+			default y
+			help
+				Its colour behind the app's wheel (hue around, saturation out
+				from the middle) and brightness slider, or its spectrum (PickerStyle
+				SPEC). A touch picks a colour and sends it ("#rrggbb"), as the
+				finger moves or, with sendOnlyOnRelease, when it's let go. The
+				wheel is an image of its size in pixels, 4 bytes each, from LVGL's
+				memory (CONFIG_LV_Z_MEM_POOL_SIZE); at half size or less when that
+				runs short.
+
 		endmenu
 
 		config DASHIO_DISPLAY_TEXT_LOG_SIZE

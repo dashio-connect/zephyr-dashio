@@ -240,7 +240,8 @@ if(CONFIG_DASHIO)
                 MENU:MENU:container BUTTON_GROUP:BTGP:container TEXT_BOX:TEXT:textbox
                 SELECTOR:SLCTR:selector LABEL:LBL:label DIRECTION:DIR:direction
                 CHART:CHRT:chart TIME_GRAPH:TGRPH:time_graph
-                EVENT_LOG:LOG:event_log TABLE:TBL:table)
+                EVENT_LOG:LOG:event_log TABLE:TBL:table
+                COLOR_PICKER:CLR:color)
             string(REPLACE ":" ";" parts ${control})
             list(GET parts 0 option)
             list(GET parts 1 type)

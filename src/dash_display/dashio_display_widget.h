@@ -173,8 +173,11 @@ void dashio_display_focus_style(lv_obj_t *obj);
 /* The Dash app's colour for a palette index, or fallback for none or a bad index */
 lv_color_t dashio_display_color(dashio_display_color_t color, lv_color_t fallback);
 
-/* The colour a message gives by its palette index ("44"), or fallback */
-lv_color_t dashio_display_msg_color(const char *index, lv_color_t fallback);
+/*
+ * The colour a message gives, as the app's FindColour() reads it: "#RRGGBB", a palette name
+ * ("Orange Red", any case, spaces and "grey" allowed) or a palette index ("44"); else fallback
+ */
+lv_color_t dashio_display_msg_color(const char *color, lv_color_t fallback);
 
 /* The largest of the screen's fonts no taller than height pixels (the smallest if none is) */
 const lv_font_t *dashio_display_font(int32_t height);

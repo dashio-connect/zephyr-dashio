@@ -136,6 +136,25 @@ compile_c(text, "a Table keeping 2 rows", ["-DCONFIG_DASHIO_DISPLAY_TABLE_ROWS=2
                                            "-DCONFIG_DASHIO_DISPLAY_TABLE_ROW_TEXT=64"])
 print("ok   a Table's headings and row headings")
 
+# A Colour picker's style: the app's SPEC is the spectrum, anything else its wheel (python-dashio's
+# SPECTRUM with a warning)
+text, warnings = gen.generate({"DVVW": [{"controlID": "v5"}],
+                               "CLR": [{"controlID": "SPEC", "parentID": "v5", "pickerStyle": "SPEC",
+                                        "sendOnlyOnRelease": True},
+                                       {"controlID": "PYSPEC", "parentID": "v5",
+                                        "pickerStyle": "SPECTRUM"},
+                                       {"controlID": "WHEEL", "parentID": "v5", "pickerStyle": "WHEEL"}]},
+                              "color.c64", TYPES)
+pickers = [line for line in text.splitlines() if ".color_picker" in line]
+if pickers != ["\t .params.color_picker = {.spectrum = true, .send_on_release = true}},",
+               "\t .params.color_picker = {.spectrum = false, .send_on_release = false}},",
+               "\t .params.color_picker = {.spectrum = false, .send_on_release = false}},"]:
+    fail(f"the Colour pickers' params: {pickers}")
+if not any("PYSPEC: picker style 'SPECTRUM'" in w for w in warnings) or len(warnings) != 1:
+    fail(f"the Colour pickers' warnings: {warnings}")
+compile_c(text, "Colour pickers")
+print("ok   a Colour picker's style")
+
 text, warnings = gen.generate({}, "empty", TYPES)
 compile_c(text, "no layout")
 print("ok   no layout")

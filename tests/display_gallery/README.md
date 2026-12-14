@@ -15,6 +15,7 @@ fixed values, so the screen can be compared with the Dash app control by control
 | Charts | Lines on both axes over bars, with every axis title; segmented and peak bars, the x numbers between the grid lines, no y numbers |
 | Time graphs | At 30 minutes: lines on both axes over steps (BAR), a break in one; booleans and a line with no y numbers |
 | Event logs | The newest of three events, a long line wrapped; a log with no events, its title at the top; a light view |
+| Colour pickers | A wheel wider than high (its slider at the side) and one higher than wide (its slider under it); the spectrum |
 | Tables | Two columns with headings, the units after the values, a missing row, text and numbers with the precision off; four columns at three figures, the units by the labels, more rows than fit |
 
 Some values are past the control's red value, so the red parts show. `VALUES` in `gallery.py` lists
