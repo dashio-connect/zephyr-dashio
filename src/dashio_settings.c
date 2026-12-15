@@ -34,7 +34,7 @@ LOG_MODULE_REGISTER(dashio_settings, CONFIG_DASHIO_LOG_LEVEL);
 
 /*
  * The stored name and type, picked up by the handler during config_settings_init()'s
- * settings_load(): with NVS each settings_load_one() reads every stored name again (#139).
+ * settings_load(): with NVS each settings_load_one() reads every stored name again.
  */
 static char stored_name[DASHIO_MAX_DEVICE_NAME_LEN];
 static char stored_type[DASHIO_MAX_DEVICE_TYPE_LEN];

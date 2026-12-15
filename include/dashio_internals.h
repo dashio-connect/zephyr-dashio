@@ -513,7 +513,7 @@ void dashio_send_config_du(const dashio_connection_t *dashio_to_connection, cons
 #define DASHIO_SERVER_CFG_ID "DASH"
 
 /* Reply to the Dash server's CFG with the layout for that many columns, on the announce topic:
- * whole, or in DATA CFG SVR_UPD chunks when it's longer than the connection takes (#35) */
+ * whole, or in DATA CFG SVR_UPD chunks when it's longer than the connection takes */
 void dashio_send_config_to_server(uint8_t columns);
 
 /* The layout as the CFG reply an app gets, whole, to conn */

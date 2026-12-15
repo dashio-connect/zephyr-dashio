@@ -1,7 +1,6 @@
 /*
- * The DashIO Server CA (O=DashIO, CN=DashIO Server CA, ECDSA P-256, until 2051-11-04), DER, as
- * dash_docs ClientCertificates/dashio-server-ca.der: what a device checks the Dash server against
- * on its certificate listener, port 8885. SHA-256:
+ * The DashIO Server CA (O=DashIO, CN=DashIO Server CA, ECDSA P-256, until 2051-11-04), DER: what
+ * a device checks the Dash server against on its certificate listener, port 8885. SHA-256:
  * F4:3B:75:16:65:F9:ED:74:18:EC:70:18:4E:CF:97:4A:8E:0F:07:D8:CB:7D:C9:D6:5B:56:93:75:76:A2:48:8B
  */
 

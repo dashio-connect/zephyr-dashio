@@ -3,7 +3,7 @@
  *
  * The device's own certificate for the Dash server (CONFIG_DASHIO_CERT): its key pair in PSA
  * storage, the signing request it sends to be signed, and the certificate it gets back, checked
- * and kept in settings. See dash_docs ClientCertificates/DashIO_Client_Certificates.md.
+ * and kept in settings. See docs/certificates.md.
  * Copyright (c) DashIO Connect Ltd
  * SPDX-License-Identifier: Apache-2.0
  */

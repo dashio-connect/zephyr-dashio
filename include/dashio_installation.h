@@ -4,7 +4,7 @@
  * Installations (CONFIG_DASHIO_INSTALLATION): a device on certificates can fill a role in an
  * installation, an account of its own named inst-<12 hex>. Its topics then go under that account
  * instead of its owner's username, and it reports its role to the Dash server each time it
- * connects. See dash_docs Installations/DashIO_Installations.md and docs/installations.md.
+ * connects. See docs/installations.md.
  * Copyright (c) DashIO Connect Ltd
  * SPDX-License-Identifier: Apache-2.0
  */

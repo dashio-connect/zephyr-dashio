@@ -10,8 +10,7 @@
  *
  * A task runs each time its control's state is sent, or a message for it arrives from the app,
  * or on a CLK schedule, and acts: an alarm, an event log entry, another control's state, a time
- * graph point, or a function in the firmware. The specification is dash_docs
- * `Tasks/DashIO_Tasks.md`; docs/tasks.md describes this library's side.
+ * graph point, or a function in the firmware. docs/tasks.md describes it.
  */
 
 #ifndef DASHIO_TASKS_H

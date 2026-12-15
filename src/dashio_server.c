@@ -572,12 +572,12 @@ bool dashio_server_app_active(void)
 #endif
 
 /*
- * The layout for the Dash server, which keeps a copy for the Dash apps (dash_docs
- * StoreAndForward.md, "layouts stored on the server"). It asks with CFG, ID DASH. A layout that
- * fits the connection's largest message goes whole on announce, as the CFG reply an app gets. A
- * longer one (an LTE modem's publish limit, #35) goes in DATA CFG SVR_UPD chunks, each answered
- * with SVR_ACK, or SVR_NACK to send it again; a chunk is also sent again when no answer comes, up
- * to LAYOUT_RESENDS times, then the upload is given up. The server asks again at the next WHO.
+ * The layout for the Dash server, which keeps a copy for the Dash apps. It asks with CFG, ID DASH.
+ * A layout that fits the connection's largest message goes whole on announce, as the CFG reply an
+ * app gets. A longer one (an LTE modem's publish limit) goes in DATA CFG SVR_UPD chunks, each
+ * answered with SVR_ACK, or SVR_NACK to send it again; a chunk is also sent again when no answer
+ * comes, up to LAYOUT_RESENDS times, then the upload is given up. The server asks again at the
+ * next WHO.
  */
 #define LAYOUT_CHUNK_MAX    1000 /* Characters of C64 in a chunk, as DashIO's other gateways send */
 #define LAYOUT_PLAIN_HEADER 64   /* Room for the fields around a whole layout */

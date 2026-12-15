@@ -1,6 +1,6 @@
 # Display gallery
 
-Every control the device's screen (`CONFIG_DASHIO_DISPLAY`, #44) draws, in each of its styles, with
+Every control the device's screen (`CONFIG_DASHIO_DISPLAY`) draws, in each of its styles, with
 fixed values, so the screen can be compared with the Dash app control by control.
 
 | View | What's on it |
