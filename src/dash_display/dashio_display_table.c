@@ -52,6 +52,20 @@ static int row_number(const char *field)
 	return (*end != '\0' || errno != 0 || n >= MAX_ROWS) ? -1 : (int)n;
 }
 
+void dashio_display_table_reset(const struct dashio_display_control *c)
+{
+	const struct dashio_display_table *t = &c->params.table;
+
+	if (t->rows == NULL) {
+		return;
+	}
+	memset(t->rows, 0, DASHIO_DISPLAY_TABLE_ROWS * sizeof(t->rows[0]));
+	for (size_t r = 0; r < MIN(t->num_row_headings, DASHIO_DISPLAY_TABLE_ROWS); r++) {
+		strncpy(t->rows[r].text, t->row_headings[r], sizeof(t->rows[r].text) - 1);
+		t->rows[r].fields = t->columns;
+	}
+}
+
 void dashio_display_table_store(const struct dashio_display_control *c,
 				const struct dashio_display_msg *msg)
 {
@@ -64,7 +78,7 @@ void dashio_display_table_store(const struct dashio_display_control *c,
 		return;
 	}
 	if (msg->num_fields == 1) {
-		memset(rows, 0, DASHIO_DISPLAY_TABLE_ROWS * sizeof(rows[0]));
+		dashio_display_table_reset(c);
 		return;
 	}
 	n = row_number(msg->fields[1]);
