@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in the library doesn't work as it should.
+labels: ["bug", "needs-triage"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: zephyr-dashio version
+      description: The device's console logs it at start, or see VERSION.
+      placeholder: "0.42.2"
+    validations:
+      required: true
+  - type: input
+    id: zephyr
+    attributes:
+      label: Zephyr or nRF Connect SDK version
+      placeholder: "Zephyr main at abc1234, or NCS v3.1.0"
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      placeholder: "esp32s3_devkitc/esp32s3/procpu"
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connections involved
+      multiple: true
+      options:
+        - BLE
+        - TCP
+        - MQTT
+        - Serial
+        - LTE
+        - The device's screen
+        - Not connection-specific
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        The device's log, with CONFIG_DASHIO_LOG_LEVEL_DBG=y if you can, or the build's errors.
+        Take out passwords and other secrets first.
+      render: text
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Your prj.conf, or the DASHIO options in it, and any overlay that matters.
+      render: text

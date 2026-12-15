@@ -1,0 +1,21 @@
+name: Feature request
+description: Something the library should do that it doesn't.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The problem, from your application's side.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+      description: How the library could help, and anything you've tried.
+  - type: textarea
+    id: reference
+    attributes:
+      label: In the other DashIO libraries
+      description: If python-dashio or the Arduino libraries already do this, how.

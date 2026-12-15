@@ -119,7 +119,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 
 ## Working on the library
 
-[CLAUDE.md](CLAUDE.md) describes the code, how to build and test it, and the plans. See [CONTRIBUTING.md](CONTRIBUTING.md) for the coding style.
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a bug and send a change (commits are signed off, as in Zephyr). [CLAUDE.md](CLAUDE.md) describes the code and how to build and test it. Report security problems privately, as [SECURITY.md](SECURITY.md) describes. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
