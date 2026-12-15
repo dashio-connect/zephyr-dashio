@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.0 (2026-12-15)
+
+The first public release.
+
 Breaking:
 
 - The battery-backed RTC is the `dashio-rtc` devicetree alias, or else `rtc`; the other alias that was looked for first is gone. The storage manager's partition must be labelled `dsm_data_partition`: the fallback label is gone.
