@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.2 (2026-12-15)
+
+Changed:
+
+- The CHANGELOG, docs and code comments no longer refer to issue numbers from before the repository was public, or to the protocol specifications, which aren't public; they point to this repository's own docs instead.
+
 ## 0.42.1 (2026-12-15)
 
 Changed:
