@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.38.1 (2026-12-15)
+
 Changed:
 
 - The screen's mini device view (`CONFIG_DASHIO_DISPLAY_MINI`) shows a Table, as the Dash app now does (dash#207).
