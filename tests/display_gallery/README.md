@@ -26,11 +26,12 @@ each run.
 
 ## In the Dash app
 
-Run the gallery as a device on this computer, over TCP, with python-dashio (Python 3.11 or later):
+Run the gallery as a device on this computer, over TCP, with python-dashio (Python 3.11 or later).
+Its mini device view, with a Table on it, needs python-dashio's `master` from 2026-12-15 or later,
+newer than the 3.18.0 release:
 
 ```sh
-pip install dashio          # or PYTHONPATH=<python-dashio checkout>
-python3 gallery.py --serve
+PYTHONPATH=<python-dashio checkout> python3 gallery.py --serve
 ```
 
 Find "Display gallery" in the Dash app on the same network, and screenshot each view, with the phone

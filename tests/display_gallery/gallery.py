@@ -27,7 +27,6 @@ from dashio import (ButtonState, ButtonStyle, Color, DialNumberPosition, DialSty
 from dashio.iotcontrol.enums import (BarMode, ButtonGroupStyle, ChartLineType,
                                      ChartXAxisLabelsStyle, DeviceViewStyle, DialMode, Keyboard,
                                      MenuStyle, TextFormat, TimeGraphLineType)
-from dashio.iotcontrol import mini_device_view
 from dashio.iotcontrol.control import PRECISION_SIGNIFICANT_DIGITS, format_value
 from dashio.iotcontrol.time_graph import DataPoint
 
@@ -425,9 +424,6 @@ def make_controls():
                                  control_border_color=Color.LIGHT_SKY_BLUE,
                                  control_background_color=Color.BLACK,
                                  control_title_box_color=Color.BLACK, control_title_font_size=14)
-    # The app shows a Table on a mini device view (dash#207); python-dashio doesn't take one yet
-    if "TBL" not in mini_device_view.MINI_DEVICE_VIEW_CONTROL_TYPES:
-        mini_device_view.MINI_DEVICE_VIEW_CONTROL_TYPES += ("TBL",)
     for control_id, place in MINI.items():
         mini.add_control(by_id[control_id], dashio.ControlPosition(*place))
     return controls + [mini]
