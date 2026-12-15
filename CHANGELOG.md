@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.1 (2026-12-15)
+
+Changed:
+
+- The CHANGELOG, docs and code comments no longer link to the Dash server's issues, which aren't public.
+
 ## 0.42.0 (2026-12-15)
 
 The first public release.
