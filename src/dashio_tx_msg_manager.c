@@ -1650,7 +1650,7 @@ int dashio_send_debug_log(dashio_color_t color, const char *format, ...)
 /*
  * Send a table to dashio_to_connection, or to all connections when it's NULL. With store and
  * forward, all connections include the Dash server whether or not an app is watching: it keeps
- * each row (dashio-connect/dash#77).
+ * each row.
  */
 static int send_table_to(dashio_table_control_t *table,
 			 const dashio_connection_t *dashio_to_connection)

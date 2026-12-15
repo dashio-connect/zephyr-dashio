@@ -572,7 +572,7 @@ bool dashio_server_app_active(void)
 #endif
 
 /*
- * The layout for the Dash server, which keeps a copy for the Dash apps (dash#52; dash_docs
+ * The layout for the Dash server, which keeps a copy for the Dash apps (dash_docs
  * StoreAndForward.md, "layouts stored on the server"). It asks with CFG, ID DASH. A layout that
  * fits the connection's largest message goes whole on announce, as the CFG reply an app gets. A
  * longer one (an LTE modem's publish limit, #35) goes in DATA CFG SVR_UPD chunks, each answered

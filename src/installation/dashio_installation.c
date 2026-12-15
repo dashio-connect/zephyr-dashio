@@ -521,7 +521,7 @@ void dashio_installation_clear(void)
 		return;
 	}
 	/* In none, but a refused move's MOVE_FAILED (and its ERR 423) would outlive the login it
-	 * was for: the status is the last role report's answer, and there's been none (dash#172) */
+	 * was for: the status is the last role report's answer, and there's been none */
 	k_mutex_lock(&ins_lock, K_FOREVER);
 	if (store.status != DASHIO_INS_STATUS_NONE || store.report_failed) {
 		reset_store();
