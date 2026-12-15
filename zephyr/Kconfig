@@ -1234,7 +1234,8 @@ if DASHIO
 		help
 			The Dash server connection through a SIMCom SIM7672 or Quectel
 			EG800G LTE modem, which runs MQTT and TLS itself. The drivers are
-			CONFIG_DASHIO_MODEM (src/dashio_modem), with the module's options.
+			CONFIG_DASHIO_MODEM, with the modem's options, in the
+			zephyr-dashio-modem module, which the west manifest must have.
 			It can be built with CONFIG_DASHIO_MQTT; only one of the two is on
 			at a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT, dashio_mqtt_enable(),
 			dashio_lte_enable()). The modem is on the uart0 node label, its
@@ -1760,6 +1761,3 @@ if DASHIO
 	endif
 
 endif # DASHIO
-
-# The LTE modem drivers, on their way to a module of their own
-rsource "../src/dashio_modem/Kconfig"

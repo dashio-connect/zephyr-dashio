@@ -6,10 +6,11 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 Changed:
 
-- The LTE modem drivers are a library of their own, `CONFIG_DASHIO_MODEM` (selected by `CONFIG_DASHIO_LTE`), in `src/dashio_modem/`, the first step to moving them to a repository of their own. Their Kconfig options keep their names. New: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` (default 4096) sizes the modem's receive buffers in place of `CONFIG_DASHIO_OTA_CHUNK_SIZE`, and must be at least it with OTA (the build checks); `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM` puts them in PSRAM. `CONFIG_DASHIO_OTA_CHUNK_SIZE` now exists only with `CONFIG_DASHIO_DATA_OTA`.
+- The LTE modem drivers are a Zephyr module of their own, [zephyr-dashio-modem](https://github.com/dashio-connect/zephyr-dashio-modem) (`CONFIG_DASHIO_MODEM`, selected by `CONFIG_DASHIO_LTE`). Their Kconfig options keep their names. New: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` (default 4096) sizes the modem's receive buffers in place of `CONFIG_DASHIO_OTA_CHUNK_SIZE`, and must be at least it with OTA (the build checks); `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM` puts them in PSRAM. `CONFIG_DASHIO_OTA_CHUNK_SIZE` now exists only with `CONFIG_DASHIO_DATA_OTA`.
 
 Breaking:
 
+- An application with LTE must add zephyr-dashio-modem to its west manifest (see the README). Without it the build stops: Kconfig reports the `CONFIG_DASHIO_MODEM_*` options it sets as undefined, or, with none set, CMake names the module.
 - An application with LTE and a larger `CONFIG_DASHIO_OTA_CHUNK_SIZE` must raise `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` to match; the build says so.
 - `dashio_modem.h` no longer includes `dashio.h`.
 

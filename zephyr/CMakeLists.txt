@@ -142,8 +142,14 @@ if(CONFIG_DASHIO)
             zephyr_library_compile_definitions(DASHIO_TLS_PSA_KEY)
         endif()
     endif()
-    # The LTE connection; the modem drivers are their own library (../src/dashio_modem)
-    zephyr_library_sources_ifdef(CONFIG_DASHIO_LTE ../src/lte/dashio_lte_conn.c)
+    # The LTE connection. The modem drivers are the zephyr-dashio-modem module (CONFIG_DASHIO_MODEM)
+    if(CONFIG_DASHIO_LTE)
+        if(NOT CONFIG_DASHIO_MODEM)
+            message(FATAL_ERROR "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module in the "
+                                "west manifest (github.com/dashio-connect/zephyr-dashio-modem)")
+        endif()
+        zephyr_library_sources(../src/lte/dashio_lte_conn.c)
+    endif()
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(
             ../src/dsm/dashio_storage_manager.c
@@ -292,6 +298,3 @@ if(CONFIG_DASHIO)
     # Compiler options
     zephyr_library_compile_options(-Wall -Wextra)
 endif()
-
-# The LTE modem drivers, on their way to a module of their own
-add_subdirectory(../src/dashio_modem ${CMAKE_CURRENT_BINARY_DIR}/dashio_modem)

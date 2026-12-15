@@ -6,10 +6,10 @@
 
 /*
  * The Dash server connection through an LTE modem (CONFIG_DASHIO_LTE, DASHIO_LTE_CONN), which runs
- * MQTT and TLS itself (CONFIG_DASHIO_MODEM, src/dashio_modem). Messages from the server go
- * straight to the library's parser; the library sends everything, ONLINE and the WHO announce
- * included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has OFFLINE as
- * its will.
+ * MQTT and TLS itself (CONFIG_DASHIO_MODEM, the zephyr-dashio-modem module). Messages from the
+ * server go straight to the library's parser; the library sends everything, ONLINE and the WHO
+ * announce included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has
+ * OFFLINE as its will.
  *
  * With CONFIG_DASHIO_CERT, a modem that can (dashio_modem_cert_supported()) logs in with the
  * device's certificate, as WiFi MQTT does (dashio_mqtt_conn.c): cert_login() chooses before each

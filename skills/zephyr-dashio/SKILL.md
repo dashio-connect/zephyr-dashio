@@ -95,7 +95,8 @@ CONFIG_DASHIO_BLE_SECURITY=y          # Encrypts the credentials over BLE
 CONFIG_DASHIO_CERT=y                  # Then the device's own certificate, not the password
 
 # Or the Dash server through an LTE modem: the modem runs MQTT and TLS; it needs uart0 and an lte_io
-# expander in the devicetree (see samples/mqtt_history/lte.conf). With WiFi + MQTT too, one is on at
+# expander in the devicetree (see samples/mqtt_history/lte.conf), and the zephyr-dashio-modem
+# module in west.yml (the drivers). With WiFi + MQTT too, one is on at
 # a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT_WIFI/_LTE; dashio_mqtt_enable(), dashio_lte_enable()).
 # CONFIG_DASHIO_LTE=y
 # CONFIG_DASHIO_MODEM_SIM7672=y       # or _EG800G, or _AUTODETECT for either (module ID pins)
