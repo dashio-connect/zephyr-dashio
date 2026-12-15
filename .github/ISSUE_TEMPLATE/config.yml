@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://discord.gg/fqvhNV3GQB
+    about: Ask about using the library or the Dash app on the DashIO Discord.
+  - name: The Dash app, the Dash server or your account
+    url: https://dashio.io/contact/
+    about: Problems that aren't in this library go to DashIO.
+  - name: A security problem
+    url: https://github.com/dashio-connect/zephyr-dashio/security/advisories/new
+    about: Report it privately, not as an issue.

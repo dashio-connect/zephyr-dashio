@@ -1,0 +1,73 @@
+name: Host tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install gperf
+        run: sudo apt-get update && sudo apt-get install -y gperf
+
+      - name: Get Zephyr's JSON library and headers (main)
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse \
+            https://github.com/zephyrproject-rtos/zephyr.git "$RUNNER_TEMP/zephyr"
+          git -C "$RUNNER_TEMP/zephyr" sparse-checkout set include lib/utils
+          echo "ZEPHYR_BASE=$RUNNER_TEMP/zephyr" >> "$GITHUB_ENV"
+
+      - name: Get python-dashio
+        run: |
+          git clone --depth 1 https://github.com/dashio-connect/python-dashio.git \
+            "$RUNNER_TEMP/python-dashio"
+          echo "PYTHON_DASHIO=$RUNNER_TEMP/python-dashio" >> "$GITHUB_ENV"
+
+      - name: Cache Mbed TLS for the BLE security tests
+        uses: actions/cache@v4
+        with:
+          path: tests/ble_security_host/build
+          key: mbedtls-3.6.4-${{ runner.os }}
+
+      - name: PKG packaging
+        run: tests/pkg_host/run.sh
+      - name: BLE security
+        run: tests/ble_security_host/run.sh
+      - name: Tasks
+        run: tests/tasks_host/run.sh
+      - name: Receive parser
+        run: tests/rx_host/run.sh
+      - name: Display
+        run: tests/display_host/run.sh
+
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every commit is signed off by its author
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          fail=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            author=$(git log -1 --format='%an <%ae>' "$c")
+            if ! git log -1 --format='%B' "$c" | grep -qxF "Signed-off-by: $author"; then
+              echo "::error::$(git log -1 --format='%h %s' "$c"): no 'Signed-off-by: $author'"
+              fail=1
+            fi
+          done
+          if [ "$fail" = 1 ]; then
+            echo "Sign off each commit with git commit -s (see CONTRIBUTING.md)."
+            exit 1
+          fi

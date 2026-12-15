@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.3 (2026-12-15)
+
+Changed:
+
+- For contributors: `CONTRIBUTING.md` covers reporting bugs and sending changes, with a DCO sign-off on every commit; `SECURITY.md` (private reports on GitHub), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue forms and a pull request checklist. CI runs the host tests on every pull request and push to `main`, and checks each pull request's commits are signed off.
+
+Fixed:
+
+- The tasks and display host tests build with GCC on Linux (`-lm`, and no unsigned `< 0` in the layout check).
+
 ## 0.42.2 (2026-12-15)
 
 Changed:

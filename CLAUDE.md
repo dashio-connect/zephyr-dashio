@@ -97,6 +97,9 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
     `make_packages()`, cut at every byte; the screen's layout generator, whose tables must
     compile for every sample's layouts and refuse control types left out; numbers, TextBox formats
     and icons as the app draws them.
+  CI (`.github/workflows/host-tests.yml`) runs all five on each pull request and push to `main`,
+  against Zephyr main and python-dashio's default branch, and fails a pull request with a commit
+  that isn't signed off.
 - `tests/protocol` (Twister, pytest harness, `native_sim/native/64`, on Linux): the
   protocol test app talks over the serial connection on a second pty; `test_protocol.py` checks
   WHO, CONNECT, STATUS/PKG, each control's round trip, MENU/BTGP, NAME, split and batched
@@ -133,6 +136,7 @@ Every merge to `main` is a release:
 - While working, add each user-visible change to `## Unreleased` at the top of `CHANGELOG.md`
   (breaking changes listed), naming the ticket it completes.
 - A commit that completes a ticket says `Closes #N`, so GitHub closes it on the merge.
+- Every commit is signed off (`git commit -s`, the DCO in CONTRIBUTING.md).
 - At the merge, choose the number: below 1.0, a minor version (0.10.0) for a new or changed API,
   Kconfig option or event, or anything breaking; a patch (0.9.1) for fixes only. Rename
   `Unreleased` to `<version> (<date>)`, raise `VERSION`, add a new empty `Unreleased`, merge, then
