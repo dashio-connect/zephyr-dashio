@@ -61,6 +61,7 @@ The application's own lines can also go to the Dash app's debug log, with `CONFI
 | `CONFIG_DASHIO_ALARM_QUEUE_LEN`, `CONFIG_DASHIO_ALARM_TEXT_LEN` | 4, 96 | Alarms held until the Dash server is connected (`CONFIG_DASHIO_CONNECT_ON_ALARM`, on by default: the device connects for them; [api.md](api.md#controls)) |
 | `CONFIG_DASHIO_SAF_END_TIMEOUT` | 5 | Seconds after connecting to the Dash server to wait for its `SAF END`, with `SAF` in a layout ([api.md](api.md#store-and-forward)) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
+| `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` | 4096 | With LTE: the largest data the modem receives in one message, at least `CONFIG_DASHIO_OTA_CHUNK_SIZE` (the build checks). Each driver keeps receive buffers of 4/3 of it (in PSRAM on an ESP32 with it, `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM`) |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |
 
 **Handlers run on the connection manager thread**, so if yours use a lot of stack (large local buffers, `printf` of floats), raise `CONFIG_DASHIO_DCM_STACK_SIZE`.
