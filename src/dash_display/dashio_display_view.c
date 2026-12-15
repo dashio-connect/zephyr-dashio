@@ -16,6 +16,10 @@
  * Keys and encoders (zephyr,lvgl-keypad-input, zephyr,lvgl-encoder-input) move between the header
  * and the controls a user can set, in an LVGL group: the view's, or an open panel's. While the
  * screen is off they have a group of their own, with just the cover that wakes it.
+ *
+ * A mini device view (CONFIG_DASHIO_DISPLAY_MINI) is drawn as the app's Mini Views screen draws
+ * it, stretched to fill the screen: a title bar with the device's name, then its controls, display
+ * only.
  */
 
 #include <ctype.h>
@@ -28,6 +32,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/printk.h>
 
+#include <dashio.h>
 #include <dashio_display_conn.h>
 
 #include "dashio_display_draw.h"
@@ -48,6 +53,13 @@ LOG_MODULE_DECLARE(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
 #define CORNER_RADIUS 6.0f
 #define TITLE_EXTRA   4.2f // The title box is its font's size and this high
 
+/* A mini device view (MiniDeviceViewSet), in its points */
+#define MINI_POINTS     360.0f // A square this wide and high, title included
+#define MINI_TITLE      44.0f  // Its title bar
+#define MINI_TITLE_FONT 33.0f  // The device's name: LARGE_FONT_SIZE * 1.5, smaller to fit
+#define MINI_TITLE_SIDE 8.0f   // ...in from the sides
+#define MINI_SAME_COLOR 51     // The name's colour too near the background's (20%): contrasted
+
 /* A control on the screen */
 struct shown {
 	const struct dashio_display_widget *widget; // NULL for a type the screen doesn't draw
@@ -63,6 +75,7 @@ static size_t num_in_view; // shown[] before an open pop-up's controls
 static void popups_close(void);
 static uint16_t current_view;
 static lv_obj_t *header_title;
+static lv_obj_t *mini_title; // A mini device view's title bar
 static lv_obj_t *view_area;
 static lv_obj_t *wake_cover; // Over everything while the screen is off: the waking tap stops here
 
@@ -353,10 +366,36 @@ static lv_opa_t opacity(uint8_t transparency)
 	return (lv_opa_t)(LV_OPA_COVER * (100 - MIN(transparency, 100)) / 100);
 }
 
-/* Pixels to one of the app's points, in the view's area */
+/*
+ * Pixels to one of the app's points, in the view's area. A mini device view is stretched to fill
+ * the screen, its points as large as fit both ways.
+ */
 static float view_pt(void)
 {
+	if (layout->mini) {
+		return (float)MIN(lv_display_get_horizontal_resolution(NULL),
+				  lv_display_get_vertical_resolution(NULL)) /
+		       MINI_POINTS;
+	}
 	return (float)lv_obj_get_content_width(view_area) / VIEW_POINTS;
+}
+
+/* A mini device view's title bar's height, its share of the screen's */
+static int32_t mini_title_height(void)
+{
+	return (int32_t)((float)lv_display_get_vertical_resolution(NULL) *
+				 (MINI_TITLE / MINI_POINTS) +
+			 0.5f);
+}
+
+/* Display only: neither touches nor keys reach obj or what's in it */
+static void display_only(lv_obj_t *obj)
+{
+	dashio_lv_set_clickable(obj, false);
+	lv_group_remove_obj(obj);
+	for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) {
+		display_only(lv_obj_get_child(obj, (int32_t)i));
+	}
 }
 
 static int32_t px(float pt, float points)
@@ -523,6 +562,9 @@ static struct shown *show_control_at(const struct dashio_display_control *c,
 	if (s->widget != NULL) {
 		s->widget->create(&s->ctx);
 	}
+	if (layout->mini) {
+		display_only(frame);
+	}
 	return s;
 }
 
@@ -664,14 +706,19 @@ void dashio_display_view_show(uint16_t index)
 
 	const struct dashio_display_view *v = &layout->views[index];
 
-	LOG_INF("View %u: %s", index, v->title);
+	LOG_INF("View %u: %s", index, layout->mini ? "the mini device view" : v->title);
 	current_view = index;
 	popups_close();
 	num_shown = 0;
 	lv_obj_clean(view_area);
 	lv_obj_set_style_bg_color(lv_screen_active(),
 				  dashio_display_color(v->color, lv_color_black()), 0);
-	lv_label_set_text_fmt(header_title, "%s  %u/%u", v->title, index + 1, layout->num_views);
+	if (layout->mini) {
+		lv_obj_invalidate(mini_title); // The device's name, which the app may have changed
+	} else {
+		lv_label_set_text_fmt(header_title, "%s  %u/%u", v->title, index + 1,
+				      layout->num_views);
+	}
 
 	for (uint16_t i = 0; i < v->num_controls; i++) {
 		const struct dashio_display_control *c = &layout->controls[v->first_control + i];
@@ -1477,7 +1524,7 @@ int dashio_display_send_float(const char *type_name, const struct dashio_display
 
 void dashio_display_view_next(int step)
 {
-	if (layout->num_views > 0) {
+	if (layout->num_views > 1) {
 		dashio_display_view_show((current_view + layout->num_views + step) %
 					 layout->num_views);
 	}
@@ -1546,6 +1593,59 @@ void dashio_display_view_sleep(bool sleep)
 	}
 }
 
+/* Too near: within MINI_SAME_COLOR in each of red, green and blue (isEqualToColor at 20%) */
+static bool near_color(lv_color_t a, lv_color_t b)
+{
+	return abs(a.red - b.red) <= MINI_SAME_COLOR && abs(a.green - b.green) <= MINI_SAME_COLOR &&
+	       abs(a.blue - b.blue) <= MINI_SAME_COLOR;
+}
+
+/*
+ * A mini device view's title bar: the device's name, centred, in the view's border colour (black
+ * or white when that's too near the background), as large as the app's or smaller to fit
+ */
+static void mini_title_draw(lv_event_t *e)
+{
+	const struct dashio_display_view *v = &layout->views[0];
+	lv_color_t bg = dashio_display_color(v->color, lv_color_black());
+	lv_color_t color = dashio_display_color(v->ctrl_border_color, lv_color_white());
+	float pt = view_pt();
+	int32_t side = px(pt, MINI_TITLE_SIDE);
+	char name[64];
+	lv_area_t a;
+
+	if (dashio_device_name(name, sizeof(name)) < 0) {
+		return;
+	}
+	if (near_color(color, bg)) {
+		color = dashio_display_contrast(bg);
+	}
+	lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+	a.x1 += side;
+	a.x2 -= side;
+	dashio_draw_text(lv_event_get_layer(e), &a, name,
+			 dashio_display_fit_font(name, MINI_TITLE_FONT * pt, lv_area_get_width(&a)),
+			 color, LV_OPA_COVER, LV_TEXT_ALIGN_CENTER);
+}
+
+/* The screen as a mini device view: its title bar, then its controls filling the rest */
+static void mini_init(lv_obj_t *screen)
+{
+	int32_t w = lv_display_get_horizontal_resolution(NULL);
+	int32_t h = lv_display_get_vertical_resolution(NULL);
+	int32_t th = mini_title_height();
+
+	mini_title = plain_obj(screen);
+	lv_obj_set_size(mini_title, w, th);
+	lv_obj_add_event_cb(mini_title, mini_title_draw, LV_EVENT_DRAW_MAIN, NULL);
+	display_only(mini_title);
+
+	view_area = plain_obj(screen);
+	lv_obj_set_pos(view_area, 0, th);
+	lv_obj_set_size(view_area, w, h - th);
+	display_only(view_area);
+}
+
 int dashio_display_view_init(void)
 {
 	const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
@@ -1563,24 +1663,28 @@ int dashio_display_view_init(void)
 	sleep_group = lv_group_create();
 	group_use(view_group);
 
-	lv_obj_t *header = plain_obj(screen);
+	if (layout->mini) {
+		mini_init(screen);
+	} else {
+		lv_obj_t *header = plain_obj(screen);
 
-	lv_obj_set_size(header, LV_PCT(100), HEADER_HEIGHT);
-	lv_obj_set_style_bg_color(header, lv_color_hex(0x202020), 0);
-	lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
-	lv_obj_add_event_cb(header, header_clicked, LV_EVENT_CLICKED, NULL);
-	lv_group_add_obj(view_group, header);
-	dashio_display_focus_style(header);
-	header_title = lv_label_create(header);
-	lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
-	lv_obj_set_style_text_font(header_title, dashio_display_font(HEADER_HEIGHT - 6), 0);
-	lv_obj_align(header_title, LV_ALIGN_LEFT_MID, 6, 0);
+		lv_obj_set_size(header, LV_PCT(100), HEADER_HEIGHT);
+		lv_obj_set_style_bg_color(header, lv_color_hex(0x202020), 0);
+		lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
+		lv_obj_add_event_cb(header, header_clicked, LV_EVENT_CLICKED, NULL);
+		lv_group_add_obj(view_group, header);
+		dashio_display_focus_style(header);
+		header_title = lv_label_create(header);
+		lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
+		lv_obj_set_style_text_font(header_title, dashio_display_font(HEADER_HEIGHT - 6), 0);
+		lv_obj_align(header_title, LV_ALIGN_LEFT_MID, 6, 0);
 
-	view_area = plain_obj(screen);
-	lv_obj_set_pos(view_area, 0, HEADER_HEIGHT);
-	lv_obj_set_size(view_area, lv_display_get_horizontal_resolution(NULL),
-			lv_display_get_vertical_resolution(NULL) - HEADER_HEIGHT);
-	lv_obj_set_style_pad_all(view_area, 2, 0);
+		view_area = plain_obj(screen);
+		lv_obj_set_pos(view_area, 0, HEADER_HEIGHT);
+		lv_obj_set_size(view_area, lv_display_get_horizontal_resolution(NULL),
+				lv_display_get_vertical_resolution(NULL) - HEADER_HEIGHT);
+		lv_obj_set_style_pad_all(view_area, 2, 0);
+	}
 	lv_obj_update_layout(screen);
 
 	wake_cover = plain_obj(lv_layer_top());

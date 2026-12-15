@@ -233,6 +233,9 @@ if(CONFIG_DASHIO)
         if(CONFIG_DASHIO_DISPLAY_ICONS_ALL)
             list(APPEND DASHIO_DISPLAY_ARGS --all-icons)
         endif()
+        if(CONFIG_DASHIO_DISPLAY_MINI)
+            list(APPEND DASHIO_DISPLAY_ARGS --mini)
+        endif()
         # The control types it draws, each in a file of its own: the generator refuses the others
         set(DASHIO_DISPLAY_CONTROLS)
         foreach(control

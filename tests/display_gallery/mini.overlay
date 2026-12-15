@@ -1,0 +1,5 @@
+/* A small landscape screen, 320 by 240, for the mini device view (mini.conf) */
+&sdl_dc {
+	width = <320>;
+	height = <240>;
+};

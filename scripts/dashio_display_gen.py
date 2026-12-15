@@ -48,6 +48,9 @@ COLOR_NONE = "DASHIO_DISPLAY_COLOR_NONE"
 NO_CONTAINER = "DASHIO_DISPLAY_NO_CONTAINER"
 RATIO_ONE = 10000
 TAPPABLE = ("BTTN",) + CONTAINERS
+# The control types the Dash apps show on a mini device view (MDVW); they leave out the others
+MINI_TYPES = ("TEXT", "LBL", "DIAL", "SLDR", "BTTN", "DIR")
+MINI_GRID = 20  # A mini device view's grid, as the apps make it
 # The app's time scales, in enum dashio_display_time_scale's order
 TIME_SCALES = ["5 minutes", "15 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours",
                "1 day", "2 days", "3 days", "1 week", "2 weeks", "1 month", "3 months", "6 months",
@@ -342,17 +345,31 @@ def choose_layout(paths, columns):
     return by_column[max(fitting) if fitting else min(by_column)]
 
 
-def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
+def generate(layout, source, types, screen=None, all_icons=False, drawn=None, mini=False):
     """The C file's text and its warnings. drawn: the control types built (DRAWN's keys), all of
-    them if None; a control of another of DRAWN's types raises LayoutError"""
+    them if None; a control of another of DRAWN's types raises LayoutError. mini: the layout's
+    (first) mini device view alone, in place of its device views; LayoutError if it has none"""
     gen = Gen(source)
     left_out = []
-    views = [v for v in layout.get("DVVW", []) if isinstance(v, dict) and v.get("controlID")]
+    device_views = [v for v in layout.get("DVVW", []) if isinstance(v, dict) and v.get("controlID")]
+    minis = [v for v in layout.get("MDVW", []) if isinstance(v, dict) and v.get("controlID")]
+    if mini:
+        if not minis:
+            raise LayoutError(f"{source}: CONFIG_DASHIO_DISPLAY_MINI is on, but the layout has no "
+                              "mini device view (MDVW)")
+        if len(minis) > 1:
+            gen.warn(f"MDVW: {len(minis)} mini device views; the first, {minis[0]['controlID']}, "
+                     "is shown")
+        views = minis[:1]
+    else:
+        views = device_views
     view_index = {v["controlID"]: i for i, v in enumerate(views)}
+    # The other kind's views: their controls aren't shown, and that's no surprise
+    elsewhere = {v["controlID"] for v in (device_views if mini else minis)}
 
     entries = []  # (control type, entry)
     for control_type, items in layout.items():
-        if control_type in ("CFG", "DVVW") or not isinstance(items, list):
+        if control_type in ("CFG", "DVVW", "MDVW") or not isinstance(items, list):
             continue
         entries += [(control_type, e) for e in items if isinstance(e, dict) and e.get("controlID")]
     containers = {e["controlID"]: (t, e) for t, e in entries if t in CONTAINERS}
@@ -369,6 +386,14 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
     placed = {i: [] for i in range(len(views))}  # view -> [(sort key, control type, entry, container)]
     for control_type, entry in entries:
         view, container = view_of(entry)
+        if view is None and (entry.get("parentID") in elsewhere or
+                             containers.get(entry.get("parentID"), (0, {}))[1].get("parentID")
+                             in elsewhere):
+            continue
+        if view is not None and mini and control_type not in MINI_TYPES:
+            gen.warn(f"{control_type} {entry['controlID']}: the app doesn't show a {control_type} on "
+                     "a mini device view; not shown")
+            continue
         if view is None:
             if entry.get("parentID") != PROVISIONING and entry.get("parentID") not in prov_menus:
                 gen.warn(f"{control_type} {entry['controlID']}: parent {entry.get('parentID')!r} "
@@ -451,6 +476,8 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
             fields.append(f".params.selector = {{.items = selection_{i}, .num_items = {min(count, 255)}}}")
         else:
             p = params(gen, control_type, entry, where, i)
+            if p and mini and control_type == "SLDR":
+                p = p.replace(".enabled = true", ".enabled = false")  # Its bar only, as the app
             if p:
                 fields.append(f".params{p}")
         out.append("\t{" + ",\n\t ".join(fields) + "},")
@@ -459,7 +486,8 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
     out += ["};", "", "static const struct dashio_display_view views[] = {"]
     for i, view in enumerate(views):
         v = view.get
-        where = f"DVVW {view['controlID']}"
+        where = f"{'MDVW' if mini else 'DVVW'} {view['controlID']}"
+        grid = MINI_GRID if mini else None
         count = (first[i + 1] if i + 1 < len(views) else len(controls)) - first[i]
         fields = [
             f".id = {c_string(view['controlID'])}", f".title = {c_string(v('title', ''))}",
@@ -475,8 +503,8 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
             f".ctrl_title_font_size = {int(v('ctrlTitleFontSize', 16) or 16)}",
             f".ctrl_max_font_size = {int(v('ctrlMaxFontSize', 20) or 20)}",
             f".num_columns = {int(v('numColumns', 1) or 1)}",
-            f".grid_columns = {int(v('gridColumns', 22) or 22)}",
-            f".grid_rows = {int(v('gridRows', 32) or 32)}",
+            f".grid_columns = {int(v('gridColumns', grid or 22) or grid or 22)}",
+            f".grid_rows = {int(v('gridRows', grid or 32) or grid or 32)}",
             f".borders = {c_bool(str(v('style', '')).upper() == 'BORDERS')}",
             f".first_control = {first[i]}", f".num_controls = {count}",
         ]
@@ -502,6 +530,7 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None):
             "\t.states = states,",
             f"\t.num_views = {len(views)},",
             f"\t.num_controls = {len(controls)},",
+            f"\t.mini = {c_bool(mini)},",
             "};", ""]
     if not views:
         gen.warn("no DeviceViews: the screen has nothing to show")
@@ -619,13 +648,15 @@ def main():
     parser.add_argument("--controls",
                         help="The control types built, comma separated (CONFIG_DASHIO_DISPLAY_<type>); "
                         "all if not given")
+    parser.add_argument("--mini", action="store_true",
+                        help="The layout's mini device view alone (CONFIG_DASHIO_DISPLAY_MINI)")
     parser.add_argument("--all-icons", action="store_true",
                         help="Every icon, not only the layout's (CONFIG_DASHIO_DISPLAY_ICONS_ALL)")
     args = parser.parse_args()
     screen = None
     if args.screen:
         width, height = (int(n) for n in args.screen.lower().split("x"))
-        screen = dashio_display_geom.Screen(width, height)
+        screen = dashio_display_geom.Screen(width, height, args.mini)
 
     path = choose_layout(args.layouts, args.columns)
     if path is None:
@@ -637,7 +668,7 @@ def main():
     drawn = None if args.controls is None else {t for t in args.controls.split(",") if t}
     try:
         text, warnings = generate(layout, source, known_types(args.gperf), screen, args.all_icons,
-                                  drawn)
+                                  drawn, args.mini)
     except LayoutError as e:
         sys.exit(f"dashio_display_gen: error: {e}")
     for warning in warnings:

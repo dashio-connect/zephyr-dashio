@@ -397,14 +397,35 @@ TABLES = {
 }
 
 
+# The mini device view: controls from the device views, sharing their IDs, so their values show
+# in both places. {control ID: its place, in ratios of the square under the title}
+MINI = {
+    "D_PIE_L": (0.0, 0.0, 0.5, 0.45),
+    "B_TXT_ON": (0.5, 0.0, 0.5, 0.2),
+    "T_TOPL": (0.5, 0.2, 0.5, 0.25),
+    "S_SOLID": (0.0, 0.45, 1.0, 0.2),
+    "DIR_DEG": (0.0, 0.65, 0.5, 0.35),
+    "L_FILL": (0.5, 0.65, 0.5, 0.35),
+}
+
+
 def make_controls():
-    """Every control: views, then each view's controls, then what's in its menus"""
+    """Every control: views, then each view's controls, then what's in its menus; then the mini
+    device view, which the screen shows with CONFIG_DASHIO_DISPLAY_MINI (mini.conf)"""
     controls = []
     for v, on_view, *inside in make_views():
         for control in on_view:
             v.add_control(control)
         controls += [v, *on_view, *(inside[0] if inside else [])]
-    return controls
+    by_id = {c.control_id: c for c in controls}
+    mini = dashio.MiniDeviceView("MDV1", style=DeviceViewStyle.BORDERS, icon=Icon.SQUARE,
+                                 color=Color.MIDNIGHT_BLUE, control_color=Color.WHITE,
+                                 control_border_color=Color.LIGHT_SKY_BLUE,
+                                 control_background_color=Color.BLACK,
+                                 control_title_box_color=Color.BLACK, control_title_font_size=14)
+    for control_id, place in MINI.items():
+        mini.add_control(by_id[control_id], dashio.ControlPosition(*place))
+    return controls + [mini]
 
 
 def set_values(controls):

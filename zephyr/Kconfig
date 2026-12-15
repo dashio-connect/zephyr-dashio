@@ -633,6 +633,19 @@ if DASHIO
 				Dash app would get with this many columns: the largest N not above
 				it, else the smallest. 1 is a phone's layout, for a portrait screen.
 
+		config DASHIO_DISPLAY_MINI
+			bool "Show the mini device view, for a small screen"
+			help
+				The screen shows the layout's mini device view (MDVW, the first if
+				it has more) in place of its device views, as the Dash app's Mini
+				Views screen does: a title bar with the device's name, then its
+				controls, filling the screen. Display only: its controls take no
+				touches or keys, a Slider shows its bar alone and a Button its
+				state. The layout must have a mini device view; its controls'
+				types are the app's (Text Box, Label, Dial, Slider, Button and
+				Direction), and the control types the device views use needn't be
+				built.
+
 		config DASHIO_DISPLAY_MSG_SIZE
 			int "Longest message the screen takes"
 			default DASHIO_MAX_TX_MESSAGE_LENGTH

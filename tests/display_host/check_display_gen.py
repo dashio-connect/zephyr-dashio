@@ -155,6 +155,40 @@ if not any("PYSPEC: picker style 'SPECTRUM'" in w for w in warnings) or len(warn
 compile_c(text, "Colour pickers")
 print("ok   a Colour picker's style")
 
+# A mini device view (CONFIG_DASHIO_DISPLAY_MINI): its controls alone, of the app's types, a Slider
+# bar only, sharing IDs with the device views' controls; without it, the device views alone
+mini_layout = {
+    "DVVW": [{"controlID": "v6", "title": "Main"}],
+    "MDVW": [{"controlID": "MDV1", "color": "16", "ctrlBorderColor": "90"},
+             {"controlID": "MDV2"}],
+    "DIAL": [{"controlID": "TEMP", "parentID": "v6"}, {"controlID": "TEMP", "parentID": "MDV1"}],
+    "SLDR": [{"controlID": "LEVEL", "parentID": "MDV1", "sliderEnabled": True}],
+    "TGRPH": [{"controlID": "HIST", "parentID": "v6"}],
+    "CHRT": [{"controlID": "BARS", "parentID": "MDV1"}],
+}
+text, warnings = gen.generate(mini_layout, "mini.c64", TYPES, mini=True, drawn={"DIAL", "SLDR"})
+ids = [line.split('"')[1] for line in text.splitlines() if line.strip().startswith("{.id = ")]
+for want in ('.id = "MDV1"', ".mini = true", ".num_views = 1", ".enabled = false",
+             ".grid_columns = 20"):
+    if want not in text:
+        fail(f"{want!r} not in the mini device view's tables:\n{text}")
+if "v6" in ids or "HIST" in ids or "BARS" in ids or ids.count("TEMP") != 1 or "LEVEL" not in ids:
+    fail(f"the mini device view's controls: {ids}")
+if len(warnings) != 2 or not any("2 mini device views; the first, MDV1" in w for w in warnings) or \
+        not any("CHRT BARS: the app doesn't show a CHRT on a mini device view" in w for w in warnings):
+    fail(f"the mini device view's warnings: {warnings}")
+compile_c(text, "a mini device view")
+text, warnings = gen.generate(mini_layout, "mini.c64", TYPES)
+if ".mini = false" not in text or "MDV1" in text or "BARS" in text or warnings:
+    fail(f"the device views with a mini device view in the layout: {warnings}\n{text}")
+try:
+    gen.generate({"DVVW": [{"controlID": "v7"}]}, "none.c64", TYPES, mini=True)
+    fail("CONFIG_DASHIO_DISPLAY_MINI took a layout with no mini device view")
+except gen.LayoutError as e:
+    if "no mini device view" not in str(e):
+        fail(f"the error for no mini device view: {e}")
+print("ok   a mini device view")
+
 text, warnings = gen.generate({}, "empty", TYPES)
 compile_c(text, "no layout")
 print("ok   no layout")

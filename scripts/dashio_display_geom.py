@@ -16,6 +16,8 @@ import struct
 HEADER_HEIGHT = 24  # dashio_display_view.c
 VIEW_PAD = 2
 VIEW_POINTS = 390.0
+MINI_POINTS = 360.0  # A mini device view: a square this many points across, title included
+MINI_TITLE = 44.0  # ...its title bar
 CONTROL_SPACE = 6.0
 BORDER_WIDTH = 2.0
 TITLE_EXTRA = 4.2
@@ -72,11 +74,18 @@ def px(pt, points):
 class Screen:
     """A width by height screen, upright as LVGL draws it"""
 
-    def __init__(self, width, height):
+    def __init__(self, width, height, mini=False):
         self.width = width
-        self.view_w = width - 2 * VIEW_PAD  # The view area's content
-        self.view_h = height - HEADER_HEIGHT - 2 * VIEW_PAD
-        self.pt = div(float(self.view_w), VIEW_POINTS)
+        if mini:
+            # The mini device view filling the screen: its title bar, then its controls
+            title = int(add(mul(float(height), div(MINI_TITLE, MINI_POINTS)), 0.5))
+            self.view_w = width
+            self.view_h = height - title
+            self.pt = div(float(min(width, height)), MINI_POINTS)
+        else:
+            self.view_w = width - 2 * VIEW_PAD  # The view area's content
+            self.view_h = height - HEADER_HEIGHT - 2 * VIEW_PAD
+            self.pt = div(float(self.view_w), VIEW_POINTS)
 
     def area(self, x, y, w, h, title_font, has_title):
         """A control's area (width, height) and its title box's height, from its place in the

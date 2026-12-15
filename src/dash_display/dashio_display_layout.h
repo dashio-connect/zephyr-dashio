@@ -426,6 +426,7 @@ struct dashio_display_layout {
 	char (*states)[DASHIO_DISPLAY_STATE_SIZE];
 	uint16_t num_views;
 	uint16_t num_controls;
+	bool mini; // Its mini device view (one view), filling the screen, display only
 };
 
 /*
