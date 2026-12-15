@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.38.0 (2026-12-15)
+
 Changed:
 
 - `CONFIG_DASHIO_DISPLAY` (work in progress, #44 under #40) draws the controls as the Dash app does, custom drawn with LVGL:
