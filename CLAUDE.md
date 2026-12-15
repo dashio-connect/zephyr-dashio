@@ -1,0 +1,157 @@
+# zephyr-dashio
+
+A native Zephyr module for the DashIO protocol (Dash IoT app ↔ device over BLE, TCP and MQTT).
+User-facing docs are in [README.md](README.md). This file is for working on the library: what
+it's aiming for, where things are, and how to build and test it.
+
+## Reference implementations
+
+The protocol behaviour comes from these mature libraries. Check them before inventing anything:
+
+- [python-dashio](https://github.com/dashio-connect/python-dashio): the reference for protocol
+  semantics. For example, PKG is in `dashio/package.py`, and STATUS and MENU/BTGP replies are in
+  `dashio/device.py` (`_make_status`, `_get_child_states`, `_menu_only_controls`).
+
+## Design principles
+
+- **Track Zephyr main.** The library must build on Zephyr `main` and on the latest nRF Connect
+  SDK release, which is a little behind it. When an API is renamed, prefer the spelling both trees
+  accept.
+- **Use Zephyr's own facilities rather than hand-rolled code.** Before writing infrastructure, look
+  for a Zephyr subsystem that does it: net_buf, zbus, k_mem_slab, settings, the JSON library,
+  sys/base64, timeutil, SMF, K_THREAD_DEFINE, Kconfig and BUILD_ASSERT. Less library code is
+  the goal.
+- **Avoid dynamic allocation.** Prefer static pools (`K_MEM_SLAB_DEFINE`, `NET_BUF_POOL_*`) sized
+  from Kconfig, and fail cleanly with `-ENOMEM` when they run out.
+- Crypto and TLS: both targets use Mbed TLS 4 / TF-PSA-Crypto. Select the TLS version and
+  `MBEDTLS_CIPHERSUITE_*` symbols, not individual Mbed TLS internals.
+- Coding style: Zephyr's, enforced by `.clang-format` (tabs, 100 columns). See
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Code map
+
+| Area | Files |
+| --- | --- |
+| Public API (`dashio_init_*` / `dashio_send_*`) | `include/dashio.h` |
+| Internal types and helpers | `include/dashio_internals.h` |
+| Tx: message pool, control state, zbus publish | `src/dashio_tx_msg_manager.c` |
+| Message formatters (`make_*_msg`) | `src/dashio_msg_formatters.c` |
+| Rx: tokenising and parsing | `src/dashio_rx_msg_parser.c`, `src/dashio_controls.gperf` |
+| DCM: init, the work queue every received message and library event runs on, dispatch | `src/dashio_connection_manager.c` |
+| Dash server: which of MQTT/LTE is enabled (one at a time), starting them, the app's login, ONLINE/WHO/STE/CLK on connect, whether an app is watching | `src/dashio_server.c` |
+| Transports (zbus subscribers) | `src/ble/`, `src/tcp/`, `src/serial/` (`dashio-serial` alias), `src/mqtt/` (`dashio_mqtt_conn.h`), `src/lte/` (`DASHIO_LTE_CONN`, `dashio_lte_conn.h`) |
+| LTE modem drivers (SIM7672, EG800G): not in this repo. They're a separate module, zephyr-dashio-modem (`CONFIG_DASHIO_MODEM`, which `CONFIG_DASHIO_LTE` selects), available from DashIO. The LTE connection talks to them only through `dashio_modem.h` (`dashio_modem_config_t`, the callbacks, and `dashio_modem_received()`, which it defines) | `src/lte/dashio_lte_conn.c` |
+| Data/OTA, tables, charts | `src/data_control/`, `src/table_control/`, `src/chart_control/` |
+| Storage manager (history for the Dash server, `dashio_store_*`) | `src/dsm/` (`dashio_dsm_port.c` is the glue; `dashio_dsm_log.c` the log on FCB), `include/dashio_sdu.h` |
+| Events for the application (zbus `dashio_app_event_chan`), see `docs/api.md` | `src/dashio_app_events.c`, `dashio_app_event()` calls where things happen |
+| Status LEDs (`ble-led`, `tcp-led`, `mqtt-led` aliases) | `src/dashio_led.c` |
+| The device's own screen (`CONFIG_DASHIO_DISPLAY`, #40, in progress): a connection (`DASHIO_DISPLAY_CONN`) that decodes the device's messages, the layout's tables written at build time, and the views drawn with LVGL (a widget per control type, `DASHIO_DISPLAY_WIDGET_DEFINE`); the design is dash_docs `Display/DashIO_Display.md` | `src/dash_display/` (a file per control type in a view, built when its `CONFIG_DASHIO_DISPLAY_<type>` is on and refused by the generator when it's off: `_dial.c`, `_knob.c`, `_slider.c`, `_button.c`, `_container.c` (Menu, ButtonGroup), `_tap.c` (drawing those three), `_textbox.c`, `_selector.c`, `_label.c`, `_direction.c`, `_chart.c`, `_time_graph.c` (those two in `_graph.c`, KBGraphs' GraphFrame), `_event_log.c` (its Events pop-up in `_view.c`), `_table.c`, `_color.c` (Colour picker), sharing `_shared.h`; `_rows.c` a Menu's or ButtonGroup's rows in its pop-up, `_view.c` views and pop-ups (and the mini device view, `CONFIG_DASHIO_DISPLAY_MINI`, with its title bar), `_icon.c`, `_number.c` numbers as the app shows them, `_text.c` a TextBox's formats and the times a Time Graph and an Event Log show, LVGL-free and host-tested), `include/dashio_display_conn.h`, `scripts/dashio_display_gen.py`, `scripts/dashio_display_geom.py` (the C's sizes, for the icons'), `scripts/dashio_icons.py` + `scripts/icons/` (the app's SVGs), `scripts/dashio_svg.py` (their rasteriser), `scripts/dashio_colors.py` (the app's palette) |
+| Certificates for the Dash server (`CONFIG_DASHIO_CERT`, #23): key, request, check and state; CRT messages | `src/cert/dashio_cert.c`, `src/cert/dashio_crt_msg.c`, `include/dashio_cert.h`, `include/dashio_server_ca.h` |
+| Installations (`CONFIG_DASHIO_INSTALLATION`, #31): prefix, role, moves, SVR_ROLE; INS messages | `src/installation/dashio_installation.c`, `src/installation/dashio_ins_msg.c`, `include/dashio_installation.h` |
+| Tasks (`CONFIG_DASHIO_TASKS`, #36): the engine (JSON to nodes, runs; no kernel calls, host-tested); triggers, CLK, outputs, DATA TSK, settings | `src/tasks/dashio_task_engine.c`, `src/tasks/dashio_tasks.c`, `include/dashio_tasks.h` (`DASHIO_TASK_CALL_DEFINE`) |
+| BLE security S1/S2 (`CONFIG_DASHIO_BLE_SECURITY`), see `docs/ble_security.md` | `src/ble/dashio_ble_security.c` (protocol), `dashio_ble_secure_link.c` (DCM glue), `dashio_ble_keys.c` (S2 keys) |
+| Kconfig / CMake | `zephyr/Kconfig`, `zephyr/CMakeLists.txt` |
+| cfg64 layout decoder; Menu/ButtonGroup table generator (build time) | `scripts/dashio_config_parser.py`, `scripts/dashio_layout_gen.py` |
+| OTA: the app's update file from a build (`application_<ver>,<manufacturer>,<model>.bin`); user docs | `scripts/dashio_ota_image.py`, `docs/ota.md` |
+| User docs (getting started, controls, API, layouts, configuration with RAM costs, storage, OTA, the device's screen in `display.md`) | `docs/` |
+| The README's "how it works" GIF: a Manim scene (names must match the code), rendering steps in its README | `docs/animation/`, `docs/images/how-it-works.gif` |
+| Samples, each with a python-dashio `layout.py` that writes its `config_N.c64` | `samples/ble_controls`, `samples/menus`, `samples/mqtt_history`, `samples/greenhouse`, `samples/onewire` (the Mini's 1-Wire board), `samples/display` (the layout on a screen; `native_sim` with screenshots, `taps.conf` taps through it) |
+| Claude Code skill for library users | `skills/zephyr-dashio/SKILL.md` |
+
+How a message is sent (`dashio_tx_msg_manager.c`):
+- A sender allocates a `net_buf` from `dashio_tx_pool`, a variable-size pool set by
+  `CONFIG_DASHIO_TX_BUF_COUNT` / `CONFIG_DASHIO_TX_POOL_SIZE`. It waits up to 500 ms when all
+  buffers are in use, which gives backpressure when the connections are slow. The target mask and
+  connection go in the buffer's user data (`struct dashio_tx_meta`).
+- The sender formats into the buffer, publishes the pointer on `dashio_outbound_chan`, then drops
+  its reference.
+- Each transport defines its queue with `DASHIO_TX_QUEUE_DEFINE`, a zbus listener. The listener
+  runs inside the publish call: if the transport has started (`dashio_tx_queue_start()`) and is
+  targeted, it takes a reference and queues the pointer. The transport's tx thread sends it, then
+  calls `net_buf_unref()`. The buffer is freed once the last transport is done with it.
+- A control's current state is kept in a state slot (k_mem_slab buffers), under `pool_lock` from
+  formatting until it's copied into a `net_buf`. STATUS replies send copies of the slots.
+
+## Building and testing
+
+Build the samples like any Zephyr application, e.g.
+`west build --sysbuild -b <board> samples/mqtt_history`. The samples that use MCUboot need
+`--sysbuild`. With LTE, the build needs the zephyr-dashio-modem module in the west manifest: without
+it, Kconfig stops on any `CONFIG_DASHIO_MODEM_*` the configuration sets ("undefined symbol"), else
+CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
+
+- Host tests (need a C compiler and python3):
+  - `tests/pkg_host/run.sh` builds the PKG packaging code with Zephyr's `json_escape()` and
+    compares it with python-dashio.
+  - `tests/ble_security_host/run.sh` checks the BLE security protocol against its spec's test
+    vectors, and the S2 key store, against Mbed TLS 3.6 (downloaded once; TF-PSA-Crypto doesn't
+    build on the host from a west checkout).
+  - `tests/tasks_host/run.sh` builds the task engine with Zephyr's `json.c` and the sanitizers:
+    refusals and their ERR codes, each op, the spec's examples. `ZEPHYR_BASE` picks the tree
+    (passes against both).
+  - `tests/rx_host/run.sh` (also needs gperf) builds the receive parser, `dashio_rx_feed()`, with the
+    address sanitizer, and feeds it message streams whole, in chunks and split at every position:
+    each control's fields, framing, bad messages and resync, and the shared buffer pool.
+  - `tests/display_host/run.sh` (also needs gperf) checks the screen's decoder of the device's
+    messages, with the sanitizers: framing, bad messages, and PKG messages from python-dashio's
+    `make_packages()`, cut at every byte; the screen's layout generator, whose tables must
+    compile for every sample's layouts and refuse control types left out; numbers, TextBox formats
+    and icons as the app draws them.
+- `tests/protocol` (Twister, pytest harness, `native_sim/native/64`, on Linux): the
+  protocol test app talks over the serial connection on a second pty; `test_protocol.py` checks
+  WHO, CONNECT, STATUS/PKG, each control's round trip, MENU/BTGP, NAME, split and batched
+  messages, and bad ones. Three scenarios: the second with `CONFIG_ASAN`; the third (`cert.conf`:
+  MQTT, certificates, ASAN) adds the CRT messages, with pytest as the CA (`cryptography`). Run
+  from a Zephyr workspace: `west twister -T <zephyr-dashio>/tests/protocol -p native_sim/native/64
+  -x=ZEPHYR_EXTRA_MODULES=<zephyr-dashio> --outdir <out> --inline-logs`. Values are compared as
+  python-dashio's `format_value()` sends them (`%.5g`: `7`, `0.75`, `1.2346e+05`; #21).
+  On a board, without Twister: `DASHIO_PORT=<protocol port> pytest tests/protocol/pytest`. On a
+  Teensy 4.1, `boards/teensy41.*` put the console and the protocol on two USB CDC ACM ports
+  (`src/usb.c` registers both).
+- `tests/cert` (Twister ztest, `native_sim/native/64`): the certificate module alone, against real PSA
+  storage and Mbed TLS, the test as its own CA. Its README has the openssl check of a request.
+- `tests/dsm` (Twister ztest, `native_sim/native/64`, plain, ASAN, and `large`: a 1.5 MB
+  partition in sectors of two pages): the storage manager's SDU
+  upload, the test as the Dash server (REQUEST, ACK, NACK), under a 1500-byte
+  `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE`: seven lines with 200-character names, a retry, a cleared
+  line. Each UPDATE's size, hash, JSON, `idx` and controlInfo are checked. A second suite checks
+  the log alone: a restart, another registry, a full log, NVS leftovers, a torn record, sector
+  skipping. The whole library is
+  built (MQTT, never connected); the overlay puts `dsm_data_partition` in place of the scratch
+  partition. About 20 s a run, most of it waiting out each session's last 5 s.
+- No board-in-the-loop tests yet. Runtime behaviour is checked by flashing.
+Any warning from the library is new: the samples build without warnings on the ESP32-S3 and NCS.
+NCS builds with `-fshort-enums`, so its enums are unsigned and `x >= 0` on one warns.
+
+## Releases
+
+The version is in `VERSION` (Zephyr's format); `zephyr/CMakeLists.txt` makes `dashio_version.h`
+from it (`DASHIO_VERSION_STRING`, `DASHIO_VERSION_NUMBER`), and `dashio_init()` logs it, so a
+device's console says which release it runs.
+
+Every merge to `main` is a release:
+- While working, add each user-visible change to `## Unreleased` at the top of `CHANGELOG.md`
+  (breaking changes listed), naming the ticket it completes.
+- A commit that completes a ticket says `Closes #N`, so GitHub closes it on the merge.
+- At the merge, choose the number: below 1.0, a minor version (0.10.0) for a new or changed API,
+  Kconfig option or event, or anything breaking; a patch (0.9.1) for fixes only. Rename
+  `Unreleased` to `<version> (<date>)`, raise `VERSION`, add a new empty `Unreleased`, merge, then
+  tag `vX.Y.Z` on `main` (`git tag -a`) and push the tag. Then make the GitHub Release, with the
+  version's CHANGELOG section as its notes: `gh release create vX.Y.Z --verify-tag --title
+  "zephyr-dashio X.Y.Z" --notes-file <section>`.
+
+Released versions: `git tag`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on dashio-connect/zephyr-dashio (`gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The default five: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

@@ -4,11 +4,19 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.0 (2026-12-15)
+
+The first public release.
+
+Breaking:
+
+- The battery-backed RTC is the `dashio-rtc` devicetree alias, or else `rtc`; the other alias that was looked for first is gone. The storage manager's partition must be labelled `dsm_data_partition`: the fallback label is gone.
+
 ## 0.41.0 (2026-12-15)
 
 Changed:
 
-- The LTE modem drivers are a Zephyr module of their own, [zephyr-dashio-modem](https://github.com/dashio-connect/zephyr-dashio-modem) (`CONFIG_DASHIO_MODEM`, selected by `CONFIG_DASHIO_LTE`). Their Kconfig options keep their names. New: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` (default 4096) sizes the modem's receive buffers in place of `CONFIG_DASHIO_OTA_CHUNK_SIZE`, and must be at least it with OTA (the build checks); `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM` puts them in PSRAM. `CONFIG_DASHIO_OTA_CHUNK_SIZE` now exists only with `CONFIG_DASHIO_DATA_OTA`.
+- The LTE modem drivers are a Zephyr module of their own, zephyr-dashio-modem, available from DashIO (`CONFIG_DASHIO_MODEM`, selected by `CONFIG_DASHIO_LTE`). Their Kconfig options keep their names. New: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` (default 4096) sizes the modem's receive buffers in place of `CONFIG_DASHIO_OTA_CHUNK_SIZE`, and must be at least it with OTA (the build checks); `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM` puts them in PSRAM. `CONFIG_DASHIO_OTA_CHUNK_SIZE` now exists only with `CONFIG_DASHIO_DATA_OTA`.
 
 Breaking:
 
@@ -266,7 +274,7 @@ Changed:
 
 ## 0.24.0 (2026-11-25)
 
-- LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095), ported from DashIO's earlier embedded library (#30, dashio-connect/dash#55). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:
+- LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095) (#30, dashio-connect/dash#55). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:
   - stored-history uploads over LTE are no larger than the limit, whatever `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` says (WiFi and BLE keep 4096);
   - queued messages are published in groups of whole messages up to the limit, and one message longer than it is refused with `-EMSGSIZE` as it's queued. A queued payload is no longer published twice when the AT channel was busy at its first try;
   - an EG800G payload the module answers with `ERROR` three times is dropped. Before, it was resent every second, and after 10 errors the module was reset, indefinitely;

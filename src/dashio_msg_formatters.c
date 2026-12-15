@@ -636,7 +636,7 @@ int make_ota_status_msg(const char *msg, char *result_msg, ssize_t result_msg_le
 	return data_msg("OTA", "STATUS", msg, result_msg, result_msg_len);
 }
 
-/* The progress as the Dash app reads it, e.g. "1.5", as DashIO's earlier embedded library sends it */
+/* The progress as the Dash app reads it, e.g. "1.5" */
 int make_ota_status_percent_msg(float percent, char *result_msg, ssize_t result_msg_len)
 {
 	return device_msg(result_msg, result_msg_len, "\tDATA\tOTA\tSTATUS\t%.1f\n",

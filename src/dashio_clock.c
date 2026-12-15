@@ -28,7 +28,7 @@
 LOG_MODULE_REGISTER(dashio_clock, CONFIG_DASHIO_LOG_LEVEL);
 
 #ifdef CONFIG_DASHIO_RTC
-/* dashio_rtc first: some boards' DS3231, where rtc may be the SoC's counter */
+/* dashio_rtc first: a board whose rtc alias is the SoC's counter names its battery-backed RTC */
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(dashio_rtc))
 #define RTC_NODE DT_ALIAS(dashio_rtc)
 #else

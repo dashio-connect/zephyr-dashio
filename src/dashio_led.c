@@ -5,8 +5,8 @@
  */
 
 /*
- * Connection status LEDs, as DashIO's earlier embedded library's ble_led.c: each is on while its connection has a
- * client (BLE, TCP) or is up (MQTT), off otherwise, and flicked the other way for
+ * Connection status LEDs, as DashIO's earlier embedded library: each is on while its connection
+ * has a client (BLE, TCP) or is up (MQTT), off otherwise, and flicked the other way for
  * CONFIG_DASHIO_LED_FLICK_MS on each message sent or received. A flick is followed by a gap as
  * long, so steady traffic shows as flashing rather than a solid inverted LED.
  */

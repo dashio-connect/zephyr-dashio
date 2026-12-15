@@ -28,12 +28,8 @@
 extern "C" {
 #endif
 
-/* The board's dsm_data_partition, or ext_data */
-#if DT_NODE_EXISTS(DT_NODELABEL(dsm_data_partition))
+/* The board's dsm_data_partition */
 #define DSM_PARTITION_NODELABEL dsm_data_partition
-#else
-#define DSM_PARTITION_NODELABEL ext_data
-#endif
 #ifdef PARTITION_ID
 #define DSM_PARTITION_ID PARTITION_ID(DSM_PARTITION_NODELABEL)
 #else

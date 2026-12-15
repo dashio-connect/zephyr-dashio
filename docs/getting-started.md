@@ -24,8 +24,8 @@ manifest:
 ```
 
 `main` is the latest; a release tag such as `v0.13.0` stays put ([CHANGELOG.md](../CHANGELOG.md)).
-For an LTE modem, add its drivers, the zephyr-dashio-modem module, to the projects too (see the
-[README](../README.md#requirements)).
+An LTE modem also needs its drivers, the zephyr-dashio-modem module, which DashIO provides
+separately (see the [README](../README.md#requirements)).
 
 Then run `west update`. To check it works, build a sample:
 
