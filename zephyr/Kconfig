@@ -445,10 +445,11 @@ if DASHIO
 	config DASHIO_OTA_CHUNK_SIZE
 		int "Chunk size for OTA data transfers"
 		default 4096
-		depends on DASHIO_DATA_OTA || DASHIO_LTE # The LTE modem's receive buffer holds one
+		depends on DASHIO_DATA_OTA
 		help
 			The firmware sent in each message. Larger is faster; it's held in RAM
 			twice (base64 while it's received, then decoded). A multiple of 4.
+			Over LTE, CONFIG_DASHIO_MODEM_RX_DATA_SIZE must be at least this.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"
@@ -1229,92 +1230,20 @@ if DASHIO
 	config DASHIO_LTE
 		bool "Connect to the Dash server through an LTE modem"
 		depends on $(dt_nodelabel_enabled,uart0) && $(dt_nodelabel_enabled,lte_io)
-		select SERIAL
-		select UART_INTERRUPT_DRIVEN # dashio_lte_uart.c, for either modem
-		select GPIO
+		select DASHIO_MODEM
 		help
 			The Dash server connection through a SIMCom SIM7672 or Quectel
-			EG800G LTE modem, which runs MQTT and TLS itself (the drivers from
-			DashIO's earlier embedded library). It can be built with CONFIG_DASHIO_MQTT; only
-			one of the two is on at a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT,
-			dashio_mqtt_enable(), dashio_lte_enable()). The modem is on the
-			uart0 node label, its power
-			and ID lines on the lte_io GPIO expander. The LTE PLMN and APN come
-			from CONFIG_DASHIO_APP_SET_LTE's settings, else CONFIG_DASHIO_LTE_PLMN
-			and CONFIG_DASHIO_LTE_APN.
+			EG800G LTE modem, which runs MQTT and TLS itself. The drivers are
+			CONFIG_DASHIO_MODEM, with the modem's options, in the
+			zephyr-dashio-modem module, which the west manifest must have.
+			It can be built with CONFIG_DASHIO_MQTT; only one of the two is on
+			at a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT, dashio_mqtt_enable(),
+			dashio_lte_enable()). The modem is on the uart0 node label, its
+			power and ID lines on the lte_io GPIO expander. The LTE PLMN and
+			APN come from CONFIG_DASHIO_APP_SET_LTE's settings, else
+			CONFIG_DASHIO_LTE_PLMN and CONFIG_DASHIO_LTE_APN.
 
 	if DASHIO_LTE
-
-		choice DASHIO_MODEM_MODULE
-			prompt "LTE modem module"
-			default DASHIO_MODEM_SIM7672
-			help
-				The LTE modem the firmware is for, and so which drivers are
-				built. The module ID pins on the lte_io expander (P7:P6:P5, read
-				with pull-downs) say which is fitted: 001 a SIM7672, 010 an
-				EG800G, 000 a PCB without ID pins, which takes this choice. A
-				fitted modem that isn't the one chosen isn't started
-				(DASHIO_APP_EVT_LTE_ERROR, -ENODEV), and nor is one whose AT+CGMM
-				model doesn't match its driver.
-
-		config DASHIO_MODEM_SIM7672
-			bool "SIMCom SIM7672"
-			help
-				MQTT via AT+CMQTT*, GNSS via AT+CGNSS*.
-
-		config DASHIO_MODEM_EG800G
-			bool "Quectel EG800G"
-			help
-				MQTT via AT+QMT*, GNSS from an LC76G on its own UART (the gnss
-				node label).
-
-		config DASHIO_MODEM_AUTODETECT
-			bool "Either, from the module ID pins"
-			help
-				Both drivers, the one used chosen by the module ID pins. A PCB
-				without them (000) can't run LTE with this choice.
-
-		endchoice
-
-		config DASHIO_MODEM_SIM7672_SUPPORT
-			bool
-			default y if DASHIO_MODEM_SIM7672 || DASHIO_MODEM_AUTODETECT
-
-		config DASHIO_MODEM_EG800G_SUPPORT
-			bool
-			default y if DASHIO_MODEM_EG800G || DASHIO_MODEM_AUTODETECT
-			select GNSS
-			select GNSS_QUECTEL_LCX6G
-			select PM_DEVICE
-			select UART_INTERRUPT_DRIVEN
-			# The LC76G driver's PM actions block on modem_chat scripts. Without its own
-			# workqueue modem_chat runs on the system workqueue, so powering the GNSS off
-			# from a work item there (one-shot fix, fix timeout) deadlocks it.
-			select MODEM_DEDICATED_WORKQUEUE
-
-		config DASHIO_SIM7672_MAX_PUBLISH_LEN
-			int "Largest MQTT publish through a SIM7672 (bytes)"
-			depends on DASHIO_MODEM_SIM7672_SUPPORT
-			default 4095
-			range 512 4095
-			help
-				The most one AT+CMQTTPAYLOAD carries. A message longer than this
-				is refused (-EMSGSIZE), and queued messages are published in
-				groups of whole messages up to it. The storage manager's SDU
-				packets over LTE are no larger.
-
-		config DASHIO_EG800G_MAX_PUBLISH_LEN
-			int "Largest MQTT publish through an EG800G (bytes)"
-			depends on DASHIO_MODEM_EG800G_SUPPORT
-			default 1500
-			range 512 4095
-			help
-				The most one AT+QMTPUBEX carries. Quectel's MQTT note gives 1500
-				bytes; one EG800G took about 2000 (dashio-connect/dash#55).
-				The module doesn't report its limit. A message longer than this
-				is refused (-EMSGSIZE), and queued messages are published in
-				groups of whole messages up to it. The storage manager's SDU
-				packets over LTE are no larger.
 
 		config DASHIO_LTE_APN
 			string "LTE APN, unless the app sets one"
@@ -1331,50 +1260,6 @@ if DASHIO
 				The network to register on, as MCC and MNC, e.g. "00101". Empty:
 				the modem chooses. With CONFIG_DASHIO_APP_SET_LTE, a network set
 				from the Dash app is used instead.
-
-		config DASHIO_SIM7672_STACK_SIZE
-			int "Stack size for the SIM7672 thread"
-			default 8192
-
-		config DASHIO_EG800G_STACK_SIZE
-			int "Stack size for the EG800G thread"
-			default 8192
-
-		config DASHIO_EG800G_LTE_BAND_MASK
-			string "EG800G LTE band mask to set at start-up"
-			default ""
-			depends on DASHIO_MODEM_EG800G_SUPPORT
-			help
-				A hex LTE band mask, sent as AT+QCFG="band",0,<mask> at every
-				start, e.g. 0x8000000 for B28 only, then read back. Empty leaves
-				the module's setting alone. For band tests: the module keeps the
-				mask in its own non-volatile memory, through power cycles, so set
-				it back to the factory default (0x80800d5: B1/3/5/7/8/20/28)
-				afterwards.
-
-		config DASHIO_EG800G_PSM
-			bool "EG800G sleeps in PSM between connections"
-			default y
-			depends on DASHIO_MODEM_EG800G_SUPPORT
-			help
-				For a device that connects now and then: given the longest it
-				stays off (dashio_lte_set_off_time()), the EG800G asks the network
-				for power save (PSM), and dashio_lte_enable(false) leaves it
-				asleep and still registered, in place of powering it down, when
-				the network's grant covers the off time. The next connection then
-				needs no attach (DASHIO_APP_EVT_LTE_PSM). Without an off time, or
-				without this option, the module is asked for no PSM at every
-				start (it keeps the setting from earlier firmware).
-
-		config DASHIO_EG800G_PSM_MAX_OFF_S
-			int "Longest off time that uses PSM (seconds)"
-			default 3600
-			range 60 86400
-			depends on DASHIO_EG800G_PSM
-			help
-				PSM is used for off times under this. Longer, powering down
-				probably uses less: the module's PSM floor (about 25 uA) against
-				an attach per connection.
 
 		choice DASHIO_GNSS_MODE
 			prompt "GNSS mode, unless the app sets it"
@@ -1414,30 +1299,8 @@ if DASHIO
 			default "Position"
 			depends on DASHIO_GNSS_MAP_ID != ""
 
-		config DASHIO_MODEM_LOG_LEVEL
-			int "DashIO modem log level"
-			default 0
-			range 0 4
-			help
-				Log level for the modem drivers.
-				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
-
 	endif # DASHIO_LTE
 
-	if DASHIO_MODEM_EG800G_SUPPORT
-	# The LC76G sends every NMEA sentence each second until its driver has set it up, which
-	# overruns the driver's 256-byte default. Boards with one should set these themselves (the
-	# modbus_gateway_din does, for apps without LTE too); these cover boards that don't.
-	config GNSS_QUECTEL_LCX6G_UART_RX_BUF_SIZE
-		default 512
-
-	# Runs the LC76G NMEA parsing and the GNSS data callbacks
-	config MODEM_DEDICATED_WORKQUEUE_STACK_SIZE
-		default 4096
-
-	config GNSS_QUECTEL_LCX6G_UART_TX_BUF_SIZE
-		default 128
-	endif
 
 	config DASHIO_DASH_SERVER
 		bool

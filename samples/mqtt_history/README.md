@@ -62,7 +62,7 @@ On an ESP32 with PSRAM, add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y` (and your mod
 
 ## Over LTE
 
-With `lte.conf`, the device reaches the Dash server through an LTE modem (SIMCom SIM7672 or Quectel EG800G) instead of WiFi, on a board with the modem on `uart0` and its power and ID lines on an `lte_io` GPIO expander, e.g. `modbus_gateway_din`:
+With `lte.conf`, the device reaches the Dash server through an LTE modem (SIMCom SIM7672 or Quectel EG800G) instead of WiFi, on a board with the modem on `uart0` and its power and ID lines on an `lte_io` GPIO expander, e.g. `modbus_gateway_din`. The modem drivers are the zephyr-dashio-modem module, which the west manifest needs as well as zephyr-dashio (see the [README](../../README.md#requirements)):
 
 ```sh
 west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/samples/mqtt_history -- \

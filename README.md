@@ -38,6 +38,15 @@ manifest:
       path: modules/lib/dashio
 ```
 
+For an LTE modem, add its drivers too, which are a module of their own:
+
+```yaml
+    - name: zephyr-dashio-modem
+      url: https://github.com/dashio-connect/zephyr-dashio-modem
+      revision: main
+      path: modules/lib/dashio-modem
+```
+
 then `west update`. `main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.13.0`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
 
 ## Quick start

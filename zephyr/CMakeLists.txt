@@ -142,36 +142,13 @@ if(CONFIG_DASHIO)
             zephyr_library_compile_definitions(DASHIO_TLS_PSA_KEY)
         endif()
     endif()
+    # The LTE connection. The modem drivers are the zephyr-dashio-modem module (CONFIG_DASHIO_MODEM)
     if(CONFIG_DASHIO_LTE)
-        # The LTE modem drivers (from DashIO's earlier embedded library) and the LTE connection. Read
-        # src/dashio_modem/dashio_modem.md before changing them.
-        zephyr_library_include_directories(../src/dashio_modem/include)
-        set(DASHIO_AT_TAGS_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/../src/dashio_modem/dashio_at_tags.gperf)
-        set(DASHIO_AT_TAGS_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_at_tags_lookup.c)
-        add_custom_command(
-            OUTPUT ${DASHIO_AT_TAGS_OUTPUT}
-            COMMAND ${GPERF_EXECUTABLE} -t --output-file=${DASHIO_AT_TAGS_OUTPUT} ${DASHIO_AT_TAGS_INPUT}
-            DEPENDS ${DASHIO_AT_TAGS_INPUT}
-            COMMENT "Generating the AT response lookup table"
-            VERBATIM
-        )
-        zephyr_library_sources(
-            ${DASHIO_AT_TAGS_OUTPUT}
-            ../src/dashio_modem/dashio_modem_common.c
-            ../src/dashio_modem/dashio_modem.c
-            ../src/dashio_modem/dashio_lte_io.c
-            ../src/dashio_modem/dashio_lte_uart.c
-            ../src/dashio_modem/dashio_gnss_parser.c
-            ../src/lte/dashio_lte_conn.c
-        )
-        zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_EG800G_SUPPORT
-            ../src/dashio_modem/dashio_eg800g.c
-            ../src/dashio_modem/dashio_gnss_lc76.c
-            ../src/dashio_modem/dashio_lte_psm.c
-        )
-        zephyr_library_sources_ifdef(CONFIG_DASHIO_MODEM_SIM7672_SUPPORT
-            ../src/dashio_modem/dashio_sim7672.c
-        )
+        if(NOT CONFIG_DASHIO_MODEM)
+            message(FATAL_ERROR "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module in the "
+                                "west manifest (github.com/dashio-connect/zephyr-dashio-modem)")
+        endif()
+        zephyr_library_sources(../src/lte/dashio_lte_conn.c)
     endif()
     if(CONFIG_DASHIO_STORAGE_MANAGER)
         zephyr_library_sources(

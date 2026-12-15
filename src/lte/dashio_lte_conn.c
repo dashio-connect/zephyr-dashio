@@ -6,10 +6,10 @@
 
 /*
  * The Dash server connection through an LTE modem (CONFIG_DASHIO_LTE, DASHIO_LTE_CONN), which runs
- * MQTT and TLS itself (src/dashio_modem, from DashIO's earlier embedded library). Messages from the server go
- * straight to the library's parser; the library sends everything, ONLINE and the WHO announce
- * included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has OFFLINE as
- * its will.
+ * MQTT and TLS itself (CONFIG_DASHIO_MODEM, the zephyr-dashio-modem module). Messages from the
+ * server go straight to the library's parser; the library sends everything, ONLINE and the WHO
+ * announce included (dashio_server.c), and OFFLINE before stopping on purpose. The driver has
+ * OFFLINE as its will.
  *
  * With CONFIG_DASHIO_CERT, a modem that can (dashio_modem_cert_supported()) logs in with the
  * device's certificate, as WiFi MQTT does (dashio_mqtt_conn.c): cert_login() chooses before each
@@ -50,7 +50,15 @@ static char password[DASHIO_MODEM_PASSWORD_MAX_LEN];
 static char topic_prefix[DASHIO_MODEM_USERNAME_MAX_LEN]; // This session's: see cert_login()
 static char apn[DASHIO_MODEM_APN_MAX_LEN];
 static char plmn[16];
+BUILD_ASSERT(DASHIO_MAX_DEVICE_ID_LEN <= DASHIO_MODEM_DEVICE_ID_MAX_LEN,
+	     "The modem's device ID is too short");
+#ifdef CONFIG_DASHIO_DATA_OTA
+BUILD_ASSERT(CONFIG_DASHIO_MODEM_RX_DATA_SIZE >= CONFIG_DASHIO_OTA_CHUNK_SIZE,
+	     "The modem can't receive an OTA chunk: raise CONFIG_DASHIO_MODEM_RX_DATA_SIZE");
+#endif
+
 static dashio_modem_config_t modem_config = {
+	.device_id = dashio_device.device_id,
 	.username = username,
 	.password = password,
 	.topic_prefix = topic_prefix,
