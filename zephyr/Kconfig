@@ -610,11 +610,16 @@ if DASHIO
 		depends on $(dt_chosen_enabled,$(DT_CHOSEN_DASHIO_DISPLAY))
 		select LVGL
 		select DISPLAY
+		imply SYS_HEAP_RUNTIME_STATS
 		help
 			The device shows its layout on a screen of its own, as a Dash app would. The
 			screen is a connection like BLE or serial: it gets the controls' states as
 			every connection does, and using a control on it sends the message the app
 			would. Work in progress (#40).
+
+			LVGL's objects come from its pool, CONFIG_LV_Z_MEM_POOL_SIZE. With
+			SYS_HEAP_RUNTIME_STATS (implied) the screen logs how much of it each view
+			and pop-up uses, and warns when it nears full.
 
 	if DASHIO_DISPLAY
 		config DASHIO_DISPLAY_LOG_LEVEL
