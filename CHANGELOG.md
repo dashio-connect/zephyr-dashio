@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.41.0 (2026-12-15)
+
 Changed:
 
 - The LTE modem drivers are a Zephyr module of their own, [zephyr-dashio-modem](https://github.com/dashio-connect/zephyr-dashio-modem) (`CONFIG_DASHIO_MODEM`, selected by `CONFIG_DASHIO_LTE`). Their Kconfig options keep their names. New: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` (default 4096) sizes the modem's receive buffers in place of `CONFIG_DASHIO_OTA_CHUNK_SIZE`, and must be at least it with OTA (the build checks); `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM` puts them in PSRAM. `CONFIG_DASHIO_OTA_CHUNK_SIZE` now exists only with `CONFIG_DASHIO_DATA_OTA`.
