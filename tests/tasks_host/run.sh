@@ -22,5 +22,5 @@ cc -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,
 	-DCONFIG_RISCV=1 -DCONFIG_JSON_LIBRARY=1 \
 	-I"$OUT/stub" -I"$ZEPHYR_BASE/include" -I"$REPO/include" -I"$REPO/src/tasks" \
 	-o "$OUT/test_tasks" "$HERE/test_tasks.c" "$REPO/src/tasks/dashio_task_engine.c" \
-	"$ZEPHYR_BASE/lib/utils/json.c"
+	"$ZEPHYR_BASE/lib/utils/json.c" -lm
 "$OUT/test_tasks"
