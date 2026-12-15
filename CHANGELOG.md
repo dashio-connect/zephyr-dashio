@@ -47,7 +47,7 @@ Changed:
 
 Changed:
 
-- The screen's mini device view (`CONFIG_DASHIO_DISPLAY_MINI`) shows a Table, as the Dash app now does (dash#207).
+- The screen's mini device view (`CONFIG_DASHIO_DISPLAY_MINI`) shows a Table, as the Dash app now does.
 
 ## 0.38.0 (2026-12-15)
 
@@ -133,7 +133,7 @@ Fixed:
 
 Added:
 
-- Power save for a device that connects over LTE now and then (dashio-connect/dash#189). Given the longest LTE stays off between connections (`dashio_lte_set_off_time()`), an EG800G asks the network for PSM, and `dashio_lte_enable(false)` leaves it asleep and still registered, in place of powering it down, when the network's grant covers the off time; `dashio_lte_enable(true)` wakes it, and it connects without attaching again. A new event, `DASHIO_APP_EVT_LTE_PSM`, says it's asleep. `CONFIG_DASHIO_EG800G_PSM` (on) and `CONFIG_DASHIO_EG800G_PSM_MAX_OFF_S` (an hour). See [docs/api.md](docs/api.md#connecting-now-and-then-power-save).
+- Power save for a device that connects over LTE now and then. Given the longest LTE stays off between connections (`dashio_lte_set_off_time()`), an EG800G asks the network for PSM, and `dashio_lte_enable(false)` leaves it asleep and still registered, in place of powering it down, when the network's grant covers the off time; `dashio_lte_enable(true)` wakes it, and it connects without attaching again. A new event, `DASHIO_APP_EVT_LTE_PSM`, says it's asleep. `CONFIG_DASHIO_EG800G_PSM` (on) and `CONFIG_DASHIO_EG800G_PSM_MAX_OFF_S` (an hour). See [docs/api.md](docs/api.md#connecting-now-and-then-power-save).
 
 Changed:
 
@@ -163,12 +163,12 @@ Breaking:
 
 Fixed:
 
-- Storage uploads over LTE could mark data as uploaded that the server never got (dash#187). On a slow link the 10 s ACK timer ran out while the UPDATE was still in the modem's queue, so it was sent twice, and the server's ACK for the second copy was taken as the next UPDATE's. The ACK timer now starts when the modem reports the UPDATE published (the broker's PUBACK), an ACK or NACK before then is ignored, and an UPDATE not published within 90 s ends the upload, with the data kept for the next one.
+- Storage uploads over LTE could mark data as uploaded that the server never got. On a slow link the 10 s ACK timer ran out while the UPDATE was still in the modem's queue, so it was sent twice, and the server's ACK for the second copy was taken as the next UPDATE's. The ACK timer now starts when the modem reports the UPDATE published (the broker's PUBACK), an ACK or NACK before then is ignored, and an UPDATE not published within 90 s ends the upload, with the data kept for the next one.
 - LTE: a power down published OFFLINE ahead of alarms and storage UPDATEs still queued, which then went out after it, or not at all. OFFLINE now goes last.
 
 Added:
 
-- Storage uploads: the server's ACK and NACK may carry the UPDATE's hash (`\t<id>\tDATA\tSDU\tACK\t<hash>\n`, dash#191). One for another UPDATE is ignored; a bare ACK from a server that doesn't send it is accepted as before.
+- Storage uploads: the server's ACK and NACK may carry the UPDATE's hash (`\t<id>\tDATA\tSDU\tACK\t<hash>\n`). One for another UPDATE is ignored; a bare ACK from a server that doesn't send it is accepted as before.
 
 Changed:
 
@@ -178,7 +178,7 @@ Changed:
 
 Added:
 
-- LTE: the modem checks the signal before each connection to the Dash server (dash#190). It reads the serving cell (the EG800G's `QENG="servingcell"`, the SIM7672's `CPSI?`) and connects only with RSRP at least -130 dBm and SINR at least -13 dB. A poor reading is checked 3 more times, 3 s apart. If every check is poor, it doesn't connect for 2 min, doubling to 30 min, and stays registered. STATUS shows "LTE signal poor (RSRP … dBm, SINR … dB)" until a check passes. The EG800G's SINR of exactly -20, which it also gives with no measurement, isn't held against the signal.
+- LTE: the modem checks the signal before each connection to the Dash server. It reads the serving cell (the EG800G's `QENG="servingcell"`, the SIM7672's `CPSI?`) and connects only with RSRP at least -130 dBm and SINR at least -13 dB. A poor reading is checked 3 more times, 3 s apart. If every check is poor, it doesn't connect for 2 min, doubling to 30 min, and stays registered. STATUS shows "LTE signal poor (RSRP … dBm, SINR … dB)" until a check passes. The EG800G's SINR of exactly -20, which it also gives with no measurement, isn't held against the signal.
 - `DASHIO_APP_EVT_LTE_SIGNAL_POOR`: poor signal is holding the connection back; value: seconds until the next check. A device that connects now and then can stop LTE on it instead of waiting.
 
 Breaking:
@@ -189,7 +189,7 @@ Breaking:
 
 Added:
 
-- A DATA REQUEST or UPDATE that this firmware doesn't support is answered with `\t<id>\tDATA\t<identifier>\tERR\t20\n` (`DATA_NOT_SUPPORTED`), so the Dash app says so rather than waiting until it times out (dash#194). The reply is sent for an identifier the device doesn't know or wasn't built with (e.g. INS without `CONFIG_DASHIO_INSTALLATION`), and for an unknown REQUEST action in CRT, INS, TSK or OTA. It isn't sent in answer to an ERR, a STATUS, the Dash server's messages or SDU. `dashio_data_msg_t` gains `data_type_str`, the identifier as received.
+- A DATA REQUEST or UPDATE that this firmware doesn't support is answered with `\t<id>\tDATA\t<identifier>\tERR\t20\n` (`DATA_NOT_SUPPORTED`), so the Dash app says so rather than waiting until it times out. The reply is sent for an identifier the device doesn't know or wasn't built with (e.g. INS without `CONFIG_DASHIO_INSTALLATION`), and for an unknown REQUEST action in CRT, INS, TSK or OTA. It isn't sent in answer to an ERR, a STATUS, the Dash server's messages or SDU. `dashio_data_msg_t` gains `data_type_str`, the identifier as received.
 
 Changed:
 
@@ -239,24 +239,24 @@ Changed:
 
 ## 0.27.1 (2026-12-03)
 
-- Store and forward: with `SAF` in a layout, tables go to the Dash server, which keeps each row for the Dash app to show while the device is offline (dashio-connect/dash#77). `dashio_send_table()` sends to the server whether or not an app is watching, and each connection to the server sends every table's rows after the control states. Before, the server got a table only while an app was watching, so its copy could be out of date.
+- Store and forward: with `SAF` in a layout, tables go to the Dash server, which keeps each row for the Dash app to show while the device is offline. `dashio_send_table()` sends to the server whether or not an app is watching, and each connection to the server sends every table's rows after the control states. Before, the server got a table only while an app was watching, so its copy could be out of date.
 
 ## 0.27.0 (2026-12-03)
 
-- OTA: an update bigger than the device's update slot is refused at the start with Data Updater error 205 (`OTA_IMAGE_TOO_BIG`, `DASHIO_OTA_IMAGE_TOO_BIG`), which the Dash apps show as "OTA Image Too Large". Before, the transfer began and failed part way (dashio-connect/dash#90). A request without a `size` isn't checked.
+- OTA: an update bigger than the device's update slot is refused at the start with Data Updater error 205 (`OTA_IMAGE_TOO_BIG`, `DASHIO_OTA_IMAGE_TOO_BIG`), which the Dash apps show as "OTA Image Too Large". Before, the transfer began and failed part way. A request without a `size` isn't checked.
 
 ## 0.26.3 (2026-12-02)
 
-- LTE: no AT command goes before the previous one's `OK` (dashio-connect/dash#173). The EG800G's handlers for the `CGATT?`, `CGACT?`, `CEREG?` and `QENG` replies sent the next command as soon as the reply line arrived. The `OK` that followed was then taken as the next command's, so an `ERROR` would have been blamed on the wrong command. The SIM7672 did the same after `CGDCONT?`. And when `CGACT?` reported no active context, its `CGACT=1,1` never went out, because the channel was still waiting for the query's `OK`. Each now goes on after its own `OK`. A registration or `ME PDN ACT` report that arrives while another command is waiting no longer takes the channel over from it: its next step waits until the channel is free. Checked on the EG800G gateway: five boots, each connected over LTE with every command answered in order.
+- LTE: no AT command goes before the previous one's `OK`. The EG800G's handlers for the `CGATT?`, `CGACT?`, `CEREG?` and `QENG` replies sent the next command as soon as the reply line arrived. The `OK` that followed was then taken as the next command's, so an `ERROR` would have been blamed on the wrong command. The SIM7672 did the same after `CGDCONT?`. And when `CGACT?` reported no active context, its `CGACT=1,1` never went out, because the channel was still waiting for the query's `OK`. Each now goes on after its own `OK`. A registration or `ME PDN ACT` report that arrives while another command is waiting no longer takes the channel over from it: its next step waits until the channel is free. Checked on the EG800G gateway: five boots, each connected over LTE with every command answered in order.
 
 ## 0.26.2 (2026-12-02)
 
-- Certificates: with `CONFIG_DASHIO_CERT_AUTO_ISSUE`, a device on its password asks for its certificate (`SVR_CSR`) once the Dash server has answered its clock request on the connection (30 s at most), not as it connects. Sent with the `WHO`, the request could reach the server before the `WHO` had put the device on the account. It was then refused (410, `DASHIO_APP_EVT_CERT_REFUSED`) and not asked again until the next connection, so a device that stayed connected stayed on its password. Seen after a new Dash login for another account. A first refusal on a connection is also asked once more 10 s later (dashio-connect/dash#174).
-- Installations: a new Dash login clears the installation status (`REQUEST INFO`'s `status`) even when the device wasn't in an installation. A `MOVE_FAILED` from a refused move, and its pending ERR 423, outlived the login (dashio-connect/dash#172).
+- Certificates: with `CONFIG_DASHIO_CERT_AUTO_ISSUE`, a device on its password asks for its certificate (`SVR_CSR`) once the Dash server has answered its clock request on the connection (30 s at most), not as it connects. Sent with the `WHO`, the request could reach the server before the `WHO` had put the device on the account. It was then refused (410, `DASHIO_APP_EVT_CERT_REFUSED`) and not asked again until the next connection, so a device that stayed connected stayed on its password. Seen after a new Dash login for another account. A first refusal on a connection is also asked once more 10 s later.
+- Installations: a new Dash login clears the installation status (`REQUEST INFO`'s `status`) even when the device wasn't in an installation. A `MOVE_FAILED` from a refused move, and its pending ERR 423, outlived the login.
 
 ## 0.26.1 (2026-12-01)
 
-- Store and forward: a layout that offers `SAF` now asks the Dash server for it on each connection (`\t<id>\tSTE\tSAF\n`, with the other STEs), as the earlier embedded libraries do. Before, nothing asked, so a device worked only if the app's "Message Store & Forward" switch had been turned on for it. Without that, the server held none of the app's commands for the device and sent no `SAF END`, and `DASHIO_APP_EVT_SAF_ENDED` came after the 5 s timeout on every connection (dashio-connect/dash#170). The server remembers the request, so the first connection still times out once. The app's switch, once used, overrides the device.
+- Store and forward: a layout that offers `SAF` now asks the Dash server for it on each connection (`\t<id>\tSTE\tSAF\n`, with the other STEs), as the earlier embedded libraries do. Before, nothing asked, so a device worked only if the app's "Message Store & Forward" switch had been turned on for it. Without that, the server held none of the app's commands for the device and sent no `SAF END`, and `DASHIO_APP_EVT_SAF_ENDED` came after the 5 s timeout on every connection. The server remembers the request, so the first connection still times out once. The app's switch, once used, overrides the device.
 
 ## 0.26.0 (2026-12-01)
 
@@ -266,7 +266,7 @@ Changed:
 
 ## 0.25.0 (2026-12-01)
 
-- Tasks (`CONFIG_DASHIO_TASKS`, off by default; #36, dashio-connect/dash#166): the Dash app sends the device small pieces of logic (`DATA TSK`), each triggered by one control's messages (the device's state, the app's message, or both) or by a `CLK` schedule. A task's nodes only take inputs from earlier ones, so it can't loop: inputs, constants, other controls' states, the time, arithmetic, comparisons with a reset (hysteresis), logic, edges, median, the Modbus maps' adaptive gate, rate limits and text, and outputs that send alarms, event log entries, time graph points and other controls' read-backs, or call the firmware's functions. New: `include/dashio_tasks.h`, with `DASHIO_TASK_CALL_DEFINE()` to give tasks a function by name, and `docs/tasks.md`. The tasks are kept in settings and replaced as a set, so a failed update leaves the old ones running. With the defaults they cost about 23 KB of RAM and 26 KB of flash (nRF5340); received messages grow to carry a task's JSON (`CONFIG_DASHIO_TASK_JSON_SIZE`). The specification is dash_docs `Tasks/DashIO_Tasks.md`. Sending to another device isn't in this version.
+- Tasks (`CONFIG_DASHIO_TASKS`, off by default; #36): the Dash app sends the device small pieces of logic (`DATA TSK`), each triggered by one control's messages (the device's state, the app's message, or both) or by a `CLK` schedule. A task's nodes only take inputs from earlier ones, so it can't loop: inputs, constants, other controls' states, the time, arithmetic, comparisons with a reset (hysteresis), logic, edges, median, the Modbus maps' adaptive gate, rate limits and text, and outputs that send alarms, event log entries, time graph points and other controls' read-backs, or call the firmware's functions. New: `include/dashio_tasks.h`, with `DASHIO_TASK_CALL_DEFINE()` to give tasks a function by name, and `docs/tasks.md`. The tasks are kept in settings and replaced as a set, so a failed update leaves the old ones running. With the defaults they cost about 23 KB of RAM and 26 KB of flash (nRF5340); received messages grow to carry a task's JSON (`CONFIG_DASHIO_TASK_JSON_SIZE`). The specification is dash_docs `Tasks/DashIO_Tasks.md`. Sending to another device isn't in this version.
 
 ## 0.24.1 (2026-11-27)
 
@@ -274,7 +274,7 @@ Changed:
 
 ## 0.24.0 (2026-11-25)
 
-- LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095) (#30, dashio-connect/dash#55). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:
+- LTE: each modem has a publish limit, `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN` (1500, Quectel's figure) and `CONFIG_DASHIO_SIM7672_MAX_PUBLISH_LEN` (4095) (#30). Before, the EG800G published its whole queue, up to 4 KB, in one `AT+QMTPUBEX`, and stored-history uploads sent 4 KB packets, which the module doesn't take: the packet never arrived, so a device with a large backlog never uploaded it. Now:
   - stored-history uploads over LTE are no larger than the limit, whatever `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` says (WiFi and BLE keep 4096);
   - queued messages are published in groups of whole messages up to the limit, and one message longer than it is refused with `-EMSGSIZE` as it's queued. A queued payload is no longer published twice when the AT channel was busy at its first try;
   - an EG800G payload the module answers with `ERROR` three times is dropped. Before, it was resent every second, and after 10 errors the module was reset, indefinitely;
@@ -284,7 +284,7 @@ Changed:
 
 ## 0.23.1 (2026-11-25)
 
-- `modbus_gateway_din` (dashio-boards `0c621c9`): LTE builds with the EG800G link again (dashio-connect/dash#157). The board's GNSS power domain (dash#138) broke them: the library selects `PM_DEVICE`, and with it Zephyr's default power-domain support referred to a domain driver that wasn't built. The board now turns power-domain support on only with `CONFIG_PM_DEVICE_RUNTIME`, so without it the hog keeps the GNSS off at boot. Don't add `CONFIG_POWER_DOMAIN=y` to get past the error: without runtime PM it powers the GNSS on at boot.
+- `modbus_gateway_din` (dashio-boards `0c621c9`): LTE builds with the EG800G link again. The board's GNSS power domain broke them: the library selects `PM_DEVICE`, and with it Zephyr's default power-domain support referred to a domain driver that wasn't built. The board now turns power-domain support on only with `CONFIG_PM_DEVICE_RUNTIME`, so without it the hog keeps the GNSS off at boot. Don't add `CONFIG_POWER_DOMAIN=y` to get past the error: without runtime PM it powers the GNSS on at boot.
 - LTE with certificates: in CERT, a certificate the modem can't be given (e.g. a key that can't be exported) no longer falls back to the password login (#32). As over WiFi, a device with a certificate logs in only with it: an installation's device must never log in under the owner's topics, and the password has usually been erased. The modem doesn't connect, logs why, and backs off as for a refused login (up to an hour, without module resets). PENDING still falls back to the password for an hour, as before.
 - A new certificate or login asked for while the modem is backing off (disconnected) is tried at once, not after the rest of the backoff. Before, a reopen while disconnected was dropped.
 
@@ -297,28 +297,28 @@ Changed:
 
 ## 0.22.1 (2026-11-24)
 
-- `modbus_gateway_din` (dashio-boards `55ff6c3`) builds MCUboot without its GPIO expander's driver, so a `--sysbuild` with MCUboot links without `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n` or an app-level `sysbuild/mcuboot.conf` (dashio-connect/dash#136). The `mqtt_history` README no longer passes it.
-- The same board sets the LC76G GNSS's UART buffers (512 / 128 bytes) itself, so a GNSS application without LTE starts the GNSS (dashio-connect/dash#137). The library keeps its defaults for other boards with an EG800G.
+- `modbus_gateway_din` (dashio-boards `55ff6c3`) builds MCUboot without its GPIO expander's driver, so a `--sysbuild` with MCUboot links without `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n` or an app-level `sysbuild/mcuboot.conf`. The `mqtt_history` README no longer passes it.
+- The same board sets the LC76G GNSS's UART buffers (512 / 128 bytes) itself, so a GNSS application without LTE starts the GNSS. The library keeps its defaults for other boards with an EG800G.
 
 ## 0.22.0 (2026-11-24)
 
-- Uploads of stored values (DATA SDU UPDATE) list only their own lines, tracks and logs in `controlInfo`, as the Data Updater spec says, not every stored control (dashio-connect/dash#122). Before, every UPDATE repeated every control's entry, so a packet with many lines had little room for values, and the full info with names and colours could fill the packet by itself, which ended the upload with `-EMSGSIZE` at every connection. A control's entry now goes in with its first value in each UPDATE, and its full info (when the server asks for it) only until an UPDATE carrying it is acknowledged, after a retry too. Only the Kconfig limits now refuse a control.
-- `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` (default 4096, as before) sets the largest UPDATE, e.g. 1500 for a Quectel EG800 modem's publish limit (dashio-connect/dash#55). Smaller means more round trips, nothing else.
+- Uploads of stored values (DATA SDU UPDATE) list only their own lines, tracks and logs in `controlInfo`, as the Data Updater spec says, not every stored control. Before, every UPDATE repeated every control's entry, so a packet with many lines had little room for values, and the full info with names and colours could fill the packet by itself, which ended the upload with `-EMSGSIZE` at every connection. A control's entry now goes in with its first value in each UPDATE, and its full info (when the server asks for it) only until an UPDATE carrying it is acknowledged, after a retry too. Only the Kconfig limits now refuse a control.
+- `CONFIG_DASHIO_DSM_SDU_PACKET_SIZE` (default 4096, as before) sets the largest UPDATE, e.g. 1500 for a Quectel EG800 modem's publish limit. Smaller means more round trips, nothing else.
 - `tests/dsm` (Twister, `native_sim`): uploads under a 1500-byte limit, with seven lines' full info, a NACK and a cleared line, checking each UPDATE's size, hash and JSON.
 
 ## 0.21.0 (2026-11-24)
 
-- `dashio_init()` keeps the CPU busy for a tenth of the time it did (dashio-connect/dash#139): on an ESP32-S3 gateway with WiFi, LTE, TCP, BLE and certificates, 0.1 s instead of 1.2 s, and it returns after 1.7 s instead of 2.5 s. Threads of lower priority than the caller no longer starve at boot. With NVS, each `settings_load_one()` read every stored name again, and so did each `psa_ps_get()` of the WiFi and Dash credentials. Now:
+- `dashio_init()` keeps the CPU busy for a tenth of the time it did: on an ESP32-S3 gateway with WiFi, LTE, TCP, BLE and certificates, 0.1 s instead of 1.2 s, and it returns after 1.7 s instead of 2.5 s. Threads of lower priority than the caller no longer starve at boot. With NVS, each `settings_load_one()` read every stored name again, and so did each `psa_ps_get()` of the WiFi and Dash credentials. Now:
   - the library turns on NVS's lookup cache (`CONFIG_NVS_LOOKUP_CACHE`, 512 bytes of RAM), which makes every settings read several times faster, Bluetooth's and protected storage's included;
   - the layouts' sizes and hashes, the device name and type, and the provisioning settings are picked up by settings handlers during the one `settings_load()`, instead of being read again one by one.
 - `docs/api.md` says how long `dashio_init()` takes, how much of it is busy, and how to keep time-critical threads running.
 
 ## 0.20.0 (2026-11-24)
 
-- The device's name is forgotten when firmware with another device type starts (dashio-connect/dash#134). A name set from the app used to outlive a change of product, so new firmware showed the old product's name until the app sent `?`. The type is stored in settings (`dashio_cfg/device_type`) when it changes. A device with no type stored, such as one updated from an earlier release, keeps its name. Other settings (WiFi, the Dash login, BLE keys, provisioning) are kept.
+- The device's name is forgotten when firmware with another device type starts. A name set from the app used to outlive a change of product, so new firmware showed the old product's name until the app sent `?`. The type is stored in settings (`dashio_cfg/device_type`) when it changes. A device with no type stored, such as one updated from an earlier release, keeps its name. Other settings (WiFi, the Dash login, BLE keys, provisioning) are kept.
 - No error is logged at boot for a device with no name set from the app.
-- The library builds without warnings, except the OTA manager's deprecated MCUboot macros (dashio-connect/dash#133). Removed: the unused BLE pairing callbacks, which were never registered (BLE security is S1/S2). Fixed: `-Wtype-limits` with a layout that has no Menus or ButtonGroups, and in the colour and chart line type names on NCS; unused table parameters.
-- Docs: text sent to the Dash app should be ASCII, as the apps currently drop non-ASCII characters such as `°` (dashio-connect/dash#135, `docs/controls.md`).
+- The library builds without warnings, except the OTA manager's deprecated MCUboot macros. Removed: the unused BLE pairing callbacks, which were never registered (BLE security is S1/S2). Fixed: `-Wtype-limits` with a layout that has no Menus or ButtonGroups, and in the colour and chart line type names on NCS; unused table parameters.
+- Docs: text sent to the Dash app should be ASCII, as the apps currently drop non-ASCII characters such as `°` (`docs/controls.md`).
 
 ## 0.19.0 (2026-11-17)
 
@@ -326,7 +326,7 @@ Changed:
 
 ## 0.18.0 (2026-11-17)
 
-- Installations (#31, dashio-connect/dash#31): a device on certificates can fill a role in a business's installation, an account of its own (`inst-` and 12 hex digits). `CONFIG_DASHIO_INSTALLATION`, on with `CONFIG_DASHIO_CERT`; `docs/installations.md`. The Dash app writes the installation on site (`INS UPDATE`, answered with 420 outside CERT, 421 for a bad value, 422 if it can't be stored) and reads it back (`INS REQUEST INFO`); the Dash server moves a device to another (`SVR_MOVE`). A certificate session's topics and will then go under the installation's account, and after each `WHO` the device reports its role (`SVR_ROLE`), again after 60 s without an answer, doubling to an hour. Until the server answers under the new account the device keeps the last one the server confirmed (through further moves meanwhile), and goes back to it, with ERR 423, if the broker refuses the new account's control topic: for an UPDATE as well as a move, which the spec only has for moves. The server sends a device home with `SVR_MOVE` and no account (unassigned, or the installation retired): it clears its installation once it hears from the server under its owner's username. `NOT_INSTALLATION` during a move goes back as a refusal does, and so does silence: nothing from the server within 60 s of connecting under the new account, which is how a SIM7672 move is caught, as the module reports a refused subscription as accepted. Refused with nowhere to go back to, the device stays, backing off to an hour, with `MOVE_FAILED`. A new Dash login from the app leaves the installation. `dashio_installation_get()`, `dashio_installation_metadata()`, events `DASHIO_APP_EVT_INSTALLATION_SET` and `_STATUS`. Over WiFi/Ethernet MQTT and both LTE modems.
+- Installations (#31): a device on certificates can fill a role in a business's installation, an account of its own (`inst-` and 12 hex digits). `CONFIG_DASHIO_INSTALLATION`, on with `CONFIG_DASHIO_CERT`; `docs/installations.md`. The Dash app writes the installation on site (`INS UPDATE`, answered with 420 outside CERT, 421 for a bad value, 422 if it can't be stored) and reads it back (`INS REQUEST INFO`); the Dash server moves a device to another (`SVR_MOVE`). A certificate session's topics and will then go under the installation's account, and after each `WHO` the device reports its role (`SVR_ROLE`), again after 60 s without an answer, doubling to an hour. Until the server answers under the new account the device keeps the last one the server confirmed (through further moves meanwhile), and goes back to it, with ERR 423, if the broker refuses the new account's control topic: for an UPDATE as well as a move, which the spec only has for moves. The server sends a device home with `SVR_MOVE` and no account (unassigned, or the installation retired): it clears its installation once it hears from the server under its owner's username. `NOT_INSTALLATION` during a move goes back as a refusal does, and so does silence: nothing from the server within 60 s of connecting under the new account, which is how a SIM7672 move is caught, as the module reports a refused subscription as accepted. Refused with nowhere to go back to, the device stays, backing off to an hour, with `MOVE_FAILED`. A new Dash login from the app leaves the installation. `dashio_installation_get()`, `dashio_installation_metadata()`, events `DASHIO_APP_EVT_INSTALLATION_SET` and `_STATUS`. Over WiFi/Ethernet MQTT and both LTE modems.
 - A refused subscription to the control topic (SUBACK 0x80) ends the MQTT session and backs off, instead of staying connected without receiving anything. On LTE the modem's session is closed first (`CMQTTDISC`, `QMTCLOSE`): before, the reconnect found it still open. The EG800G took a refused subscription (`+QMTSUB: 0,<id>,0,128`) as accepted. The modems count a refused subscription as a failed connection (their failure count was cleared on connecting, so the backoff never grew), and with no prefix to go back to back off to an hour without module resets.
 - The EG800G uses MQTT 3.1.1, as the SIM7672 and WiFi do: it was on the module's default, 3.1, whose SUBACK can't refuse a subscription, so the broker answered a denied one as granted.
 - Fixed: a request to reopen the LTE modem's MQTT session (a new certificate, a new installation) was lost if it came while an AT command was waiting for its reply, e.g. the registration poll every 10 s. It now waits for the channel.
@@ -344,11 +344,11 @@ Changed:
 
 ## 0.17.1 (2026-11-10)
 
-- Turning the Dash server connection off (`dashio_mqtt_enable(false)`, `dashio_lte_enable(false)`) sends the messages already queued for it before OFFLINE and the disconnect. Before, a device that disconnected on `DASHIO_APP_EVT_SAF_ENDED` could lose its reply to the server's `CFG` request for the layout (a few KB, queued just before), and over LTE anything not yet handed to the modem; MQTT waits up to 5 s for them (dashio-connect/dash#52).
+- Turning the Dash server connection off (`dashio_mqtt_enable(false)`, `dashio_lte_enable(false)`) sends the messages already queued for it before OFFLINE and the disconnect. Before, a device that disconnected on `DASHIO_APP_EVT_SAF_ENDED` could lose its reply to the server's `CFG` request for the layout (a few KB, queued just before), and over LTE anything not yet handed to the modem; MQTT waits up to 5 s for them.
 
 ## 0.17.0 (2026-11-10)
 
-- WHO names the layout by its hash: with one layout, the layout field is `#` and the 64-bit FNV-1a of the C64 as 16 hex digits, in place of its cfgRev, so the Dash app sees a changed layout without the revision being raised (dashio-connect/dash#35). `CONFIG_DASHIO_LAYOUT_HASH`, on by default. With two or three layouts WHO still sends their revisions, as the app compares the hash with the layout for its own number of columns. Breaking for Dash app releases before November 2026: they take a hash as no layout, and older Android ones leave the device out of BLE and TCP scans; turn the option off for them.
+- WHO names the layout by its hash: with one layout, the layout field is `#` and the 64-bit FNV-1a of the C64 as 16 hex digits, in place of its cfgRev, so the Dash app sees a changed layout without the revision being raised. `CONFIG_DASHIO_LAYOUT_HASH`, on by default. With two or three layouts WHO still sends their revisions, as the app compares the hash with the layout for its own number of columns. Breaking for Dash app releases before November 2026: they take a hash as no layout, and older Android ones leave the device out of BLE and TCP scans; turn the option off for them.
 - A `CFG` request from the Dash server (ID `DASH`) is answered with the layout itself on the announce topic, so the server can keep a copy for phones to fetch while a store and forward device is offline (dash_docs `StoreAndForward.md`, "layouts stored on the server").
 - Fixed: `fnv1a_hash()` took strings of 16 bytes or fewer last byte first, so it wasn't FNV-1a for them: a layout download or firmware update whose last chunk was 1 to 16 bytes long got a hash the app or the device refused.
 
@@ -358,8 +358,8 @@ Changed:
 
 ## 0.16.0 (2026-11-06)
 
-- Store and forward: on each connection to the Dash server, the states it keeps go in PKG messages, as a STATUS reply's do, instead of as plain messages one after another. The server now stores the reports in a PKG (dashio-connect/dash#47).
-- `DASHIO_APP_EVT_SAF_ENDED`: with `SAF` in a layout, the Dash server ends the commands it held for the device with `SAF END`, and the event says they've all been to the application's handlers, so a device that only connects now and then knows when it can disconnect without losing them. One per connection to the server: `value` 0, `-ETIMEDOUT` when no `SAF END` comes within `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds (5) of connecting, or `-ENOTCONN`. `samples/mqtt_history` disconnects once both it and `STORE_UPLOAD_ENDED` have come (dashio-connect/dash#49).
+- Store and forward: on each connection to the Dash server, the states it keeps go in PKG messages, as a STATUS reply's do, instead of as plain messages one after another. The server now stores the reports in a PKG.
+- `DASHIO_APP_EVT_SAF_ENDED`: with `SAF` in a layout, the Dash server ends the commands it held for the device with `SAF END`, and the event says they've all been to the application's handlers, so a device that only connects now and then knows when it can disconnect without losing them. One per connection to the server: `value` 0, `-ETIMEDOUT` when no `SAF END` comes within `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds (5) of connecting, or `-ENOTCONN`. `samples/mqtt_history` disconnects once both it and `STORE_UPLOAD_ENDED` have come.
 
 ## 0.15.0 (2026-11-05)
 
