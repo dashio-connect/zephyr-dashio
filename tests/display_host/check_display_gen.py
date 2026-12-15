@@ -25,7 +25,7 @@ def fail(text):
 def compile_c(text, name, flags=()):
     with tempfile.TemporaryDirectory() as tmp:
         c = Path(tmp) / "layout.c"
-        c.write_text(text + "\nint main(void) { return dashio_display_layout.num_views < 0; }\n")
+        c.write_text(text + "\nint main(void) { return dashio_display_layout.num_views == 0; }\n")
         result = subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{REPO}/include",
                                  f"-I{REPO}/src/dash_display", *flags, "-o", str(Path(tmp) / "a.out"), str(c)],
                                 capture_output=True, text=True)
