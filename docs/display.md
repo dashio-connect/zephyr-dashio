@@ -108,6 +108,8 @@ A device with a screen is expected to have external RAM (PSRAM), so the defaults
 | LVGL's pool | `CONFIG_LV_Z_MEM_POOL_SIZE` | The objects of the view on the screen and its pop-ups: measured as above |
 | A Colour picker's wheel | `CONFIG_LV_Z_MEM_POOL_SIZE` | 4 bytes a pixel of the wheel, from LVGL's pool. If that runs short, it's drawn at half size or less |
 
+**In PSRAM.** On an ESP32 with PSRAM turned on (`CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM`, or `CONFIG_ESP_SPIRAM` in older trees), everything in the table above except LVGL's pool goes in PSRAM by default (`CONFIG_DASHIO_DISPLAY_STORE_PSRAM`): the kept values and every Chart's, Time Graph's, Event Log's, Table's and Log TextBox's store. The gallery's layout, with two Time Graphs, needs 133 KB of internal RAM this way; with the stores in internal RAM, it doesn't fit in an ESP32-S3's. LVGL's pool is set separately, below. On other SoCs the stores are in internal RAM.
+
 ### LVGL's pool
 
 LVGL takes its objects from a pool of its own, `CONFIG_LV_Z_MEM_POOL_SIZE` (Zephyr's default is only 2 KB). Only the view on the screen and its open pop-ups have objects, so the pool needs to hold the largest view, with the pop-ups over it. **If the pool runs out, LVGL crashes**: it doesn't check its own allocations unless `CONFIG_ASSERT` is on.

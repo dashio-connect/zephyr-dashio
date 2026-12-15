@@ -690,6 +690,17 @@ if DASHIO
 				longer message clears it. A Dial, Knob or Slider shows a longer
 				one when it arrives.
 
+		config DASHIO_DISPLAY_STORE_PSRAM
+			bool "Keep what the screen keeps in PSRAM"
+			depends on SOC_FAMILY_ESPRESSIF_SPIRAM || ESP_SPIRAM
+			default y
+			help
+				What the screen keeps of the device's messages goes in the ESP32's
+				PSRAM (.ext_ram.bss, zeroed at boot) rather than internal RAM: each
+				control's last values (CONFIG_DASHIO_DISPLAY_STATE_SIZE), Charts'
+				and Time Graphs' points, Event Logs' events, Tables' rows and Log
+				TextBoxes' lines. A Time Graph alone keeps 128 KB with the defaults.
+
 		menu "Controls the screen draws"
 
 		comment "A control type left out makes the build fail if the layout has one"

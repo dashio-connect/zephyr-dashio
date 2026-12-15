@@ -1705,6 +1705,14 @@ int dashio_display_view_init(void)
 {
 	const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
 
+#if IS_ENABLED(CONFIG_DASHIO_DISPLAY_TABLE)
+	/* The Tables' row headings, before any message: the rows have no initial value */
+	for (uint16_t i = 0; i < layout->num_controls; i++) {
+		if (layout->controls[i].type == DASHIO_CONTROL_TABLE) {
+			dashio_display_table_reset(&layout->controls[i]);
+		}
+	}
+#endif
 	if (!device_is_ready(display)) {
 		LOG_ERR("Display %s not ready", display->name);
 		return -ENODEV;

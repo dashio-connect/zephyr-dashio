@@ -145,6 +145,9 @@ void dashio_display_time_graph_store(const struct dashio_display_control *c,
 void dashio_display_event_log_store(const struct dashio_display_control *c,
 				    const struct dashio_display_msg *msg);
 
+/* A Table's rows as the layout's row headings: at start, and when the device clears them */
+void dashio_display_table_reset(const struct dashio_display_control *c);
+
 /* Keep a Table's row from its message, or clear it or them all (dashio_display_table.c) */
 void dashio_display_table_store(const struct dashio_display_control *c,
 				const struct dashio_display_msg *msg);

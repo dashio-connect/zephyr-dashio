@@ -37,6 +37,17 @@ typedef uint32_t dashio_display_color_t;
 #endif
 #define DASHIO_DISPLAY_STATE_SLOTS 2
 
+/*
+ * What the screen keeps of the device's messages (the states, and the stores below): in the ESP32's
+ * PSRAM with CONFIG_DASHIO_DISPLAY_STORE_PSRAM, which is zeroed at boot as .bss is. Never with an
+ * initial value: the section isn't loaded.
+ */
+#ifdef CONFIG_DASHIO_DISPLAY_STORE_PSRAM
+#define DASHIO_DISPLAY_STORE __attribute__((section(".ext_ram.bss.dashio_display")))
+#else
+#define DASHIO_DISPLAY_STORE
+#endif
+
 /* A Log TextBox's lines, "<text>\t<colour>\n" each, newest last; the oldest go to make room */
 #ifdef CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE
 #define DASHIO_DISPLAY_TEXT_LOG_SIZE CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE
@@ -343,7 +354,10 @@ struct dashio_display_table_row {
 struct dashio_display_table {
 	const char *const *headings;           // The columns', the label's first
 	struct dashio_display_table_row *rows; // DASHIO_DISPLAY_TABLE_ROWS
+	/* The layout's row headings, as rows: the labels until the device sends the rows */
+	const char *const *row_headings;
 	uint8_t num_headings;
+	uint8_t num_row_headings;
 	uint8_t columns;    // The label's and the values', 1 to 10
 	uint8_t font_size;  // Points
 	uint8_t label_pcnt; // The label column's width, percent of the table's

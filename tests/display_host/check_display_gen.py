@@ -118,7 +118,7 @@ gen.generate(layout, "test.c64", TYPES, drawn={"DIAL", "MENU", "LBL", "SLDR", "S
 print("ok   control types left out")
 
 # A Table's settings, its column headings, and its row headings as its rows' labels (after its
-# values' fields), as many as the build keeps
+# values' fields), set at start: its rows are a store, which may be in PSRAM with no initial value
 text, _ = gen.generate({"DVVW": [{"controlID": "v4"}],
                         "TBL": [{"controlID": "T", "parentID": "v4", "columns": 3,
                                  "labelWidthPcnt": 90, "precision": 2,
@@ -127,7 +127,10 @@ text, _ = gen.generate({"DVVW": [{"controlID": "v4"}],
                                 {"controlID": "T2", "parentID": "v4"}]},
                        "table.c64", TYPES)
 for want in (".num_headings = 3", ".columns = 3", ".label_pcnt = 70", ".precision = 2",
-             '"Name", "Min", "Max"', '[2] = {.text = "\\011\\011Row C", .fields = 3}',
+             '"Name", "Min", "Max"',
+             '{"\\011\\011Row A", "\\011\\011Row B", "\\011\\011Row C"}',
+             ".num_row_headings = 3", ".row_headings = NULL", ".num_row_headings = 0",
+             "table_0[DASHIO_DISPLAY_TABLE_ROWS] DASHIO_DISPLAY_STORE;",
              ".headings = NULL", ".font_size = 12", ".label_pcnt = 50", ".columns = 2"):
     if want not in text:
         fail(f"{want!r} not in the Table's tables:\n{text}")

@@ -4,6 +4,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.40.0 (2026-12-15)
+
+Changed:
+
+- `CONFIG_DASHIO_DISPLAY_STORE_PSRAM` (on by default on an ESP32 with PSRAM) puts what the screen keeps in PSRAM: each control's last values, and every Chart's, Time Graph's, Event Log's, Table's and Log TextBox's store. A Time Graph keeps 128 KB with the defaults, so two no longer fit in an ESP32-S3's internal RAM without it.
+- A Table cleared by the device shows its layout's row headings again, as it does before its rows come; they were lost.
+
 ## 0.39.0 (2026-12-15)
 
 Changed:

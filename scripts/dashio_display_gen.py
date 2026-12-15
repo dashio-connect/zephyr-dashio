@@ -298,9 +298,12 @@ def params(gen, control_type, entry, where, index):
             f".send_on_release = {c_bool(e('sendOnlyOnRelease', False))}"]) + "}"
     if control_type == "TBL":
         headings = table_headings(entry, "colHeadings")
+        rows = table_headings(entry, "rowHeadings")[:40]
         return ".table = {" + ", ".join([
             f".headings = {'headings_' + str(index) if headings else 'NULL'}",
             f".rows = table_{index}", f".num_headings = {len(headings)}",
+            f".row_headings = {'row_headings_' + str(index) if rows else 'NULL'}",
+            f".num_row_headings = {len(rows)}",
             f".columns = {table_columns(entry)}",
             f".font_size = {int_in(e('fontSize'), 8, 30, 12)}",
             f".label_pcnt = {int_in(e('labelWidthPcnt'), 30, 70, 50)}",
@@ -433,28 +436,28 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None, mi
                 pairs = [c_string(str(x)) for k, v in replace.items() for x in (k, v)]
                 out.append(f"static const char *const replace_{i}[] = {{{', '.join(pairs)}}};")
             if str(entry.get("format", "")).upper() == "LOG":
-                out.append(f"static char log_{i}[DASHIO_DISPLAY_TEXT_LOG_SIZE];")
+                out.append(f"static char log_{i}[DASHIO_DISPLAY_TEXT_LOG_SIZE] DASHIO_DISPLAY_STORE;")
         if control_type == "CHRT":
-            out.append(f"static struct dashio_display_chart_line chart_{i}[DASHIO_DISPLAY_CHART_LINES];")
+            out.append(f"static struct dashio_display_chart_line chart_{i}[DASHIO_DISPLAY_CHART_LINES] "
+                       "DASHIO_DISPLAY_STORE;")
         if control_type == "TGRPH":
-            out.append(f"static struct dashio_display_time_lines time_graph_{i};")
+            out.append(f"static struct dashio_display_time_lines time_graph_{i} DASHIO_DISPLAY_STORE;")
         if control_type == "LOG":
-            out.append(f"static struct dashio_display_events event_log_{i};")
+            out.append(f"static struct dashio_display_events event_log_{i} DASHIO_DISPLAY_STORE;")
         if control_type == "TBL":
             headings = table_headings(entry, "colHeadings")
             if headings:
                 out.append(f"static const char *const headings_{i}[] = "
                            f"{{{', '.join(c_string(h) for h in headings)}}};")
-            # Its row headings: the rows' labels until the device sends the rows, as many as
-            # CONFIG_DASHIO_DISPLAY_TABLE_ROWS keeps
+            # Its row headings, as rows with empty values: the rows' labels until the device
+            # sends the rows (the rows themselves can't start with them: they may be in PSRAM)
             tabs = "\t" * (table_columns(entry) - 1)
+            rows = table_headings(entry, "rowHeadings")[:40]
+            if rows:
+                out.append(f"static const char *const row_headings_{i}[] = "
+                           f"{{{', '.join(c_string(tabs + h) for h in rows)}}};")
             out.append(f"static struct dashio_display_table_row "
-                       f"table_{i}[DASHIO_DISPLAY_TABLE_ROWS] = {{")
-            for r, heading in enumerate(table_headings(entry, "rowHeadings")[:40]):
-                out += [f"#if {r} < DASHIO_DISPLAY_TABLE_ROWS",
-                        f"\t[{r}] = {{.text = {c_string(tabs + heading)}, "
-                        f".fields = {table_columns(entry)}}},", "#endif"]
-            out.append("};")
+                       f"table_{i}[DASHIO_DISPLAY_TABLE_ROWS] DASHIO_DISPLAY_STORE;")
     out += ["", "static const struct dashio_display_control controls[] = {"]
     for i, (control_type, entry, view, container) in enumerate(controls):
         where = f"{control_type} {entry['controlID']}"
@@ -522,7 +525,7 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None, mi
     out += ["};", "",
             "/* Each control's last messages, so a view shows its values as soon as it's drawn */",
             f"static char states[{max(len(controls), 1)} * DASHIO_DISPLAY_STATE_SLOTS]"
-            "[DASHIO_DISPLAY_STATE_SIZE];", "",
+            "[DASHIO_DISPLAY_STATE_SIZE] DASHIO_DISPLAY_STORE;", "",
             "const struct dashio_display_layout dashio_display_layout = {",
             f"\t.source = {c_string(source)},",
             "\t.views = views,",
