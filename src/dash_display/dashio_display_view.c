@@ -17,9 +17,12 @@
  * and the controls a user can set, in an LVGL group: the view's, or an open panel's. While the
  * screen is off they have a group of their own, with just the cover that wakes it.
  *
- * A mini device view (CONFIG_DASHIO_DISPLAY_MINI) is drawn as the app's Mini Views screen draws
- * it, stretched to fill the screen: a title bar with the device's name, then its controls, display
+ * A mini device view (CONFIG_DASHIO_DISPLAY_MINI) is drawn as the app's Cards screen draws it,
+ * stretched to fill the screen: a title bar with the device's name, then its controls, display
  * only.
+ *
+ * LVGL's objects come from its pool (CONFIG_LV_Z_MEM_POOL_SIZE), whose use is logged once each
+ * view or pop-up is drawn, with a warning when it nears full: LVGL can't draw without it.
  */
 
 #include <ctype.h>
@@ -34,6 +37,11 @@
 
 #include <dashio.h>
 #include <dashio_display_conn.h>
+
+#if defined(CONFIG_LV_Z_MEM_POOL_SYS_HEAP) && defined(CONFIG_SYS_HEAP_RUNTIME_STATS)
+#include <lvgl_mem.h>
+#define POOL_WATCHED 1
+#endif
 
 #include "dashio_display_draw.h"
 #include "dashio_display_view.h"
@@ -60,6 +68,8 @@ LOG_MODULE_DECLARE(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
 #define MINI_TITLE_SIDE 8.0f   // ...in from the sides
 #define MINI_SAME_COLOR 51     // The name's colour too near the background's (20%): contrasted
 
+#define POOL_FULL_PERCENT 75 // LVGL's pool's most used, past which it warns: LVGL fails without it
+
 /* A control on the screen */
 struct shown {
 	const struct dashio_display_widget *widget; // NULL for a type the screen doesn't draw
@@ -74,6 +84,7 @@ static size_t num_in_view; // shown[] before an open pop-up's controls
 
 static void popups_close(void);
 static uint16_t current_view;
+static bool pool_report; // A view or pop-up shown: LVGL's pool's use logged once it's drawn
 static lv_obj_t *header_title;
 static lv_obj_t *mini_title; // A mini device view's title bar
 static lv_obj_t *view_area;
@@ -709,6 +720,7 @@ void dashio_display_view_show(uint16_t index)
 	LOG_INF("View %u: %s", index, layout->mini ? "the mini device view" : v->title);
 	current_view = index;
 	popups_close();
+	pool_report = true;
 	num_shown = 0;
 	lv_obj_clean(view_area);
 	lv_obj_set_style_bg_color(lv_screen_active(),
@@ -774,6 +786,48 @@ struct popup {
 
 static struct popup menu_pop; // A Menu's or ButtonGroup's controls
 static struct popup over_pop; // A Selector's list or a TextBox's input, over the view or menu_pop
+
+/* What's on the screen: the top pop-up's title, or the view's */
+static const char *on_screen(void)
+{
+	if (over_pop.shade != NULL) {
+		return over_pop.title;
+	}
+	if (menu_pop.shade != NULL) {
+		return menu_pop.title;
+	}
+	return layout->mini ? "the mini device view" : layout->views[current_view].title;
+}
+
+/*
+ * LVGL's pool after a refresh: its use logged once a view or pop-up is drawn, and a warning the
+ * first time its most used passes POOL_FULL_PERCENT, naming what was on the screen
+ */
+static void pool_check(void)
+{
+#ifdef POOL_WATCHED
+	static bool warned;
+	struct sys_memory_stats st = {0};
+
+	/* Its result is an int on Zephyr main, void on older trees; the stats are 0 if it fails */
+	(void)lvgl_heap_stats(&st);
+	if (pool_report) {
+		pool_report = false;
+		LOG_INF("%s: LVGL's pool has %zu bytes in use; the most so far, %zu of %u",
+			on_screen(), st.allocated_bytes, st.max_allocated_bytes,
+			CONFIG_LV_Z_MEM_POOL_SIZE);
+	}
+	if (!warned && st.max_allocated_bytes * 100U >=
+			       (size_t)CONFIG_LV_Z_MEM_POOL_SIZE * POOL_FULL_PERCENT) {
+		warned = true;
+		LOG_WRN("LVGL's pool had %zu of %u bytes in use, showing %s: raise "
+			"CONFIG_LV_Z_MEM_POOL_SIZE",
+			st.max_allocated_bytes, CONFIG_LV_Z_MEM_POOL_SIZE, on_screen());
+	}
+#else
+	pool_report = false;
+#endif
+}
 
 static const struct dashio_display_widget *find_row(dashio_controls_t type)
 {
@@ -886,6 +940,7 @@ static lv_obj_t *popup_frame(struct popup *pp, const struct dashio_display_view 
 	pp->group = lv_group_create();
 	group_use(pp->group);
 	pp->shade = plain_obj(lv_screen_active());
+	pool_report = true;
 	lv_obj_set_size(pp->shade, w, h);
 	lv_obj_set_style_bg_color(pp->shade,
 				  light ? lv_color_black() : lv_color_make(128, 128, 128), 0);
@@ -1707,6 +1762,8 @@ int dashio_display_view_init(void)
 uint32_t dashio_display_view_run(void)
 {
 	uint32_t next = lv_timer_handler();
+
+	pool_check();
 
 	if (!screen_off && covered && !any_pressed()) {
 		/* Woken, and let go: only now, so what woke it doesn't reach a control */

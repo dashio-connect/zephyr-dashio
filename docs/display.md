@@ -15,7 +15,7 @@ The board needs a display chosen in its devicetree (`zephyr,display`). Then:
 
 ```KConfig
 CONFIG_DASHIO_DISPLAY=y           # selects LVGL and DISPLAY
-CONFIG_LV_Z_MEM_POOL_SIZE=32768   # more for a Colour picker: see below
+CONFIG_LV_Z_MEM_POOL_SIZE=32768   # LVGL's pool: see below
 CONFIG_LV_FONT_MONTSERRAT_14=y    # and the other sizes the layout needs
 CONFIG_INPUT=y                    # for touch or keys
 ```
@@ -105,7 +105,36 @@ A device with a screen is expected to have external RAM (PSRAM), so the defaults
 | Each Time Graph | `_TIME_GRAPH_LINES` (8), `_TIME_GRAPH_POINTS` (1024) | 16 bytes a point: 128 KB for each Time Graph with the defaults. When a line is full, its oldest quarter goes |
 | Each Event Log | `_EVENT_LOG_EVENTS` (32), `_EVENT_LOG_TEXT` (256) | Events × (text + 16 bytes). When it's full, the oldest event goes |
 | Each Table | `_TABLE_ROWS` (40, as the app), `_TABLE_ROW_TEXT` (128) | Rows × (text + 1 byte) |
-| A Colour picker's wheel | `CONFIG_LV_Z_MEM_POOL_SIZE` | 4 bytes a pixel of the wheel, from LVGL's memory. If that runs short, it's drawn at half size or less |
+| LVGL's pool | `CONFIG_LV_Z_MEM_POOL_SIZE` | The objects of the view on the screen and its pop-ups: measured as above |
+| A Colour picker's wheel | `CONFIG_LV_Z_MEM_POOL_SIZE` | 4 bytes a pixel of the wheel, from LVGL's pool. If that runs short, it's drawn at half size or less |
+
+### LVGL's pool
+
+LVGL takes its objects from a pool of its own, `CONFIG_LV_Z_MEM_POOL_SIZE` (Zephyr's default is only 2 KB). Only the view on the screen and its open pop-ups have objects, so the pool needs to hold the largest view, with the pop-ups over it. **If the pool runs out, LVGL crashes**: it doesn't check its own allocations unless `CONFIG_ASSERT` is on.
+
+The screen measures the pool. Once each view and pop-up is drawn, it logs how much of the pool is in use and the most used so far:
+
+```
+<inf> dashio_display: Settings: LVGL's pool has 19200 bytes in use; the most so far, 20944 of 32768
+```
+
+The first time the most used passes 75% of the pool, it warns, naming what was on the screen. To size the pool, go through every view and open every Menu, ButtonGroup, Selector list, TextBox input and Event Log, then set the pool to about one and a half times the most used. One view can need much more than another: the gallery's views use 12 to 22 KB each, but its Colour pickers' wheels take 166 KB. The measurement needs `CONFIG_SYS_HEAP_RUNTIME_STATS`, which `CONFIG_DASHIO_DISPLAY` turns on by default.
+
+**In PSRAM.** Zephyr can put the pool in external RAM, where it can be several MB:
+
+- On the ESP32-S3, turn on PSRAM and put the pool in its own section, which the ESP32-S3's linker script places in PSRAM:
+
+  ```KConfig
+  CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y       # CONFIG_ESP_SPIRAM in older trees
+  CONFIG_LV_Z_MEMORY_POOL_CUSTOM_SECTION=y
+  CONFIG_LV_Z_MEM_POOL_SIZE=1048576
+  ```
+
+  The board's devicetree must give the PSRAM's size (`&psram0 { size = <DT_SIZE_M(8)>; };`).
+
+- On other SoCs with external RAM in the devicetree (a `zephyr,memory-region` node), use `CONFIG_LV_Z_MEMORY_POOL_ZEPHYR_REGION` and name the region in `CONFIG_LV_Z_MEMORY_POOL_ZEPHYR_REGION_NAME`.
+
+LVGL's draw buffers (`CONFIG_LV_Z_VDB_SIZE`) can go in PSRAM in the same way (`CONFIG_LV_Z_VDB_CUSTOM_SECTION`), but they are what the display driver sends, and not every driver can send from PSRAM. They haven't been tried there yet.
 
 ## Trying it
 
