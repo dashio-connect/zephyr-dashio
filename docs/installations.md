@@ -3,8 +3,7 @@
 A business keeps its devices in **installations**: a pump station, a vehicle, a cold room. Each
 installation has **roles**, such as `pump-1` or `level`, and each role is filled by one device at
 a time. When a device is replaced, the new one takes the same role, and the installation's history
-carries on across the replacement. The protocol is in dash_docs,
-`Installations/DashIO_Installations.md`.
+carries on across the replacement.
 
 Every installation has an account of its own on the Dash server, named `inst-` and 12 lowercase
 hex digits. A device in an installation sends its messages under that account instead of its

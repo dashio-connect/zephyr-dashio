@@ -7,7 +7,6 @@ graph point, or calls a function in your firmware. A device's behaviour can then
 new firmware: "alarm when the temperature's median goes 2 degrees over the setpoint knob", "turn
 the fan indicator on while it's over", "log the tank level every hour".
 
-The specification, with every node and the messages, is in dash_docs, `Tasks/DashIO_Tasks.md`.
 This page is what your application needs to know.
 
 ## Turning it on

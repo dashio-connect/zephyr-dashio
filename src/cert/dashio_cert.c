@@ -46,7 +46,7 @@ LOG_MODULE_REGISTER(dashio_cert, CONFIG_DASHIO_CERT_LOG_LEVEL);
  * (Zephyr's TLS_CREDENTIAL_PRIVATE_KEY_PSA, DASHIO_TLS_PSA_KEY from CMake). It can be exported
  * where the TLS stack has to be given it: older Zephyr, an LTE modem, and a board with a modem
  * (CONFIG_DASHIO_CERT_KEY_EXPORTABLE), as a key's usage can't change once it's made, and a later
- * firmware might use the modem (#34).
+ * firmware might use the modem.
  */
 #if defined(DASHIO_TLS_PSA_KEY) && !defined(CONFIG_DASHIO_LTE) &&                                  \
 	!defined(CONFIG_DASHIO_CERT_KEY_EXPORTABLE)
@@ -525,7 +525,7 @@ int dashio_cert_export_key(uint8_t *der, size_t size)
 
 	if (psa_get_key_attributes(key, &attr) == PSA_SUCCESS &&
 	    !(psa_get_key_usage_flags(&attr) & PSA_KEY_USAGE_EXPORT)) {
-		/* Made by a build without CONFIG_DASHIO_CERT_KEY_EXPORTABLE, before #34 */
+		/* Made by a build without CONFIG_DASHIO_CERT_KEY_EXPORTABLE */
 		LOG_ERR("The key was made by a build that can't export it: give the device a Dash "
 			"login from the app, which makes a new key");
 		psa_reset_key_attributes(&attr);

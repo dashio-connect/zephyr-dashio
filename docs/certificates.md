@@ -3,8 +3,7 @@
 With `CONFIG_DASHIO_CERT`, a device logs in to the Dash server with its own key and a certificate
 DashIO signed for it, instead of its owner's password. Each device then has its own identity:
 no account password is kept on the device, and one device can be cut off by revoking its
-certificate, without changing the owner's password. The protocol is in dash_docs,
-`ClientCertificates/DashIO_Client_Certificates.md`.
+certificate, without changing the owner's password.
 
 It works over WiFi or Ethernet (`CONFIG_DASHIO_MQTT`) and over an LTE modem (`CONFIG_DASHIO_LTE`).
 The modems run TLS themselves, and can't make a key: the device makes it and gives it, the

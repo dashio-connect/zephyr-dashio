@@ -616,7 +616,7 @@ if DASHIO
 			The device shows its layout on a screen of its own, as a Dash app would. The
 			screen is a connection like BLE or serial: it gets the controls' states as
 			every connection does, and using a control on it sends the message the app
-			would. Work in progress (#40).
+			would. Work in progress.
 
 			LVGL's objects come from its pool, CONFIG_LV_Z_MEM_POOL_SIZE. With
 			SYS_HEAP_RUNTIME_STATS (implied) the screen logs how much of it each view
@@ -1116,7 +1116,7 @@ if DASHIO
 	# NVS finds an entry by scanning its allocation table, and the settings backend has no
 	# lookup of one key: every settings_load_one() and psa_ps_get() reads every stored name.
 	# dashio_init() spent 0.9 s of a 2.5 s start in them on a gateway with certificates and an
-	# installation, and the cache cut those reads to a sixth (#139). 4 bytes an entry.
+	# installation, and the cache cut those reads to a sixth. 4 bytes an entry.
 	config NVS_LOOKUP_CACHE
 		default y if SETTINGS_NVS
 
@@ -1423,7 +1423,7 @@ if DASHIO
 			the Dash server over its password login), and logs in with it on
 			the Dash server's certificate listener (port 8885) instead of its
 			owner's password, over WiFi/Ethernet or an LTE modem (SIM7672,
-			EG800G). See dash_docs ClientCertificates.
+			EG800G). See docs/certificates.md.
 
 	if DASHIO_CERT
 
@@ -1497,7 +1497,7 @@ if DASHIO
 			to another by the Dash server (SVR_MOVE). Its topics then go under
 			the installation's account (inst-<12 hex>) instead of its owner's
 			username, and it reports its role (SVR_ROLE) each time it
-			connects. See dash_docs Installations and docs/installations.md.
+			connects. See docs/installations.md.
 
 	config DASHIO_INSTALLATION_LOG_LEVEL
 		int "DashIO installation log level"
@@ -1520,7 +1520,7 @@ if DASHIO
 			points and other controls' states, or call functions the
 			firmware names with DASHIO_TASK_CALL_DEFINE(). A task's nodes
 			only take inputs from earlier ones, so a task can't loop. See
-			dash_docs Tasks and docs/tasks.md.
+			docs/tasks.md.
 
 	if DASHIO_TASKS
 

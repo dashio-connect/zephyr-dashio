@@ -1,6 +1,6 @@
 # The device's own screen
 
-A device with a screen can show its layout on it, drawn the way the Dash app draws it, with LVGL (`CONFIG_DASHIO_DISPLAY`). This is work in progress (#40): it runs on `native_sim`, and hasn't yet been run on a board.
+A device with a screen can show its layout on it, drawn the way the Dash app draws it, with LVGL (`CONFIG_DASHIO_DISPLAY`). This is work in progress: it runs on `native_sim`, and hasn't yet been run on a board.
 
 ## How it works
 

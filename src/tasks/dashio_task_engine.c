@@ -5,7 +5,7 @@
  */
 
 /*
- * Tasks, as dash_docs Tasks/DashIO_Tasks.md specifies them. A task's nodes only take inputs from
+ * Tasks (docs/tasks.md). A task's nodes only take inputs from
  * nodes before them, so a run is one pass in order: every node is evaluated once, then the outputs
  * act in order. Nothing here blocks or allocates.
  */

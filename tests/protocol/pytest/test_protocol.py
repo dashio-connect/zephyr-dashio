@@ -531,7 +531,7 @@ def test_ins_new_dash_login_leaves_the_installation(dash, installations):
     assert ins_reply(reply, "ERR")[5] == "420"  # Back to PASSWORD
 
 
-# ---------------- Tasks (DATA TSK, dash_docs Tasks/DashIO_Tasks.md) ----------------
+# ---------------- Tasks (DATA TSK) ----------------
 
 def tsk_ask(dash, *fields, timeout=2.0):
     return ask_paced(dash, "DATA", "TSK", *fields, timeout=timeout)
