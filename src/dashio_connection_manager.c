@@ -181,7 +181,7 @@ static void bt_ready(int err)
  * @brief Creates WHO's layout field
  *
  * With CONFIG_DASHIO_LAYOUT_HASH and one layout, "#" and the 64-bit FNV-1a of the layout as 16
- * hex digits (dashio-connect/dash#35): the C64 exactly as the app downloads it. Otherwise the
+ * hex digits: the C64 exactly as the app downloads it. Otherwise the
  * layouts' cfgRev values (from the config_N.c64 files), comma separated, with an empty field
  * for a missing layout before the last one:
  * - All defined: 'c1,c2,c3'

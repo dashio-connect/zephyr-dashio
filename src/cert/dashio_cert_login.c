@@ -10,7 +10,7 @@
  * - PASSWORD, logged in with the password (CONFIG_DASHIO_CERT_AUTO_ISSUE): SVR_CSR once the
  *   server has answered the CLK request (30 s without), again after 60 s without an answer,
  *   doubling to an hour. Sent with WHO, it could reach the signer before WHO had put a new device
- *   on the account (dash#174): a refusal of the first request is asked once more after 10 s.
+ *   on the account: a refusal of the first request is asked once more after 10 s.
  * - CERT, within CONFIG_DASHIO_CERT_RENEW_DAYS of the certificate's expiry by the clock: SVR_CSR
  *   with renew, for a new key, at most once a day, retried as above. The renewed certificate is
  *   tried at once; it replaces its predecessor once it logs in (dashio_cert_confirm()), and if the
@@ -195,7 +195,7 @@ static void server_connected(void)
 	} else if (info.state == DASHIO_CERT_STATE_PASSWORD &&
 		   IS_ENABLED(CONFIG_DASHIO_CERT_AUTO_ISSUE)) {
 		/* A new key if it had a certificate: given up for a new login, perhaps revoked. After
-		 * the server's CLK reply, by when it has the WHO sent on connecting (dash#174) */
+		 * the server's CLK reply, by when it has the WHO sent on connecting */
 		waiting_for_clk = true;
 		start_requests(false, info.has_cert, K_SECONDS(REQUEST_CLK_WAIT_S));
 	}
@@ -225,7 +225,7 @@ static void cert_event(const struct dashio_app_event_msg *evt)
 		break;
 	case DASHIO_APP_EVT_CERT_REFUSED:
 		if (evt->value == DASHIO_CRT_REFUSED && !renewing && !refused_retried) {
-			/* Perhaps before WHO put the device on the account: once more (dash#174) */
+			/* Perhaps before WHO put the device on the account: once more */
 			refused_retried = true;
 			(void)dashio_work_reschedule(&request_work, K_SECONDS(REFUSED_RETRY_S));
 		} else if (evt->value == DASHIO_CRT_REFUSED || evt->value == DASHIO_CRT_NOT_DUE) {

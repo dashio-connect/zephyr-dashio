@@ -435,8 +435,8 @@ ZTEST(dsm, test_3_clear_line)
 }
 
 /*
- * The server's ACK echoes the UPDATE's hash (dash#191): one for another copy is ignored. Over LTE
- * (dash#187) an ACK before the UPDATE is published is an earlier copy's, and the ACK timer only
+ * The server's ACK echoes the UPDATE's hash: one for another copy is ignored. Over LTE
+ * an ACK before the UPDATE is published is an earlier copy's, and the ACK timer only
  * starts at the publish, so a slow publish isn't resent.
  */
 ZTEST(dsm, test_4_ack_hash_and_publish)

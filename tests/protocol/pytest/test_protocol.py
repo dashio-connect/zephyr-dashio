@@ -211,7 +211,7 @@ def test_bad_message_is_dropped_and_the_next_one_works(dash, bad):
     assert find(dash.ask("WHO"), "WHO")
 
 
-# DATA ERR 20 (DATA_NOT_SUPPORTED, dash#194): a REQUEST or UPDATE the firmware doesn't support is
+# DATA ERR 20 (DATA_NOT_SUPPORTED): a REQUEST or UPDATE the firmware doesn't support is
 # answered, so the app doesn't wait for it. Nothing else is: ERR, STATUS, the server's SDU.
 
 @pytest.mark.parametrize("kind, payload", [

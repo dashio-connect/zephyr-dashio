@@ -173,7 +173,7 @@ static K_SEM_DEFINE(dsm_sdu_sem_nack, 0, 1);
 static K_SEM_DEFINE(dsm_sdu_sem_timeout, 0, 1);
 static K_SEM_DEFINE(dsm_sdu_sem_published, 0, 1);
 
-/* The hash an ACK or NACK carried (dash#191), set before its semaphore is given */
+/* The hash an ACK or NACK carried, set before its semaphore is given */
 struct sdu_reply {
 	bool has_hash;
 	uint64_t hash;
@@ -998,7 +998,7 @@ static void sdu_ack_timer_stop(void)
 /*
  * Send the UPDATE. Over LTE it can wait in the modem's queue behind a slow publish: the ACK timer
  * then starts once the modem says it's published (dsm_sdu_published()), so a slow link doesn't
- * resend it while the first copy is still queued (dash#187).
+ * resend it while the first copy is still queued.
  */
 static void sdu_transmit(void)
 {
@@ -1039,7 +1039,7 @@ static int control_info(const struct dsm_stored *s, bool full, const char *actio
 }
 
 /* The largest UPDATE for this session: CONFIG_DASHIO_DSM_SDU_PACKET_SIZE, or less if the
- * connection takes less in one publish (an LTE modem, dash#55)
+ * connection takes less in one publish (an LTE modem)
  */
 static size_t sdu_packet_size(void)
 {
