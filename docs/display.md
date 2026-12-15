@@ -1,0 +1,112 @@
+# The device's own screen
+
+A device with a screen can show its layout on it, drawn the way the Dash app draws it, with LVGL (`CONFIG_DASHIO_DISPLAY`). This is work in progress (#40): it runs on `native_sim`, and hasn't yet been run on a board.
+
+## How it works
+
+- The screen is a connection, like BLE or serial (`DASHIO_DISPLAY_CONN`). It gets every control's state, as the other connections do, and draws it.
+- When someone uses a control on the screen, it sends the message the app would send. Your handler gets it as it would from the app, so a device needs no screen-specific code: it replies with the new state, and the screen and every app see it.
+- The layout is built in at build time: the same `config_N.c64` the app gets (see [layouts.md](layouts.md)), or a layout of its own.
+- The screen keeps each control's last values, so a view shows them as soon as it's drawn.
+
+## Adding a screen
+
+The board needs a display chosen in its devicetree (`zephyr,display`). Then:
+
+```KConfig
+CONFIG_DASHIO_DISPLAY=y           # selects LVGL and DISPLAY
+CONFIG_LV_Z_MEM_POOL_SIZE=32768   # more for a Colour picker: see below
+CONFIG_LV_FONT_MONTSERRAT_14=y    # and the other sizes the layout needs
+CONFIG_INPUT=y                    # for touch or keys
+```
+
+Fonts are chosen by size as the app sizes its text, from the Montserrat sizes the application enables. Enable the sizes your screen needs: text is drawn in the largest enabled size that isn't larger than the app's, or the smallest enabled if none is that small.
+
+### Touch and keys
+
+Input is LVGL's, from the devicetree:
+
+- **Touch** (`zephyr,lvgl-pointer-input`): a tap on the header shows the next view. Using a control on the screen works as it does in the app: press a Button, turn a Knob, drag a Slider, open a Menu, ButtonGroup or Selector's list, or type into a TextBox.
+- **Keys or an encoder** (`zephyr,lvgl-keypad-input`, `zephyr,lvgl-encoder-input`): previous and next move between the header and the controls, left and right (or the encoder) set a Knob or Slider 5% a step, and enter presses.
+
+`samples/display/boards/native_sim.overlay` sets up both.
+
+## Which layout it shows
+
+| The application has | The screen shows |
+|---|---|
+| `config_display.c64` | That layout, for the screen alone |
+| Only `config_N.c64` files | The one the app would get with `CONFIG_DASHIO_DISPLAY_COLUMNS` columns (default 1, a phone's layout, for a portrait screen): the largest N not above it, otherwise the smallest |
+
+The screen shows one DeviceView at a time, and tapping the header shows the next. With `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` set, the views also take turns by themselves while nobody is touching the screen.
+
+### A small screen: the mini device view
+
+The app has a **mini device view** (python-dashio's `MiniDeviceView`, MDVW in the layout): a square of a few display-only controls, under a title bar with the device's name. With `CONFIG_DASHIO_DISPLAY_MINI`, the screen shows that view instead of the DeviceViews, filling the screen under the title bar.
+
+- It's display only: touches and keys do nothing, a Slider shows its bar alone, and a Button shows its state.
+- It holds the types the app allows there: TextBox, Label, Dial, Slider, Button and Direction. Any other type is warned about and left out.
+- The layout must have a mini device view, or the build fails. If it has more than one, the first is shown.
+- Only the control types it uses need to be built (see below).
+
+Without `CONFIG_DASHIO_DISPLAY_MINI`, a mini device view's controls are left out.
+
+## The controls it draws
+
+Each type is drawn as the app draws it, in every style the app has. Each type has an option of its own, and all are on by default. Turn off the types your layout doesn't use to save flash. If a layout has a control whose type is turned off, the build fails, naming the control and the option it needs.
+
+| Option | Draws |
+|---|---|
+| `CONFIG_DASHIO_DISPLAY_DIAL` | Dial |
+| `_KNOB` | Knob |
+| `_SLIDER` | Slider, in a view and in a Menu |
+| `_BUTTON` | Button, with the app's icons |
+| `_MENU` | Menu: tapped, opens its controls in a pop-up. Those controls need their own options |
+| `_BUTTON_GROUP` | ButtonGroup: tapped, opens its Buttons in a pop-up. Selects `_BUTTON` |
+| `_TEXT_BOX` | TextBox, with each of the app's formats; one with a keyboard opens LVGL's keyboard |
+| `_SELECTOR` | Selector: tapped, opens its list |
+| `_LABEL` | Label |
+| `_DIRECTION` | Direction |
+| `_CHART` | Chart: lines and bars on its axes, and its key |
+| `_TIME_GRAPH` | Time Graph, with the app's zoom and scrolling |
+| `_EVENT_LOG` | Event Log: its newest event; tapped, every event kept |
+| `_TABLE` | Table |
+| `_COLOR_PICKER` | Colour picker: the wheel or spectrum, sending the colour picked |
+
+The screen doesn't draw a Map or an AV display: one in the layout shows as its frame and title, empty.
+
+**Icons:** the build rasterises each icon the layout's Buttons, Menus and ButtonGroups use, from the app's own icons, at the size the screen draws it. A device can name another icon in its messages; to show any icon, turn on `CONFIG_DASHIO_DISPLAY_ICONS_ALL`. This builds every icon at each size, about 60 icons per size.
+
+**History:** a Time Graph and an Event Log show only what the device sends while the screen runs; they don't show the Dash server's history. A Time Graph needs the clock set ([api.md](api.md#the-clock)).
+
+## Options
+
+| Option | Default | |
+|---|---|---|
+| `CONFIG_DASHIO_DISPLAY_COLUMNS` | 1 | The layout to show, as above |
+| `CONFIG_DASHIO_DISPLAY_MINI` | n | Show the mini device view |
+| `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` | 0 (never) | Seconds each view is shown before the next, while the screen is untouched |
+| `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver |
+| `CONFIG_DASHIO_DISPLAY_UTC_OFFSET` | 0 | The screen's time zone, in minutes ahead of UTC, for times in TextBoxes, Event Logs and Time Graphs. Daylight saving isn't followed |
+| `CONFIG_DASHIO_DISPLAY_MSG_SIZE` | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | The longest message the screen takes; longer ones aren't shown |
+| `CONFIG_DASHIO_DISPLAY_STACK_SIZE` | 4096 | The display thread, which decodes messages and draws |
+| `CONFIG_DASHIO_DISPLAY_LOG_LEVEL` | 0 | 0 off to 4 debug |
+
+## RAM
+
+A device with a screen is expected to have external RAM (PSRAM), so the defaults favour drawing what the app draws over saving memory. Most of the cost is in what the screen keeps:
+
+| What | Option (default) | Cost |
+|---|---|---|
+| Each control's last values | `CONFIG_DASHIO_DISPLAY_STATE_SIZE` (128) | Twice this for each control in the layout. A TextBox, Selector or Direction whose message is longer than this is cleared |
+| The controls in a view | `CONFIG_DASHIO_DISPLAY_VIEW_CONTROLS` (32) | About 32 bytes each; a view with more shows the first this many |
+| Each Log TextBox | `CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE` (1024) | This many bytes of its last lines |
+| Each Chart | `_CHART_LINES` (8), `_CHART_POINTS` (200) | About 4 bytes a point |
+| Each Time Graph | `_TIME_GRAPH_LINES` (8), `_TIME_GRAPH_POINTS` (1024) | 16 bytes a point: 128 KB for each Time Graph with the defaults. When a line is full, its oldest quarter goes |
+| Each Event Log | `_EVENT_LOG_EVENTS` (32), `_EVENT_LOG_TEXT` (256) | Events × (text + 16 bytes). When it's full, the oldest event goes |
+| Each Table | `_TABLE_ROWS` (40, as the app), `_TABLE_ROW_TEXT` (128) | Rows × (text + 1 byte) |
+| A Colour picker's wheel | `CONFIG_LV_Z_MEM_POOL_SIZE` | 4 bytes a pixel of the wheel, from LVGL's memory. If that runs short, it's drawn at half size or less |
+
+## Trying it
+
+`samples/display` shows a layout on `native_sim`, in a window or saved as screenshots, with touch, keys and a tap-through test (`taps.conf`). Its README has the steps. `tests/display_gallery` has a layout with every control type in every style, and the mini device view, for comparing the screen with the app side by side.

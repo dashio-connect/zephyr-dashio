@@ -1,6 +1,6 @@
 # Display
 
-The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress: #40). The library draws `config_1.c64`, the same layout the Dash app gets, with LVGL. The climate's values change every second. The buttons, mode, level, target and fan speed (under Settings) are the user's, from the screen or the app: each has a handler that sends back the new state, which the screen then shows. Tap the header for the next view; left alone, the two views take turns.
+The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress: #40). The library draws `config_1.c64`, the same layout the Dash app gets, with LVGL ([docs/display.md](../../docs/display.md)). The climate's values change every second. The buttons, mode, level, target and fan speed (under Settings) are the user's, from the screen or the app: each has a handler that sends back the new state, which the screen then shows. Tap the header for the next view; left alone, the two views take turns.
 
 | File | |
 |---|---|

@@ -27,6 +27,7 @@ Changed:
 - `CONFIG_DASHIO_DISPLAY_DIAL`, `_KNOB`, `_SLIDER`, `_BUTTON`, `_MENU`, `_BUTTON_GROUP`, `_TEXT_BOX`, `_SELECTOR`, `_LABEL`, `_DIRECTION`, `_CHART`, `_TIME_GRAPH`, `_EVENT_LOG`, `_TABLE` and `_COLOR_PICKER` (all on by default) choose the control types the screen is built to draw, each in a file of its own. A layout with a control whose type is left out fails the build, naming each such control and the option it needs. A ButtonGroup selects Button. `CONFIG_DASHIO_DISPLAY_TEXT_LOG_SIZE` depends on `_TEXT_BOX`, `_UTC_OFFSET` on `_TEXT_BOX`, `_TIME_GRAPH` or `_EVENT_LOG`, and `_ICONS_ALL` on `_BUTTON` or `_MENU`. The keyboard's `imply LV_USE_KEYBOARD` and `LV_USE_TEXTAREA` moved from `CONFIG_DASHIO_DISPLAY` to `_TEXT_BOX`.
 - The layout generator reads a control's x and width in the view's columns (`numColumns`), as the app does.
 - A colour in a message to the screen (an Event Log's, a Chart line's...) may be `#RRGGBB` or a palette name, as the app reads it, as well as a palette index.
+- `docs/display.md`: the device's screen, its options, the controls it draws and its RAM.
 - `samples/display`: `CONFIG_SCREENSHOT_COUNT` (default 10) is how many screenshots it saves.
 
 ## 0.37.0 (2026-12-11)
