@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.38.2 (2026-12-15)
+
+Changed:
+
+- `tests/display_gallery` puts its Table on the mini device view with python-dashio's own `MiniDeviceView`, which takes one on `master` (newer than its 3.18.0 release); it no longer adds the type itself. The library is unchanged.
+
 ## 0.38.1 (2026-12-15)
 
 Changed:
