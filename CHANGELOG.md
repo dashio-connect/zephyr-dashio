@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.42.4 (2026-12-16)
+
+Changed:
+
+- The README and getting-started guide give `v0.42.4` as the example release tag to pin in `west.yml` (it was `v0.13.0`).
+
 ## 0.42.3 (2026-12-15)
 
 Changed:

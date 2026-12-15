@@ -23,7 +23,7 @@ manifest:
       path: modules/lib/dashio
 ```
 
-`main` is the latest; a release tag such as `v0.13.0` stays put ([CHANGELOG.md](../CHANGELOG.md)).
+`main` is the latest; a release tag such as `v0.42.4` stays put ([CHANGELOG.md](../CHANGELOG.md)).
 An LTE modem also needs its drivers, the zephyr-dashio-modem module, which DashIO provides
 separately (see the [README](../README.md#requirements)).
 

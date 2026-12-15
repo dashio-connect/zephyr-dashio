@@ -40,7 +40,7 @@ manifest:
 
 then `west update`. The LTE modem drivers aren't open source: they're a separate module,
 zephyr-dashio-modem, available from DashIO for devices that use its modems. Add it to the manifest
-too to build with LTE. `main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.13.0`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
+too to build with LTE. `main` is the latest. To stay on a release, use its tag instead, e.g. `revision: v0.42.4`: [CHANGELOG.md](CHANGELOG.md) lists what each one changed.
 
 ## Quick start
 
