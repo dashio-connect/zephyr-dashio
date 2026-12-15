@@ -633,6 +633,19 @@ if DASHIO
 				Dash app would get with this many columns: the largest N not above
 				it, else the smallest. 1 is a phone's layout, for a portrait screen.
 
+		config DASHIO_DISPLAY_MINI
+			bool "Show the mini device view, for a small screen"
+			help
+				The screen shows the layout's mini device view (MDVW, the first if
+				it has more) in place of its device views, as the Dash app's Mini
+				Views screen does: a title bar with the device's name, then its
+				controls, filling the screen. Display only: its controls take no
+				touches or keys, a Slider shows its bar alone and a Button its
+				state. The layout must have a mini device view; its controls'
+				types are the app's (Text Box, Label, Dial, Slider, Button and
+				Direction), and the control types the device views use needn't be
+				built.
+
 		config DASHIO_DISPLAY_MSG_SIZE
 			int "Longest message the screen takes"
 			default DASHIO_MAX_TX_MESSAGE_LENGTH
@@ -662,13 +675,224 @@ if DASHIO
 		config DASHIO_DISPLAY_STATE_SIZE
 			int "Longest value kept for a control"
 			range 16 512
-			default 64
+			default 128
 			help
 				The screen keeps each control's last message (and a Knob's
 				dial, a Slider's bar or a TextBox's caption), so a view shows
 				its values as soon as it's drawn. This is the longest kept, in
 				bytes; it takes twice this for each control in the layout. A
-				longer one is shown when it arrives but isn't kept.
+				TextBox, Selector or Direction is drawn from what's kept: a
+				longer message clears it. A Dial, Knob or Slider shows a longer
+				one when it arrives.
+
+		menu "Controls the screen draws"
+
+		comment "A control type left out makes the build fail if the layout has one"
+
+		config DASHIO_DISPLAY_DIAL
+			bool "Dial"
+			default y
+
+		config DASHIO_DISPLAY_KNOB
+			bool "Knob"
+			default y
+
+		config DASHIO_DISPLAY_SLIDER
+			bool "Slider"
+			default y
+			help
+				In a view, and as a row of an open Menu.
+
+		config DASHIO_DISPLAY_BUTTON
+			bool "Button"
+			default y
+			help
+				In a view, and in an open Menu or ButtonGroup.
+
+		config DASHIO_DISPLAY_MENU
+			bool "Menu"
+			default y
+			help
+				Tapped, opens its controls in a pop-up. The controls in it need
+				their own options.
+
+		config DASHIO_DISPLAY_BUTTON_GROUP
+			bool "ButtonGroup"
+			default y
+			select DASHIO_DISPLAY_BUTTON
+			help
+				Tapped, opens its Buttons in a pop-up.
+
+		config DASHIO_DISPLAY_TEXT_BOX
+			bool "TextBox"
+			default y
+			imply LV_USE_KEYBOARD
+			imply LV_USE_TEXTAREA
+			help
+				In a view, and as a row of an open Menu. One with a keyboard type
+				opens an input with LVGL's keyboard (LV_USE_KEYBOARD and
+				LV_USE_TEXTAREA).
+
+		config DASHIO_DISPLAY_SELECTOR
+			bool "Selector"
+			default y
+			help
+				In a view, and as a row of an open Menu. Tapped, opens its list.
+
+		config DASHIO_DISPLAY_LABEL
+			bool "Label"
+			default y
+
+		config DASHIO_DISPLAY_DIRECTION
+			bool "Direction"
+			default y
+
+		config DASHIO_DISPLAY_CHART
+			bool "Chart"
+			default y
+			help
+				Its lines, bars, segmented and peak bars on its axes, and its key.
+				Tapped, the key shows or hides.
+
+		config DASHIO_DISPLAY_CHART_LINES
+			int "Each Chart's lines"
+			depends on DASHIO_DISPLAY_CHART
+			range 1 20
+			default 8
+			help
+				The lines a Chart keeps, as the app keeps 20; a line past these
+				isn't shown. Each takes about 4 bytes a point.
+
+		config DASHIO_DISPLAY_CHART_POINTS
+			int "Points in each Chart line"
+			depends on DASHIO_DISPLAY_CHART
+			range 2 4096
+			default 200
+			help
+				A line's points past these aren't shown. A line's message must fit
+				in CONFIG_DASHIO_DISPLAY_MSG_SIZE too.
+
+		config DASHIO_DISPLAY_TIME_GRAPH
+			bool "Time Graph"
+			default y
+			help
+				Its lines, bars (steps filled to 0) and booleans over the last
+				stretch of time, at the layout's time scale, and its key. The
+				toolbar zooms out and in and goes back to now, a drag scrolls back
+				in time, and a tap shows or hides the key. It shows the points the
+				device sends while the screen is on, which need the clock set.
+
+		config DASHIO_DISPLAY_TIME_GRAPH_LINES
+			int "Each Time Graph's lines"
+			depends on DASHIO_DISPLAY_TIME_GRAPH
+			range 1 20
+			default 8
+			help
+				The lines a Time Graph keeps; a line past these isn't shown. Each
+				takes 16 bytes a point.
+
+		config DASHIO_DISPLAY_TIME_GRAPH_POINTS
+			int "Points in each Time Graph line"
+			depends on DASHIO_DISPLAY_TIME_GRAPH
+			range 2 65535
+			default 1024
+			help
+				The points a line keeps: when they're all used, the oldest quarter
+				goes to make room.
+
+		config DASHIO_DISPLAY_EVENT_LOG
+			bool "Event Log"
+			default y
+			help
+				Its newest event, in the event's colour: its time, the device's
+				name and its lines, or No Events. Tapped, it lists every event it
+				has kept in a pop-up, the newest at the bottom. It shows the events
+				the device sends while the screen runs.
+
+		config DASHIO_DISPLAY_EVENT_LOG_EVENTS
+			int "Each Event Log's events"
+			depends on DASHIO_DISPLAY_EVENT_LOG
+			range 1 1000
+			default 32
+			help
+				The events an Event Log keeps; the oldest goes to make room for a
+				new one. Each takes CONFIG_DASHIO_DISPLAY_EVENT_LOG_TEXT bytes and
+				16 more.
+
+		config DASHIO_DISPLAY_EVENT_LOG_TEXT
+			int "Each event's text"
+			depends on DASHIO_DISPLAY_EVENT_LOG
+			range 32 4096
+			default 256
+			help
+				The bytes kept of an event's lines; the rest are cut off.
+
+		config DASHIO_DISPLAY_TABLE
+			bool "Table"
+			default y
+			help
+				Its column headings, then its rows under them, scrolled when
+				there are more than fit: each row's label (with its units when
+				there are more than two columns) and its values (its units after
+				the value when there are two). A row the device hasn't sent shows
+				as a half-height gap.
+
+		config DASHIO_DISPLAY_TABLE_ROWS
+			int "Each Table's rows"
+			depends on DASHIO_DISPLAY_TABLE
+			range 1 40
+			default 40
+			help
+				The rows a Table keeps, numbered from 0; a row past these isn't
+				shown. The app shows 40. Each takes
+				CONFIG_DASHIO_DISPLAY_TABLE_ROW_TEXT bytes and one more.
+
+		config DASHIO_DISPLAY_TABLE_ROW_TEXT
+			int "Each Table row's text"
+			depends on DASHIO_DISPLAY_TABLE
+			range 64 1024
+			default 128
+			help
+				The bytes kept of a row's values, label and units, tab separated;
+				the rest are cut off.
+
+		config DASHIO_DISPLAY_COLOR_PICKER
+			bool "Colour picker"
+			default y
+			help
+				Its colour behind the app's wheel (hue around, saturation out
+				from the middle) and brightness slider, or its spectrum (PickerStyle
+				SPEC). A touch picks a colour and sends it ("#rrggbb"), as the
+				finger moves or, with sendOnlyOnRelease, when it's let go. The
+				wheel is an image of its size in pixels, 4 bytes each, from LVGL's
+				memory (CONFIG_LV_Z_MEM_POOL_SIZE); at half size or less when that
+				runs short.
+
+		endmenu
+
+		config DASHIO_DISPLAY_TEXT_LOG_SIZE
+			int "Each Log TextBox's lines"
+			depends on DASHIO_DISPLAY_TEXT_BOX
+			range 64 65536
+			default 1024
+			help
+				A TextBox in the Log format shows its last lines, newest at the
+				bottom, as the app does. Each has this many bytes for them,
+				kept while other views are shown; the oldest go to make room.
+
+		config DASHIO_DISPLAY_UTC_OFFSET
+			int "The screen's time zone: minutes ahead of UTC"
+			depends on DASHIO_DISPLAY_TEXT_BOX || DASHIO_DISPLAY_TIME_GRAPH || \
+				   DASHIO_DISPLAY_EVENT_LOG
+			range -720 840
+			default 0
+			help
+				A TextBox in a date and time format shows a time with a zone
+				(2026-12-15T08:00:00Z) in this one, as the app shows it in the
+				phone's, as do an Event Log's events and a Time Graph scrolled back
+				the time it starts at.
+				Daylight saving isn't followed. A time without a zone is shown as
+				it is.
 
 		config DASHIO_DISPLAY_VIEW_CONTROLS
 			int "Most controls in a view"
@@ -676,6 +900,17 @@ if DASHIO
 			help
 				Each control on the screen takes about 32 bytes; a view with more
 				shows the first this many.
+
+		config DASHIO_DISPLAY_ICONS_ALL
+			bool "Every icon, for icons the device names"
+			depends on DASHIO_DISPLAY_BUTTON || DASHIO_DISPLAY_MENU
+			help
+				The build makes each icon the layout's Buttons, Menus and
+				ButtonGroups use, at the size the screen draws it. A device can
+				give a Button another icon in its messages: with this, the build
+				makes every one of the Dash app's icons, at each of those sizes,
+				about 60 icons a size. Without it, an icon the build didn't make
+				isn't shown.
 
 		config DASHIO_DISPLAY_STACK_SIZE
 			int "Display thread stack size"

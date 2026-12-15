@@ -1,0 +1,5 @@
+/* A 128 by 64 screen, an OLED's size, for the mini device view (mini.conf) */
+&sdl_dc {
+	width = <128>;
+	height = <64>;
+};

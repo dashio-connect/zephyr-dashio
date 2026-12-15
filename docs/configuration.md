@@ -33,6 +33,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Tasks | `CONFIG_DASHIO_TASKS` | Logic the Dash app sends the device, run on a control's messages or a schedule. About 23 KB of RAM with the defaults (less with PSRAM). [tasks.md](tasks.md), which has its sizes |
 | Status LEDs | `CONFIG_DASHIO_BLE_LED`, `_TCP_LED`, `_MQTT_LED` | On by default when the board's devicetree has the `ble-led`, `tcp-led` or `mqtt-led` alias: lit while connected, flicking with traffic |
 | BLE button | `CONFIG_DASHIO_BUTTON`, `CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`, `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT`, `CONFIG_DASHIO_BUTTON_FACTORY_RESET` | On by default when the board's devicetree has a `ble-sw` alias to a `gpio-keys` button: with BLE Button Enable on, BLE runs only after a press; a 10 s hold factory resets. `_DEFAULT_ON` starts BLE Button Enable on, and without `CONFIG_DASHIO_APP_SET_BLE_BUTTON` keeps it on ([api.md](api.md#settings-in-the-provisioning-menu)) |
+| The device's screen | `CONFIG_DASHIO_DISPLAY`, `_MINI`, `_<control type>` | The layout on a screen of the device's own, with LVGL; needs `zephyr,display` chosen. Its RAM is mostly what it keeps of each control: [display.md](display.md#ram) |
 | Layouts | `CONFIG_DASHIO_CFG_FILE_COLUMN_1` (on), `_2`, `_3`; `CONFIG_DASHIO_LAYOUT_HASH` (on: WHO names one layout by its hash) | [layouts.md](layouts.md) |
 
 The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware).

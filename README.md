@@ -108,6 +108,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 | [Installations](docs/installations.md)     | A device filling a role in a business's installation                        |
 | [Tasks](docs/tasks.md)                     | Logic the Dash app sends the device, run on a control's messages or a schedule |
 | [Firmware updates](docs/ota.md)            | Updating a device's firmware from the Dash app, and making the update file |
+| [The device's screen](docs/display.md)     | The layout on the device's own screen, drawn as the Dash app draws it (work in progress) |
 | [Samples](samples)                         | Small applications that build, to start from                               |
 
 ### For Claude Code users

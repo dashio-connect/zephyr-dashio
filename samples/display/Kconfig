@@ -5,9 +5,22 @@ config SCREENSHOT_SECONDS
 	depends on ARCH_POSIX
 	default 0
 	help
-	  Saves the screen to screen_0.ppm, screen_1.ppm... (up to 9) in the directory it runs in,
-	  which must exist already: native_sim's host calls can't create a file with a mode. Run
-	  with SDL_VIDEODRIVER=offscreen to need no window.
+	  Saves the screen to screen_0.ppm, screen_1.ppm... (CONFIG_SCREENSHOT_COUNT of them) in
+	  the directory it runs in, which must exist already: native_sim's host calls can't create
+	  a file with a mode. Run with SDL_VIDEODRIVER=offscreen to need no window.
+
+config SCREENSHOT_COUNT
+	int "native_sim: how many screenshots to save"
+	depends on ARCH_POSIX
+	default 10
+
+config SCREENSHOT_DELAY_MS
+	int "native_sim: wait this much longer for the first screenshot"
+	depends on ARCH_POSIX
+	default 0
+	help
+	  Moves the screenshots off the moments the views turn
+	  (CONFIG_DASHIO_DISPLAY_VIEW_SECONDS), so each shows one view drawn whole.
 
 config SCREENSHOT_TAPS
 	bool "native_sim: tap through the screen, saving it after each tap"

@@ -220,23 +220,73 @@ if(CONFIG_DASHIO)
         endforeach()
         set(DASHIO_DISPLAY_GEN ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_display_gen.py)
         set(DASHIO_DISPLAY_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dashio_display_layout_data.c)
+        # The screen's size, for the icons' sizes
+        set(DASHIO_DISPLAY_ARGS)
+        dt_chosen(DASHIO_DISPLAY_NODE PROPERTY "zephyr,display")
+        if(DASHIO_DISPLAY_NODE)
+            dt_prop(DASHIO_DISPLAY_W PATH ${DASHIO_DISPLAY_NODE} PROPERTY "width")
+            dt_prop(DASHIO_DISPLAY_H PATH ${DASHIO_DISPLAY_NODE} PROPERTY "height")
+            if(DASHIO_DISPLAY_W AND DASHIO_DISPLAY_H)
+                list(APPEND DASHIO_DISPLAY_ARGS --screen ${DASHIO_DISPLAY_W}x${DASHIO_DISPLAY_H})
+            endif()
+        endif()
+        if(CONFIG_DASHIO_DISPLAY_ICONS_ALL)
+            list(APPEND DASHIO_DISPLAY_ARGS --all-icons)
+        endif()
+        if(CONFIG_DASHIO_DISPLAY_MINI)
+            list(APPEND DASHIO_DISPLAY_ARGS --mini)
+        endif()
+        # The control types it draws, each in a file of its own: the generator refuses the others
+        set(DASHIO_DISPLAY_CONTROLS)
+        foreach(control
+                DIAL:DIAL:dial KNOB:KNOB:knob SLIDER:SLDR:slider BUTTON:BTTN:button
+                MENU:MENU:container BUTTON_GROUP:BTGP:container TEXT_BOX:TEXT:textbox
+                SELECTOR:SLCTR:selector LABEL:LBL:label DIRECTION:DIR:direction
+                CHART:CHRT:chart TIME_GRAPH:TGRPH:time_graph
+                EVENT_LOG:LOG:event_log TABLE:TBL:table
+                COLOR_PICKER:CLR:color)
+            string(REPLACE ":" ";" parts ${control})
+            list(GET parts 0 option)
+            list(GET parts 1 type)
+            list(GET parts 2 file)
+            if(CONFIG_DASHIO_DISPLAY_${option})
+                list(APPEND DASHIO_DISPLAY_CONTROLS ${type})
+                zephyr_library_sources(../src/dash_display/dashio_display_${file}.c)
+            endif()
+        endforeach()
+        if(CONFIG_DASHIO_DISPLAY_BUTTON OR CONFIG_DASHIO_DISPLAY_MENU)
+            zephyr_library_sources(../src/dash_display/dashio_display_tap.c)
+        endif()
+        if(CONFIG_DASHIO_DISPLAY_CHART OR CONFIG_DASHIO_DISPLAY_TIME_GRAPH)
+            zephyr_library_sources(../src/dash_display/dashio_display_graph.c)
+        endif()
+        string(REPLACE ";" "," DASHIO_DISPLAY_CONTROLS "${DASHIO_DISPLAY_CONTROLS}")
+        list(APPEND DASHIO_DISPLAY_ARGS "--controls=${DASHIO_DISPLAY_CONTROLS}")
+        file(GLOB DASHIO_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/icons/*.svg)
         add_custom_command(
             OUTPUT ${DASHIO_DISPLAY_OUTPUT}
             COMMAND ${PYTHON_EXECUTABLE} -B ${DASHIO_DISPLAY_GEN} ${DASHIO_DISPLAY_OUTPUT}
                     ${DASHIO_DISPLAY_LAYOUTS} --columns ${CONFIG_DASHIO_DISPLAY_COLUMNS}
-                    --gperf ${DASHIO_GPERF_INPUT}
+                    --gperf ${DASHIO_GPERF_INPUT} ${DASHIO_DISPLAY_ARGS}
             DEPENDS ${DASHIO_DISPLAY_GEN} ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_colors.py
                     ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_config_parser.py
+                    ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_display_geom.py
+                    ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_icons.py
+                    ${CMAKE_CURRENT_SOURCE_DIR}/../scripts/dashio_svg.py ${DASHIO_ICONS}
                     ${DASHIO_DISPLAY_LAYOUTS} ${DASHIO_GPERF_INPUT}
             COMMENT "Generating DashIO display layout"
             VERBATIM
         )
         zephyr_library_sources(
             ../src/dash_display/dashio_display_conn.c
+            ../src/dash_display/dashio_display_draw.c
+            ../src/dash_display/dashio_display_icon.c
             ../src/dash_display/dashio_display_layout.c
             ../src/dash_display/dashio_display_msg.c
+            ../src/dash_display/dashio_display_number.c
+            ../src/dash_display/dashio_display_rows.c
+            ../src/dash_display/dashio_display_text.c
             ../src/dash_display/dashio_display_view.c
-            ../src/dash_display/dashio_display_widgets.c
             ${DASHIO_DISPLAY_OUTPUT}
         )
         zephyr_library_include_directories(../src/dash_display)

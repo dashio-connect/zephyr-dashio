@@ -1,0 +1,12 @@
+/* The display sample's portrait screen, with touch */
+&sdl_dc {
+	width = <240>;
+	height = <320>;
+};
+
+/ {
+	lvgl_pointer {
+		compatible = "zephyr,lvgl-pointer-input";
+		input = <&input_sdl_touch>;
+	};
+};

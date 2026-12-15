@@ -90,19 +90,25 @@ static const struct tap taps[] = {
 	{"the header: the next view", 120, 12, 0},
 	{"Heater: off", 40, 105, 0},
 	{"Lights: on", 200, 105, 0},
-	{"Mode: the next", 120, 45, 0},
+	{"Mode: its list", 120, 45, 0},
+	{"Manual: chosen", 60, 152, 0},
 	{"Level: dragged", 55, 165, 190},
 	{"Fan: on", 120, 105, 0},
-	{"Settings: open, the fans' speeds as two bars", 120, 280, 0},
-	{"Close", 216, 39, 0},
+	{"Settings: open, its pop-up", 120, 280, 0},
+	{"Close", 120, 188, 0},
 	{"the header: back to the first view, the status box's caption", 120, 12, 0},
 	{"the header after the screen has gone off: only wakes it", 120, 12, 0, 4000},
 	{"Keys: down, the Target knob", KEYS(INPUT_KEY_DOWN)},
 	{"Keys: right twice, the target up 10%", KEYS(INPUT_KEY_RIGHT, INPUT_KEY_RIGHT)},
 	{"Keys: up, enter: the next view", KEYS(INPUT_KEY_UP, INPUT_KEY_ENTER)},
-	{"Keys: down, enter: the next mode", KEYS(INPUT_KEY_DOWN, INPUT_KEY_ENTER)},
+	{"Keys: down, enter: the Mode list, at Manual", KEYS(INPUT_KEY_DOWN, INPUT_KEY_ENTER)},
+	{"Keys: down, enter: Off chosen", KEYS(INPUT_KEY_DOWN, INPUT_KEY_ENTER)},
 	{"Keys: down 4 times, left: the level down 5%",
 	 KEYS(INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_DOWN, INPUT_KEY_LEFT)},
+	{"the header: the first view", 120, 12, 0},
+	{"Status: its input", 120, 285, 0},
+	{"k: typed", 170, 142, 0},
+	{"Send: sent, greyed until the device replies", 215, 225, 0},
 };
 
 static void key(const struct device *dev, uint16_t code)
@@ -154,7 +160,8 @@ static void screenshot_thread(void *p1, void *p2, void *p3)
 	tap_through();
 	return;
 #endif
-	for (int n = 0; n < 10 && CONFIG_SCREENSHOT_SECONDS > 0; n++) {
+	k_sleep(K_MSEC(CONFIG_SCREENSHOT_DELAY_MS));
+	for (int n = 0; n < CONFIG_SCREENSHOT_COUNT && CONFIG_SCREENSHOT_SECONDS > 0; n++) {
 		k_sleep(K_SECONDS(CONFIG_SCREENSHOT_SECONDS));
 		save(n);
 	}
