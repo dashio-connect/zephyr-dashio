@@ -145,8 +145,8 @@ if(CONFIG_DASHIO)
     # The LTE connection. The modem drivers are the zephyr-dashio-modem module (CONFIG_DASHIO_MODEM)
     if(CONFIG_DASHIO_LTE)
         if(NOT CONFIG_DASHIO_MODEM)
-            message(FATAL_ERROR "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module in the "
-                                "west manifest (github.com/dashio-connect/zephyr-dashio-modem)")
+            message(FATAL_ERROR "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module, from "
+                                "DashIO, in the west manifest")
         endif()
         zephyr_library_sources(../src/lte/dashio_lte_conn.c)
     endif()

@@ -1626,7 +1626,7 @@ if DASHIO
 			CONFIG_DASHIO_DSM_UPLOAD_INTERVAL seconds, so the Dash app shows
 			their history.
 			The Dash server sets the clock. The values are kept as a log on the
-			flash circular buffer (FCB). From DashIO's earlier embedded library.
+			flash circular buffer (FCB).
 
 	if DASHIO_STORAGE_MANAGER
 
@@ -1635,7 +1635,7 @@ if DASHIO
 		default 2560
 		help
 			Measured at about 1.3 KB on an ESP32-S3 during an SDU upload: its
-			buffers are static. DashIO's earlier embedded library uses 16384.
+			buffers are static.
 
 	config DASHIO_DSM_MAX_LOG_LINES
 		int "Most lines in a stored event log entry"

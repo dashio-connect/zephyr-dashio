@@ -9,8 +9,8 @@
 
 /*
  * Store Data Update (SDU): the DATA SDU messages that upload the storage manager's time series to
- * the Dash server. The request types and limits are from DashIO's earlier embedded library's
- * dashio_data_manager.h and dashioDefines.h, which the storage manager was written against.
+ * the Dash server. The request types and limits are DashIO's earlier embedded library's, which
+ * the storage manager was written against.
  */
 
 #include <stdbool.h>
