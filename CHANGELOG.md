@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.39.0 (2026-12-15)
+
 Changed:
 
 - The screen logs how much of LVGL's pool (`CONFIG_LV_Z_MEM_POOL_SIZE`) each view and pop-up uses once it's drawn, and warns the first time the most used passes 75%: LVGL crashes when its pool runs out. `CONFIG_DASHIO_DISPLAY` implies `CONFIG_SYS_HEAP_RUNTIME_STATS` for it. `docs/display.md` says how to size the pool and put it in PSRAM.
