@@ -49,7 +49,7 @@ NO_CONTAINER = "DASHIO_DISPLAY_NO_CONTAINER"
 RATIO_ONE = 10000
 TAPPABLE = ("BTTN",) + CONTAINERS
 # The control types the Dash apps show on a mini device view (MDVW); they leave out the others
-MINI_TYPES = ("TEXT", "LBL", "DIAL", "SLDR", "BTTN", "DIR")
+MINI_TYPES = ("TEXT", "LBL", "DIAL", "SLDR", "BTTN", "DIR", "TBL")
 MINI_GRID = 20  # A mini device view's grid, as the apps make it
 # The app's time scales, in enum dashio_display_time_scale's order
 TIME_SCALES = ["5 minutes", "15 minutes", "30 minutes", "1 hour", "3 hours", "6 hours", "12 hours",
