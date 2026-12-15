@@ -41,6 +41,6 @@ upright and the view one column wide.
 `python3 gallery.py` writes `config_1.c64`, the same layout, for a `native_sim` build of the screen.
 
 The layout has a mini device view too, for a small screen. To see it, build with
-`-DEXTRA_CONF_FILE=<gallery>/mini.conf` and `-DDTC_OVERLAY_FILE=<gallery>/mini.overlay` (320×240) or
+`-DEXTRA_CONF_FILE=<gallery>/mini.conf` and `-DEXTRA_DTC_OVERLAY_FILE=<gallery>/mini.overlay` (320×240) or
 `mini_oled.overlay` (128×64): the screen then shows that view alone, filling it under a title bar
 with the device's name, and saves one screenshot.

@@ -45,7 +45,7 @@ The screen shows one DeviceView at a time, and tapping the header shows the next
 The app has a **mini device view** (python-dashio's `MiniDeviceView`, MDVW in the layout): a square of a few display-only controls, under a title bar with the device's name. With `CONFIG_DASHIO_DISPLAY_MINI`, the screen shows that view instead of the DeviceViews, filling the screen under the title bar.
 
 - It's display only: touches and keys do nothing, a Slider shows its bar alone, and a Button shows its state.
-- It holds the types the app allows there: TextBox, Label, Dial, Slider, Button and Direction. Any other type is warned about and left out.
+- It holds the types the app allows there: TextBox, Label, Dial, Slider, Button, Direction and Table. Any other type is warned about and left out.
 - The layout must have a mini device view, or the build fails. If it has more than one, the first is shown.
 - Only the control types it uses need to be built (see below).
 
