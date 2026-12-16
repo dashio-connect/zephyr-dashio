@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.43.0 (2026-12-16)
+
 Added:
 
 - `samples/mqtt_history` runs on a Raspberry Pi Pico 2 W (`rpi_pico2/rp2350a/m33_0/w`): WiFi without Bluetooth, TCP for the app, the console and shell on USB, and flash partitions. Its layout, `layouts/wifi_tcp_no_ble`, offers `TCP` and `WIFI` without `BLE`. The board files choose Zephyr's native AIROC driver (`CONFIG_WIFI_AIROC_NATIVE`), as the default one leaves the chip in power save, where the app can't find the device.
