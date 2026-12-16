@@ -16,6 +16,7 @@ With `storage.conf` it's a logger that connects now and then. The readings are k
 | `wifi_lte.conf` | The Dash server over WiFi or an LTE modem, one at a time |
 | `tcp.conf` | Adds TCP, so the Dash app on the same network connects directly |
 | `boards/teensy41.*` | A Teensy 4.1: the Dash server over Ethernet, TCP for the app, the console on USB, and flash partitions |
+| `boards/rpi_pico2_rp2350a_m33_0_w.*` | A Raspberry Pi Pico 2 W: WiFi without Bluetooth, TCP for the app, the console and shell on USB, and flash partitions |
 
 ## Build and run
 
@@ -86,6 +87,23 @@ teensy_loader_cli --mcu=TEENSY41 -w build/zephyr/zephyr.hex
 ```
 
 Press the Teensy's program button when the loader waits for it. Its layout, in `layouts/ethernet`, offers `TCP` instead of `BLE` and `WIFI`.
+
+## Over WiFi without Bluetooth (Raspberry Pi Pico 2 W)
+
+A Raspberry Pi Pico 2 W has WiFi, but Zephyr has no Bluetooth for it: its CYW43439 needs a UART for Bluetooth that the board doesn't wire up. So the files in `boards/` turn BLE off and TCP on, and the Dash app finds the device on the local network. They also put the console and the shell on the Pico's USB port, and add the flash partitions for settings and history. They choose Zephyr's native AIROC driver (`CONFIG_WIFI_AIROC_NATIVE`), which turns the chip's power save off. The default driver leaves it on, and then other hosts on the network can't find the device, so neither can the app. Set `CONFIG_WIFI_AIROC_NATIVE_COUNTRY` to the country the device is used in.
+
+```sh
+west build -b rpi_pico2/rp2350a/m33_0/w modules/lib/dashio/samples/mqtt_history -- -DEXTRA_CONF_FILE=storage.conf
+picotool load -x build/zephyr/zephyr.uf2
+```
+
+Hold the Pico's BOOTSEL button as you plug it in, for `picotool` (or copy `zephyr.uf2` to the `RP2350` drive it shows). With no Bluetooth, the first WiFi connection comes from the shell on the USB console:
+
+```
+wifi connect -s <ssid> -k 1 -p <password>
+```
+
+Then the app finds the device over TCP: enter the WiFi and Dash logins there, which the device stores and uses from then on. Its layout, in `layouts/wifi_tcp_no_ble`, offers `TCP` and `WIFI` without `BLE`.
 
 ## Storing history
 

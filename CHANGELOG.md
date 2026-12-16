@@ -4,6 +4,17 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.43.0 (2026-12-16)
+
+Added:
+
+- `samples/mqtt_history` runs on a Raspberry Pi Pico 2 W (`rpi_pico2/rp2350a/m33_0/w`): WiFi without Bluetooth, TCP for the app, the console and shell on USB, and flash partitions. Its layout, `layouts/wifi_tcp_no_ble`, offers `TCP` and `WIFI` without `BLE`. The board files choose Zephyr's native AIROC driver (`CONFIG_WIFI_AIROC_NATIVE`), as the default one leaves the chip in power save, where the app can't find the device.
+
+Fixed:
+
+- `dashio_wifi_start()` reads the stored WiFi login and joins on the library's work queue, not on the thread that calls it. From `dashio_init()` on `main`, the two overflowed a 2 KB stack: on a Pico 2 W, which has no stack protection, into the idle thread's, a fault at every boot once a WiFi login was stored. So does `dashio_wifi_enable(true)`, which can now be called from any thread, as `docs/api.md` says. A failed join is still reported with `DASHIO_APP_EVT_WIFI_CONNECT_FAILED`.
+- `samples/mqtt_history` builds without a warning on the Teensy 4.1: the USB CDC ACM class's own logs are off, as Zephyr turns them off anyway with the console on USB.
+
 ## 0.42.4 (2026-12-16)
 
 Changed:

@@ -6,6 +6,7 @@ config DASHIO_LAYOUT_DIR
 	default "layouts/ethernet" if DASHIO_TCP && !DASHIO_BLE && !DASHIO_WIFI
 	default "layouts/wifi_lte_tcp" if DASHIO_TCP && DASHIO_WIFI && DASHIO_LTE
 	default "layouts/wifi_lte" if DASHIO_WIFI && DASHIO_LTE
+	default "layouts/wifi_tcp_no_ble" if DASHIO_TCP && DASHIO_WIFI && !DASHIO_BLE
 	default "layouts/wifi_tcp" if DASHIO_TCP && DASHIO_WIFI
 	default "layouts/lte" if DASHIO_LTE
 

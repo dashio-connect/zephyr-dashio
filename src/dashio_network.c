@@ -145,19 +145,23 @@ static int wifi_connect(const char *ssid, const char *psk)
 	return ret;
 }
 
-int dashio_wifi_start(void)
+/* Connect with the stored login. Only on the DCM's queue (wifi_retry_work), never the caller's
+ * thread: reading the login (PSA secure storage decrypts it) and the driver's join together
+ * overflowed a 2 KB main stack, into the idle thread's.
+ */
+static void wifi_connect_stored(void)
 {
 	static char ssid[33];     /* 32 bytes at most in WiFi */
 	static char wifi_psk[65]; /* 64 bytes at most in WPA2 */
 	int err;
 
 	if (!wifi_enabled) {
-		return -ECANCELED;
+		return;
 	}
 	err = dashio_load_wifi_credentials(ssid, sizeof(ssid), wifi_psk, sizeof(wifi_psk));
 	if (err) {
 		LOG_WRN("No WiFi credentials: %d", err);
-		return err;
+		return;
 	}
 	err = wifi_connect(ssid, wifi_psk);
 	memset(wifi_psk, 0, sizeof(wifi_psk));
@@ -168,13 +172,22 @@ int dashio_wifi_start(void)
 		dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, err);
 		wifi_schedule_retry(false);
 	}
-	return err;
 }
 
 static void wifi_retry(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	(void)dashio_wifi_start();
+	wifi_connect_stored();
+}
+
+int dashio_wifi_start(void)
+{
+	if (!wifi_enabled) {
+		return -ECANCELED;
+	}
+	wifi_retry_reset();
+	(void)dashio_work_reschedule(&wifi_retry_work, K_NO_WAIT);
+	return 0;
 }
 
 int dashio_wifi_set_enabled(bool enable)
@@ -185,10 +198,10 @@ int dashio_wifi_set_enabled(bool enable)
 		return 0; /* Already on: don't restart a connection */
 	}
 	wifi_enabled = enable;
-	wifi_retry_reset();
 	if (enable) {
 		return dashio_wifi_start();
 	}
+	wifi_retry_reset();
 	if (iface == NULL) {
 		return -ENODEV;
 	}
@@ -218,8 +231,7 @@ int dashio_wifi_get_rssi(int *rssi_dbm)
 static void wifi_login_event(const struct dashio_app_event_msg *evt)
 {
 	if (evt->event == DASHIO_APP_EVT_WIFI_LOGIN_SET) {
-		wifi_retry_reset(); /* Not after the old login's wait, up to 5 min */
-		(void)dashio_wifi_start();
+		(void)dashio_wifi_start(); /* Not after the old login's wait, up to 5 min */
 	}
 }
 DASHIO_EVENT_HANDLER_DEFINE(wifi_login, 5, wifi_login_event);
