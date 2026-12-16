@@ -29,7 +29,9 @@ int dashio_net_init(void);
 bool dashio_net_is_up(void);
 
 #ifdef CONFIG_DASHIO_WIFI
-/* Connect to WiFi with the stored credentials, retrying with backoff if it fails or drops */
+/* Connect to WiFi with the stored credentials, retrying with backoff if it fails or drops. It
+ * connects on the DCM's queue, so it can be called from any thread, whatever its stack. Starts
+ * again from the shortest retry wait; -ECANCELED if WiFi is turned off. */
 int dashio_wifi_start(void);
 
 /* Turn WiFi on or off: off disconnects and stops reconnecting; on connects with the stored

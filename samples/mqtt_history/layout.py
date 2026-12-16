@@ -12,14 +12,15 @@ import dashio
 
 LAYOUT_REVISION = 4
 # Each build's layout directory, and the connections and settings the Dash app may change: these
-# match prj.conf, lte.conf, wifi_lte.conf, tcp.conf and boards/teensy41.conf (docs/layouts.md), and
-# the directories the sample's Kconfig chooses. SAF: the Dash server keeps the app's changes until
-# the logger next connects.
+# match prj.conf, lte.conf, wifi_lte.conf, tcp.conf, boards/teensy41.conf and the Pico 2 W's
+# boards/rpi_pico2_rp2350a_m33_0_w.conf (docs/layouts.md), and the directories the sample's Kconfig
+# chooses. SAF: the Dash server keeps the app's changes until the logger next connects.
 DEVICE_SETUPS = {
     ".": "BLE,MQTT,NAME,WIFI,DASH,SAF",
     "layouts/lte": "BLE,MQTT,NAME,DASH,PLMN,APN,SAF",
     "layouts/wifi_lte": "BLE,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
     "layouts/wifi_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,SAF",
+    "layouts/wifi_tcp_no_ble": "TCP,MQTT,NAME,WIFI,DASH,SAF",
     "layouts/wifi_lte_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
     "layouts/ethernet": "TCP,MQTT,NAME,DASH,SAF",
 }

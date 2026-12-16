@@ -15,3 +15,9 @@ tests:
     depends_on: netif
     platform_allow:
       - teensy41
+  sample.dashio.mqtt_history.wifi_no_ble:
+    tags: wifi
+    depends_on: wifi
+    extra_args: EXTRA_CONF_FILE=storage.conf
+    platform_allow:
+      - rpi_pico2/rp2350a/m33_0/w
