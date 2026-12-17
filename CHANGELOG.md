@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.44.1 (2026-12-17)
+
 Fixed:
 
 - The TCP server listens on IPv6 as well as IPv4 whenever the network stack has IPv6 (`CONFIG_NET_IPV6`), not only with `CONFIG_DASHIO_IPV6`. mDNS advertises the device's IPv6 address too, and an app that tried it was refused (dashio-connect/dash#225). TCP selects `CONFIG_NET_IPV4_MAPPING_TO_IPV6`, without which Zephyr keeps the socket IPv6-only: with `CONFIG_DASHIO_IPV6`, IPv4 clients were refused.
