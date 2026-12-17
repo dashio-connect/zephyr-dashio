@@ -23,27 +23,6 @@
 
 LOG_MODULE_REGISTER(dashio_rx_msg_parser, CONFIG_DASHIO_RX_MSG_PARSER_LOG_LEVEL);
 
-#if defined(CONFIG_DASHIO_CERT)
-/* A CRT message carries a certificate and a CA */
-#define DASHIO_RX_CRT_SIZE ROUND_UP(DASHIO_CRT_MSG_MAX_LEN, 4)
-#else
-#define DASHIO_RX_CRT_SIZE 0
-#endif
-#if defined(CONFIG_DASHIO_TASKS)
-/* A DATA TSK UPDATE carries a task's JSON, after the chunk's own JSON */
-#define DASHIO_RX_TSK_SIZE ROUND_UP(CONFIG_DASHIO_TASK_JSON_SIZE + 256, 4)
-#else
-#define DASHIO_RX_TSK_SIZE 0
-#endif
-#define DASHIO_RX_BASE_SIZE MAX(1024, MAX(DASHIO_RX_CRT_SIZE, DASHIO_RX_TSK_SIZE))
-#if defined(CONFIG_DASHIO_DATA_OTA)
-/* Base message + base64 encoded OTA chunk, 4-byte aligned */
-#define DASHIO_OTA_ENCODED_SIZE       ((CONFIG_DASHIO_OTA_CHUNK_SIZE + 2) / 3 * 4)
-#define DASHIO_RX_MESSAGE_BUFFER_SIZE ((DASHIO_RX_BASE_SIZE + DASHIO_OTA_ENCODED_SIZE + 3) & ~3)
-#else
-#define DASHIO_RX_MESSAGE_BUFFER_SIZE DASHIO_RX_BASE_SIZE
-#endif
-
 /* Shared by the parsers: each holds one only while a message is part way through */
 #define DASHIO_RX_MESSAGE_BUFFER_COUNT CONFIG_DASHIO_RX_BUF_COUNT
 

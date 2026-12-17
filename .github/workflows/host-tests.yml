@@ -30,16 +30,16 @@ jobs:
             "$RUNNER_TEMP/python-dashio"
           echo "PYTHON_DASHIO=$RUNNER_TEMP/python-dashio" >> "$GITHUB_ENV"
 
-      - name: Cache Mbed TLS for the BLE security tests
+      - name: Cache Mbed TLS for the security tests
         uses: actions/cache@v4
         with:
-          path: tests/ble_security_host/build
+          path: tests/security_host/build
           key: mbedtls-3.6.4-${{ runner.os }}
 
       - name: PKG packaging
         run: tests/pkg_host/run.sh
-      - name: BLE security
-        run: tests/ble_security_host/run.sh
+      - name: Security
+        run: tests/security_host/run.sh
       - name: Tasks
         run: tests/tasks_host/run.sh
       - name: Receive parser

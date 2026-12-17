@@ -8,6 +8,12 @@
  * The TCP connection: a server on CONFIG_DASHIO_TCP_PORT that Dash apps on the same network
  * connect to, found by mDNS (_DashIO._tcp). Three threads: one accepts clients, one reads from
  * them, one sends the outbound messages.
+ *
+ * With CONFIG_DASHIO_TCP_SECURITY, each client has a security session. The receive thread does
+ * the handshake (CONNECT, SEC TAG) and decrypts ENC, in the stream's order, and passes on only
+ * WHO and what was decrypted. The send thread encrypts everything for an authenticated client,
+ * and sends a client that isn't authenticated only WHO. Sends to a socket, and the switch to a new
+ * handshake's keys, are under clients_mutex: what's sent after SEC TAG SUCCESS uses the new keys.
  */
 
 #include <zephyr/zbus/zbus.h>
@@ -21,6 +27,9 @@
 #include <zephyr/net/mdns_responder.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+#include <dashio_security.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_tcp_conn, CONFIG_DASHIO_TCP_LOG_LEVEL);
 
@@ -31,6 +40,9 @@ struct tcp_client {
 	int socket_fd;
 	dashio_rx_message_t parser; // Each client's messages are parsed apart
 	bool active;
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+	struct dash_sec_session sec; // Reset when the client connects and when it goes
+#endif
 };
 
 static struct tcp_client tcp_clients[CONFIG_DASHIO_TCP_MAX_CLIENTS];
@@ -58,6 +70,11 @@ static struct k_thread tcp_task_thread_data;
 static struct k_thread tcp_accept_thread_data;
 
 DASHIO_TX_QUEUE_DEFINE(tcp_tx_queue, DASHIO_TCP_CONN_BIT);
+
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+static struct tcp_client *rx_client; // The client being read; the receive thread's
+static int tcp_sec_deliver(const dashio_rx_msg_t *msg);
+#endif
 
 /* Call with clients_mutex held */
 static struct tcp_client *find_client_by_socket(int socket_fd)
@@ -88,6 +105,10 @@ static struct tcp_client *add_client(int socket_fd)
 		client->active = true;
 		dashio_rx_message_init(&client->parser);
 		dashio_conn_tcp_init(&client->parser.dashio_connection, socket_fd);
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+		dash_sec_reset(&client->sec);
+		client->parser.deliver = tcp_sec_deliver;
+#endif
 		sys_slist_append(&active_clients, &client->node);
 		k_sem_give(&client_added);
 	}
@@ -112,6 +133,9 @@ static void remove_client(int socket_fd)
 	if (client) {
 		sys_slist_remove(&active_clients, NULL, &client->node);
 		dashio_rx_message_free(&client->parser);
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+		dash_sec_reset(&client->sec);
+#endif
 		zsock_close(client->socket_fd);
 		client->active = false;
 		dashio_led_disconnected(DASHIO_LED_TCP);
@@ -131,6 +155,9 @@ static int tcp_rx_msg(int socket_fd, const char *data, size_t len)
 		LOG_WRN("Unknown client socket %d", socket_fd);
 		return -ENOENT;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+	rx_client = client; // For tcp_sec_deliver()
+#endif
 	return dashio_rx_feed(&client->parser, data, len);
 }
 
@@ -167,26 +194,202 @@ static int tcp_send(int socket_fd, const char *data, size_t len)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+/*
+ * The longest message the device sends: a PKG, a DATA chunk, a certificate request. Longer ones
+ * aren't sent to an authenticated client, with a warning.
+ */
+#if IS_ENABLED(CONFIG_DASHIO_CERT)
+#define TCP_SEC_TX_PLAIN_SIZE                                                                      \
+	MAX(MAX(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, CONFIG_DASHIO_TX_CHUNK_SIZE + 256),           \
+	    DASHIO_CRT_MSG_MAX_LEN)
+#else
+#define TCP_SEC_TX_PLAIN_SIZE                                                                      \
+	MAX(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, CONFIG_DASHIO_TX_CHUNK_SIZE + 256)
+#endif
+
+/* Send a message to a client as its session allows: encrypted once it has authenticated, else
+ * only WHO, in plain text. Call with clients_mutex held. */
+static void tcp_send_client(struct tcp_client *client, const char *data, size_t len)
+{
+	/* Only the send thread encrypts */
+	static DASHIO_PSRAM_BSS uint8_t work[DASH_SEC_WORK_SIZE(TCP_SEC_TX_PLAIN_SIZE)];
+	static DASHIO_PSRAM_BSS char encrypted[DASH_SEC_ENC_MSG_SIZE(TCP_SEC_TX_PLAIN_SIZE)];
+
+	if (!dash_sec_is_authenticated(&client->sec)) {
+		if (dashio_sec_msg_control(data, len) == DASHIO_CONTROL_WHO) {
+			(void)tcp_send(client->socket_fd, data, len); // The security level
+		}
+		return;
+	}
+	int enc_len = dash_sec_encrypt_message_buf(&client->sec, data, len, encrypted,
+						   sizeof(encrypted), work, sizeof(work));
+
+	if (enc_len < 0) {
+		LOG_WRN("Socket %d: message not sent, not encrypted: %d", client->socket_fd,
+			enc_len);
+		return;
+	}
+	(void)tcp_send(client->socket_fd, encrypted, enc_len);
+}
+#else
+static void tcp_send_client(struct tcp_client *client, const char *data, size_t len)
+{
+	(void)tcp_send(client->socket_fd, data, len);
+}
+#endif
+
 /* Send an outbound message: to the client it's for, or to every client */
 static void tcp_send_tx_buf(struct net_buf *buf)
 {
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-
-	dashio_led_traffic(DASHIO_LED_TCP);
-	if (meta->to.connection != DASHIO_ALL_CONN) {
-		(void)tcp_send(meta->to.connection_id.tcp_socket_fd, (const char *)buf->data,
-			       buf->len);
-		return;
-	}
-	k_mutex_lock(&clients_mutex, K_FOREVER);
-
 	struct tcp_client *client;
 
+	dashio_led_traffic(DASHIO_LED_TCP);
+	k_mutex_lock(&clients_mutex, K_FOREVER);
 	SYS_SLIST_FOR_EACH_CONTAINER(&active_clients, client, node) {
-		(void)tcp_send(client->socket_fd, (const char *)buf->data, buf->len);
+		if (meta->to.connection == DASHIO_ALL_CONN ||
+		    meta->to.connection_id.tcp_socket_fd == client->socket_fd) {
+			tcp_send_client(client, (const char *)buf->data, buf->len);
+		}
 	}
 	k_mutex_unlock(&clients_mutex);
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
+/* Room for a handshake reply: the device ID and a CONNECT's nonce and key */
+#define TCP_SEC_REPLY_SIZE (DASHIO_MAX_DEVICE_ID_LEN + DASH_SEC_PUB_KEY_B64_LEN + 64)
+
+/* Send a handshake reply, in plain text, at once: ahead of the queued messages */
+static void tcp_sec_reply(struct tcp_client *client, const char *reply, int len)
+{
+	if (len > 0) {
+		k_mutex_lock(&clients_mutex, K_FOREVER);
+		(void)tcp_send(client->socket_fd, reply, len);
+		k_mutex_unlock(&clients_mutex);
+	}
+}
+
+/* CONNECT: a new handshake. An authenticated client keeps its keys until the new tag. */
+static void tcp_sec_connect(struct tcp_client *client, const dashio_rx_msg_t *msg)
+{
+	char reply[TCP_SEC_REPLY_SIZE];
+	int len = dashio_sec_connect(&client->sec, &msg->control_data.sec_connect, true, reply,
+				     sizeof(reply));
+
+	LOG_INF("Socket %d: key exchange %s", client->socket_fd,
+		dash_sec_keys_ready(&client->sec) ? "started" : "failed");
+	tcp_sec_reply(client, reply, len);
+}
+
+/*
+ * SEC TAG: under clients_mutex, so that the send thread sends nothing between the switch to the
+ * new keys and the reply, and everything after the reply with them
+ */
+static void tcp_sec_tag(struct tcp_client *client, const dashio_rx_msg_t *msg)
+{
+	char reply[TCP_SEC_REPLY_SIZE];
+	int len;
+
+	if (strcmp(msg->control_data.sec.kind, "TAG") != 0) {
+		return; // SEC KEY is the Dash server's
+	}
+	k_mutex_lock(&clients_mutex, K_FOREVER);
+	bool verified = dashio_sec_verify(&client->sec, msg->control_data.sec.value, reply,
+					  sizeof(reply), &len);
+
+	if (len > 0) {
+		(void)tcp_send(client->socket_fd, reply, len);
+	}
+	k_mutex_unlock(&clients_mutex);
+	if (verified) {
+		LOG_INF("Socket %d: authenticated", client->socket_fd);
+		dashio_app_event(DASHIO_APP_EVT_TCP_AUTHENTICATED,
+				 &client->parser.dashio_connection, 0);
+	} else {
+		LOG_WRN("Socket %d: tag not verified", client->socket_fd);
+	}
+}
+
+/* A decrypted message: on to the DCM, as if it had come in plain text */
+static int tcp_sec_deliver_decrypted(const dashio_rx_msg_t *msg)
+{
+	switch (msg->control_type) {
+	case DASHIO_CONTROL_CONNECT:
+	case DASHIO_CONTROL_SECURITY:
+	case DASHIO_CONTROL_ENCRYPTED:
+		return -EPROTO; // The handshake's own, never encrypted
+	default:
+		/* Logged by type only: it may hold credentials */
+		LOG_DBG("Decrypted control %d", msg->control_type);
+		return send_rx_msg_to_dcm(msg);
+	}
+}
+
+/* ENC from an authenticated client: decrypt it, and parse what it holds */
+static void tcp_sec_decrypt(struct tcp_client *client, const dashio_rx_msg_t *msg)
+{
+	/* Only the receive thread decrypts, one message at a time */
+	static dashio_rx_message_t decrypted_parser;
+	static DASHIO_PSRAM_BSS uint8_t work[DASH_SEC_WORK_SIZE(DASHIO_RX_PLAIN_SIZE)];
+	static DASHIO_PSRAM_BSS char plain[DASHIO_RX_PLAIN_SIZE + DASHIO_MAX_DEVICE_ID_LEN + 8];
+	const dashio_enc_msg_t *enc = &msg->control_data.enc;
+	int len = -ENOTCONN;
+
+	if (dash_sec_is_authenticated(&client->sec)) {
+		len = dash_sec_decrypt_message_buf(&client->sec, dashio_device.device_id,
+						   enc->counter, enc->gcm_tag, enc->cipher, plain,
+						   sizeof(plain), work, sizeof(work));
+	}
+	if (len < 0) {
+		char reply[TCP_SEC_REPLY_SIZE];
+
+		LOG_WRN("Socket %d: ENC not decrypted: %d", client->socket_fd, len);
+		tcp_sec_reply(client, reply,
+			      snprintk(reply, sizeof(reply), "\t%s\tSEC\tENC\tFAIL\n",
+				       dashio_device.device_id));
+		return;
+	}
+	decrypted_parser.deliver = tcp_sec_deliver_decrypted;
+	decrypted_parser.dashio_connection = client->parser.dashio_connection;
+	(void)dashio_rx_feed(&decrypted_parser, plain, len);
+	dashio_rx_message_reset(&decrypted_parser);
+	memset(plain, 0, len);
+}
+
+/*
+ * Each message from a client, as the receive thread parses it: the handshake and ENC are handled
+ * here, in the stream's order, WHO goes on to the DCM, and anything else in plain text is dropped.
+ */
+static int tcp_sec_deliver(const dashio_rx_msg_t *msg)
+{
+	struct tcp_client *client = rx_client;
+
+	if (msg->control_type == DASHIO_CONTROL_WHO) {
+		return send_rx_msg_to_dcm(msg);
+	}
+	if (msg->device_id_hash != dashio_device.device_id_hash) {
+		return -EINVAL; // Not for this device
+	}
+	switch (msg->control_type) {
+	case DASHIO_CONTROL_CONNECT:
+		tcp_sec_connect(client, msg);
+		break;
+	case DASHIO_CONTROL_SECURITY:
+		tcp_sec_tag(client, msg);
+		break;
+	case DASHIO_CONTROL_ENCRYPTED:
+		tcp_sec_decrypt(client, msg);
+		break;
+	default:
+		LOG_WRN("Socket %d: plain control %d dropped", client->socket_fd,
+			msg->control_type);
+		break;
+	}
+	dashio_rx_msg_release((dashio_rx_msg_t *)msg);
+	return 0;
+}
+#endif
 
 /* Close a socket that failed to set up, logging why; returns the error */
 static int listen_failed(const char *what)

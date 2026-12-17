@@ -11,8 +11,8 @@
 #include <string.h>
 #include <dashio_internals.h>
 #include <zephyr/zbus/zbus.h>
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
-#include <dashio_ble_keys.h>
+#if IS_ENABLED(CONFIG_DASHIO_SECURITY_S2)
+#include <dashio_sec_keys.h>
 #endif
 
 #if IS_ENABLED(CONFIG_DASHIO_CERT)
@@ -697,7 +697,7 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 	if (dashio_to_connection != NULL) {
 		(void)TX_FORMAT(DASHIO_MSG_SIZE_WHO, dashio_to_connection, make_who_msg,
 				dashio_device.device_type, dashio_device.device_name,
-				dashio_device.layout_id, dashio_conn_is_ble(dashio_to_connection));
+				dashio_device.layout_id, dashio_conn_is_secure(dashio_to_connection));
 	}
 }
 
@@ -837,12 +837,12 @@ int dashio_set_dash_login(const dashio_connection_t *dashio_to_connection, const
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 	dashio_installation_clear(); // A password session can't use an installation's topics
 #endif
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_S2)
+#if IS_ENABLED(CONFIG_DASHIO_SECURITY_S2)
 	if (account_changed) {
-		LOG_INF("New Dash account: S2 BLE keys cleared");
+		LOG_INF("New Dash account: S2 keys cleared");
 		err = dash_sec_keys_clear();
 		if (err) {
-			LOG_ERR("S2 BLE keys not cleared: %d", err);
+			LOG_ERR("S2 keys not cleared: %d", err);
 		}
 	}
 #endif

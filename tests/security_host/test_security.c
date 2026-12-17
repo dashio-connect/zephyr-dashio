@@ -1,11 +1,11 @@
 /*
- * Host test for src/dashio_ble_security.c against the test vectors in
+ * Host test for src/security/dashio_security.c against the test vectors in
  * the DashIO BLE security protocol's spec (section 9). Run with ./run.sh.
  *
  * The device (responder) side is driven with the spec's fixed private key
  * and nonce, and the app (initiator) messages come straight from the spec.
  */
-#include <dashio_ble_security.h>
+#include <dashio_security.h>
 #include <mbedtls/base64.h>
 #include <psa/crypto.h>
 #include <errno.h>
@@ -141,12 +141,89 @@ int main(void)
 		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2));
 		CHECK(dash_sec_is_authenticated(&s));
 		CHECK(memcmp(s.tx_key, want.tx_key, 32) == 0 && memcmp(s.rx_key, want.rx_key, 32) == 0);
+		/* A repeated tag still verifies, and leaves the keys and counters */
+		s.tx_counter = 3;
+		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2));
+		CHECK(s.tx_counter == 3 && memcmp(s.tx_key, want.tx_key, 32) == 0);
 		static const uint8_t zero[32];
 		CHECK(memcmp(s.shared, zero, 32) == 0); /* shared secret wiped after verification */
 
 		/* The primary password still wins when the tag was made with it */
 		r = dash_sec_responder_connect_fixed(&s, nI, pI, (const uint8_t *)pend, strlen(pend), dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
 		CHECK(r == 0 && dash_sec_verify_tag_b64_alt(&s, tag, alts, 1));
+	}
+
+	/* TCP's rekey: an authenticated session keeps its keys until the new handshake's tag */
+	{
+		const char *nI = "QEFCQ0RFRkdISUpLTE1OTw==", *pI = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=";
+		uint8_t nonce2[16];
+		struct dash_sec_session want;
+		char tag[45];
+
+		memset(nonce2, 0x77, sizeof nonce2);
+		/* Unauthenticated: as a CONNECT, the keys in use at once */
+		dash_sec_reset(&s);
+		r = dash_sec_responder_rekey_fixed(&s, nI, pI, pw, 11, dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0 && s.keys_ready && !s.rekeying && !dash_sec_is_authenticated(&s));
+		CHECK(dash_sec_verify_tag_b64(&s, "D7F64eNhS6fbpipod9Ku0UtkQ6NRHHRSpoyL8uvteG4="));
+		CHECK(dash_sec_encrypt_message(&s, m, strlen(m), out, sizeof out) > 0 && s.tx_counter == 1);
+
+		uint8_t old_tx[32], old_rx[32];
+		memcpy(old_tx, s.tx_key, 32); memcpy(old_rx, s.rx_key, 32);
+		r = dash_sec_responder_connect_fixed(&want, nI, pI, pw, 11, dev_priv, nonce2, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0);
+		app_tag_b64(&want, tag);
+
+		/* Authenticated: old keys and counters stay through the handshake */
+		r = dash_sec_responder_rekey_fixed(&s, nI, pI, pw, 11, dev_priv, nonce2, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0 && s.rekeying && dash_sec_is_authenticated(&s));
+		CHECK(memcmp(s.tx_key, old_tx, 32) == 0 && memcmp(s.rx_key, old_rx, 32) == 0);
+		CHECK(dash_sec_encrypt_message(&s, m, strlen(m), out, sizeof out) > 0 && s.tx_counter == 2);
+		CHECK(dash_sec_verify_tag_b64(&s, tag));
+		CHECK(dash_sec_is_authenticated(&s) && !s.rekeying && s.tx_counter == 0 && s.rx_counter == 0);
+		CHECK(memcmp(s.tx_key, want.tx_key, 32) == 0 && memcmp(s.rx_key, want.rx_key, 32) == 0);
+
+		/* A wrong tag on a rekey ends the session */
+		r = dash_sec_responder_rekey_fixed(&s, nI, pI, pw, 11, dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0 && !dash_sec_verify_tag_b64(&s, tag));
+		CHECK(s.auth_state == DASH_SEC_AUTH_FAIL && !s.keys_ready);
+
+		/* So does a bad CONNECT */
+		r = dash_sec_responder_rekey_fixed(&s, nI, pI, pw, 11, dev_priv, nonce2, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0 && dash_sec_verify_tag_b64(&s, tag));
+		CHECK(dash_sec_responder_rekey(&s, "short", pI, pw, 11, n64, sizeof n64, p64, sizeof p64) == -EINVAL);
+		CHECK(!dash_sec_is_authenticated(&s) && !s.keys_ready);
+	}
+
+	/* Longer messages with the caller's work space, as TCP sends */
+	{
+		enum { LEN = 3000 };
+		static char long_msg[LEN + 16], long_enc[DASH_SEC_ENC_MSG_SIZE(LEN)], long_out[LEN + 32];
+		static uint8_t work[DASH_SEC_WORK_SIZE(LEN)];
+		static char fl[5][DASH_SEC_ENC_MSG_SIZE(LEN)];
+
+		r = dash_sec_responder_connect_fixed(&s, "QEFCQ0RFRkdISUpLTE1OTw==", "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=", pw, 11, dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0 && dash_sec_verify_tag_b64(&s, "D7F64eNhS6fbpipod9Ku0UtkQ6NRHHRSpoyL8uvteG4="));
+		struct dash_sec_session peer = s;
+		memcpy(peer.tx_key, s.rx_key, 32); memcpy(peer.rx_key, s.tx_key, 32);
+
+		strcpy(long_msg, "\tDEV1\t");
+		for (int i = 0; i < LEN; i++) long_msg[6 + i] = 'a' + i % 26;
+		strcpy(long_msg + 6 + LEN, "\n");
+		r = dash_sec_encrypt_message_buf(&peer, long_msg, strlen(long_msg), long_enc, sizeof long_enc, work, sizeof work);
+		CHECK(r > 0 && r < (int)sizeof long_enc);
+		CHECK(sscanf(long_enc, "\t%[^\t]\t%[^\t]\t%[^\t]\t%[^\t]\t%[^\n]", fl[0], fl[1], fl[2], fl[3], fl[4]) == 5);
+		r = dash_sec_decrypt_message_buf(&s, fl[0], fl[2], fl[3], fl[4], long_out, sizeof long_out, work, sizeof work);
+		CHECK(r == (int)strlen(long_msg) && strcmp(long_out, long_msg) == 0);
+
+		/* Too long for the work space, or for out */
+		CHECK(dash_sec_encrypt_message_buf(&peer, long_msg, strlen(long_msg), long_enc, sizeof long_enc, work, sizeof work - 1) == -EMSGSIZE);
+		CHECK(dash_sec_encrypt_message_buf(&peer, long_msg, strlen(long_msg), long_enc, 100, work, sizeof work) == -ENOMEM);
+		r = dash_sec_encrypt_message_buf(&peer, long_msg, strlen(long_msg), long_enc, sizeof long_enc, work, sizeof work);
+		sscanf(long_enc, "\t%[^\t]\t%[^\t]\t%[^\t]\t%[^\t]\t%[^\n]", fl[0], fl[1], fl[2], fl[3], fl[4]);
+		CHECK(dash_sec_decrypt_message_buf(&s, fl[0], fl[2], fl[3], fl[4], long_out, LEN, work, sizeof work) == -ENOMEM);
+		CHECK(dash_sec_decrypt_message_buf(&s, fl[0], fl[2], fl[3], fl[4], long_out, sizeof long_out, work, LEN) == -EINVAL);
+		CHECK(dash_sec_decrypt_message_buf(&s, fl[0], fl[2], fl[3], fl[4], long_out, sizeof long_out, work, sizeof work) > 0);
 	}
 
 	printf("%s: %d failure(s)\n", fails ? "FAILED" : "PASSED", fails);

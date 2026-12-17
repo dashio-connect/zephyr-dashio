@@ -103,8 +103,9 @@ if DASHIO
 		default n
 		help
 			Allow the App to reset the device (RST). Over TCP anyone on the
-			local network can ask; over BLE only an authenticated connection
-			can, with CONFIG_DASHIO_BLE_SECURITY.
+			local network can ask, unless CONFIG_DASHIO_TCP_SECURITY; over BLE
+			only an authenticated connection can, with
+			CONFIG_DASHIO_BLE_SECURITY.
 
 	config DASHIO_APP_FACTORY_RESET
 		bool "Allow dashio app to factory reset device"
@@ -112,10 +113,10 @@ if DASHIO
 		help
 			Allow the App to factory reset the device (RST FRST): erase the
 			settings partition (name, layouts, WiFi and Dash credentials, S2
-			BLE keys, Bluetooth bonds) and the storage manager's data, then
-			reboot. Over TCP anyone on the local network can ask; over BLE
-			only an authenticated connection can, with
-			CONFIG_DASHIO_BLE_SECURITY.
+			keys, Bluetooth bonds) and the storage manager's data, then
+			reboot. Over TCP anyone on the local network can ask, unless
+			CONFIG_DASHIO_TCP_SECURITY; over BLE only an authenticated
+			connection can, with CONFIG_DASHIO_BLE_SECURITY.
 
 	config DASHIO_MAX_TX_MESSAGE_LENGTH
 		int "Max message transmit length"
@@ -246,13 +247,16 @@ if DASHIO
 
 	config DASHIO_RX_BUF_COUNT
 		int "Messages being received at once"
+		default 3 if DASHIO_TCP_SECURITY # A decrypted message takes one while its ENC holds one
 		default 2
 		range 1 16
 		help
 			Buffers for messages part way through being received, shared by all
 			connections. A connection holds one from a message's first character to
-			its end. Each is 1 KB, plus a base64 OTA chunk with DASHIO_DATA_OTA. A
-			message that finds none free is dropped, with an error logged.
+			its end. Each is 1 KB, plus a base64 OTA chunk with DASHIO_DATA_OTA, and
+			a third more with DASHIO_TCP_SECURITY, which also takes a second one
+			briefly for each message it decrypts. A message that finds none free is
+			dropped, with an error logged.
 
 	config DASHIO_EXTRA_STATES
 		int "Control states kept beyond the layouts' controls"
@@ -507,20 +511,7 @@ if DASHIO
 
 		config DASHIO_BLE_SECURITY
 			bool "BLE session security (S1)"
-			select BASE64
-			select PSA_CRYPTO
-			select PSA_WANT_ALG_ECDH
-			select PSA_WANT_ECC_MONTGOMERY_255
-			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
-			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
-			select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
-			select PSA_WANT_ALG_SHA_256
-			select PSA_WANT_ALG_HMAC
-			select PSA_WANT_ALG_HKDF
-			select PSA_WANT_KEY_TYPE_HMAC
-			select PSA_WANT_KEY_TYPE_DERIVE
-			select PSA_WANT_ALG_GCM
-			select PSA_WANT_KEY_TYPE_AES
+			select DASHIO_SECURITY
 			help
 				The DashIO BLE security protocol, as the Dash app uses it. WHO reports security level S1, and a BLE
 				connection must complete the CONNECT / SEC TAG key exchange
@@ -529,7 +520,7 @@ if DASHIO
 				unless CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES. S1 uses the
 				built-in key, so it
 				protects against passive eavesdropping only. See
-				docs/ble_security.md.
+				docs/security.md.
 
 		config DASHIO_BLE_SECURITY_ENCRYPT_REPLIES
 			bool "Encrypt provisioning replies"
@@ -539,28 +530,59 @@ if DASHIO
 				connection as ENC messages, as the security spec does. Off by
 				default because the Dash app expects these replies in plain
 				text, and times out waiting for an encrypted one.
+	endif
 
-		config DASHIO_BLE_SECURITY_S2
-			bool "S2: per-device BLE keys rotated through the Dash server"
-			depends on DASHIO_BLE_SECURITY
+	config DASHIO_SECURITY
+		bool
+		select BASE64
+		select PSA_CRYPTO
+		select PSA_WANT_ALG_ECDH
+		select PSA_WANT_ECC_MONTGOMERY_255
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_GENERATE
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+		select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_EXPORT
+		select PSA_WANT_ALG_SHA_256
+		select PSA_WANT_ALG_HMAC
+		select PSA_WANT_ALG_HKDF
+		select PSA_WANT_KEY_TYPE_HMAC
+		select PSA_WANT_KEY_TYPE_DERIVE
+		select PSA_WANT_ALG_GCM
+		select PSA_WANT_KEY_TYPE_AES
+		help
+			The session security protocol (S1, S2) that BLE and TCP share:
+			selected by CONFIG_DASHIO_BLE_SECURITY and
+			CONFIG_DASHIO_TCP_SECURITY.
+
+	if DASHIO_SECURITY
+		config DASHIO_SECURITY_LOG_LEVEL
+			int "DashIO security log level"
+			default 0
+			help
+				Log level for the security protocol and S2's keys.
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_SECURITY_S2
+			bool "S2: per-device keys rotated through the Dash server"
 			depends on DASHIO_DASH_SERVER
 			help
 				The device generates a random key, sends it to the Dash server
 				(SEC KEY on the MQTT announce topic) and switches to it once the
-				server echoes it back. WHO then reports S2, and the BLE
-				handshake needs that key, which the app gets from the server.
-				Until the first key is confirmed the device stays at S1.
-				Only enable this with a DashIO account so that the  Dash app can retrieve S2:
-				an app that only knows S1 can't connect over BLE to a device at S2.
+				server echoes it back. WHO then reports S2, and the handshake,
+				over BLE and TCP, needs that key, which the app gets from the
+				server. Until the first key is confirmed the device stays at S1.
+				Only enable this with a DashIO account so that the Dash app can
+				retrieve the key: an app that only knows S1 can't connect to a
+				device at S2. Was CONFIG_DASHIO_BLE_SECURITY_S2.
 
-		config DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS
+		config DASHIO_SECURITY_KEY_ROTATION_DAYS
 			int "Days between S2 key rotations"
-			depends on DASHIO_BLE_SECURITY_S2
+			depends on DASHIO_SECURITY_S2
 			default 3
 			range 1 365
 			help
 				A new key is generated on the first MQTT connection after this
 				many days. The previous key stays valid until the next rotation.
+				Was CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS.
 	endif
 
 	config DASHIO_SERIAL
@@ -1030,14 +1052,30 @@ if DASHIO
 				Set log level for DashIO library.
 				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
 
+		config DASHIO_TCP_SECURITY
+			bool "TCP session security (S1, S2)"
+			select DASHIO_SECURITY
+			help
+				The security handshake on TCP, then every message encrypted, both
+				ways. WHO reports the security level on TCP, and a client must
+				complete the CONNECT / SEC TAG key exchange before anything but
+				WHO is processed or sent to it. After that, everything the device
+				sends it goes as ENC, and its plain messages other than WHO,
+				CONNECT and SEC are dropped. S1 uses the built-in key, so it
+				protects against passive eavesdropping only; S2
+				(CONFIG_DASHIO_SECURITY_S2) uses the device's own key. Needs a
+				Dash app that encrypts everything on TCP. See docs/security.md.
+
 		config DASHIO_TCP_RX_STACK_SIZE
 			int "TCP receive thread stack size"
+			default 4096 if DASHIO_TCP_SECURITY # The key exchange runs here
 			default 2048
 			help
 				TCP receive thread stack size.
 
 		config DASHIO_TCP_TX_STACK_SIZE
 			int "TCP send thread stack size"
+			default 3072 if DASHIO_TCP_SECURITY # It encrypts what it sends
 			default 2048
 			help
 				TCP send thread stack size.
@@ -1130,7 +1168,7 @@ if DASHIO
 	# server's certificate chain. Zephyr's defaults (no heap, 1500-byte records) fail to connect.
 	config MBEDTLS_HEAP_SIZE
 		default DASHIO_MQTT_MBEDTLS_HEAP_SIZE if DASHIO_MQTT
-		default 8192 if DASHIO_BLE_SECURITY # The X25519 key exchange fails with 1 KB (-141)
+		default 8192 if DASHIO_SECURITY # The X25519 key exchange fails with 1 KB (-141)
 		default 8192 if DASHIO_CERT # Parsing a certificate, writing a request
 		default 1024 if DASHIO_SECURE_STORAGE
 
@@ -1140,7 +1178,7 @@ if DASHIO
 		default 10 if DASHIO_TCP && DASHIO_MQTT
 
 	config MBEDTLS_HEAP_CUSTOM_SECTION
-		default y if (DASHIO_MQTT || DASHIO_BLE_SECURITY) && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
+		default y if (DASHIO_MQTT || DASHIO_SECURITY) && DASHIO_BUFFERS_IN_PSRAM # In PSRAM on the ESP32
 
 	config MBEDTLS_SSL_IN_CONTENT_LEN
 		default 4096 if DASHIO_MQTT

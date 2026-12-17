@@ -6,119 +6,71 @@
 
 /*
  * BLE security in the DCM (CONFIG_DASHIO_BLE_SECURITY): the handshake, ENC messages, and holding
- * back a BLE connection's messages until it has authenticated. The protocol itself is in
- * dashio_ble_security.c, and each BLE connection's session is in dashio_ble_peripheral.c, which
- * also encrypts the private replies as it sends them.
+ * back a BLE connection's messages until it has authenticated. The protocol is in
+ * src/security/dashio_security.c and the handshake's steps in dashio_secure_link.c. Each BLE
+ * connection's session is in dashio_ble_peripheral.c, which also encrypts the private replies as
+ * it sends them.
  */
 
 #include <string.h>
 #include <zephyr/logging/log.h>
 
-#include <dashio_ble_security.h>
+#include <dashio_security.h>
 #include <dashio_internals.h>
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-#include <dashio_ble_keys.h>
-#endif
 
 LOG_MODULE_REGISTER(dashio_ble_secure_link, CONFIG_DASHIO_BLE_LOG_LEVEL);
+
+/* Room for a handshake reply: the device ID and a CONNECT's nonce and key */
+#define REPLY_SIZE (DASHIO_MAX_DEVICE_ID_LEN + DASH_SEC_PUB_KEY_B64_LEN + 64)
 
 /* Parses decrypted messages. Only the DCM thread uses it. */
 static dashio_rx_message_t decrypted_parser;
 
-const char *dashio_ble_sec_level(void)
+static void send_reply(const dashio_rx_msg_t *msg, const char *reply, int len)
 {
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-	if (dash_sec_keys_s2_active()) {
-		return "S2";
-	}
-#endif
-	return "S1";
-}
-
-static void reply(const dashio_rx_msg_t *msg, const char *control, const char *a, const char *b)
-{
-	char message[DASHIO_MAX_DEVICE_ID_LEN + DASH_SEC_PUB_KEY_B64_LEN + 64];
-	int len = snprintk(message, sizeof(message), "\t%s\t%s\t%s\t%s\n", dashio_device.device_id,
-			   control, a, b);
-
-	if (len > 0 && (size_t)len < sizeof(message)) {
-		(void)dashio_send_message(message, len, &msg->dashio_from_connection);
+	if (len > 0) {
+		(void)dashio_send_message(reply, len, &msg->dashio_from_connection);
 	}
 }
 
 static void secure_connect(struct dash_sec_session *session, const dashio_rx_msg_t *msg)
 {
-	const dashio_sec_connect_msg_t *connect = &msg->control_data.sec_connect;
-	const uint8_t *password = (const uint8_t *)DASH_SEC_DEFAULT_KEY;
-	size_t password_len = DASH_SEC_DEFAULT_KEY_LEN;
-	char nonce_b64[DASH_SEC_NONCE_B64_LEN + 1];
-	char pub_b64[DASH_SEC_PUB_KEY_B64_LEN + 1];
+	char reply[REPLY_SIZE];
 
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-	/* At S2 the current key is tried first; the previous and pending ones at SEC TAG */
-	struct dash_sec_key_set keys;
-
-	if (dash_sec_keys_get(&keys) == 0) {
-		password = (const uint8_t *)keys.primary;
-		password_len = strlen(keys.primary);
-	}
-#endif
 	/* The app repeats the handshake every few seconds on an authenticated link. Until its
 	 * SEC TAG, the link stays trusted, or messages sent meanwhile (an OTA chunk) are lost. */
 	bool renewing = dash_sec_is_authenticated(session);
-	int err = dash_sec_responder_connect(session, connect->nonce, connect->public_key, password,
-					     password_len, nonce_b64, sizeof(nonce_b64), pub_b64,
-					     sizeof(pub_b64));
+	int len = dashio_sec_connect(session, &msg->control_data.sec_connect, false, reply,
+				     sizeof(reply));
 
-	session->renewing = renewing && (err == 0);
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-	memset(&keys, 0, sizeof(keys));
-#endif
-	if (err == 0) {
+	session->renewing = renewing && dash_sec_keys_ready(session);
+	if (dash_sec_keys_ready(session)) {
 		LOG_INF("BLE %u: key exchange started",
 			msg->dashio_from_connection.connection_id.ble_connection_handle);
-		reply(msg, "CONNECT", nonce_b64, pub_b64);
-	} else {
-		/* Also a plain CONNECT, from an app that doesn't know security */
-		LOG_WRN("Secure CONNECT failed: %d", err);
-		reply(msg, "SEC", "TAG", "FAIL");
 	}
+	send_reply(msg, reply, len);
 }
 
 static void verify_tag(struct dash_sec_session *session, const dashio_rx_msg_t *msg)
 {
-	struct dash_sec_password alts[2];
-	size_t num_alts = 0;
+	char reply[REPLY_SIZE];
+	int len;
 
 	if (strcmp(msg->control_data.sec.kind, "TAG") != 0) {
 		return;
 	}
 	session->renewing = false; // Trusted from here only if this tag verifies
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-	struct dash_sec_key_set keys;
-
-	if (dash_sec_keys_get(&keys) == 0) {
-		for (size_t i = 0; i < keys.num_alts; i++) {
-			alts[num_alts].password = (const uint8_t *)keys.alts[i];
-			alts[num_alts].len = strlen(keys.alts[i]);
-			num_alts++;
-		}
-	}
-#endif
 	bool verified =
-		dash_sec_verify_tag_b64_alt(session, msg->control_data.sec.value, alts, num_alts);
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-	memset(&keys, 0, sizeof(keys));
-#endif
+		dashio_sec_verify(session, msg->control_data.sec.value, reply, sizeof(reply), &len);
+
+	send_reply(msg, reply, len);
 	if (verified) {
 		LOG_INF("BLE %u: authenticated",
 			msg->dashio_from_connection.connection_id.ble_connection_handle);
-		reply(msg, "SEC", "TAG", "SUCCESS");
 		dashio_app_event(DASHIO_APP_EVT_BLE_AUTHENTICATED, &msg->dashio_from_connection, 0);
 	} else {
 		LOG_WRN("BLE %u: tag not verified",
 			msg->dashio_from_connection.connection_id.ble_connection_handle);
-		reply(msg, "SEC", "TAG", "FAIL");
 	}
 }
 
@@ -141,7 +93,11 @@ static void decrypt(struct dash_sec_session *session, const dashio_rx_msg_t *msg
 	if (len < 0) {
 		LOG_WRN("BLE %u: ENC not decrypted: %d",
 			msg->dashio_from_connection.connection_id.ble_connection_handle, len);
-		reply(msg, "SEC", "ENC", "FAIL");
+		char reply[REPLY_SIZE];
+
+		send_reply(msg, reply,
+			   snprintk(reply, sizeof(reply), "\t%s\tSEC\tENC\tFAIL\n",
+				    dashio_device.device_id));
 		return;
 	}
 	/* Handle it as if it had arrived in plain text, straight away */
@@ -191,27 +147,7 @@ bool dashio_ble_sec_handle(const dashio_rx_msg_t *msg, bool decrypted)
 
 bool dashio_ble_sec_is_private(const char *message, size_t len)
 {
-	/* The control is the second field: "\t<id>\t<control>\t..." */
-	const char *id;
-	char control[8];
-	size_t n = 0;
-
-	if (len < 2 || message[0] != '\t') {
-		return false;
-	}
-	id = memchr(message + 1, '\t', len - 1);
-	if (id == NULL) {
-		return false;
-	}
-	for (const char *p = id + 1; p < message + len && *p != '\t' && *p != '\n'; p++) {
-		if (n == sizeof(control) - 1) {
-			return false;
-		}
-		control[n++] = *p;
-	}
-	control[n] = '\0';
-
-	switch (parse_dashio_control(control)) {
+	switch (dashio_sec_msg_control(message, len)) {
 	case DASHIO_CONTROL_DEVICE_NAME:
 	case DASHIO_CONTROL_WIFI:
 	case DASHIO_CONTROL_DASHIO:
@@ -221,25 +157,3 @@ bool dashio_ble_sec_is_private(const char *message, size_t len)
 		return false;
 	}
 }
-
-#ifdef CONFIG_DASHIO_BLE_SECURITY_S2
-/* The Dash server echoes SEC KEY once it has stored the device's new BLE key */
-static enum dashio_msg_result server_key_msg(dashio_rx_msg_t *msg)
-{
-	if (dashio_conn_is_dash_server(&msg->dashio_from_connection) &&
-	    strcmp(msg->control_data.sec.kind, "KEY") == 0) {
-		dash_sec_keys_on_server_key(msg->control_data.sec.value);
-	}
-	return DASHIO_MSG_DONE;
-}
-DASHIO_MSG_HANDLER_DEFINE(server_key, DASHIO_CONTROL_SECURITY, server_key_msg);
-
-/* Connected to the Dash server: announce a new or unconfirmed BLE key */
-static void keys_event(const struct dashio_app_event_msg *evt)
-{
-	if (evt->event == DASHIO_APP_EVT_MQTT_CONNECTED || evt->event == DASHIO_APP_EVT_LTE_CONNECTED) {
-		dash_sec_keys_on_mqtt_connected();
-	}
-}
-DASHIO_EVENT_HANDLER_DEFINE(ble_keys, 5, keys_event);
-#endif

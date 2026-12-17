@@ -162,10 +162,15 @@ if(CONFIG_DASHIO)
             ../src/ble/dashio_ble_peripheral.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_SECURITY
-            ../src/ble/dashio_ble_security.c
             ../src/ble/dashio_ble_secure_link.c
         )
-        zephyr_library_sources_ifdef(CONFIG_DASHIO_BLE_SECURITY_S2 ../src/ble/dashio_ble_keys.c)
+    endif()
+    if(CONFIG_DASHIO_SECURITY)
+        zephyr_library_sources(
+            ../src/security/dashio_security.c
+            ../src/security/dashio_secure_link.c
+        )
+        zephyr_library_sources_ifdef(CONFIG_DASHIO_SECURITY_S2 ../src/security/dashio_sec_keys.c)
     endif()
     if(CONFIG_DASHIO_CHART)
         zephyr_library_sources(

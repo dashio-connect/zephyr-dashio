@@ -5,12 +5,12 @@
  */
 
 /**
- * @file dashio_ble_security.c
- * @brief DashIO BLE session security (responder side), using the PSA Crypto API.
+ * @file dashio_security.c
+ * @brief DashIO session security (responder side), using the PSA Crypto API.
  *
- * Wire compatible with the DashIO BLE security protocol the Dash app uses.
+ * Wire compatible with the DashIO BLE security protocol the Dash app uses, which TCP uses too.
  */
-#include <dashio_ble_security.h>
+#include <dashio_security.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -21,9 +21,9 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/base64.h>
 
-LOG_MODULE_REGISTER(dashio_ble_security, CONFIG_DASHIO_BLE_LOG_LEVEL);
+LOG_MODULE_REGISTER(dashio_security, CONFIG_DASHIO_SECURITY_LOG_LEVEL);
 
-#define GCM_TAG_LEN        16
+#define GCM_TAG_LEN        DASH_SEC_GCM_TAG_LEN
 #define GCM_NONCE_LEN      12
 #define CONFIRM_TAG_LEN    32
 #define MAX_PASSWORD_LEN   64
@@ -213,29 +213,62 @@ static int derive_session_keys(const struct dash_sec_session *s, const uint8_t *
 	return ret;
 }
 
+/* Forget the handshake: its keys and secrets, not the keys in use */
+static void handshake_reset(struct dash_sec_session *s)
+{
+	secure_zero(s->initiator_pub, sizeof(s->initiator_pub));
+	secure_zero(s->responder_pub, sizeof(s->responder_pub));
+	secure_zero(s->initiator_nonce, sizeof(s->initiator_nonce));
+	secure_zero(s->responder_nonce, sizeof(s->responder_nonce));
+	secure_zero(s->next_tx_key, sizeof(s->next_tx_key));
+	secure_zero(s->next_rx_key, sizeof(s->next_rx_key));
+	secure_zero(s->confirm_key, sizeof(s->confirm_key));
+	secure_zero(s->shared, sizeof(s->shared));
+	s->handshake = false;
+}
+
+/* Use the handshake's keys from now on, each direction's counter from 0 */
+static void use_next_keys(struct dash_sec_session *s)
+{
+	memcpy(s->tx_key, s->next_tx_key, DASH_SEC_KEY_LEN);
+	memcpy(s->rx_key, s->next_rx_key, DASH_SEC_KEY_LEN);
+	s->tx_counter = 0;
+	s->rx_counter = 0;
+	s->keys_ready = true;
+	s->rekeying = false;
+}
+
+/*
+ * A CONNECT: a new key pair and nonce, and the handshake's keys from them. With keep (rekey) on an
+ * authenticated session, the keys in use stay until the tag verifies; otherwise the session
+ * starts afresh and uses the new keys at once, as BLE does.
+ */
 static int responder_connect(struct dash_sec_session *s, const char *nonce_b64, const char *pub_b64,
 			     const uint8_t *password, size_t password_len,
-			     const uint8_t *fixed_private, const uint8_t *fixed_nonce,
+			     const uint8_t *fixed_private, const uint8_t *fixed_nonce, bool keep,
 			     char *out_nonce_b64, size_t out_nonce_b64_size, char *out_pub_b64,
 			     size_t out_pub_b64_size)
 {
 	int ret;
 
-	session_reset(s);
+	keep = keep && (s->auth_state == DASH_SEC_AUTHENTICATED);
+	if (keep) {
+		handshake_reset(s);
+	} else {
+		session_reset(s);
+	}
 
 	if (!nonce_b64 || !pub_b64 || strlen(nonce_b64) != DASH_SEC_NONCE_B64_LEN ||
 	    strlen(pub_b64) != DASH_SEC_PUB_KEY_B64_LEN || password_len > MAX_PASSWORD_LEN) {
-		return -EINVAL;
+		ret = -EINVAL;
+	} else if (b64_decode_exact(s->initiator_nonce, DASH_SEC_NONCE_LEN, nonce_b64,
+				    DASH_SEC_NONCE_B64_LEN) ||
+		   b64_decode_exact(s->initiator_pub, DASH_SEC_PUB_KEY_LEN, pub_b64,
+				    DASH_SEC_PUB_KEY_B64_LEN)) {
+		ret = -EINVAL;
+	} else {
+		ret = psa_crypto_init() == PSA_SUCCESS ? 0 : -EIO;
 	}
-	if (b64_decode_exact(s->initiator_nonce, DASH_SEC_NONCE_LEN, nonce_b64,
-			     DASH_SEC_NONCE_B64_LEN) ||
-	    b64_decode_exact(s->initiator_pub, DASH_SEC_PUB_KEY_LEN, pub_b64,
-			     DASH_SEC_PUB_KEY_B64_LEN)) {
-		session_reset(s);
-		return -EINVAL;
-	}
-
-	ret = psa_crypto_init() == PSA_SUCCESS ? 0 : -EIO;
 	if (ret == 0) {
 		if (fixed_nonce) {
 			memcpy(s->responder_nonce, fixed_nonce, DASH_SEC_NONCE_LEN);
@@ -250,13 +283,10 @@ static int responder_connect(struct dash_sec_session *s, const char *nonce_b64, 
 		ret = x25519_exchange(fixed_private, s->initiator_pub, s->responder_pub, s->shared);
 	}
 	if (ret == 0) {
-		ret = derive_session_keys(s, password, password_len, s->tx_key, s->rx_key,
+		ret = derive_session_keys(s, password, password_len, s->next_tx_key, s->next_rx_key,
 					  s->confirm_key);
 	}
 	if (ret == 0) {
-		s->tx_counter = 0;
-		s->rx_counter = 0;
-
 		if (b64_encode_str(out_nonce_b64, out_nonce_b64_size, s->responder_nonce,
 				   DASH_SEC_NONCE_LEN, NULL) ||
 		    b64_encode_str(out_pub_b64, out_pub_b64_size, s->responder_pub,
@@ -266,9 +296,14 @@ static int responder_connect(struct dash_sec_session *s, const char *nonce_b64, 
 	}
 
 	if (ret == 0) {
-		s->keys_ready = true;
+		s->handshake = true;
+		if (keep) {
+			s->rekeying = true; // The keys in use stay until the tag verifies
+		} else {
+			use_next_keys(s); // BLE: ENC may come before the tag
+		}
 	} else {
-		session_reset(s);
+		session_reset(s); // Even a kept session: a bad CONNECT ends it
 	}
 	return ret;
 }
@@ -280,7 +315,19 @@ int dash_sec_responder_connect(struct dash_sec_session *s, const char *nonce_b64
 {
 	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
 	int ret =
-		responder_connect(s, nonce_b64, pub_b64, password, password_len, NULL, NULL,
+		responder_connect(s, nonce_b64, pub_b64, password, password_len, NULL, NULL, false,
+				  out_nonce_b64, out_nonce_b64_size, out_pub_b64, out_pub_b64_size);
+	k_mutex_unlock(&dash_sec_mutex);
+	return ret;
+}
+
+int dash_sec_responder_rekey(struct dash_sec_session *s, const char *nonce_b64, const char *pub_b64,
+			     const uint8_t *password, size_t password_len, char *out_nonce_b64,
+			     size_t out_nonce_b64_size, char *out_pub_b64, size_t out_pub_b64_size)
+{
+	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
+	int ret =
+		responder_connect(s, nonce_b64, pub_b64, password, password_len, NULL, NULL, true,
 				  out_nonce_b64, out_nonce_b64_size, out_pub_b64, out_pub_b64_size);
 	k_mutex_unlock(&dash_sec_mutex);
 	return ret;
@@ -296,7 +343,22 @@ int dash_sec_responder_connect_fixed(struct dash_sec_session *s, const char *non
 {
 	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
 	int ret = responder_connect(s, nonce_b64, pub_b64, password, password_len, my_private,
-				    my_nonce, out_nonce_b64, out_nonce_b64_size, out_pub_b64,
+				    my_nonce, false, out_nonce_b64, out_nonce_b64_size, out_pub_b64,
+				    out_pub_b64_size);
+	k_mutex_unlock(&dash_sec_mutex);
+	return ret;
+}
+
+int dash_sec_responder_rekey_fixed(struct dash_sec_session *s, const char *nonce_b64,
+				   const char *pub_b64, const uint8_t *password,
+				   size_t password_len, const uint8_t my_private[32],
+				   const uint8_t my_nonce[DASH_SEC_NONCE_LEN], char *out_nonce_b64,
+				   size_t out_nonce_b64_size, char *out_pub_b64,
+				   size_t out_pub_b64_size)
+{
+	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
+	int ret = responder_connect(s, nonce_b64, pub_b64, password, password_len, my_private,
+				    my_nonce, true, out_nonce_b64, out_nonce_b64_size, out_pub_b64,
 				    out_pub_b64_size);
 	k_mutex_unlock(&dash_sec_mutex);
 	return ret;
@@ -336,14 +398,19 @@ bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64
 {
 	uint8_t tag[CONFIRM_TAG_LEN];
 	bool ok = false;
+	bool alt = false;
 
 	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
 
-	if (s->keys_ready && tag_b64 && strlen(tag_b64) == DASH_SEC_TAG_B64_LEN &&
+	/* A repeated tag after the handshake is checked again, as BLE always did */
+	if ((s->handshake || s->auth_state == DASH_SEC_AUTHENTICATED) && tag_b64 &&
+	    strlen(tag_b64) == DASH_SEC_TAG_B64_LEN &&
 	    b64_decode_exact(tag, sizeof(tag), tag_b64, DASH_SEC_TAG_B64_LEN) == 0) {
 		ok = tag_matches(s, s->confirm_key, tag);
 
-		for (size_t i = 0; !ok && alt_passwords && i < num_alt_passwords; i++) {
+		/* Other passwords only during the handshake: the shared secret goes after it */
+		for (size_t i = 0; !ok && s->handshake && alt_passwords && i < num_alt_passwords;
+		     i++) {
 			uint8_t tx_key[DASH_SEC_KEY_LEN];
 			uint8_t rx_key[DASH_SEC_KEY_LEN];
 			uint8_t confirm_key[DASH_SEC_KEY_LEN];
@@ -351,12 +418,11 @@ bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64
 			if (derive_session_keys(s, alt_passwords[i].password, alt_passwords[i].len,
 						tx_key, rx_key, confirm_key) == 0 &&
 			    tag_matches(s, confirm_key, tag)) {
-				memcpy(s->tx_key, tx_key, DASH_SEC_KEY_LEN);
-				memcpy(s->rx_key, rx_key, DASH_SEC_KEY_LEN);
+				memcpy(s->next_tx_key, tx_key, DASH_SEC_KEY_LEN);
+				memcpy(s->next_rx_key, rx_key, DASH_SEC_KEY_LEN);
 				memcpy(s->confirm_key, confirm_key, DASH_SEC_KEY_LEN);
-				s->tx_counter = 0;
-				s->rx_counter = 0;
 				ok = true;
+				alt = true;
 			}
 			secure_zero(tx_key, sizeof(tx_key));
 			secure_zero(rx_key, sizeof(rx_key));
@@ -365,8 +431,17 @@ bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64
 	}
 
 	if (ok) {
-		secure_zero(s->shared,
-			    sizeof(s->shared)); // No longer needed once the keys are settled
+		/* A new session (BLE) already uses the keys, unless an alternative password
+		 * matched; a kept one (rekey) switches to them here */
+		if (alt || s->rekeying) {
+			use_next_keys(s);
+		}
+		/* The secret and the next keys are no longer needed; the transcript and
+		 * confirmation key stay, for a repeated tag */
+		secure_zero(s->shared, sizeof(s->shared));
+		secure_zero(s->next_tx_key, sizeof(s->next_tx_key));
+		secure_zero(s->next_rx_key, sizeof(s->next_rx_key));
+		s->handshake = false;
 		s->auth_state = DASH_SEC_AUTHENTICATED;
 	} else {
 		session_reset(s);
@@ -417,11 +492,12 @@ static int build_aad(char *aad, size_t aad_size, const char *device_id, size_t d
 	return len;
 }
 
-int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, size_t message_len,
-			     char *out, size_t out_size)
+int dash_sec_encrypt_message_buf(struct dash_sec_session *s, const char *message,
+				 size_t message_len, char *out, size_t out_size, uint8_t *work,
+				 size_t work_size)
 {
 	/* Split "\t<id>\t<rest>\n" */
-	if (!message || message_len < 2 || message[0] != '\t') {
+	if (!message || message_len < 2 || message[0] != '\t' || work_size < GCM_TAG_LEN) {
 		return -EINVAL;
 	}
 	const char *id = message + 1;
@@ -435,7 +511,7 @@ int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, si
 	if (rest_len > 0 && rest[rest_len - 1] == '\n') {
 		rest_len--;
 	}
-	if (rest_len > DASH_SEC_MAX_PLAINTEXT_LEN) {
+	if (rest_len > work_size - GCM_TAG_LEN) {
 		return -EMSGSIZE;
 	}
 
@@ -445,7 +521,7 @@ int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, si
 		return aad_len;
 	}
 
-	uint8_t ct_and_tag[DASH_SEC_MAX_PLAINTEXT_LEN + GCM_TAG_LEN];
+	uint8_t *ct_and_tag = work;
 	uint8_t nonce[GCM_NONCE_LEN];
 	psa_key_id_t key_id = PSA_KEY_ID_NULL;
 	size_t ct_len = 0;
@@ -463,9 +539,10 @@ int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, si
 	build_gcm_nonce(nonce, counter);
 	ret = import_key(PSA_KEY_TYPE_AES, PSA_ALG_GCM, PSA_KEY_USAGE_ENCRYPT, s->tx_key, &key_id);
 	if (ret == 0) {
-		psa_status_t status = psa_aead_encrypt(
-			key_id, PSA_ALG_GCM, nonce, sizeof(nonce), (const uint8_t *)aad, aad_len,
-			(const uint8_t *)rest, rest_len, ct_and_tag, sizeof(ct_and_tag), &ct_len);
+		psa_status_t status =
+			psa_aead_encrypt(key_id, PSA_ALG_GCM, nonce, sizeof(nonce),
+					 (const uint8_t *)aad, aad_len, (const uint8_t *)rest,
+					 rest_len, ct_and_tag, rest_len + GCM_TAG_LEN, &ct_len);
 		psa_destroy_key(key_id);
 		if (status != PSA_SUCCESS || ct_len != rest_len + GCM_TAG_LEN) {
 			LOG_ERR("GCM encrypt failed: %d", status);
@@ -486,31 +563,48 @@ int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, si
 	int len = snprintf(out, out_size, "\t%.*s\tENC\t%llu\t", (int)id_len, id,
 			   (unsigned long long)counter);
 	if (len < 0 || (size_t)len >= out_size) {
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto done;
 	}
 	size_t pos = len;
 	size_t olen = 0;
 
 	if (b64_encode_str(out + pos, out_size - pos, ct_and_tag + rest_len, GCM_TAG_LEN, &olen)) {
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto done;
 	}
 	pos += olen;
 	if (pos + 1 >= out_size) {
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto done;
 	}
 	out[pos++] = '\t';
 	if (rest_len > 0) {
 		if (b64_encode_str(out + pos, out_size - pos, ct_and_tag, rest_len, &olen)) {
-			return -ENOMEM;
+			ret = -ENOMEM;
+			goto done;
 		}
 		pos += olen;
 	}
 	if (pos + 2 > out_size) {
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto done;
 	}
 	out[pos++] = '\n';
 	out[pos] = '\0';
-	return (int)pos;
+	ret = (int)pos;
+done:
+	secure_zero(ct_and_tag, rest_len + GCM_TAG_LEN);
+	return ret;
+}
+
+int dash_sec_encrypt_message(struct dash_sec_session *s, const char *message, size_t message_len,
+			     char *out, size_t out_size)
+{
+	uint8_t work[DASH_SEC_WORK_SIZE(DASH_SEC_MAX_PLAINTEXT_LEN)];
+
+	return dash_sec_encrypt_message_buf(s, message, message_len, out, out_size, work,
+					    sizeof(work));
 }
 
 static int parse_counter(const char *str, uint64_t *counter)
@@ -535,18 +629,18 @@ static int parse_counter(const char *str, uint64_t *counter)
 	return 0;
 }
 
-int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
-			     const char *counter_str, const char *gcm_tag_b64,
-			     const char *cipher_b64, char *out, size_t out_size)
+int dash_sec_decrypt_message_buf(struct dash_sec_session *s, const char *device_id,
+				 const char *counter_str, const char *gcm_tag_b64,
+				 const char *cipher_b64, char *out, size_t out_size, uint8_t *work,
+				 size_t work_size)
 {
 	uint64_t counter;
-	uint8_t ct_and_tag[DASH_SEC_MAX_PLAINTEXT_LEN + GCM_TAG_LEN];
-	uint8_t plain[DASH_SEC_MAX_PLAINTEXT_LEN];
+	uint8_t *ct_and_tag = work;
 	size_t cipher_len = 0;
 	size_t plain_len = 0;
 	char aad[96];
 
-	if (!device_id || !gcm_tag_b64 || !cipher_b64 ||
+	if (!device_id || !gcm_tag_b64 || !cipher_b64 || work_size < GCM_TAG_LEN ||
 	    parse_counter(counter_str, &counter) != 0) {
 		return -EINVAL;
 	}
@@ -555,7 +649,7 @@ int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
 	}
 
 	size_t cipher_b64_len = strlen(cipher_b64);
-	if (cipher_b64_len > 0 && base64_decode(ct_and_tag, DASH_SEC_MAX_PLAINTEXT_LEN, &cipher_len,
+	if (cipher_b64_len > 0 && base64_decode(ct_and_tag, work_size - GCM_TAG_LEN, &cipher_len,
 						(const uint8_t *)cipher_b64, cipher_b64_len) != 0) {
 		return -EINVAL;
 	}
@@ -564,7 +658,12 @@ int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
 		return -EINVAL;
 	}
 
+	/* The plaintext goes straight into out, after "\t<id>\t", with room for the "\n" */
 	size_t id_len = strlen(device_id);
+	size_t header_len = 1 + id_len + 1;
+	if (header_len + cipher_len + 2 > out_size) {
+		return -ENOMEM;
+	}
 	int aad_len = build_aad(aad, sizeof(aad), device_id, id_len);
 	if (aad_len < 0) {
 		return aad_len;
@@ -572,6 +671,7 @@ int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
 
 	uint8_t nonce[GCM_NONCE_LEN];
 	psa_key_id_t key_id = PSA_KEY_ID_NULL;
+	uint8_t *plain = (uint8_t *)out + header_len;
 	int ret;
 
 	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
@@ -589,8 +689,8 @@ int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
 		if (ret == 0) {
 			psa_status_t status = psa_aead_decrypt(
 				key_id, PSA_ALG_GCM, nonce, sizeof(nonce), (const uint8_t *)aad,
-				aad_len, ct_and_tag, cipher_len + GCM_TAG_LEN, plain, sizeof(plain),
-				&plain_len);
+				aad_len, ct_and_tag, cipher_len + GCM_TAG_LEN, plain,
+				out_size - header_len - 2, &plain_len);
 			psa_destroy_key(key_id);
 			ret = (status == PSA_SUCCESS) ? 0 : -EBADMSG;
 		}
@@ -603,23 +703,25 @@ int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
 
 	if (ret == 0) {
 		/* "\t<id>\t" + plaintext + "\n" */
-		size_t needed = 1 + id_len + 1 + plain_len + 1;
-		if (needed + 1 > out_size) {
-			ret = -ENOMEM;
-		} else {
-			size_t pos = 0;
-			out[pos++] = '\t';
-			memcpy(out + pos, device_id, id_len);
-			pos += id_len;
-			out[pos++] = '\t';
-			memcpy(out + pos, plain, plain_len);
-			pos += plain_len;
-			out[pos++] = '\n';
-			out[pos] = '\0';
-			ret = (int)pos;
-		}
+		out[0] = '\t';
+		memcpy(out + 1, device_id, id_len);
+		out[1 + id_len] = '\t';
+		out[header_len + plain_len] = '\n';
+		out[header_len + plain_len + 1] = '\0';
+		ret = (int)(header_len + plain_len + 1);
+	} else {
+		secure_zero(plain, out_size - header_len);
 	}
-
-	secure_zero(plain, sizeof(plain));
+	secure_zero(ct_and_tag, cipher_len + GCM_TAG_LEN);
 	return ret;
+}
+
+int dash_sec_decrypt_message(struct dash_sec_session *s, const char *device_id,
+			     const char *counter_str, const char *gcm_tag_b64,
+			     const char *cipher_b64, char *out, size_t out_size)
+{
+	uint8_t work[DASH_SEC_WORK_SIZE(DASH_SEC_MAX_PLAINTEXT_LEN)];
+
+	return dash_sec_decrypt_message_buf(s, device_id, counter_str, gcm_tag_b64, cipher_b64, out,
+					    out_size, work, sizeof(work));
 }

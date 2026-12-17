@@ -1,6 +1,6 @@
 # zephyr-dashio application API
 
-How application code uses the library: starting it, controls, handling what the Dash app sends, and following connections and other events. The public header is `include/dashio.h`. Each control's functions are in [controls.md](controls.md), enabling features with Kconfig in [configuration.md](configuration.md), and BLE security in [ble_security.md](ble_security.md).
+How application code uses the library: starting it, controls, handling what the Dash app sends, and following connections and other events. The public header is `include/dashio.h`. Each control's functions are in [controls.md](controls.md), enabling features with Kconfig in [configuration.md](configuration.md), and BLE and TCP security in [security.md](security.md).
 
 ## Starting
 
@@ -188,9 +188,9 @@ dashio_send_debug_log(DASHIO_COLOR_RED, "Sensor read failed: %d", err);
 
 - With `CONFIG_DASHIO_APP_RESET`, the Dash app can restart the device (`RST`). The device replies `RST`, publishes `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_APP_REQUEST`) and restarts.
 - With `CONFIG_DASHIO_APP_FACTORY_RESET`, the Dash app can factory reset it (`RST FRST`). The device replies `RST FRST`, then calls `dashio_factory_reset()`.
-- `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 BLE keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
+- `dashio_factory_reset()` erases everything the device has stored and reboots: the settings partition (the device name, layouts, WiFi and Dash credentials, S2 keys, Bluetooth bonds) and the storage manager's data. `DASHIO_APP_EVT_REBOOTING` (`DASHIO_REBOOT_FACTORY_RESET`) is published first. An application can call it too, e.g. on a long button press.
 - With `CONFIG_DASHIO_BUTTON_FACTORY_RESET` (on by default when the board has a `ble-sw` button), holding that button for 10 seconds factory resets the device.
-- `CONFIG_DASHIO_APP_RESET` and `CONFIG_DASHIO_APP_FACTORY_RESET` are off by default. Over TCP anyone on the local network can ask; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
+- `CONFIG_DASHIO_APP_RESET` and `CONFIG_DASHIO_APP_FACTORY_RESET` are off by default. Over TCP anyone on the local network can ask, unless `CONFIG_DASHIO_TCP_SECURITY`; over BLE only an authenticated connection can (`CONFIG_DASHIO_BLE_SECURITY`).
 
 ## Network and the Dash server
 
@@ -293,6 +293,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_BLE_CONNECTED` / `_DISCONNECTED` | A phone connects or disconnects over BLE | The BLE connection |
 | `DASHIO_APP_EVT_BLE_AUTHENTICATED` | It completes the BLE security handshake (`CONFIG_DASHIO_BLE_SECURITY`) | The BLE connection |
 | `DASHIO_APP_EVT_TCP_CONNECTED` / `_DISCONNECTED` | An app connects or disconnects over TCP | The TCP connection |
+| `DASHIO_APP_EVT_TCP_AUTHENTICATED` | It completes the TCP security handshake (`CONFIG_DASHIO_TCP_SECURITY`) | The TCP connection |
 | `DASHIO_APP_EVT_NETWORK_UP` / `_DOWN` | The device gains or loses a usable IP connection, on any interface (Zephyr's connection manager, `NET_EVENT_L4_CONNECTED`/`DISCONNECTED`) | |
 | `DASHIO_APP_EVT_WIFI_CONNECT_FAILED` | A WiFi connection attempt failed. Each attempt; the device retries 5 s later, doubling to every 5 min, or after a wrong password to every hour (only new credentials can fix it, and they're tried at once). A wrong password or a misspelt network name from the Dash app shows here | `value`: Zephyr's `enum wifi_conn_status`: `WIFI_STATUS_CONN_WRONG_PASSWORD`, `_AP_NOT_FOUND`, `_TIMEOUT`, `_FAIL` (as the WiFi driver reports it), or a negative error when the WiFi stack refused the request before trying, e.g. a password shorter than 8 characters |
 | `DASHIO_APP_EVT_MQTT_CONNECTED` / `_DISCONNECTED` | The connection to the Dash server over WiFi comes up or goes down. The library reconnects by itself | |
@@ -309,8 +310,8 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device, or set it back to the default (`?`) | `conn`: where it came from. Read the name with `dashio_device_name()` |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
 | `DASHIO_APP_EVT_PROV_SET` | The Dash app changed a setting in its provisioning menu (BLE Button Enable, LTE, GNSS, flight mode) | `conn`: where it came from; `value`: `enum dashio_prov_setting` |
-| `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from. `_DASH_LOGIN_SET`'s `value`: 1 for a different account (with S2, its BLE keys were cleared), 0 for the same one |
-| `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 BLE key | |
+| `DASHIO_APP_EVT_WIFI_LOGIN_SET` / `_DASH_LOGIN_SET` | The Dash app set the WiFi or Dash server credentials | The connection they came from. `_DASH_LOGIN_SET`'s `value`: 1 for a different account (with S2, its keys were cleared), 0 for the same one |
+| `DASHIO_APP_EVT_BLE_KEY_CONFIRMED` | The Dash server confirmed a new S2 key, for BLE and TCP | |
 | `DASHIO_APP_EVT_OTA_STARTED` | A firmware update started downloading | The connection it came from |
 | `DASHIO_APP_EVT_OTA_CONFIRMED` | A new firmware was confirmed, so MCUboot keeps it: at `dashio_init()`, after `CONFIG_DASHIO_OTA_CONFIRM_DELAY`, or by `dashio_ota_confirm()` ([ota.md](ota.md#keeping-the-new-firmware)) | |
 | `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: no chunk for 10 s, the app cancelled it, or it failed. While one downloads (`dashio_ota_in_progress()`), nothing is sent to all connections, as writing flash is slow: pause your own work too | `value`: `-ETIMEDOUT`, `-ECANCELED` or `-EIO` |

@@ -1,9 +1,9 @@
 /*
- * Host test for the S2 key store in src/dashio_ble_keys.c: key generation and
+ * Host test for the S2 key store in src/security/dashio_sec_keys.c: key generation and
  * announcement, promotion on the server's echo, rotation timing and
  * persistence. Run with ./run.sh.
  */
-#include "../../src/ble/dashio_ble_keys.c" /* Included to reach its statics for "reboot" */
+#include "../../src/security/dashio_sec_keys.c" /* Included to reach its statics for "reboot" */
 
 #include <stdio.h>
 

@@ -18,7 +18,7 @@
 #include <dashio_internals.h>
 #include <dashio_led.h>
 #ifdef CONFIG_DASHIO_BLE_SECURITY
-#include <dashio_ble_security.h>
+#include <dashio_security.h>
 #endif
 
 LOG_MODULE_REGISTER(ble_peripheral, CONFIG_DASHIO_BLE_LOG_LEVEL);

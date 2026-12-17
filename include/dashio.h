@@ -477,6 +477,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_BLE_AUTHENTICATED, /**< It completed the BLE security handshake */
 	DASHIO_APP_EVT_TCP_CONNECTED,     /**< An app connected over TCP; conn says which */
 	DASHIO_APP_EVT_TCP_DISCONNECTED,  /**< It disconnected */
+	DASHIO_APP_EVT_TCP_AUTHENTICATED, /**< It completed the TCP security handshake */
 	DASHIO_APP_EVT_NETWORK_UP,        /**< The device has an IP address */
 	DASHIO_APP_EVT_NETWORK_DOWN,      /**< It lost its network connection */
 	DASHIO_APP_EVT_WIFI_CONNECT_FAILED, /**< A WiFi connection attempt failed; value: enum
@@ -513,7 +514,7 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials; value: 1 for a different account */
 	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
 	DASHIO_APP_EVT_GNSS_FIX,          /**< A GNSS fix (CONFIG_DASHIO_LTE): see dashio_gnss_last_fix() */
-	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 BLE key */
+	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 key (BLE and TCP) */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
 	DASHIO_APP_EVT_OTA_CONFIRMED,     /**< A new firmware was confirmed: MCUboot keeps it */

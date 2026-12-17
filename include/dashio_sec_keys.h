@@ -5,15 +5,15 @@
  */
 
 /**
- * @file dashio_ble_keys.h
- * @brief S2 per-device BLE keys, rotated through the Dash server.
+ * @file dashio_sec_keys.h
+ * @brief S2 per-device keys, rotated through the Dash server.
  *
  * The device generates a random key, stores it as "pending" and sends
  * \t<id>\tSEC\tKEY\t<key>\n on the MQTT announce topic each time MQTT
  * connects. When the server has stored it, it echoes the same message back on
  * the device's control topic, and the pending key becomes "current" (the old
  * current key becomes "previous"). A new key is generated every
- * CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS.
+ * CONFIG_DASHIO_SECURITY_KEY_ROTATION_DAYS.
  *
  * Until a key has been confirmed the device stays at S1 (built-in key). After
  * that, WHO reports S2 and a BLE handshake is accepted with the current,
@@ -21,8 +21,8 @@
  * derivation as its ASCII base64 text, exactly as sent in SEC KEY.
  */
 
-#ifndef DASHIO_BLE_KEYS_H
-#define DASHIO_BLE_KEYS_H
+#ifndef DASHIO_SEC_KEYS_H
+#define DASHIO_SEC_KEYS_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -81,4 +81,4 @@ int dash_sec_keys_clear(void);
 }
 #endif
 
-#endif /* DASHIO_BLE_KEYS_H */
+#endif /* DASHIO_SEC_KEYS_H */

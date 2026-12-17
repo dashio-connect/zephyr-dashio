@@ -639,11 +639,35 @@ int dashio_send_alarm_now(const char *control_id, const char *header, const char
 int dashio_server_username(char *out, size_t size);
 #endif
 
-#ifdef CONFIG_DASHIO_BLE_SECURITY
-/* BLE security, in src/ble/dashio_ble_secure_link.c */
+#ifdef CONFIG_DASHIO_SECURITY
+/* What BLE and TCP security share, in src/security/dashio_secure_link.c */
+struct dash_sec_session;
 
 /* The security level WHO reports: "S1", or "S2" once the Dash server has confirmed a key */
-const char *dashio_ble_sec_level(void);
+const char *dashio_sec_level(void);
+
+/*
+ * A CONNECT with the app's nonce and key: start the handshake, and write the reply to send
+ * (CONNECT with the device's nonce and key, or SEC TAG FAIL) to out. With rekey, an authenticated
+ * session keeps its keys until the new tag verifies (TCP). Returns the reply's length, or a
+ * negative error if it didn't fit.
+ */
+int dashio_sec_connect(struct dash_sec_session *session, const dashio_sec_connect_msg_t *connect,
+		       bool rekey, char *out, size_t out_size);
+
+/*
+ * SEC TAG: check the app's confirmation tag, with S2's other keys too, and write the reply (SEC TAG
+ * SUCCESS or FAIL) to out, its length to *out_len. True if the session is now authenticated.
+ */
+bool dashio_sec_verify(struct dash_sec_session *session, const char *tag, char *out,
+		       size_t out_size, int *out_len);
+
+/* An outgoing message's control: "\t<id>\t<control>..." */
+dashio_controls_t dashio_sec_msg_control(const char *message, size_t len);
+#endif
+
+#ifdef CONFIG_DASHIO_BLE_SECURITY
+/* BLE security, in src/ble/dashio_ble_secure_link.c */
 
 /*
  * Handle a message from BLE in the DCM: the handshake (CONNECT, SEC TAG), ENC, and holding back
@@ -708,7 +732,8 @@ void dashio_conn_dash_server_init(dashio_connection_t *conn, dashio_dash_msg_typ
 /* The Dash server transport that's enabled, DASHIO_MQTT_CONN or DASHIO_LTE_CONN */
 dashio_connection_type dashio_server_transport(void);
 
-bool dashio_conn_is_ble(const dashio_connection_t *conn);
+/* A connection with the security handshake: BLE or TCP, when their security is on */
+bool dashio_conn_is_secure(const dashio_connection_t *conn);
 
 /* The Dash server, over WiFi MQTT or LTE */
 bool dashio_conn_is_dash_server(const dashio_connection_t *conn);

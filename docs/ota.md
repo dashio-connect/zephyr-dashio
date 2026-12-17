@@ -93,7 +93,7 @@ By default the library confirms a new firmware as soon as it starts, in `dashio_
 | `dashio_ota_pending()` | True while the running firmware is new and not yet confirmed |
 | `DASHIO_APP_EVT_OTA_CONFIRMED` | A new firmware was confirmed, e.g. to log it |
 
-The update works over any connection the app uses. It's been tested over BLE, with [BLE security](ble_security.md) at S1: 200 chunks of 5 KB, about a megabyte, take 2 to 3 minutes.
+The update works over any connection the app uses. It's been tested over BLE, with [BLE security](security.md) at S1: 200 chunks of 5 KB, about a megabyte, take 2 to 3 minutes.
 
 The app can also ask the device to fetch an update from the Dash server. That path is in the library but hasn't been tested yet.
 
