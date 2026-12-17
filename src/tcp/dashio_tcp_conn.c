@@ -25,6 +25,7 @@
 #include <zephyr/net/socket.h>
 #include <zephyr/sys/slist.h>
 #include <zephyr/net/mdns_responder.h>
+#include <zephyr/net/hostname.h>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_event.h>
 #if IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY)
@@ -58,8 +59,19 @@ static int server_socket_fd = -1;
 static bool tcp_wanted = true;    // tcp_set_enabled(), which may come before tcp_conn_init()
 static K_EVENT_DEFINE(tcp_state); // dashio_tcp_enable()
 
-DNS_SD_REGISTER_TCP_SERVICE(dashio_service, CONFIG_NET_HOSTNAME, "_DashIO", "local",
-			    DNS_SD_EMPTY_TXT, CONFIG_DASHIO_TCP_PORT);
+#if IS_ENABLED(CONFIG_DASHIO_TCP_MDNS_DEVICE_ID)
+/* The service's instance name, the device ID once tcp_conn_init() has it: each device on a network
+ * then has its own name, as it has its own hostname (dashio-connect/dash#226)
+ */
+static char mdns_instance[MAX(sizeof(CONFIG_NET_HOSTNAME), DASHIO_MAX_DEVICE_ID_LEN)] =
+	CONFIG_NET_HOSTNAME;
+#define MDNS_INSTANCE mdns_instance
+#else
+#define MDNS_INSTANCE CONFIG_NET_HOSTNAME
+#endif
+
+DNS_SD_REGISTER_TCP_SERVICE(dashio_service, MDNS_INSTANCE, "_DashIO", "local", DNS_SD_EMPTY_TXT,
+			    CONFIG_DASHIO_TCP_PORT);
 
 K_THREAD_STACK_DEFINE(tcp_task_stack_area, CONFIG_DASHIO_TCP_RX_STACK_SIZE);
 K_THREAD_STACK_DEFINE(tcp_accept_stack_area, CONFIG_DASHIO_TCP_CONNECT_STACK_SIZE);
@@ -682,8 +694,25 @@ static void tcp_network_event(const struct dashio_app_event_msg *evt)
 
 DASHIO_EVENT_HANDLER_DEFINE(tcp_network, 5, tcp_network_event);
 
+static void mdns_name_set(void)
+{
+#if IS_ENABLED(CONFIG_DASHIO_TCP_MDNS_DEVICE_ID)
+	const char *id = dashio_device.device_id;
+	int err;
+
+	snprintk(mdns_instance, sizeof(mdns_instance), "%s", id);
+	err = net_hostname_set(id, strlen(id));
+	if (err) {
+		LOG_ERR("Hostname not set: %d", err);
+		return;
+	}
+	LOG_INF("mDNS: %s.local", id);
+#endif
+}
+
 bool tcp_conn_init(void)
 {
+	mdns_name_set();
 	if (tcp_wanted) {
 		k_event_post(&tcp_state,
 			     TCP_ENABLED); // The accept thread opens the listening socket

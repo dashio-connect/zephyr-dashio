@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- `CONFIG_DASHIO_TCP_MDNS_DEVICE_ID` (on by default): with TCP, the device's hostname and its `_DashIO._tcp` service instance are its device ID, so mDNS finds it as `<device ID>.local`. Every device used to advertise `CONFIG_NET_HOSTNAME`, `zephyr`, so with two on a network the name resolved to both, and an app could reach the wrong one (dashio-connect/dash#226). Turn it off to keep `CONFIG_NET_HOSTNAME`. It selects `CONFIG_NET_HOSTNAME_DYNAMIC`, and is off with `CONFIG_NET_HOSTNAME_UNIQUE`.
+
+Fixed:
+
+- A `-Wmaybe-uninitialized` warning in `dashio_secure_link.c` with BLE or TCP security, since 0.44.0.
+
 ## 0.44.1 (2026-12-17)
 
 Fixed:
