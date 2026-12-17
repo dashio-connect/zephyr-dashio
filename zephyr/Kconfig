@@ -1050,6 +1050,17 @@ if DASHIO
 		config NET_SOCKETS_SERVICE_STACK_SIZE
 			default 2560
 
+		config DASHIO_TCP_MDNS_DEVICE_ID
+			bool "Advertise the device by its device ID"
+			default y
+			depends on !NET_HOSTNAME_UNIQUE
+			select NET_HOSTNAME_DYNAMIC
+			help
+				The device's hostname (<device ID>.local) and its _DashIO._tcp
+				service instance are its device ID, so that each device on a
+				network has its own. Turn it off to keep CONFIG_NET_HOSTNAME
+				for both.
+
 		config DASHIO_TCP_LOG_LEVEL
 			int "DashIO TCP log level"
 			default 0

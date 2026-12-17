@@ -80,7 +80,7 @@ int dashio_sec_connect(struct dash_sec_session *session, const dashio_sec_connec
 bool dashio_sec_verify(struct dash_sec_session *session, const char *tag, char *out,
 		       size_t out_size, int *out_len)
 {
-	struct dash_sec_password alts[2];
+	struct dash_sec_password alts[2] = {0}; // Only num_alts are read: GCC can't tell
 	size_t num_alts = 0;
 
 #ifdef CONFIG_DASHIO_SECURITY_S2
