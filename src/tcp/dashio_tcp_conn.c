@@ -402,11 +402,14 @@ static int listen_failed(const char *what)
 	return err;
 }
 
-/* Open the listening socket on CONFIG_DASHIO_TCP_PORT: IPv6 and IPv4 (dual-stack), or IPv4 */
+/*
+ * Open the listening socket on CONFIG_DASHIO_TCP_PORT: IPv6 and IPv4 (dual-stack) whenever the
+ * stack has IPv6, as mDNS advertises its IPv6 address too; else IPv4
+ */
 static int tcp_listen_open(void)
 {
 	int reuse = 1;
-#if defined(CONFIG_DASHIO_IPV6)
+#if defined(CONFIG_NET_IPV6)
 	struct sockaddr_in6 addr = {.sin6_family = AF_INET6,
 				    .sin6_addr = in6addr_any,
 				    .sin6_port = htons(CONFIG_DASHIO_TCP_PORT)};
@@ -423,8 +426,8 @@ static int tcp_listen_open(void)
 		LOG_ERR("Failed to create the TCP server socket: %d", errno);
 		return -errno;
 	}
-#if defined(CONFIG_DASHIO_IPV6)
-	/* IPv4 connections too; not critical */
+#if defined(CONFIG_NET_IPV6)
+	/* IPv4 connections too (CONFIG_NET_IPV4_MAPPING_TO_IPV6); not critical */
 	if (zsock_setsockopt(server_socket_fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) <
 	    0) {
 		LOG_ERR("Failed to set IPV6_V6ONLY: %d", errno);

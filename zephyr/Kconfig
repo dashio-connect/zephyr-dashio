@@ -1028,8 +1028,13 @@ if DASHIO
 		select MDNS_RESPONDER
 		select MDNS_RESPONDER_DNS_SD
 		select NET_TCP_KEEPALIVE # Finds clients that vanished without closing
+		# With IPv6 the server listens on [::] for both, as mDNS advertises both addresses:
+		# without the mapping, Zephyr keeps IPV6_V6ONLY on and IPv4 clients are refused
+		select NET_IPV4_MAPPING_TO_IPV6 if NET_NATIVE_IPV6 && NET_IPV4
 		help
-			Enable the DashIO TCP connection.
+			Enable the DashIO TCP connection. With IPv6 in the network
+			stack (CONFIG_NET_IPV6, or CONFIG_DASHIO_IPV6), it listens on
+			IPv6 and IPv4.
 
 	if DASHIO_TCP
 		# Zephyr's socket service polls the mDNS responder's sockets (IPv4 and IPv6) and the
@@ -1129,7 +1134,9 @@ if DASHIO
 			select NET_IPV6_DAD
 			select NET_IPV6_ND
 			help
-				Enable IPv6 support in addition to IPv4.
+				Enable IPv6 support in addition to IPv4. The TCP server
+				listens on IPv6 whenever the network stack has it, with
+				this or without.
 	endif
 
 	config DASHIO_APP_SET_DASH_LOGIN
