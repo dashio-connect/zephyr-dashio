@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.44.0 (2026-12-17)
+
 Added:
 
 - TCP security (`CONFIG_DASHIO_TCP_SECURITY`): the BLE security handshake on TCP, then every message encrypted, both ways (dashio-connect/dash#224). `WHO` reports `S1` or `S2` on TCP. A client gets nothing but `WHO` and the handshake's replies until it has authenticated; after that everything the device sends it is `ENC`, and its plain messages other than `WHO`, `CONNECT` and `SEC` are dropped. A new handshake keeps the keys in use until its tag verifies. There's no 200-byte limit on TCP. It needs a Dash app that encrypts everything on TCP. `DASHIO_APP_EVT_TCP_AUTHENTICATED` follows the handshake. See `docs/security.md`.
