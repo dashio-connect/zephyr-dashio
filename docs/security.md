@@ -137,4 +137,4 @@ The targets use TF-PSA-Crypto, which doesn't build on the host from a west check
 
 `tests/rx_host/run.sh` covers parsing `CONNECT`, `SEC` and `ENC`.
 
-On hardware (ESP32-S3 example, Dash app over BLE, S1), the handshake completes and the app works. Encrypted provisioning messages (`ENC`), S2 against the Dash server, and TCP security haven't been checked on hardware yet: TCP security needs a Dash app that encrypts everything on TCP.
+On hardware (ESP32-S3 example, Dash app over BLE, S1), the handshake completes and the app works. TCP security has been checked on a Teensy 4.1 (`samples/mqtt_history` over Ethernet) with a development build of the Dash app that encrypts everything on TCP, at S1 and at S2 with the key confirmed by the Dash server: the layout loads, a dial updates, and the app's repeated handshakes each authenticate in under 10 ms. Encrypted provisioning messages (`ENC`) over BLE, and S2 over BLE, haven't been checked on hardware yet.
