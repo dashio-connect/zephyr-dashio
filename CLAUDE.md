@@ -49,7 +49,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | Certificates for the Dash server (`CONFIG_DASHIO_CERT`): key, request, check and state; CRT messages | `src/cert/dashio_cert.c`, `src/cert/dashio_crt_msg.c`, `include/dashio_cert.h`, `include/dashio_server_ca.h` |
 | Installations (`CONFIG_DASHIO_INSTALLATION`): prefix, role, moves, SVR_ROLE; INS messages | `src/installation/dashio_installation.c`, `src/installation/dashio_ins_msg.c`, `include/dashio_installation.h` |
 | Tasks (`CONFIG_DASHIO_TASKS`): the engine (JSON to nodes, runs; no kernel calls, host-tested); triggers, CLK, outputs, DATA TSK, settings | `src/tasks/dashio_task_engine.c`, `src/tasks/dashio_tasks.c`, `include/dashio_tasks.h` (`DASHIO_TASK_CALL_DEFINE`) |
-| BLE security S1/S2 (`CONFIG_DASHIO_BLE_SECURITY`), see `docs/ble_security.md` | `src/ble/dashio_ble_security.c` (protocol), `dashio_ble_secure_link.c` (DCM glue), `dashio_ble_keys.c` (S2 keys) |
+| Security S1/S2 over BLE and TCP (`CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_TCP_SECURITY`, `CONFIG_DASHIO_SECURITY_S2`), see `docs/security.md` | `src/security/dashio_security.c` (protocol), `dashio_secure_link.c` (what BLE and TCP share: WHO's level, the handshake's steps, S2 with the server), `dashio_sec_keys.c` (S2 keys); `src/ble/dashio_ble_secure_link.c` (BLE in the DCM); TCP's handshake, decryption and encryption in `src/tcp/dashio_tcp_conn.c` |
 | Kconfig / CMake | `zephyr/Kconfig`, `zephyr/CMakeLists.txt` |
 | cfg64 layout decoder; Menu/ButtonGroup table generator (build time) | `scripts/dashio_config_parser.py`, `scripts/dashio_layout_gen.py` |
 | OTA: the app's update file from a build (`application_<ver>,<manufacturer>,<model>.bin`); user docs | `scripts/dashio_ota_image.py`, `docs/ota.md` |
@@ -83,9 +83,9 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
 - Host tests (need a C compiler and python3):
   - `tests/pkg_host/run.sh` builds the PKG packaging code with Zephyr's `json_escape()` and
     compares it with python-dashio.
-  - `tests/ble_security_host/run.sh` checks the BLE security protocol against its spec's test
-    vectors, and the S2 key store, against Mbed TLS 3.6 (downloaded once; TF-PSA-Crypto doesn't
-    build on the host from a west checkout).
+  - `tests/security_host/run.sh` checks the security protocol against its spec's test vectors,
+    TCP's new handshake that keeps the keys in use, long messages, and the S2 key store, against
+    Mbed TLS 3.6 (downloaded once; TF-PSA-Crypto doesn't build on the host from a west checkout).
   - `tests/tasks_host/run.sh` builds the task engine with Zephyr's `json.c` and the sanitizers:
     refusals and their ERR codes, each op, the spec's examples. `ZEPHYR_BASE` picks the tree
     (passes against both).

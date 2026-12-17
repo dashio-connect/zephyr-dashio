@@ -1,6 +1,6 @@
 #!/bin/bash
-# Check the BLE security protocol (src/ble/dashio_ble_security.c) against the test vectors in
-# the protocol's spec, and the S2 key store (src/ble/dashio_ble_keys.c), on the host, with
+# Check the security protocol (src/security/dashio_security.c) against the test vectors in
+# the protocol's spec, and the S2 key store (src/security/dashio_sec_keys.c), on the host, with
 # the address and undefined behaviour sanitizers.
 #
 # Needs a C compiler and a PSA Crypto library. The targets use TF-PSA-Crypto, but the PSA API is
@@ -43,13 +43,13 @@ if [ ! -f "$LIB" ]; then
 	ar rcs "$LIB" "$BUILD"/obj/*.o
 fi
 
-CFLAGS="-Wall -Wextra -fsanitize=address,undefined -DCONFIG_DASHIO_BLE_LOG_LEVEL=0"
+CFLAGS="-Wall -Wextra -fsanitize=address,undefined -DCONFIG_DASHIO_SECURITY_LOG_LEVEL=0"
 INC="-I$HERE/shim -I$MBEDTLS_DIR/include -I$REPO/include"
 
-$CC $CFLAGS -DDASH_SEC_TESTING $INC "$REPO/src/ble/dashio_ble_security.c" \
-	"$HERE/test_ble_security.c" "$LIB" -o "$BUILD/test_ble_security"
-"$BUILD/test_ble_security" | tail -1
+$CC $CFLAGS -DDASH_SEC_TESTING $INC "$REPO/src/security/dashio_security.c" \
+	"$HERE/test_security.c" "$LIB" -o "$BUILD/test_security"
+"$BUILD/test_security" | tail -1
 
-$CC $CFLAGS -DCONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS=3 $INC "$HERE/test_ble_keys.c" "$LIB" \
-	-o "$BUILD/test_ble_keys"
-"$BUILD/test_ble_keys" | tail -1
+$CC $CFLAGS -DCONFIG_DASHIO_SECURITY_KEY_ROTATION_DAYS=3 $INC "$HERE/test_sec_keys.c" "$LIB" \
+	-o "$BUILD/test_sec_keys"
+"$BUILD/test_sec_keys" | tail -1

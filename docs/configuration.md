@@ -8,7 +8,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 |---|---|---|
 | The library | `CONFIG_DASHIO` | Selects settings, NVS, zbus, net_buf, hwinfo, the JSON library and float printf |
 | Bluetooth LE | `CONFIG_DASHIO_BLE` | On by default. `CONFIG_DASHIO_BLE_MAX_CLIENTS` phones at once (2) |
-| BLE security | `CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_BLE_SECURITY_S2` | [ble_security.md](ble_security.md) |
+| BLE and TCP security | `CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_TCP_SECURITY`, `CONFIG_DASHIO_SECURITY_S2` | [security.md](security.md) |
 | WiFi | `CONFIG_DASHIO_WIFI` | Selects networking. Reconnects by itself |
 | Ethernet | `CONFIG_DASHIO_ETHERNET` | Selects networking |
 | TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS, listening while the network is up. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2); a client silent for `CONFIG_DASHIO_TCP_KEEPALIVE_S` (60) is probed, and dropped if it's gone |
@@ -90,6 +90,8 @@ The step to WiFi and MQTT is mostly not the library: it's the WiFi driver, the n
 **With PSRAM** (`CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`), `CONFIG_DASHIO_BUFFERS_IN_PSRAM` is on by default and moves the library's buffers, the storage manager's registry and the TLS heap out of internal RAM: BLE + WiFi + MQTT drops from 341 KB to 292 KB, and with the storage manager from 372 KB to 298 KB. Thread stacks and kernel objects stay in internal RAM.
 
 **LTE**, `samples/mqtt_history` with the storage manager on the modbus_gateway_din (ESP32-S3, with PSRAM): WiFi + MQTT 305 KB, LTE instead 210 KB, both (`wifi_lte.conf`) 337 KB, so LTE adds about 31 KB of internal RAM to a WiFi build: the modem thread's stack (8 KB), the UART buffers and the tx thread. The modem's message buffers go in PSRAM. Without PSRAM, both together don't fit the ESP32-S3's internal RAM.
+
+**TCP security** (`CONFIG_DASHIO_TCP_SECURITY`), measured on an ESP32-S3 app with PSRAM, BLE security, MQTT and OTA: +2.5 KB of code, +4 KB of internal RAM (the TCP threads' larger stacks and a session per client), +35 KB of PSRAM. The PSRAM is buffers sized for the longest message, which with OTA is a chunk: a third more for each receive buffer, a third receive buffer, and a buffer each to decrypt and encrypt in. Without PSRAM it's all internal RAM; a smaller `CONFIG_DASHIO_OTA_CHUNK_SIZE` saves most of it ([security.md](security.md#cost)).
 
 ### Where the library's RAM goes
 

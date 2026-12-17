@@ -5,10 +5,10 @@
  */
 
 /**
- * @file dashio_ble_keys.c
- * @brief S2 per-device BLE keys, rotated through the Dash server.
+ * @file dashio_sec_keys.c
+ * @brief S2 per-device keys, rotated through the Dash server.
  */
-#include <dashio_ble_keys.h>
+#include <dashio_sec_keys.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -21,12 +21,12 @@
 #include <zephyr/sys/clock.h>
 #include <dashio_internals.h>
 
-LOG_MODULE_REGISTER(dashio_ble_keys, CONFIG_DASHIO_BLE_LOG_LEVEL);
+LOG_MODULE_REGISTER(dashio_sec_keys, CONFIG_DASHIO_SECURITY_LOG_LEVEL);
 
 #define KEYSTORE_SETTINGS_KEY "dashio/sec_keys"
 #define KEYSTORE_VERSION      1
 #define KEY_RANDOM_BYTES      32
-#define ROTATION_SECONDS      ((int64_t)CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS * 24 * 60 * 60)
+#define ROTATION_SECONDS      ((int64_t)CONFIG_DASHIO_SECURITY_KEY_ROTATION_DAYS * 24 * 60 * 60)
 #define MIN_VALID_TIME        1700000000 /* Before this the clock hasn't been set */
 
 /* Persisted as a single settings item so updates are atomic */
@@ -169,7 +169,7 @@ void dash_sec_keys_on_mqtt_connected(void)
 
 		if (due) {
 			if (generate_key(keystore.pending) == 0 && keystore_save() == 0) {
-				LOG_INF("New BLE key generated, waiting for server confirmation");
+				LOG_INF("New S2 key generated, waiting for server confirmation");
 			} else {
 				/* Never announce a key we couldn't persist */
 				secure_zero(keystore.pending, sizeof(keystore.pending));
@@ -214,7 +214,7 @@ void dash_sec_keys_on_server_key(const char *key)
 		keystore.current_since = (now >= MIN_VALID_TIME) ? now : 0;
 
 		if (keystore_save() == 0) {
-			LOG_INF("BLE key confirmed by server, now at S2");
+			LOG_INF("S2 key confirmed by server, now at S2");
 			confirmed = true;
 		} else {
 			/* Undo, so the key is announced again on the next connection */

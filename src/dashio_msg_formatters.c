@@ -151,15 +151,14 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 		 bool with_security, char *result_msg, ssize_t result_msg_len)
 {
 	/*
-	 * The security level goes at the end on BLE only, the one connection with the handshake:
-	 * the Dash app starts it on any other connection that reports one (TCP), and couldn't
-	 * finish it
+	 * The security level goes at the end on the connections with the handshake (BLE, TCP, when
+	 * their security is on): the Dash app starts it on any connection but MQTT that reports one
 	 */
 	const char *level = "";
 
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
+#if IS_ENABLED(CONFIG_DASHIO_SECURITY)
 	if (with_security) {
-		level = dashio_ble_sec_level();
+		level = dashio_sec_level();
 	}
 #else
 	ARG_UNUSED(with_security);

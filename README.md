@@ -105,7 +105,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 | [Application API](docs/api.md)             | Starting, handlers, events, turning connections on and off, reset          |
 | [Configuration](docs/configuration.md)     | Kconfig by feature, and what each feature costs in RAM                     |
 | [Storing history](docs/storage.md)         | Time graph and event log history on the Dash server                        |
-| [BLE security](docs/ble_security.md)       | S1 and S2 BLE session security                                             |
+| [Security](docs/security.md)               | S1 and S2 session security over BLE and TCP                                |
 | [Certificates](docs/certificates.md)       | Logging in to the Dash server with the device's own certificate            |
 | [Installations](docs/installations.md)     | A device filling a role in a business's installation                        |
 | [Tasks](docs/tasks.md)                     | Logic the Dash app sends the device, run on a control's messages or a schedule |

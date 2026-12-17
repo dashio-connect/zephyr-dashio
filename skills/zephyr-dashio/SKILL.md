@@ -15,7 +15,7 @@ zephyr-dashio is a Zephyr module (usually at `modules/lib/dashio` in the west wo
 | `docs/layouts.md` | Making `config_N.c64` with python-dashio; `deviceSetup`; Menus and PROV |
 | `docs/configuration.md` | Kconfig by feature, sizing, RAM costs |
 | `docs/storage.md` | Time graph and event log history on the Dash server |
-| `docs/ble_security.md` | BLE security S1/S2 |
+| `docs/security.md` | BLE and TCP security S1/S2 |
 | `docs/certificates.md` | The device's own certificate for the Dash server (`CONFIG_DASHIO_CERT`) |
 | `docs/tasks.md` | Logic the Dash app sends the device (`CONFIG_DASHIO_TASKS`); `DASHIO_TASK_CALL_DEFINE()` gives tasks a firmware function |
 

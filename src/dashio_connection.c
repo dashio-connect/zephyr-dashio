@@ -71,9 +71,14 @@ void dashio_conn_all_init(dashio_connection_t *conn)
 	*conn = (dashio_connection_t){.connection = DASHIO_ALL_CONN};
 }
 
-bool dashio_conn_is_ble(const dashio_connection_t *conn)
+bool dashio_conn_is_secure(const dashio_connection_t *conn)
 {
-	return (conn != NULL) && (conn->connection == DASHIO_BLE_PERIPHERAL_CONN);
+	if (conn == NULL) {
+		return false;
+	}
+	return (IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY) &&
+		conn->connection == DASHIO_BLE_PERIPHERAL_CONN) ||
+	       (IS_ENABLED(CONFIG_DASHIO_TCP_SECURITY) && conn->connection == DASHIO_TCP_CONN);
 }
 
 bool dashio_conn_is_dash_server(const dashio_connection_t *conn)

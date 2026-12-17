@@ -79,7 +79,7 @@ CI runs them on every pull request; run them before you push:
 export ZEPHYR_BASE=<your zephyr tree>              # for pkg_host and tasks_host
 export PYTHON_DASHIO=<a python-dashio checkout>    # for pkg_host and display_host
 tests/pkg_host/run.sh
-tests/ble_security_host/run.sh
+tests/security_host/run.sh
 tests/tasks_host/run.sh
 tests/rx_host/run.sh
 tests/display_host/run.sh
