@@ -4,8 +4,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- An NFC tag (`CONFIG_DASHIO_NFC`, nRF Connect SDK and a Nordic SoC with NFC): a phone held to the device reads `https://dash.dashio.io/nfc?id=<device ID>&k=<tap key>` (`CONFIG_DASHIO_NFC_URL`). The tap key (`CONFIG_DASHIO_NFC_TAP_KEY`, with BLE or TCP security) is accepted in the handshake at S1, alongside the built-in key, once a phone has read it, until `CONFIG_DASHIO_NFC_TAP_KEY_TIMEOUT` (120) seconds pass without a handshake using it; a new one goes on the tag after each read. Three are accepted at once, and a new read replaces an unused one before one in use. An app that uses it knows it reached the device it was held to. `DASHIO_APP_EVT_NFC_READ` follows each read. See `docs/nfc.md`; `samples/ble_controls/nfc.conf` has it (#7).
+
 Changed:
 
+- `dash_sec_verify_tag_b64_alt()` (an internal function) says which alternative password matched (#7).
 - `CONFIG_DASHIO_APP_SET_DASH_LOGIN` needs a Dash server connection (`CONFIG_DASHIO_MQTT` or `CONFIG_DASHIO_LTE`). Without one it didn't build (#8).
 
 Fixed:

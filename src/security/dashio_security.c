@@ -394,12 +394,15 @@ static bool tag_matches(const struct dash_sec_session *s,
 
 bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64,
 				 const struct dash_sec_password *alt_passwords,
-				 size_t num_alt_passwords)
+				 size_t num_alt_passwords, int *matched)
 {
 	uint8_t tag[CONFIRM_TAG_LEN];
 	bool ok = false;
 	bool alt = false;
 
+	if (matched != NULL) {
+		*matched = -1;
+	}
 	k_mutex_lock(&dash_sec_mutex, K_FOREVER);
 
 	/* A repeated tag after the handshake is checked again, as BLE always did */
@@ -423,6 +426,9 @@ bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64
 				memcpy(s->confirm_key, confirm_key, DASH_SEC_KEY_LEN);
 				ok = true;
 				alt = true;
+				if (matched != NULL) {
+					*matched = (int)i;
+				}
 			}
 			secure_zero(tx_key, sizeof(tx_key));
 			secure_zero(rx_key, sizeof(rx_key));
@@ -454,7 +460,7 @@ bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64
 
 bool dash_sec_verify_tag_b64(struct dash_sec_session *s, const char *tag_b64)
 {
-	return dash_sec_verify_tag_b64_alt(s, tag_b64, NULL, 0);
+	return dash_sec_verify_tag_b64_alt(s, tag_b64, NULL, 0, NULL);
 }
 
 bool dash_sec_is_authenticated(struct dash_sec_session *s)

@@ -136,21 +136,25 @@ int main(void)
 		struct dash_sec_password alts[] = {{(const uint8_t *)prev, strlen(prev)}, {(const uint8_t *)pend, strlen(pend)}};
 		r = dash_sec_responder_connect_fixed(&s, nI, pI, (const uint8_t *)"current-key", 11, dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
 		CHECK(r == 0 && memcmp(s.tx_key, want.tx_key, 32) != 0);
-		CHECK(!dash_sec_verify_tag_b64_alt(&s, tag, alts, 1)); /* previous only: no match */
+		CHECK(!dash_sec_verify_tag_b64_alt(&s, tag, alts, 1, NULL)); /* previous only: no match */
 		r = dash_sec_responder_connect_fixed(&s, nI, pI, (const uint8_t *)"current-key", 11, dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
-		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2));
+		int matched = 99;
+		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2, &matched));
+		CHECK(matched == 1); /* the pending key, an NFC tap's key the same way */
 		CHECK(dash_sec_is_authenticated(&s));
 		CHECK(memcmp(s.tx_key, want.tx_key, 32) == 0 && memcmp(s.rx_key, want.rx_key, 32) == 0);
 		/* A repeated tag still verifies, and leaves the keys and counters */
 		s.tx_counter = 3;
-		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2));
+		CHECK(dash_sec_verify_tag_b64_alt(&s, tag, alts, 2, NULL));
 		CHECK(s.tx_counter == 3 && memcmp(s.tx_key, want.tx_key, 32) == 0);
 		static const uint8_t zero[32];
 		CHECK(memcmp(s.shared, zero, 32) == 0); /* shared secret wiped after verification */
 
 		/* The primary password still wins when the tag was made with it */
 		r = dash_sec_responder_connect_fixed(&s, nI, pI, (const uint8_t *)pend, strlen(pend), dev_priv, dev_nonce, n64, sizeof n64, p64, sizeof p64);
-		CHECK(r == 0 && dash_sec_verify_tag_b64_alt(&s, tag, alts, 1));
+		matched = 99;
+		CHECK(r == 0 && dash_sec_verify_tag_b64_alt(&s, tag, alts, 1, &matched));
+		CHECK(matched == -1);
 	}
 
 	/* TCP's rekey: an authenticated session keeps its keys until the new handshake's tag */

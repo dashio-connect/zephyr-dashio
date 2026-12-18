@@ -9,6 +9,7 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | The library | `CONFIG_DASHIO` | Selects settings, NVS, zbus, net_buf, hwinfo, the JSON library and float printf |
 | Bluetooth LE | `CONFIG_DASHIO_BLE` | On by default. `CONFIG_DASHIO_BLE_MAX_CLIENTS` phones at once (2) |
 | BLE and TCP security | `CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_TCP_SECURITY`, `CONFIG_DASHIO_SECURITY_S2` | [security.md](security.md) |
+| NFC tag | `CONFIG_DASHIO_NFC`, `_URL`, `_TAP_KEY`, `_TAP_KEY_TIMEOUT` | nRF Connect SDK and a Nordic SoC with NFC: a phone held to the device reads a URL with its ID and a tap key for the security handshake. [nfc.md](nfc.md) |
 | WiFi | `CONFIG_DASHIO_WIFI` | Selects networking. Reconnects by itself |
 | Ethernet | `CONFIG_DASHIO_ETHERNET` | Selects networking |
 | TCP (the local network) | `CONFIG_DASHIO_TCP` | Port `CONFIG_DASHIO_TCP_PORT` (5650), announced with mDNS as `<device ID>.local` (`CONFIG_DASHIO_TCP_MDNS_DEVICE_ID`, on), listening while the network is up, on IPv6 as well as IPv4 when the stack has IPv6. `CONFIG_DASHIO_TCP_MAX_CLIENTS` (2); a client silent for `CONFIG_DASHIO_TCP_KEEPALIVE_S` (60) is probed, and dropped if it's gone |

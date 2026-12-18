@@ -19,8 +19,18 @@
 #ifdef CONFIG_DASHIO_SECURITY_S2
 #include <dashio_sec_keys.h>
 #endif
+#ifdef CONFIG_DASHIO_NFC_TAP_KEY
+#include <dashio_nfc.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_secure_link, CONFIG_DASHIO_SECURITY_LOG_LEVEL);
+
+/* The handshake's other passwords: S2's previous and pending keys, or at S1 an NFC tap's keys */
+#ifdef CONFIG_DASHIO_NFC_TAP_KEY
+#define ALT_PASSWORDS MAX(2, DASHIO_NFC_TAP_KEYS)
+#else
+#define ALT_PASSWORDS 2
+#endif
 
 const char *dashio_sec_level(void)
 {
@@ -80,13 +90,15 @@ int dashio_sec_connect(struct dash_sec_session *session, const dashio_sec_connec
 bool dashio_sec_verify(struct dash_sec_session *session, const char *tag, char *out,
 		       size_t out_size, int *out_len)
 {
-	struct dash_sec_password alts[2] = {0}; // Only num_alts are read: GCC can't tell
+	struct dash_sec_password alts[ALT_PASSWORDS] = {0}; // Only num_alts are read: GCC can't tell
 	size_t num_alts = 0;
+	bool s2 = false;
 
 #ifdef CONFIG_DASHIO_SECURITY_S2
 	struct dash_sec_key_set keys;
 
 	if (dash_sec_keys_get(&keys) == 0) {
+		s2 = true;
 		for (size_t i = 0; i < keys.num_alts; i++) {
 			alts[num_alts].password = (const uint8_t *)keys.alts[i];
 			alts[num_alts].len = strlen(keys.alts[i]);
@@ -94,11 +106,31 @@ bool dashio_sec_verify(struct dash_sec_session *session, const char *tag, char *
 		}
 	}
 #endif
-	bool verified = dash_sec_verify_tag_b64_alt(session, tag, alts, num_alts);
+#ifdef CONFIG_DASHIO_NFC_TAP_KEY
+	/* At S1 a phone that read the NFC tag may use its tap key: at S2 the account decides */
+	char tap_keys[DASHIO_NFC_TAP_KEYS][DASHIO_NFC_TAP_KEY_LEN + 1];
+	size_t num_tap = s2 ? 0 : dashio_nfc_tap_keys(tap_keys);
 
+	BUILD_ASSERT(ARRAY_SIZE(alts) >= DASHIO_NFC_TAP_KEYS);
+	for (size_t i = 0; i < num_tap; i++) {
+		alts[i].password = (const uint8_t *)tap_keys[i];
+		alts[i].len = DASHIO_NFC_TAP_KEY_LEN;
+	}
+	num_alts = s2 ? num_alts : num_tap;
+#endif
+	int matched;
+	bool verified = dash_sec_verify_tag_b64_alt(session, tag, alts, num_alts, &matched);
+
+#ifdef CONFIG_DASHIO_NFC_TAP_KEY
+	if (verified && !s2 && matched >= 0) {
+		dashio_nfc_tap_key_used(tap_keys[matched]);
+	}
+	memset(tap_keys, 0, sizeof(tap_keys));
+#endif
 #ifdef CONFIG_DASHIO_SECURITY_S2
 	memset(&keys, 0, sizeof(keys));
 #endif
+	ARG_UNUSED(s2);
 	*out_len = reply(out, out_size, "SEC", "TAG", verified ? "SUCCESS" : "FAIL");
 	return verified;
 }

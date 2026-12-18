@@ -149,11 +149,14 @@ bool dash_sec_verify_tag_b64(struct dash_sec_session *s, const char *tag_b64);
  * The tag is checked against the password given to dash_sec_responder_connect()
  * first, then against each alternative in turn. If an alternative matches, the
  * session keys are re-derived from it. Used by S2, where the device accepts its
- * current, previous and pending keys.
+ * current, previous and pending keys, and by an NFC tap's key.
+ *
+ * @param matched If not NULL, set to the index of the alternative that matched, or -1 when
+ *                none did (the tag matched the first password, or nothing).
  */
 bool dash_sec_verify_tag_b64_alt(struct dash_sec_session *s, const char *tag_b64,
 				 const struct dash_sec_password *alt_passwords,
-				 size_t num_alt_passwords);
+				 size_t num_alt_passwords, int *matched);
 
 bool dash_sec_is_authenticated(struct dash_sec_session *s);
 bool dash_sec_keys_ready(struct dash_sec_session *s);

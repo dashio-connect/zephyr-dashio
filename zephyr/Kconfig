@@ -585,6 +585,63 @@ if DASHIO
 				Was CONFIG_DASHIO_BLE_SECURITY_KEY_ROTATION_DAYS.
 	endif
 
+	config DASHIO_NFC
+		bool "NFC tag: a phone held to the device opens it in the Dash app"
+		depends on $(dt_nodelabel_enabled,nfct)
+		select NFC_T2T_NRFXLIB
+		select NFC_NDEF
+		select NFC_NDEF_MSG
+		select NFC_NDEF_RECORD
+		select NFC_NDEF_URI_MSG
+		select NFC_NDEF_URI_REC
+		help
+			The device is an NFC tag (a Type 2 Tag) holding a URL with its
+			device ID, CONFIG_DASHIO_NFC_URL?id=<device ID>, and with
+			CONFIG_DASHIO_NFC_TAP_KEY a tap key (&k=<key>). A phone held to
+			the device reads it. Needs nRF Connect SDK's NFC libraries and a
+			Nordic SoC with an NFCT peripheral, with its antenna connected.
+			See docs/nfc.md.
+
+	if DASHIO_NFC
+		config DASHIO_NFC_LOG_LEVEL
+			int "DashIO NFC log level"
+			default 0
+			help
+				0: OFF, 1: ERROR, 2: WARNING, 3: INFO, 4: DEBUG
+
+		config DASHIO_NFC_URL
+			string "The tag's URL, before its query"
+			default "https://dash.dashio.io/nfc"
+			help
+				The device ID and the tap key go after it, as a query. An
+				https URL is a universal link (iOS) and an app link (Android):
+				it opens the Dash app when it's installed, and the web page
+				when it isn't.
+
+		config DASHIO_NFC_TAP_KEY
+			bool "A tap key on the tag, for the BLE and TCP handshake"
+			depends on DASHIO_SECURITY
+			default y
+			help
+				A random key in the tag's URL, which the device accepts in the
+				BLE and TCP handshake at S1 once a phone has read it. Only a
+				phone that was held to the device has it, so the app can give a
+				new device its WiFi and Dash logins without the built-in S1
+				key, which is public. A new key goes on the tag each time one
+				is read. At S2 it isn't accepted: the Dash account decides
+				who connects.
+
+		config DASHIO_NFC_TAP_KEY_TIMEOUT
+			int "Seconds a tap key stays accepted without a handshake using it"
+			depends on DASHIO_NFC_TAP_KEY
+			range 10 3600
+			default 120
+			help
+				Counted from the phone's read, and again from each handshake
+				with the key: the Dash app's TCP watchdog repeats the handshake
+				up to a minute apart.
+	endif
+
 	config DASHIO_SERIAL
 		bool "Dash protocol on a UART"
 		depends on $(dt_alias_enabled,dashio-serial)

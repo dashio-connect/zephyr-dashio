@@ -82,6 +82,7 @@ static const struct debug_event debug_events[] = {
 	[DASHIO_APP_EVT_CERT_REFUSED] = {"Certificate refused", DASHIO_COLOR_RED},
 	[DASHIO_APP_EVT_INSTALLATION_SET] = {"Installation set", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_INSTALLATION_STATUS] = {"Role status", DASHIO_COLOR_WHITE},
+	[DASHIO_APP_EVT_NFC_READ] = {"NFC tag read", DASHIO_COLOR_WHITE},
 };
 
 static const char *const conn_names[] = {

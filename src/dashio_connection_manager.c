@@ -53,6 +53,9 @@
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 #include <dashio_installation.h>
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_NFC)
+#include <dashio_nfc.h>
+#endif
 
 LOG_MODULE_REGISTER(dashio_connection_manager, CONFIG_DASHIO_LOG_LEVEL);
 
@@ -337,6 +340,11 @@ bool dashio_init(const char *device_type, const char *device_name)
 	dashio_tasks_init();
 #endif
 	dashio_button_init();
+#if IS_ENABLED(CONFIG_DASHIO_NFC)
+	if (dashio_nfc_init() != 0) {
+		ok = false;
+	}
+#endif
 
 	dashio_message_system_init();
 	dashio_clock_init(); /* From the RTC, if the board has one */
