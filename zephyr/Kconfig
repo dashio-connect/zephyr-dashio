@@ -1153,19 +1153,24 @@ if DASHIO
 	config DASHIO_APP_SET_DASH_LOGIN
 		bool "Allow app to set the Dash Server Login credentials"
 		default n
+		depends on DASHIO_DASH_SERVER
 		help
-			Allow the App to set the Dash Server Login credentials
+			Allow the App to set the Dash Server Login credentials. Needs a
+			connection to the Dash server (DASHIO_MQTT or DASHIO_LTE).
 
 	config DASHIO_SECURE_STORAGE
 		bool "Store credentials securely"
 		default y if DASHIO_APP_SET_WIFI || DASHIO_APP_SET_DASH_LOGIN
+		# Zephyr's secure storage has the PSA Protected Storage API, on nRF Connect SDK too
+		# (as NCS's own samples use it without TF-M). Not NCS's PSA_PROTECTED_STORAGE: that's
+		# its trusted storage, which clashes with it and, on the nRF5340, needs a bootloader to
+		# load the hardware unique key.
 		select SECURE_STORAGE
+		select SECURE_STORAGE_ITS_STORE_IMPLEMENTATION_FLASH_ENCRYPTION
 		select PSA_WANT_ALG_SHA_256
 		select MBEDTLS_PSA_CRYPTO_C
 		select MBEDTLS_PSA_CRYPTO_STORAGE_C
-		select PSA_PROTECTED_STORAGE
 		select MBEDTLS_ENABLE_HEAP
-		select SECURE_STORAGE_ITS_STORE_IMPLEMENTATION_FLASH_ENCRYPTION
 		help
 			Store credentials for wifi and dash login securely
 

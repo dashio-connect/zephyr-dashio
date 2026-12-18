@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Changed:
+
+- `CONFIG_DASHIO_APP_SET_DASH_LOGIN` needs a Dash server connection (`CONFIG_DASHIO_MQTT` or `CONFIG_DASHIO_LTE`). Without one it didn't build (#8).
+
+Fixed:
+
+- `CONFIG_DASHIO_SECURE_STORAGE` on nRF Connect SDK: it selected `CONFIG_PSA_PROTECTED_STORAGE`, which is NCS's trusted storage there and needs `CONFIG_TRUSTED_STORAGE`, so WiFi or Dash logins from the app didn't build. It no longer does: Zephyr's secure storage provides the PSA Protected Storage API, on NCS too (#8).
+
 ## 0.45.0 (2026-12-17)
 
 Added:
