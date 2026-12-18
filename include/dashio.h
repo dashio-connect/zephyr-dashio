@@ -535,6 +535,8 @@ enum dashio_app_event {
 					    *   reconnects under the new prefix. */
 	DASHIO_APP_EVT_INSTALLATION_STATUS, /**< The Dash server answered the role report; value:
 					      *   enum dashio_ins_status */
+	DASHIO_APP_EVT_NFC_READ,          /**< A phone read the NFC tag (CONFIG_DASHIO_NFC): one
+					    *   is held to the device */
 };
 
 /**

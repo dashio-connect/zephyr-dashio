@@ -172,6 +172,14 @@ if(CONFIG_DASHIO)
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_SECURITY_S2 ../src/security/dashio_sec_keys.c)
     endif()
+
+    # The NFC tag: nRF Connect SDK's Type 2 Tag library (CONFIG_NFC_T2T_NRFXLIB)
+    if(CONFIG_DASHIO_NFC)
+        if(NOT CONFIG_NFC_T2T_NRFXLIB)
+            message(FATAL_ERROR "CONFIG_DASHIO_NFC needs nRF Connect SDK's NFC libraries")
+        endif()
+        zephyr_library_sources(../src/nfc/dashio_nfc.c)
+    endif()
     if(CONFIG_DASHIO_CHART)
         zephyr_library_sources(
             ../src/chart_control/dashio_chart.c

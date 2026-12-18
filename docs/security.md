@@ -93,6 +93,8 @@ The keys belong to the Dash account that confirmed them. When the app sets a Das
 
 The handshake succeeds with the **current** key, the **previous** key (so an app that hasn't refreshed since the last rotation still connects), or the **pending** key (the server may have stored it, and the app fetched it, before the echo reaches the device). The device derives the session keys with the current key at `CONNECT`, and tries the other two at `SEC TAG` if the tag doesn't match.
 
+An NFC tap's key (`CONFIG_DASHIO_NFC_TAP_KEY`) is accepted at S1 alongside the built-in key, never at S2: see [nfc.md](nfc.md#the-tap-key).
+
 ### Contract for the server and app
 
 - **Key format:** 32 random bytes, standard base64 with padding: a 44-character string.
