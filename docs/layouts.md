@@ -7,7 +7,7 @@ A **layout** tells the Dash app how to show your device: its DeviceViews (screen
 - A layout is JSON, compressed and base64 encoded into a string called **CFG64**.
 - The Dash app reports its screen size in **columns**: 1 for phones, 2 for fold out phones, 3 for tablets. A device can have one layout for each.
 - The app is sent the layout for its column count. If there isn't one, it gets the largest layout with fewer columns, or failing that the smallest. A device with only a 1 column layout shows it everywhere, which is fine for most products.
-- The device names its layout in WHO, and the app downloads the layout again only when that changes. With one layout (the usual case), WHO sends a hash of it (`CONFIG_DASHIO_LAYOUT_HASH`, on by default), so a changed layout is noticed without anything to raise. With two or three layouts WHO sends each one's revision, **cfgRev**: then **increase cfgRev every time you change a layout.** The hash needs Dash app releases from November 2026 or later; turn the option off for older ones.
+- The device names its layout in WHO, and the app downloads the layout again only when that changes. With one layout (the usual case), WHO sends a hash of it (`CONFIG_DASHIO_LAYOUT_HASH`, on by default), so a changed layout is noticed without anything to raise. With two or three layouts WHO sends three hashes, comma separated: for 1, 2 and 3 columns, the hash of the layout an app with that many gets (its own, else the nearest), and the app compares the one for its column count. The hash needs Dash app releases from November 2026 or later, and a list of them a release that reads it ([dash#54](https://github.com/dashio-connect/dash/issues/54)): until then the app doesn't notice a changed layout, so delete the device in the app and add it again. Without `CONFIG_DASHIO_LAYOUT_HASH`, WHO sends each layout's revision, **cfgRev**: then **increase cfgRev every time you change a layout.**
 - Layouts are built into the firmware. The device can't receive a layout from the app, so changing one means rebuilding and reflashing.
 
 ## Adding layouts to an application
@@ -28,7 +28,7 @@ Each file holds the CFG64 string as a C string literal, the form python-dashio's
 ...
 ```
 
-At build time the library reads each layout's cfgRev for WHO (when there's more than one layout), and works out which controls are in Menus, ButtonGroups and the provisioning menu (see below). You don't set the revision anywhere else: the old `CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION` options are ignored, and the build warns if one is set and differs from its layout.
+At build time the library reads each layout's cfgRev for WHO (without `CONFIG_DASHIO_LAYOUT_HASH`), and works out which controls are in Menus, ButtonGroups and the provisioning menu (see below). You don't set the revision anywhere else: the old `CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION` options are ignored, and the build warns if one is set and differs from its layout.
 
 ## Making a layout
 
@@ -172,5 +172,5 @@ Every sample has one: [greenhouse](../samples/greenhouse) puts its dials, status
 - [ ] The layout files are in the application directory (or `CONFIG_DASHIO_LAYOUT_DIR`), and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
 - [ ] Every control in the layout has the same type and ID in the firmware.
 - [ ] `deviceSetup` matches the Kconfig options, and offers a setting such as `NAME` if you use the provisioning menu.
-- [ ] With two or three layouts, `cfgRev` went up when one changed (or the app keeps showing the old one).
+- [ ] Without `CONFIG_DASHIO_LAYOUT_HASH`, `cfgRev` went up when a layout changed (or the app keeps showing the old one).
 - [ ] After changing BLE security or the layout a lot, delete the device in the app and add it again if it doesn't pick up the change.

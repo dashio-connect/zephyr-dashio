@@ -90,20 +90,42 @@ def fnv1a(text: str) -> str:
     return f"{h:016x}"
 
 
-def layout_c64():
-    """The app's one layout, as the C64 text the device keeps."""
-    source = open(os.path.join(os.path.dirname(__file__), "..", "config_1.c64")).read()
+def layout_c64(columns: int = 1):
+    """A layout file (config_<columns>.c64), as the C64 text the device keeps."""
+    source = open(os.path.join(os.path.dirname(__file__), "..", f"config_{columns}.c64")).read()
     return "".join(re.findall(r'"([^"]*)"', source))
 
 
-def layout_hash():
-    """WHO's layout field for the app's one layout: "#" and the 64-bit FNV-1a of its C64."""
-    return "#" + fnv1a(layout_c64())
+def download_layout(dash, columns: int) -> str:
+    """DATA CFG GET, chunk by chunk: the layout the device gives an app with that many columns."""
+    chunks = []
+    chunk_count = 1
+    while len(chunks) < chunk_count:
+        request = json.dumps({"chunkNum": len(chunks) + 1, "assetID": str(columns)})
+        reply = find(dash.ask("DATA", "CFG", "GET", request), "DATA", "CFG", "GET")
+        assert reply, f"no DATA CFG GET reply for chunk {len(chunks) + 1}"
+        info, chunk = json.loads(reply[5]), reply[6]
+        assert info["chunkNum"] == len(chunks) + 1
+        assert info["hash"] == fnv1a(chunk)
+        chunk_count = info["numChunks"]
+        chunks.append(chunk)
+    return "".join(chunks)
 
 
 def test_who(dash):
+    """WHO's layout field: "#" and the 64-bit FNV-1a of the one layout's C64. With layouts for
+    several column counts (the layouts scenario), three of them: for 1, 2 and 3 columns, the hash
+    of the layout an app with that many downloads (dash#54)."""
     reply = find(dash.ask("WHO"), "WHO")
-    assert reply == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test", layout_hash()]
+    assert reply[:5] == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test"]
+    downloads = [download_layout(dash, columns) for columns in (1, 2, 3)]
+    if len(set(downloads)) == 1:
+        assert downloads[0] == layout_c64()
+        assert reply[5:] == ["#" + fnv1a(layout_c64())]
+    else:
+        # config_1 and config_3: two columns get the nearest, config_1
+        assert downloads == [layout_c64(1), layout_c64(1), layout_c64(3)]
+        assert reply[5:] == [",".join("#" + fnv1a(c64) for c64 in downloads)]
 
 
 def test_connect(dash):
@@ -165,18 +187,7 @@ def test_button_group_sends_its_buttons(dash):
 
 def test_layout_download_in_chunks(dash):
     """DATA CFG GET: each chunk of the stored layout, with its hash; together, the layout."""
-    chunks = []
-    chunk_count = 1
-    while len(chunks) < chunk_count:
-        request = json.dumps({"chunkNum": len(chunks) + 1, "assetID": "1"})
-        reply = find(dash.ask("DATA", "CFG", "GET", request), "DATA", "CFG", "GET")
-        assert reply, f"no DATA CFG GET reply for chunk {len(chunks) + 1}"
-        info, chunk = json.loads(reply[5]), reply[6]
-        assert info["chunkNum"] == len(chunks) + 1
-        assert info["hash"] == fnv1a(chunk)
-        chunk_count = info["numChunks"]
-        chunks.append(chunk)
-    assert "".join(chunks) == layout_c64()
+    assert download_layout(dash, 1) == layout_c64()
 
 
 def test_name_set_and_restored(dash):

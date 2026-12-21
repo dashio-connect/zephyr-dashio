@@ -91,7 +91,7 @@ Build and flash, then add the device in the Dash app: it advertises over Bluetoo
 2. **Design the layout** in the Dash app against the prototype, and export it. Or generate it in Python.
 3. **Write the firmware**: create the controls with the same types and IDs, give them values, and define their handlers.
 4. **Add the layout** as `config_1.c64` (and `config_2`, `config_3` for larger screens), build and flash.
-5. **Change the layout** later and reflash: the app fetches the new one (with two or three layouts, raise their `cfgRev`).
+5. **Change the layout** later and reflash: the app fetches the new one (with two or three layouts, once the app reads WHO's list of layout hashes: [dash#54](https://github.com/dashio-connect/dash/issues/54)).
 
 [docs/layouts.md](docs/layouts.md) covers each step.
 

@@ -247,7 +247,7 @@ typedef struct {
 	char device_id[DASHIO_MAX_DEVICE_ID_LEN];
 	uint64_t device_id_hash;
 	char device_type[DASHIO_MAX_DEVICE_TYPE_LEN];
-	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN]; // WHO's: #<16 hex digits>, or nnn,nnn,nnn
+	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN]; // WHO's: #<16 hex>, three of them, or nnn,nnn,nnn
 	char device_name[DASHIO_MAX_DEVICE_NAME_LEN];
 	char default_name[DASHIO_MAX_DEVICE_NAME_LEN]; // dashio_init()'s, for a NAME of "?"
 } dashio_device_t;
@@ -521,6 +521,10 @@ int dashio_send_config_c64(const dashio_connection_t *conn, const char *app_id, 
 
 /* WHO's layout field: "#<hash>" for one layout, else the layouts' cfgRev list */
 int dashio_layout_id(char *buffer, size_t buffer_size);
+
+/* "#" and the 64-bit FNV-1a of a layout's C64 as 16 hex digits, as WHO identifies it; -1 if it
+ * doesn't fit */
+int dashio_layout_hash_id(const char *c64, char *buffer, size_t buffer_size);
 
 /* The Dash server's SVR_ACK or SVR_NACK for a chunk of the layout (DATA CFG) */
 void dashio_server_layout_reply(bool ack, const char *json);

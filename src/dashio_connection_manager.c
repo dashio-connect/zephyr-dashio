@@ -180,13 +180,55 @@ static void bt_ready(int err)
 }
 #endif
 
+int dashio_layout_hash_id(const char *c64, char *buffer, size_t buffer_size)
+{
+	int len = snprintk(buffer, buffer_size, "#%016llx",
+			   (unsigned long long)fnv1a_hash(c64, strlen(c64)));
+
+	return (len > 0 && (size_t)len < buffer_size) ? len : -1;
+}
+
+/*
+ * With CONFIG_DASHIO_LAYOUT_HASH, layouts for several column counts: for 1, 2 and 3 columns in
+ * turn, the hash of the layout an app with that many gets (its own, else the nearest), comma
+ * separated, e.g. "#<config_1>,#<config_1>,#<config_3>" with config_1.c64 and config_3.c64. The
+ * app compares the entry for its column count with the layout it downloaded, and the Dash server,
+ * which keeps the 1 column layout, the first (dash#54).
+ */
+static int layout_hash_list(char *buffer, size_t buffer_size)
+{
+	int len = 0;
+
+	for (uint8_t columns = 1; columns <= 3; columns++) {
+		const char *c64 = dashio_layout_c64(dashio_map_screen_number(columns));
+		int added;
+
+		if (c64 == NULL) {
+			return -1;
+		}
+		if (columns > 1) {
+			if ((size_t)len + 1 >= buffer_size) {
+				return -1;
+			}
+			buffer[len++] = ',';
+		}
+		added = dashio_layout_hash_id(c64, buffer + len, buffer_size - len);
+		if (added < 0) {
+			return -1;
+		}
+		len += added;
+	}
+	return len;
+}
+
 /**
  * @brief Creates WHO's layout field
  *
- * With CONFIG_DASHIO_LAYOUT_HASH and one layout, "#" and the 64-bit FNV-1a of the layout as 16
- * hex digits: the C64 exactly as the app downloads it. Otherwise the
- * layouts' cfgRev values (from the config_N.c64 files), comma separated, with an empty field
- * for a missing layout before the last one:
+ * With CONFIG_DASHIO_LAYOUT_HASH, "#" and the 64-bit FNV-1a of the layout as 16 hex digits: the
+ * C64 exactly as the app downloads it. With layouts for several column counts, three of them, one
+ * for each column count (layout_hash_list()). Without it, the layouts' cfgRev values (from the
+ * config_N.c64 files), comma separated, with an empty field for a missing layout before the last
+ * one:
  * - All defined: 'c1,c2,c3'
  * - Only c1: 'c1'
  * - c1 and c2: 'c1,c2'
@@ -211,10 +253,10 @@ int dashio_layout_id(char *buffer, size_t buffer_size)
 			}
 		}
 		if (layouts == 1) {
-			int len = snprintk(buffer, buffer_size, "#%016llx",
-					   (unsigned long long)fnv1a_hash(c64, strlen(c64)));
-
-			return (len > 0 && (size_t)len < buffer_size) ? len : -1;
+			return dashio_layout_hash_id(c64, buffer, buffer_size);
+		}
+		if (layouts > 1) {
+			return layout_hash_list(buffer, buffer_size);
 		}
 	}
 
