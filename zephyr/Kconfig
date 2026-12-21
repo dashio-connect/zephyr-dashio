@@ -2,6 +2,10 @@
 #
 # Copyright (c) 2025, DashIO Connect Ltd
 
+# The LTE modem's UART: this chosen node, else (none set) the uart0 node label. zephyr-dashio-modem's
+# Kconfig makes the same test for CONFIG_DASHIO_MODEM.
+DT_CHOSEN_DASHIO_MODEM_UART := dashio,modem-uart
+
 config DASHIO
 	bool "DashIO library"
 	select NVS
@@ -1351,7 +1355,10 @@ if DASHIO
 
 	config DASHIO_LTE
 		bool "Connect to the Dash server through an LTE modem"
-		depends on $(dt_nodelabel_enabled,uart0) && $(dt_nodelabel_enabled,lte_io)
+		depends on $(dt_chosen_enabled,$(DT_CHOSEN_DASHIO_MODEM_UART)) || \
+			   ("$(dt_chosen_path,$(DT_CHOSEN_DASHIO_MODEM_UART))" = "" && \
+			    $(dt_nodelabel_enabled,uart0))
+		depends on $(dt_nodelabel_enabled,lte_io)
 		select DASHIO_MODEM
 		help
 			The Dash server connection through a SIMCom SIM7672 or Quectel
@@ -1360,8 +1367,10 @@ if DASHIO
 			zephyr-dashio-modem module, which the west manifest must have.
 			It can be built with CONFIG_DASHIO_MQTT; only one of the two is on
 			at a time (CONFIG_DASHIO_DASH_SERVER_DEFAULT, dashio_mqtt_enable(),
-			dashio_lte_enable()). The modem is on the uart0 node label, its
-			power and ID lines on the lte_io GPIO expander. The LTE PLMN and
+			dashio_lte_enable()). The modem is on the UART the board's
+			dashio,modem-uart chosen node names, or without one the uart0
+			node label; its power and ID lines are on the lte_io GPIO
+			expander. The LTE PLMN and
 			APN come from CONFIG_DASHIO_APP_SET_LTE's settings, else
 			CONFIG_DASHIO_LTE_PLMN and CONFIG_DASHIO_LTE_APN.
 

@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.48.0 (2026-12-22)
+
+Added:
+
+- The LTE modem's UART can be named by the board's `dashio,modem-uart` chosen node, e.g. `chosen { dashio,modem-uart = &uart21; };`. Without one, `CONFIG_DASHIO_LTE` uses the `uart0` node label as before. An nRF54 needs the chosen node: Zephyr's SoC checks refuse a `uart0` label there, since it has no UART0. Needs zephyr-dashio-modem with the same change.
+
 ## 0.47.0 (2026-12-21)
 
 Changed:
