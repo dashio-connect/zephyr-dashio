@@ -7,7 +7,7 @@ the new one.
 """
 import dashio
 
-LAYOUT_REVISION = 2
+LAYOUT_REVISION = 3
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
 DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH"
 # "Store every": the same items as store_rates in src/main.c
@@ -31,7 +31,12 @@ def make_controls():
     temps.add_control(store_rate)
     health.add_control(table)
     health.add_control(events)
-    return temps, health, graph, store_rate, table, events
+    # The mini device view: the card the Dash apps show on their Cards screen, with the device's name
+    # as its title. Its table is also on the Reads view, so the device sends each value once and the
+    # app shows it in both places. Positions are ratios of the square under the title, 0 to 1.
+    mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.TEMPERATURE)
+    mini.add_control(table, dashio.ControlPosition(0.0, 0.0, 1.0, 1.0))
+    return temps, health, graph, store_rate, table, events, mini
 
 
 if __name__ == "__main__":

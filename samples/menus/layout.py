@@ -10,7 +10,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 4
+LAYOUT_REVISION = 5
 DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 MODES = ("ON", "OFF", "AUTO")
 COLOURS = ["Warm", "Neutral", "Cool"]
@@ -49,7 +49,18 @@ def make_controls():
 
     for control in (state, light, modes):
         view.add_control(control)
-    return [view, state, light, level, colour, modes, *buttons, setup, room, max_level]
+
+    # The mini device view: the card the Dash apps show on their Cards screen, with the device's name
+    # as its title. Its controls are also on a DeviceView, so the device sends each value once and the
+    # app shows it in both places. Positions are ratios of the square under the title, 0 to 1.
+    # The Level and the mode buttons are otherwise only in a Menu and a ButtonGroup: on the card the
+    # Level is a bar and the buttons are indicators, and the device sends their states with STATUS
+    mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.LIGHT_BULB)
+    mini.add_control(state, dashio.ControlPosition(0.0, 0.0, 1.0, 0.3))
+    mini.add_control(level, dashio.ControlPosition(0.0, 0.33, 1.0, 0.27))
+    for i, button in enumerate(buttons):
+        mini.add_control(button, dashio.ControlPosition(i * 0.34, 0.65, 0.32, 0.35))
+    return [view, state, light, level, colour, modes, *buttons, setup, room, max_level, mini]
 
 
 def write_layout():

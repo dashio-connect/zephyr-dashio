@@ -10,7 +10,7 @@ from pathlib import Path
 
 import dashio
 
-LAYOUT_REVISION = 4
+LAYOUT_REVISION = 5
 # Each build's layout directory, and the connections and settings the Dash app may change: these
 # match prj.conf, lte.conf, wifi_lte.conf, tcp.conf, boards/teensy41.conf and the Pico 2 W's
 # boards/rpi_pico2_rp2350a_m33_0_w.conf (docs/layouts.md), and the directories the sample's Kconfig
@@ -42,7 +42,12 @@ def make_controls():
     controls = (dial, alarm, log_rate, upload_rate, graph)
     for control in controls:
         view.add_control(control)
-    return (view, *controls)
+    # The mini device view: the card the Dash apps show on their Cards screen, with the device's name
+    # as its title. Its controls are also on a DeviceView, so the device sends each value once and the
+    # app shows it in both places. Positions are ratios of the square under the title, 0 to 1.
+    mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.TEMPERATURE)
+    mini.add_control(dial, dashio.ControlPosition(0.1, 0.05, 0.8, 0.9))
+    return (view, *controls, mini)
 
 
 if __name__ == "__main__":
