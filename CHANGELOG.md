@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.46.2 (2026-12-21)
+
 Changed:
 
 - Every sample's layout has a mini device view, the card the Dash apps show on their Cards screen: ble_controls and mqtt_history their dial, menus the lamp's state, level and modes, greenhouse and display their climate, status and outputs (the same card in each of greenhouse's three layouts), onewire its sensors table. Each layout's `cfgRev` is raised. `docs/layouts.md` has a section on it.
