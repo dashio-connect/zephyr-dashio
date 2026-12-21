@@ -7,7 +7,7 @@ LAYOUT_REVISION raised.
 """
 import dashio
 
-LAYOUT_REVISION = 2
+LAYOUT_REVISION = 3
 DEVICE_SETUP = "NAME"
 
 
@@ -57,7 +57,25 @@ def make_controls():
     for control in control_controls:
         controls.add_control(control)
     menu.add_control(in_menu)
-    return [climate, controls] + climate_controls + control_controls + [in_menu]
+
+    # The mini device view: the card the Dash apps show on their Cards screen, and what a small screen
+    # shows with CONFIG_DASHIO_DISPLAY_MINI. Its controls are also on the DeviceViews, so the device
+    # sends each value once and both show it; the buttons show as indicators. Positions are ratios of
+    # the square under the title, 0 to 1
+    by_id = {control.control_id: control for control in climate_controls + control_controls}
+    mini = dashio.MiniDeviceView("MDV1", style=dashio.DeviceViewStyle.BORDERS, icon=dashio.Icon.HOUSE,
+                                 control_color=dashio.Color.WHITE_SMOKE,
+                                 control_border_color=dashio.Color.DIM_GRAY)
+    for control_id, position in {
+        "TEMP": (0.0, 0.0, 0.5, 0.45),
+        "HUMID": (0.5, 0.0, 0.5, 0.45),
+        "STATUS": (0.0, 0.47, 1.0, 0.2),
+        "HEATER": (0.0, 0.7, 0.32, 0.3),
+        "FAN": (0.34, 0.7, 0.32, 0.3),
+        "LIGHTS": (0.68, 0.7, 0.32, 0.3),
+    }.items():
+        mini.add_control(by_id[control_id], pos(*position))
+    return [climate, controls] + climate_controls + control_controls + [in_menu, mini]
 
 
 def write_layout():

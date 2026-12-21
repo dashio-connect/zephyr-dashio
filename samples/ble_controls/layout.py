@@ -10,7 +10,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 3
+LAYOUT_REVISION = 4
 DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 
 
@@ -24,7 +24,12 @@ def make_controls():
     )
     for control in (knob, dial, button):
         view.add_control(control)
-    return view, knob, dial, button
+    # The mini device view: the card the Dash apps show on their Cards screen, with the device's name
+    # as its title. Its controls are also on a DeviceView, so the device sends each value once and the
+    # app shows it in both places. Positions are ratios of the square under the title, 0 to 1.
+    mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.DIRECTION)
+    mini.add_control(dial, dashio.ControlPosition(0.1, 0.05, 0.8, 0.9))
+    return view, knob, dial, button, mini
 
 
 def write_layout():
@@ -36,10 +41,10 @@ def write_layout():
 
 
 def serve():
-    view, knob, dial, button = make_controls()
+    view, knob, dial, button, mini = make_controls()
     device = dashio.Device("BLECtrl", "proto1", "Prototype")
     dashio.TCPConnection().add_device(device)
-    for control in (view, knob, dial, button):
+    for control in (view, knob, dial, button, mini):
         device.add_control(control)
 
     def knob_moved(msg):

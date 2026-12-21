@@ -49,6 +49,13 @@ An https URL works as a universal link (iOS) and an app link (Android): it opens
 
 `DASHIO_APP_EVT_NFC_READ` is published each time a phone reads the tag, e.g. to start BLE advertising on a device that keeps it off.
 
+## Without the internet
+
+A tap works with the phone offline. The phone reads the URL from the tag, and the app takes the device ID and tap key from it without fetching the page. The handshake then runs over BLE, or TCP on the same network, with no Dash server involved.
+
+- **iOS:** the tag opens Dash only once iOS has the domain's association file, which it fetches when the app is installed or updated, not when a tag is read. Until then the tag's link opens Safari, which offline can't load the page. Reading the tag from inside the app doesn't depend on the file.
+- **The internet is still needed** to reach the device through the Dash server, for an S2 device's key (which the app gets from the server), and for the device itself to use a Dash login the app gives it. Giving it the login over BLE works offline.
+
 ## The tap key
 
 At S1 the handshake's password is the built-in key, which is public, so a man in the middle can act as the device to the app. That matters most when the app gives a new device its WiFi and Dash logins. The tap key closes that gap: an app that uses it knows the device it reaches is the one it was held to.

@@ -12,7 +12,7 @@ import time
 
 import dashio
 
-LAYOUT_REVISION = 4
+LAYOUT_REVISION = 5
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
 DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH,CLK"
 MODES = ["Auto", "Manual"]
@@ -74,6 +74,19 @@ LAYOUTS = {
     ),
 }
 
+# The mini device view: the card the Dash apps show on their Cards screen, with the device's name as
+# its title. It's the same in every layout. Its controls are also on a DeviceView, so the device sends
+# each value once and the app shows it in both places; the buttons show as indicators.
+# Control ID -> (x, y, width, height), as ratios of the square under the title
+MINI = {
+    "TEMP": (0.0, 0.0, 0.5, 0.45),
+    "HUMID": (0.5, 0.0, 0.5, 0.45),
+    "STATUS": (0.0, 0.47, 1.0, 0.2),
+    "HEATER": (0.0, 0.7, 0.32, 0.3),
+    "FAN": (0.34, 0.7, 0.32, 0.3),
+    "LIGHTS": (0.68, 0.7, 0.32, 0.3),
+}
+
 
 def make_controls(views, positions):
     """The views and controls, positioned for one layout"""
@@ -127,6 +140,12 @@ def make_controls(views, positions):
     ):
         setup.add_control(control)
         controls.append(control)
+
+    mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.HOUSE)
+    by_id = {control.control_id: control for control in controls}
+    for control_id, position in MINI.items():
+        mini.add_control(by_id[control_id], dashio.ControlPosition(*position))
+    controls.append(mini)
     return controls
 
 

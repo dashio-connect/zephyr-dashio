@@ -150,6 +150,23 @@ Left to right: the view; a Menu (Light); a ButtonGroup (Mode); a Menu in the pro
 
 For both, give each control a value with `dashio_init_*()` and handle changes as usual; the library works out the rest from the layout at build time. Only controls with a value are sent: tables, charts and time graphs inside a Menu aren't.
 
+## The mini device view: a card
+
+The Dash apps show each device as a **card** on their Cards screen: a small square with the device's name as its title, so many devices can be seen at a glance. Tapping a card opens the device's first DeviceView. The card is the layout's mini device view (python-dashio's `MiniDeviceView`, from 3.18.0, with Tables from 3.18.1; `MDVW` in the layout). A device without one has no card.
+
+- It's display only, and holds TextBoxes, Labels, Dials, Sliders (shown as a bar), Buttons (shown as indicators), Directions and Tables. Knobs, Selectors, graphs and event logs can't go on it.
+- Its controls are usually also on a DeviceView. Add each one to its DeviceView first, then to the mini device view: python-dashio gives it a second layout entry with the same control ID, so the device sends its value once and the app shows it in both places.
+- A control otherwise only inside a Menu or ButtonGroup can go on the card too. The library then includes its value in the status reply, so the card has it.
+- Positions are ratios of the square under the title, 0 to 1. Put the same mini device view in every layout: it doesn't depend on the app's column count.
+- A device with its own small screen can show it there too ([display.md](display.md#a-small-screen-the-mini-device-view)).
+
+```python
+mini = dashio.MiniDeviceView("MDV1", icon=dashio.Icon.TEMPERATURE)
+mini.add_control(dial, dashio.ControlPosition(0.1, 0.05, 0.8, 0.9))  # dial is also on a DeviceView
+```
+
+Every sample has one: [greenhouse](../samples/greenhouse) puts its dials, status and outputs on it, and [onewire](../samples/onewire) its table.
+
 ## Checklist
 
 - [ ] The layout files are in the application directory (or `CONFIG_DASHIO_LAYOUT_DIR`), and `CONFIG_DASHIO_CFG_FILE_COLUMN_N` is on for each.
