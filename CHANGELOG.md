@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- The storage manager asked the Dash server what it has (`SDU REQUEST`) each time the server's connection set the clock, so a second time on a connection (the Dash app's `CLK` through the server, with `CLK` in the layout) sent another request during an upload. It now asks only for the clock it waits for on connecting.
+
 ## 0.46.0 (2026-12-18)
 
 Added:

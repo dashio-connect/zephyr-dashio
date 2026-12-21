@@ -207,7 +207,9 @@ static void dsm_event(const struct dashio_app_event_msg *evt)
 		}
 		break;
 	case DASHIO_APP_EVT_CLOCK_SET:
-		if (!stores_controls) {
+		/* Only the clock this connection waits for: a later one (the Dash app's CLK through
+		 * the server, say) would send another SDU REQUEST during the upload */
+		if (!stores_controls || !waiting_clock) {
 			break;
 		}
 		send_request(&evt->conn);
