@@ -608,7 +608,7 @@ static void layout_send_chunk(void)
 	size_t len = MIN(layout_upload.chunk_size, layout_upload.len - offset);
 	const char *data = layout_upload.c64 + offset;
 	uint64_t hash = fnv1a_hash(data, len);
-	char json[128];
+	char json[96 + DASHIO_MAX_LAYOUT_ID_LEN]; /* The fields, the numbers and the hashes */
 
 	snprintk(json, sizeof(json),
 		 "{\"layoutID\":\"%s\",\"columnNo\":%u,\"chunkNum\":%u,\"numChunks\":%u,"
@@ -689,7 +689,13 @@ void dashio_send_config_to_server(uint8_t columns)
 	if (layout_upload.active) {
 		(void)k_work_cancel_delayable(&layout_upload_work); /* Asked again: start again */
 	}
-	if (dashio_layout_id(layout_upload.layout_id, sizeof(layout_upload.layout_id)) <= 0) {
+	/* The uploaded layout's own hash: with several, WHO lists one for each column count */
+	char *id = layout_upload.layout_id;
+	int id_len = IS_ENABLED(CONFIG_DASHIO_LAYOUT_HASH)
+			     ? dashio_layout_hash_id(c64, id, sizeof(layout_upload.layout_id))
+			     : dashio_layout_id(id, sizeof(layout_upload.layout_id));
+
+	if (id_len <= 0) {
 		return;
 	}
 	layout_upload.conn = conn;

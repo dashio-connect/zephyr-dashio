@@ -117,4 +117,4 @@ The library publishes `struct dashio_app_event_msg` on the zbus channel `dashio_
 
 ## When something doesn't work
 
-Check, in order: the layout file is present (and, with several layouts, `cfgRev` was raised); types and IDs match; every control has an initial state; `deviceSetup` matches Kconfig; the log with the levels above. The troubleshooting table in `docs/getting-started.md` covers more.
+Check, in order: the layout file is present (and, without `CONFIG_DASHIO_LAYOUT_HASH`, `cfgRev` was raised); types and IDs match; every control has an initial state; `deviceSetup` matches Kconfig; the log with the levels above. The troubleshooting table in `docs/getting-started.md` covers more.

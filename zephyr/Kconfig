@@ -376,11 +376,15 @@ if DASHIO
 			With one layout (config_1.c64 alone, say), WHO identifies it by
 			"#" and the 64-bit FNV-1a of the layout, in place of its cfgRev,
 			so the Dash app sees a changed layout without the revision being
-			raised. With several layouts WHO sends their revisions, as the
-			app compares the hash with the layout it downloaded for its own
-			number of columns. Needs Dash app releases from November 2026 or
-			later: older ones take a hash as no layout, and older Android
-			ones leave the device out of BLE and TCP scans.
+			raised. With layouts for several column counts, WHO sends three
+			hashes, comma separated: for 1, 2 and 3 columns, the hash of the
+			layout an app with that many gets (its own, else the nearest).
+			The app compares the one for its column count with the layout it
+			downloaded. Needs Dash app releases from November 2026 or later:
+			older ones take a hash as no layout, and older Android ones leave
+			the device out of BLE and TCP scans. Apps take a list of hashes
+			as no layout until they read it (dash#54), as they took the list
+			of revisions sent before.
 
 	config DASHIO_DATA_LOG_LEVEL
 		int "DashIO DATA control log level"

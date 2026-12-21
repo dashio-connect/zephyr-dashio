@@ -153,7 +153,7 @@ To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf
 | Symptom | Likely cause |
 |---|---|
 | The app shows the device, but no controls | No layout: check that `config_1.c64` is next to `prj.conf` |
-| The app shows an old layout | With several layouts, `cfgRev` wasn't raised: raise it. With one, the app may be older than November 2026 (it doesn't read the hash). Or delete the device in the app and add it again |
+| The app shows an old layout | The app may be older than November 2026 (it doesn't read the hash), or, with several layouts, not read WHO's list of hashes yet. Without `CONFIG_DASHIO_LAYOUT_HASH`, `cfgRev` wasn't raised: raise it. Or delete the device in the app and add it again |
 | A control does nothing | Its type or ID in the firmware differs from the layout's (IDs are case sensitive), or no handler is defined for it |
 | A control shows no value until it's touched | It has no `dashio_init_*()` call, so the device has no state to report |
 | The app doesn't offer WiFi or Dash login settings | The layout's `deviceSetup` doesn't list `WIFI` or `DASH` |

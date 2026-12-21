@@ -17,6 +17,11 @@ tests:
     extra_configs:
       - CONFIG_ASAN=y
       - CONFIG_DASHIO_TX_CHUNK_SIZE=500  # The layout (1128 bytes) in three chunks
+  dashio.protocol.serial.layouts:  # config_1.c64 and config_3.c64: WHO lists a hash for each column count
+    platform_allow:
+      - native_sim/native/64
+    extra_configs:
+      - CONFIG_DASHIO_CFG_FILE_COLUMN_3=y
   dashio.protocol.serial.cert:
     platform_allow:
       - native_sim/native/64

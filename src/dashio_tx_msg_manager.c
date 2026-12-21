@@ -35,9 +35,10 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #endif
 #define DASHIO_MSG_SIZE_DATA  (CONFIG_DASHIO_TX_CHUNK_SIZE + 256)
 #define DASHIO_MSG_SIZE_SMALL 100 // Most common
-/* WHO: the ID, type and name, the layout ID (17), the security level (2), the tabs and newline */
+/* WHO: the ID, type, name and layout ID, the security level (2), the tabs and newline */
 #define DASHIO_MSG_SIZE_WHO                                                                        \
-	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN + 30)
+	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN +      \
+	 DASHIO_MAX_LAYOUT_ID_LEN + 13)
 
 /* The controls placed in Menus and ButtonGroups, and the state buffers the controls need,
  * generated from the application's layouts */

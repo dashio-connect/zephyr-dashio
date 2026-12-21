@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.47.0 (2026-12-21)
+
+Changed:
+
+- WHO's layout field for layouts for several column counts (`CONFIG_DASHIO_LAYOUT_HASH`, on by default): three hashes, comma separated, in place of the layouts' revisions. For 1, 2 and 3 columns in turn, each is the hash of the layout an app with that many columns gets, its own or the nearest, e.g. `#<config_1>,#<config_1>,#<config_3>`. The app compares the one for its column count with the layout it downloaded, so a changed layout is noticed without raising `cfgRev`, as with one layout. Today's apps read neither the list nor the revisions it replaces (dashio-connect/dash#54). A layout uploaded to the Dash server (`DATA CFG SVR_UPD`) is named by its own hash. `DASHIO_MAX_LAYOUT_ID_LEN` is 54.
+
 ## 0.46.2 (2026-12-21)
 
 Changed:
