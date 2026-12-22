@@ -1018,10 +1018,12 @@ if DASHIO
 
 		config DASHIO_DISPLAY_STACK_SIZE
 			int "Display thread stack size"
-			default 4096
+			default 8192
 			help
 				The thread decodes the device's messages and draws the screen with
-				LVGL.
+				LVGL. The display sample's views take 5.7 KB of it on an ESP32-S3.
+				An overflow overwrites the stack below it in RAM, often another
+				thread's.
 	endif
 
 	# Base networking support
