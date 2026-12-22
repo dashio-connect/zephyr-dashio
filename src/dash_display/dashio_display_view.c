@@ -51,6 +51,8 @@ LOG_MODULE_DECLARE(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
 
 #define HEADER_HEIGHT 24
 
+#define VIEWS_ACROSS_MAX 4 // CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS's range
+
 /*
  * The app's frame around each control (CommonControl), in its points: the space between controls,
  * the border's width and corner radius, and the title box's height beyond its font
@@ -83,11 +85,15 @@ static size_t num_shown;
 static size_t num_in_view; // shown[] before an open pop-up's controls
 
 static void popups_close(void);
-static uint16_t current_view;
+static uint16_t current_view; // The first view on the screen
 static bool pool_report; // A view or pop-up shown: LVGL's pool's use logged once it's drawn
-static lv_obj_t *header_title;
 static lv_obj_t *mini_title; // A mini device view's title bar
-static lv_obj_t *view_area;
+
+/* The views on the screen side by side, from current_view on: each one's column, and its title */
+static lv_obj_t *view_cols[VIEWS_ACROSS_MAX];
+static lv_obj_t *header_titles[VIEWS_ACROSS_MAX];
+static uint8_t num_cols = 1;
+static uint16_t pop_view;    // The view of the control whose pop-ups are open
 static lv_obj_t *wake_cover; // Over everything while the screen is off: the waking tap stops here
 
 /* What keys and encoders move between: the header and the view's controls, or a pop-up's */
@@ -388,7 +394,14 @@ static float view_pt(void)
 				  lv_display_get_vertical_resolution(NULL)) /
 		       MINI_POINTS;
 	}
-	return (float)lv_obj_get_content_width(view_area) / VIEW_POINTS;
+	return (float)lv_obj_get_content_width(view_cols[0]) / VIEW_POINTS;
+}
+
+/* The view is one of those on the screen */
+static bool view_on_screen(uint16_t view)
+{
+	return layout->num_views > 0 &&
+	       (uint16_t)((view + layout->num_views - current_view) % layout->num_views) < num_cols;
 }
 
 /* A mini device view's title bar's height, its share of the screen's */
@@ -579,14 +592,14 @@ static struct shown *show_control_at(const struct dashio_display_control *c,
 	return s;
 }
 
-/* A control placed in its view, where the layout puts it */
+/* A control placed in its view, in the view's column, where the layout puts it */
 static void show_control(const struct dashio_display_control *c,
-			 const struct dashio_display_view *v)
+			 const struct dashio_display_view *v, lv_obj_t *col)
 {
-	int32_t w = lv_obj_get_content_width(view_area);
-	int32_t h = lv_obj_get_content_height(view_area);
+	int32_t w = lv_obj_get_content_width(col);
+	int32_t h = lv_obj_get_content_height(col);
 
-	(void)show_control_at(c, v, view_area, c->x * w / DASHIO_DISPLAY_RATIO_ONE,
+	(void)show_control_at(c, v, col, c->x * w / DASHIO_DISPLAY_RATIO_ONE,
 			      c->y * h / DASHIO_DISPLAY_RATIO_ONE,
 			      MAX(c->width * w / DASHIO_DISPLAY_RATIO_ONE, 8),
 			      MAX(c->height * h / DASHIO_DISPLAY_RATIO_ONE, 8));
@@ -714,29 +727,37 @@ void dashio_display_view_show(uint16_t index)
 		return;
 	}
 	index %= layout->num_views;
-
-	const struct dashio_display_view *v = &layout->views[index];
-
-	LOG_INF("View %u: %s", index, layout->mini ? "the mini device view" : v->title);
 	current_view = index;
 	popups_close();
 	pool_report = true;
 	num_shown = 0;
-	lv_obj_clean(view_area);
-	lv_obj_set_style_bg_color(lv_screen_active(),
-				  dashio_display_color(v->color, lv_color_black()), 0);
+	lv_obj_set_style_bg_color(
+		lv_screen_active(),
+		dashio_display_color(layout->views[index].color, lv_color_black()), 0);
 	if (layout->mini) {
 		lv_obj_invalidate(mini_title); // The device's name, which the app may have changed
-	} else {
-		lv_label_set_text_fmt(header_title, "%s  %u/%u", v->title, index + 1,
-				      layout->num_views);
 	}
 
-	for (uint16_t i = 0; i < v->num_controls; i++) {
-		const struct dashio_display_control *c = &layout->controls[v->first_control + i];
+	/* The views side by side, from index on */
+	for (uint8_t col = 0; col < num_cols; col++) {
+		uint16_t vi = (index + col) % layout->num_views;
+		const struct dashio_display_view *v = &layout->views[vi];
 
-		if (c->container == DASHIO_DISPLAY_NO_CONTAINER) {
-			show_control(c, v);
+		LOG_INF("View %u: %s", vi, layout->mini ? "the mini device view" : v->title);
+		lv_obj_clean(view_cols[col]);
+		lv_obj_set_style_bg_color(view_cols[col],
+					  dashio_display_color(v->color, lv_color_black()), 0);
+		if (!layout->mini) {
+			lv_label_set_text_fmt(header_titles[col], "%s  %u/%u", v->title, vi + 1,
+					      layout->num_views);
+		}
+		for (uint16_t i = 0; i < v->num_controls; i++) {
+			const struct dashio_display_control *c =
+				&layout->controls[v->first_control + i];
+
+			if (c->container == DASHIO_DISPLAY_NO_CONTAINER) {
+				show_control(c, v, view_cols[col]);
+			}
 		}
 	}
 	num_in_view = num_shown;
@@ -1052,7 +1073,9 @@ static bool popup_shows(const struct dashio_display_control *container, dashio_c
 /* A Menu's or ButtonGroup's controls in the app's pop-up over the view */
 static void panel_open(const struct dashio_display_control *container)
 {
-	const struct dashio_display_view *v = &layout->views[current_view];
+	pop_view = container->view;
+
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	uint16_t index = container - layout->controls;
 	const struct dashio_display_control *list[CONFIG_DASHIO_DISPLAY_VIEW_CONTROLS];
 	bool grid =
@@ -1173,7 +1196,7 @@ static void choice_draw(lv_event_t *e)
 	lv_obj_t *obj = lv_event_get_target_obj(e);
 	uint16_t i = (uint16_t)(uintptr_t)lv_obj_get_user_data(obj);
 	lv_layer_t *layer = lv_event_get_layer(e);
-	const struct dashio_display_view *v = &layout->views[current_view];
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	lv_color_t color = dashio_display_color(v->ctrl_color, lv_color_white());
 	float pt = view_pt();
 	int32_t lw = MAX(px(pt, 2.0f), 1);
@@ -1256,7 +1279,9 @@ static void choice_load(const struct dashio_display_control *c)
 
 static void choice_open(const struct dashio_display_control *c)
 {
-	const struct dashio_display_view *v = &layout->views[current_view];
+	pop_view = c->view;
+
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	float pt = view_pt();
 	int32_t row = px(pt, POP_ROW);
 
@@ -1337,7 +1362,9 @@ static void enter_event(lv_event_t *e)
 
 static void enter_open(const struct dashio_display_control *c)
 {
-	const struct dashio_display_view *v = &layout->views[current_view];
+	pop_view = c->view;
+
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	uint8_t kbd = c->params.text.keyboard;
 	float pt = view_pt();
 	int32_t line = px(pt, ENTER_LINE);
@@ -1462,7 +1489,7 @@ static void event_card_draw(lv_event_t *e)
 
 static void events_none_draw(lv_event_t *e)
 {
-	const struct dashio_display_view *v = &layout->views[current_view];
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	lv_area_t a;
 
 	lv_obj_get_coords(lv_event_get_target_obj(e), &a);
@@ -1473,7 +1500,9 @@ static void events_none_draw(lv_event_t *e)
 
 static void events_open(const struct dashio_display_control *c)
 {
-	const struct dashio_display_view *v = &layout->views[current_view];
+	pop_view = c->view;
+
+	const struct dashio_display_view *v = &layout->views[pop_view];
 	const struct dashio_display_events *log = c->params.event_log;
 	float pt = view_pt();
 	int32_t w = MIN(lv_display_get_horizontal_resolution(NULL) - px(pt, POP_SIDE),
@@ -1579,9 +1608,12 @@ int dashio_display_send_float(const char *type_name, const struct dashio_display
 
 void dashio_display_view_next(int step)
 {
-	if (layout->num_views > 1) {
-		dashio_display_view_show((current_view + layout->num_views + step) %
-					 layout->num_views);
+	int n = layout->num_views;
+
+	/* By as many views as are on the screen */
+	if (n > num_cols) {
+		dashio_display_view_show(
+			(uint16_t)((((int)current_view + step * num_cols) % n + n) % n));
 	}
 }
 
@@ -1597,7 +1629,7 @@ void dashio_display_view_msg(const struct dashio_display_msg *msg)
 		return;
 	}
 	store(c, msg);
-	if (c->view != current_view) {
+	if (!view_on_screen(c->view)) {
 		return;
 	}
 	for (size_t i = 0; i < num_shown; i++) {
@@ -1695,10 +1727,24 @@ static void mini_init(lv_obj_t *screen)
 	lv_obj_add_event_cb(mini_title, mini_title_draw, LV_EVENT_DRAW_MAIN, NULL);
 	display_only(mini_title);
 
-	view_area = plain_obj(screen);
-	lv_obj_set_pos(view_area, 0, th);
-	lv_obj_set_size(view_area, w, h - th);
-	display_only(view_area);
+	view_cols[0] = plain_obj(screen);
+	lv_obj_set_pos(view_cols[0], 0, th);
+	lv_obj_set_size(view_cols[0], w, h - th);
+	display_only(view_cols[0]);
+}
+
+/*
+ * How many views go side by side on a w by h area: CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS, or with 0,
+ * as many as fit with each no wider than it is tall. One on a portrait screen; never more than
+ * the layout has.
+ */
+static uint8_t views_across(int32_t w, int32_t h)
+{
+	uint32_t n = (CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS > 0)
+			     ? CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS
+			     : DIV_ROUND_UP((uint32_t)MAX(w, 1), (uint32_t)MAX(h, 1));
+
+	return (uint8_t)CLAMP(MIN(n, layout->num_views), 1U, VIEWS_ACROSS_MAX);
 }
 
 int dashio_display_view_init(void)
@@ -1737,16 +1783,29 @@ int dashio_display_view_init(void)
 		lv_obj_add_event_cb(header, header_clicked, LV_EVENT_CLICKED, NULL);
 		lv_group_add_obj(view_group, header);
 		dashio_display_focus_style(header);
-		header_title = lv_label_create(header);
-		lv_obj_set_style_text_color(header_title, lv_color_white(), 0);
-		lv_obj_set_style_text_font(header_title, dashio_display_font(HEADER_HEIGHT - 6), 0);
-		lv_obj_align(header_title, LV_ALIGN_LEFT_MID, 6, 0);
 
-		view_area = plain_obj(screen);
-		lv_obj_set_pos(view_area, 0, HEADER_HEIGHT);
-		lv_obj_set_size(view_area, lv_display_get_horizontal_resolution(NULL),
-				lv_display_get_vertical_resolution(NULL) - HEADER_HEIGHT);
-		lv_obj_set_style_pad_all(view_area, 2, 0);
+		int32_t w = lv_display_get_horizontal_resolution(NULL);
+		int32_t h = lv_display_get_vertical_resolution(NULL) - HEADER_HEIGHT;
+
+		num_cols = views_across(w, h);
+
+		int32_t cw = w / num_cols;
+
+		/* A column for each view on the screen, the last taking what's left */
+		for (uint8_t col = 0; col < num_cols; col++) {
+			header_titles[col] = lv_label_create(header);
+			lv_obj_set_style_text_color(header_titles[col], lv_color_white(), 0);
+			lv_obj_set_style_text_font(header_titles[col],
+						   dashio_display_font(HEADER_HEIGHT - 6), 0);
+			lv_obj_align(header_titles[col], LV_ALIGN_LEFT_MID, col * cw + 6, 0);
+
+			view_cols[col] = plain_obj(screen);
+			lv_obj_set_pos(view_cols[col], col * cw, HEADER_HEIGHT);
+			lv_obj_set_size(view_cols[col], (col + 1 == num_cols) ? w - col * cw : cw,
+					h);
+			lv_obj_set_style_pad_all(view_cols[col], 2, 0);
+			lv_obj_set_style_bg_opa(view_cols[col], LV_OPA_COVER, 0);
+		}
 	}
 	lv_obj_update_layout(screen);
 

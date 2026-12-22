@@ -726,6 +726,17 @@ if DASHIO
 				Dash app would get with this many columns: the largest N not above
 				it, else the smallest. 1 is a phone's layout, for a portrait screen.
 
+		config DASHIO_DISPLAY_VIEWS_ACROSS
+			int "Views side by side"
+			range 0 4
+			default 0
+			help
+				How many of the layout's views the screen shows side by side, each
+				in a column of its own drawn as a portrait screen of that size would
+				draw it. A tap on the header shows the next ones. 0 is as many as fit
+				with each column no wider than it is tall: one on a portrait screen,
+				two on an 800x480 landscape one. Never more than the layout has.
+
 		config DASHIO_DISPLAY_MINI
 			bool "Show the mini device view, for a small screen"
 			help

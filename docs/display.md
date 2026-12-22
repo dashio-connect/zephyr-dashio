@@ -40,6 +40,12 @@ Input is LVGL's, from the devicetree:
 
 The screen shows one DeviceView at a time, and tapping the header shows the next. With `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` set, the views also take turns by themselves while nobody is touching the screen.
 
+### A landscape screen: views side by side
+
+The app's layouts are portrait: the app doesn't turn to landscape. Stretched across a landscape screen, a view would be squashed, so a screen wider than it is tall shows views side by side instead, each in a column of its own. Each column draws its view as a portrait screen of that size would. As many go across as fit with each column no wider than it is tall: two on an 800×480 screen. `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` sets the number instead (1 to 4).
+
+The header has each view's title over its column. Tapping it shows the next views, as many as are on the screen; when the layout has no more views than that, all of them are always shown.
+
 ### A small screen: the mini device view
 
 The app has a **mini device view** (python-dashio's `MiniDeviceView`, MDVW in the layout): a square of a few display-only controls, under a title bar with the device's name. With `CONFIG_DASHIO_DISPLAY_MINI`, the screen shows that view instead of the DeviceViews, filling the screen under the title bar.
@@ -84,6 +90,7 @@ The screen doesn't draw a Map or an AV display: one in the layout shows as its f
 | Option | Default | |
 |---|---|---|
 | `CONFIG_DASHIO_DISPLAY_COLUMNS` | 1 | The layout to show, as above |
+| `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` | 0 (as many as fit) | Views side by side, on a landscape screen |
 | `CONFIG_DASHIO_DISPLAY_MINI` | n | Show the mini device view |
 | `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` | 0 (never) | Seconds each view is shown before the next, while the screen is untouched |
 | `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver |
