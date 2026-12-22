@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.49.0 (2026-12-23)
+
+Added:
+
+- A landscape screen shows the layout's views side by side, each in a column drawn as a portrait screen of that size would draw it, as many as fit with each no wider than it is tall (two on 800×480). Before, one view was stretched across the screen, squashed. `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` sets how many instead (#11).
+
+Fixed:
+
+- The screen's thread (`CONFIG_DASHIO_DISPLAY_STACK_SIZE`) has 8 KB of stack by default, up from 4 KB. On an ESP32-S3, `samples/display`'s views take 5.7 KB, and the overflow overwrote the stack below it: on a Waveshare ESP32-S3-Touch-LCD-7 the device crashed once a control was used (#10).
+
 ## 0.48.1 (2026-12-23)
 
 Fixed:

@@ -40,6 +40,12 @@ Input is LVGL's, from the devicetree:
 
 The screen shows one DeviceView at a time, and tapping the header shows the next. With `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` set, the views also take turns by themselves while nobody is touching the screen.
 
+### A landscape screen: views side by side
+
+The app's layouts are portrait: the app doesn't turn to landscape. Stretched across a landscape screen, a view would be squashed, so a screen wider than it is tall shows views side by side instead, each in a column of its own. Each column draws its view as a portrait screen of that size would. As many go across as fit with each column no wider than it is tall: two on an 800×480 screen. `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` sets the number instead (1 to 4).
+
+The header has each view's title over its column. Tapping it shows the next views, as many as are on the screen; when the layout has no more views than that, all of them are always shown.
+
 ### A small screen: the mini device view
 
 The app has a **mini device view** (python-dashio's `MiniDeviceView`, MDVW in the layout): a square of a few display-only controls, under a title bar with the device's name. With `CONFIG_DASHIO_DISPLAY_MINI`, the screen shows that view instead of the DeviceViews, filling the screen under the title bar.
@@ -84,12 +90,13 @@ The screen doesn't draw a Map or an AV display: one in the layout shows as its f
 | Option | Default | |
 |---|---|---|
 | `CONFIG_DASHIO_DISPLAY_COLUMNS` | 1 | The layout to show, as above |
+| `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` | 0 (as many as fit) | Views side by side, on a landscape screen |
 | `CONFIG_DASHIO_DISPLAY_MINI` | n | Show the mini device view |
 | `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` | 0 (never) | Seconds each view is shown before the next, while the screen is untouched |
 | `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver |
 | `CONFIG_DASHIO_DISPLAY_UTC_OFFSET` | 0 | The screen's time zone, in minutes ahead of UTC, for times in TextBoxes, Event Logs and Time Graphs. Daylight saving isn't followed |
 | `CONFIG_DASHIO_DISPLAY_MSG_SIZE` | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | The longest message the screen takes; longer ones aren't shown |
-| `CONFIG_DASHIO_DISPLAY_STACK_SIZE` | 4096 | The display thread, which decodes messages and draws |
+| `CONFIG_DASHIO_DISPLAY_STACK_SIZE` | 8192 | The display thread, which decodes messages and draws. `samples/display` takes 5.7 KB of it on an ESP32-S3 |
 | `CONFIG_DASHIO_DISPLAY_LOG_LEVEL` | 0 | 0 off to 4 debug |
 
 ## RAM
