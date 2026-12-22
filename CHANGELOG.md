@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- A selector kept its options after `dashio_send_selector_position()` (or `dashio_init_selector_position()`, or a task setting it). Before, the position-only message replaced the selector's state, so STATUS sent it without its options and an app that connected later showed none. Only the position is still sent, as python-dashio sends it. `tests/protocol` checks STATUS after the app selects each option.
+
 ## 0.48.0 (2026-12-22)
 
 Added:

@@ -587,30 +587,35 @@ static int state_slot_get(dashio_controls_t control_type, const char *control_id
 	return 0;
 }
 
-/* Send a control's state to all connections: the Dash server too, for store and forward */
-static int tx_send_state(const struct state_slot *slot)
+/*
+ * Send a control's state, or the message that updates it, to all connections: the Dash server too,
+ * for store and forward
+ */
+static int tx_send_state(uint64_t key, const char *message, size_t length)
 {
-	if (!saf_stored(slot->key)) {
-		return tx_send_copy(slot->message, slot->length, NULL);
+	if (!saf_stored(key)) {
+		return tx_send_copy(message, length, NULL);
 	}
 	if (dashio_ota_in_progress()) {
 		return -EBUSY;
 	}
-	struct net_buf *buf = tx_alloc_all(slot->length);
+	struct net_buf *buf = tx_alloc_all(length);
 
 	if (buf == NULL) {
 		return -ENOMEM;
 	}
-	net_buf_add_mem(buf, slot->message, slot->length);
+	net_buf_add_mem(buf, message, length);
 	return tx_publish(buf);
 }
 
 /*
  * Store a control's state from its formatter's result, send it to all connections when send is
  * true, and unlock the slots. A state the same as the one last sent isn't sent again
- * (CONFIG_DASHIO_SKIP_UNCHANGED_STATES).
+ * (CONFIG_DASHIO_SKIP_UNCHANGED_STATES). What's sent is the state, or with update the message
+ * that changed it, where that's less than the state STATUS replies send (a selector's position).
  */
-static int state_slot_set(struct state_slot *slot, int len, bool send)
+static int state_slot_update(struct state_slot *slot, int len, bool send, const char *update,
+			     size_t update_len)
 {
 	int err = 0;
 
@@ -632,7 +637,9 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 		uint64_t hash = fnv1a_hash(slot->message, len);
 
 		if (!IS_ENABLED(CONFIG_DASHIO_SKIP_UNCHANGED_STATES) || hash != slot->sent_hash) {
-			err = tx_send_state(slot);
+			err = (update != NULL)
+				      ? tx_send_state(slot->key, update, update_len)
+				      : tx_send_state(slot->key, slot->message, slot->length);
 			slot->sent_hash = (err == 0) ? hash : 0;
 #if IS_ENABLED(CONFIG_DASHIO_TASKS)
 			if (err == 0) {
@@ -643,6 +650,11 @@ static int state_slot_set(struct state_slot *slot, int len, bool send)
 	}
 	k_mutex_unlock(&pool_lock);
 	return err;
+}
+
+static int state_slot_set(struct state_slot *slot, int len, bool send)
+{
+	return state_slot_update(slot, len, send, NULL, 0);
 }
 
 /*
@@ -1373,16 +1385,79 @@ int dashio_send_selector(const char *control_id, uint8_t position, const char **
 			 position, selection_list, list_size);
 }
 
+/*
+ * A stored selector message with its position replaced, its options kept: the new length, or
+ * -EINVAL if it isn't a selector message, -ENOMEM if the new position doesn't fit
+ */
+static int selector_state_with_position(struct state_slot *slot, uint8_t position)
+{
+	char *msg = slot->message;
+	char *end = msg + slot->length;
+	char *field = msg;
+	char digits[4];
+
+	/* The position is the fifth field: \t<device ID>\tSLCTR\t<control ID>\t<position> */
+	for (int tab = 0; tab < 4; tab++) {
+		field = memchr(field, '\t', end - field);
+		if (field == NULL) {
+			return -EINVAL;
+		}
+		field++;
+	}
+	char *field_end = field;
+
+	while (field_end < end && *field_end != '\t' && *field_end != '\n') {
+		field_end++;
+	}
+	int digits_len = snprintk(digits, sizeof(digits), "%u", position);
+	size_t new_len = slot->length - (field_end - field) + digits_len;
+
+	if (field_end == end || new_len > slot_capacity(slot)) {
+		return (field_end == end) ? -EINVAL : -ENOMEM;
+	}
+	memmove(field + digits_len, field_end, end - field_end);
+	memcpy(field, digits, digits_len);
+	return new_len;
+}
+
+/*
+ * A selector's position: only the position is sent, as python-dashio sends it, but the state the
+ * STATUS replies send keeps the selector's options (dashio_init_selector() or
+ * dashio_send_selector()), so an app that connects later still gets them
+ */
+static int selector_position_set(const char *control_id, uint8_t position, bool send)
+{
+	char update[1 + DASHIO_MAX_DEVICE_ID_LEN + sizeof("\tSLCTR\t") + DASHIO_CONTROL_ID_LEN +
+		    sizeof("\t255\n")];
+	struct state_slot *slot;
+	int err = state_slot_get(DASHIO_CONTROL_SELECTOR, control_id, &slot);
+
+	if (err != 0) {
+		return err;
+	}
+	int update_len = make_selector_position_msg(control_id, position, update, sizeof(update));
+
+	if (update_len < 0) {
+		return state_slot_set(slot, update_len, send);
+	}
+	int len = (slot->length > 0) ? selector_state_with_position(slot, position) : -ENOENT;
+
+	if (len < 0 && update_len <= (int)slot_capacity(slot)) {
+		/* No options stored: the position alone is the state */
+		memcpy(slot->message, update, update_len);
+		len = update_len;
+	}
+	return state_slot_update(slot, len, send, update, update_len);
+}
+
 int dashio_init_selector_position(const char *control_id, uint8_t position)
 {
-	return STATE_SET(DASHIO_CONTROL_SELECTOR, false, make_selector_position_msg, control_id,
-			 position);
+	return selector_position_set(control_id, position, false);
 }
 
 int dashio_send_selector_position(const char *control_id, uint8_t position)
 {
-	return STATE_SET(DASHIO_CONTROL_SELECTOR, true, make_selector_position_msg, control_id,
-			 position);
+	return selector_position_set(control_id, position, true);
 }
 
 int dashio_init_slider(const char *control_id, float slider_value)

@@ -168,6 +168,22 @@ def test_selector_round_trip(dash):
     assert find(dash.ask("SLCTR", "SLCT", "2"), "SLCTR", "SLCT", "2")
 
 
+def status_states(dash):
+    """The states in STATUS's PKG, each as its fields without the device ID."""
+    pkg = find(dash.ask("STATUS"), "PKG", "JAOS")
+    assert pkg, "no PKG in the STATUS reply"
+    return [state.split("\t") for state in json.loads(pkg[4])]
+
+
+@pytest.mark.parametrize("position", ["1", "0", "2"])
+def test_selector_position_keeps_its_options(dash, position):
+    # The app selecting one gets the position alone back, as python-dashio sends it...
+    reply = find(dash.ask("SLCTR", "SLCT", position), "SLCTR", "SLCT")
+    assert reply and reply[4:] == [position]
+    # ...but STATUS, as an app connecting later sees it, still has the options
+    assert ["SLCTR", "SLCT", position, "Red", "Green", "Blue"] in status_states(dash)
+
+
 def test_button_toggles(dash):
     first = find(dash.ask("BTTN", "BTN"), "BTTN", "BTN")
     second = find(dash.ask("BTTN", "BTN"), "BTTN", "BTN")
