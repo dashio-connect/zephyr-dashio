@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.50.0 (2026-12-23)
+
 Added:
 
 - The screen can be mounted turned: `CONFIG_DASHIO_DISPLAY_ROTATION` (0, 90, 180 or 270 degrees clockwise) turns the picture and touch to match, with `display_set_orientation()` before LVGL starts. A landscape panel turned 90 or 270 is a portrait screen, one view at a time (#12).
