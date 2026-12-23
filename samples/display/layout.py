@@ -5,10 +5,17 @@ The same layout is drawn on the device's screen (CONFIG_DASHIO_DISPLAY) and in t
 controls have the same types and IDs as src/main.c. Run it again after changing the layout, with
 LAYOUT_REVISION raised.
 """
+from pathlib import Path
+
 import dashio
 
 LAYOUT_REVISION = 3
-DEVICE_SETUP = "NAME"
+# What each build offers the Dash app (docs/layouts.md): the sample's Kconfig chooses the directory.
+# With app.conf, BLE connects the app, to compare its views with the screen's.
+DEVICE_SETUPS = {
+    ".": "NAME",
+    "layouts/ble": "BLE,NAME",
+}
 
 
 def pos(x, y, width, height):
@@ -79,11 +86,13 @@ def make_controls():
 
 
 def write_layout():
-    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
-    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
-    with open("config_1.c64", "w", encoding="utf-8") as f:
-        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
-    print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
+    for directory, device_setup in DEVICE_SETUPS.items():
+        cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
+        cfg["CFG"]["deviceSetup"] = device_setup
+        path = Path(directory) / "config_1.c64"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('"' + dashio.encode_cfg64(cfg) + '"\n', encoding="utf-8")
+        print(f"Wrote {path}, cfgRev", LAYOUT_REVISION, device_setup)
 
 
 if __name__ == "__main__":

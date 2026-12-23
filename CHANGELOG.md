@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- `samples/display` connects to the Dash app over BLE with `-DEXTRA_CONF_FILE=app.conf`, to compare the app's views with the screen's; a control changed on either shows on both. With BLE on, the sample uses `layouts/ble`, whose layout offers BLE. On Waveshare's ESP32-S3-Touch-LCD-7, LVGL's pool is in PSRAM again, so BLE fits in internal RAM (#15).
+
 ## 0.51.0 (2026-12-23)
 
 Changed:
