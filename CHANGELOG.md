@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.50.1 (2026-12-23)
+
 Fixed:
 
 - The screen's icons are made at the size it draws them on a turned screen (`CONFIG_DASHIO_DISPLAY_ROTATION` 90 or 270), with views side by side, and for a Direction where `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT` isn't 1000. Before, the build sized them for the display's unturned width and height, for one view across the whole screen, and for a Direction's area before it's widened, so they were scaled when drawn: turned 270 on Waveshare's ESP32-S3-Touch-LCD-7, `samples/display`'s Menu icon was made at 7 pixels (#13).
