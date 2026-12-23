@@ -537,6 +537,9 @@ enum dashio_app_event {
 					      *   enum dashio_ins_status */
 	DASHIO_APP_EVT_NFC_READ,          /**< A phone read the NFC tag (CONFIG_DASHIO_NFC): one
 					    *   is held to the device */
+	DASHIO_APP_EVT_SCREEN_OFF,        /**< The device's screen went off, untouched for
+					    *   CONFIG_DASHIO_DISPLAY_OFF_SECONDS; conn: the display */
+	DASHIO_APP_EVT_SCREEN_ON,         /**< A touch woke it; conn: the display */
 };
 
 /**

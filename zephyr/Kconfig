@@ -800,7 +800,8 @@ if DASHIO
 				wakes it: the controls don't get it. Whether the backlight goes
 				off too is up to the display's driver. While it's off LVGL
 				keeps the device's values but doesn't draw them; it draws
-				them all on waking.
+				them all on waking. DASHIO_APP_EVT_SCREEN_OFF and
+				DASHIO_APP_EVT_SCREEN_ON tell the application.
 
 		config DASHIO_DISPLAY_STATE_SIZE
 			int "Longest value kept for a control"

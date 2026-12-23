@@ -4,6 +4,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.53.0 (2026-12-23)
+
+Added:
+
+- `DASHIO_APP_EVT_SCREEN_OFF` and `DASHIO_APP_EVT_SCREEN_ON` on `dashio_app_event_chan`, when the device's screen goes off untouched for `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` and when a touch wakes it; `conn` is the display (#16).
+- `samples/display` turns Waveshare's ESP32-S3-Touch-LCD-7's screen off after a minute untouched (`CONFIG_DASHIO_DISPLAY_OFF_SECONDS`); a touch wakes it. Its backlight goes off with the board definition's `backlight-gpios`, which isn't in Zephyr yet (#16).
+
 ## 0.52.0 (2026-12-23)
 
 Added:

@@ -127,6 +127,8 @@ static uint32_t screen_power(void)
 	if (asleep != (idle >= OFF_MS)) {
 		asleep = !asleep;
 		dashio_display_view_sleep(asleep);
+		dashio_app_event(asleep ? DASHIO_APP_EVT_SCREEN_OFF : DASHIO_APP_EVT_SCREEN_ON,
+				 dashio_display_conn(), 0);
 	}
 	return asleep ? LV_NO_TIMER_READY : OFF_MS - idle;
 #else
