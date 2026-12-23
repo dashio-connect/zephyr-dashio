@@ -50,8 +50,8 @@ static struct rose rose_of(const struct dashio_display_widget_ctx *ctx, const lv
 	float th = (float)ctx->title_h;
 
 	/* GetMaxSquareSizeAvailable: the area with its title, the title then taken off upright */
-	r.size = MIN((float)ctx->width * DIR_SPACE,
-		     (float)(ctx->height + ctx->title_h) * DIR_SPACE - th);
+	r.size = MIN((float)lv_area_get_width(a) * DIR_SPACE,
+		     (float)(lv_area_get_height(a) + ctx->title_h) * DIR_SPACE - th);
 	r.r = r.size * DIR_POINTER / (DIR_POINTER + DIR_POINTER_GAP + 1.0f) / 2.0f;
 	r.label = r.r * DIR_INNER * DIR_MAJOR_INNER * DIR_LABEL;
 	r.cx = (a->x1 + a->x2 + 1) / 2;
@@ -89,7 +89,8 @@ static void dir_side_arc(lv_layer_t *layer, const struct dashio_display_widget_c
 	}
 }
 
-static void dir_draw(lv_event_t *e)
+/* Drawn in its round area, squashed onto the screen: see dir_draw() */
+static void dir_draw_round(lv_event_t *e)
 {
 	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
 	const struct dashio_display_direction *p = &ctx->control->params.direction;
@@ -98,7 +99,10 @@ static void dir_draw(lv_event_t *e)
 	float pt = ctx->pt;
 	lv_area_t a;
 
-	lv_obj_get_coords(ctx->area, &a);
+	lv_area_t real;
+
+	lv_obj_get_coords(ctx->area, &real);
+	dashio_draw_round_area(&real, &a);
 
 	struct rose r = rose_of(ctx, &a);
 	bool deg = p->style == DASHIO_DISPLAY_DIRECTION_DEG;
@@ -255,6 +259,12 @@ static void dir_draw(lv_event_t *e)
 	}
 }
 
+static void dir_draw(lv_event_t *e)
+{
+	dir_draw_round(e);
+	dashio_draw_unsquash();
+}
+
 static void dir_create(const struct dashio_display_widget_ctx *ctx)
 {
 	lv_obj_add_event_cb(ctx->area, dir_draw, LV_EVENT_DRAW_MAIN, (void *)ctx);
@@ -274,4 +284,4 @@ static void dir_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(direction, DASHIO_CONTROL_DIRECTION, dir_create, dir_update);
+DASHIO_DISPLAY_WIDGET_DEFINE(direction, DASHIO_CONTROL_DIRECTION, dir_create, dir_update);

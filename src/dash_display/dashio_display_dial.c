@@ -86,7 +86,8 @@ static float dial_centre(uint8_t style, bool centre)
 	}
 }
 
-static void dial_draw(lv_event_t *e)
+/* Drawn in its round area, squashed onto the screen: see dial_draw() */
+static void dial_draw_round(lv_event_t *e)
 {
 	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
 	const struct dashio_display_dial *p = &ctx->control->params.dial;
@@ -94,7 +95,10 @@ static void dial_draw(lv_event_t *e)
 	lv_layer_t *layer = lv_event_get_layer(e);
 	lv_area_t a;
 
-	lv_obj_get_coords(ctx->area, &a);
+	lv_area_t real;
+
+	lv_obj_get_coords(ctx->area, &real);
+	dashio_draw_round_area(&real, &a);
 
 	bool bar = p->style == DASHIO_DISPLAY_DIAL_BAR;
 	bool inverted = p->style == DASHIO_DISPLAY_DIAL_PIE_INVERTED;
@@ -336,6 +340,12 @@ static void dial_draw(lv_event_t *e)
 			  st->na ? GREY_OPA : LV_OPA_COVER, align);
 }
 
+static void dial_draw(lv_event_t *e)
+{
+	dial_draw_round(e);
+	dashio_draw_unsquash();
+}
+
 static void dial_create(const struct dashio_display_widget_ctx *ctx)
 {
 	lv_obj_add_event_cb(ctx->area, dial_draw, LV_EVENT_DRAW_MAIN, (void *)ctx);
@@ -359,4 +369,4 @@ static void dial_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(dial, DASHIO_CONTROL_DIAL, dial_create, dial_update);
+DASHIO_DISPLAY_WIDGET_DEFINE(dial, DASHIO_CONTROL_DIAL, dial_create, dial_update);

@@ -93,6 +93,7 @@ static struct cp_geom cp_geom(const struct dashio_display_widget_ctx *ctx)
 	float x_slider = 0.0f;
 	float y_slider = 0.0f;
 	struct cp_geom g = {0};
+	float sx, sy;
 
 	if (!ctx->control->params.color_picker.spectrum) {
 		if (w > h) {
@@ -106,11 +107,19 @@ static struct cp_geom cp_geom(const struct dashio_display_widget_ctx *ctx)
 	}
 	g.colours = pt_area(ctx, EDGE, EDGE, w - x_slider - 2 * EDGE, h - y_slider - 2 * EDGE);
 
-	int32_t side = MIN(lv_area_get_width(&g.colours), lv_area_get_height(&g.colours));
+	/* As large as fits, and as wide as high (on a screen whose pixels aren't square, as
+	 * many pixels across as down)
+	 */
+	dashio_draw_pixel_scale(&sx, &sy);
 
-	g.wheel = dashio_draw_area(g.colours.x1 + (lv_area_get_width(&g.colours) - side) / 2,
-				   g.colours.y1 + (lv_area_get_height(&g.colours) - side) / 2, side,
-				   side);
+	float units = MIN((float)lv_area_get_width(&g.colours) / sx,
+			  (float)lv_area_get_height(&g.colours) / sy);
+	int32_t ww = (int32_t)(units * sx);
+	int32_t wh = (int32_t)(units * sy);
+
+	g.wheel =
+		dashio_draw_area(g.colours.x1 + (lv_area_get_width(&g.colours) - ww) / 2,
+				 g.colours.y1 + (lv_area_get_height(&g.colours) - wh) / 2, ww, wh);
 	return g;
 }
 
@@ -151,12 +160,13 @@ static uint32_t hsb_rgb(float hue, float sat, float bright)
 	       (uint32_t)(CLAMP(b, 0.0f, 1.0f) * 255.0f);
 }
 
-/* GetColorWheelValueFromPosition(): hue and saturation at (x, y) of a wheel side across */
-static void wheel_hs(float x, float y, int32_t side, float *hue, float *sat)
+/* GetColorWheelValueFromPosition(): hue and saturation at (x, y) of a wheel w by h */
+static void wheel_hs(float x, float y, int32_t w, int32_t h, float *hue, float *sat)
 {
-	float c = (float)(side / 2);
-	float dx = (x - c) / c;
-	float dy = (y - c) / c;
+	float cx = (float)(w / 2);
+	float cy = (float)(h / 2);
+	float dx = (x - cx) / cx;
+	float dy = (y - cy) / cy;
 	float d = sqrtf(dx * dx + dy * dy);
 
 	*hue = 0.0f;
@@ -210,7 +220,7 @@ static void wheel_fill(struct cp_image *im, float brightness)
 			float hue, sat;
 			lv_color32_t *px = &im->px[y * side + x];
 
-			wheel_hs((float)x, (float)y, side, &hue, &sat);
+			wheel_hs((float)x, (float)y, side, side, &hue, &sat);
 			if (sat >= 1.0f) {
 				*px = px_of(0xFFFFFF, 0);
 				continue;
@@ -427,21 +437,21 @@ static void circle_draw(lv_layer_t *layer, const struct dashio_display_widget_ct
 		x = g->colours.x1 + CLAMP(pa, 0.0f, 1.0f) * lv_area_get_width(&g->colours);
 		y = g->colours.y1 + CLAMP(pb, 0.0f, 1.0f) * lv_area_get_height(&g->colours);
 	} else {
-		float r = lv_area_get_width(&g->wheel) / 2.0f;
+		float rw = lv_area_get_width(&g->wheel) / 2.0f;
+		float rh = lv_area_get_height(&g->wheel) / 2.0f;
 
-		x = g->wheel.x1 + r + pb * r * cosf(2.0f * PI_F * pa);
-		y = g->wheel.y1 + r + pb * r * sinf(2.0f * PI_F * pa);
+		x = g->wheel.x1 + rw + pb * rw * cosf(2.0f * PI_F * pa);
+		y = g->wheel.y1 + rh + pb * rh * sinf(2.0f * PI_F * pa);
 	}
 
 	float radius = (EDGE - CIRCLE_LINE) * ctx->pt;
-	lv_area_t c = dashio_draw_area((int32_t)lroundf(a->x1 + x - radius),
-				       (int32_t)lroundf(a->y1 + y - radius),
-				       (int32_t)lroundf(2 * radius), (int32_t)lroundf(2 * radius));
+	float sx, sy;
 
-	dashio_draw_rect(layer, &c, LV_RADIUS_CIRCLE, 0,
-			 lv_color_hex((uint32_t)ctx->state->values[CP_COLOR]), LV_OPA_COVER);
-	dashio_draw_rect(layer, &c, LV_RADIUS_CIRCLE, dashio_display_px(ctx, CIRCLE_LINE),
-			 ctx->color, LV_OPA_COVER);
+	dashio_draw_pixel_scale(&sx, &sy);
+	dashio_draw_ellipse(layer, a->x1 + x, a->y1 + y, radius * sx, radius * sy, 0,
+			    lv_color_hex((uint32_t)ctx->state->values[CP_COLOR]), LV_OPA_COVER);
+	dashio_draw_ellipse(layer, a->x1 + x, a->y1 + y, radius * sx, radius * sy,
+			    dashio_display_px(ctx, CIRCLE_LINE), ctx->color, LV_OPA_COVER);
 }
 
 /* Over the wheel or spectrum: the slider and the circle */
@@ -507,8 +517,9 @@ static void colours_draw(lv_event_t *e)
 		lv_draw_image(layer, &dsc, &src);
 	}
 	if (!spectrum) { // DrawWheelBorder()
-		dashio_draw_rect(layer, &at, LV_RADIUS_CIRCLE, MAX(dashio_display_px(ctx, 1), 1),
-				 ctx->color, LV_OPA_COVER);
+		dashio_draw_ellipse(layer, (at.x1 + at.x2 + 1) / 2.0f, (at.y1 + at.y2 + 1) / 2.0f,
+				    lv_area_get_width(&at) / 2.0f, lv_area_get_height(&at) / 2.0f,
+				    MAX(dashio_display_px(ctx, 1), 1), ctx->color, LV_OPA_COVER);
 	}
 }
 
@@ -521,17 +532,17 @@ static void colours_touched(const struct dashio_display_widget_ctx *ctx, bool en
 	lv_point_t p;
 	lv_area_t a;
 
-	dashio_display_touch_point(colours_obj(ctx), &p);
+	lv_indev_get_point(lv_indev_active(), &p);
 	lv_obj_get_coords(colours_obj(ctx), &a);
 	if (ctx->control->params.color_picker.spectrum) {
 		pick_set(ctx, CLAMP((float)(p.x - a.x1) / lv_area_get_width(&a), 0.0f, 0.9999f),
 			 CLAMP((float)(p.y - a.y1) / lv_area_get_height(&a), 0.0f, 0.9999f));
 	} else {
-		int32_t side = lv_area_get_width(&g.wheel);
 		float hue, sat;
 
 		wheel_hs((float)(p.x - a.x1 - (g.wheel.x1 - g.colours.x1)),
-			 (float)(p.y - a.y1 - (g.wheel.y1 - g.colours.y1)), side, &hue, &sat);
+			 (float)(p.y - a.y1 - (g.wheel.y1 - g.colours.y1)),
+			 lv_area_get_width(&g.wheel), lv_area_get_height(&g.wheel), &hue, &sat);
 		pick_set(ctx, hue, sat);
 	}
 	cp_picked(ctx, ended);
@@ -567,7 +578,7 @@ static void slider_touched(const struct dashio_display_widget_ctx *ctx, lv_obj_t
 	lv_area_t a;
 	float b;
 
-	dashio_display_touch_point(obj, &p);
+	lv_indev_get_point(lv_indev_active(), &p);
 	lv_obj_get_coords(obj, &a);
 	if (g.across) {
 		b = (p.x - a.x1 - knob / 2) / (lv_area_get_width(&a) - knob);
@@ -711,4 +722,4 @@ static void cp_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(color_picker, DASHIO_CONTROL_COLOR, cp_create, cp_update);
+DASHIO_DISPLAY_WIDGET_DEFINE(color_picker, DASHIO_CONTROL_COLOR, cp_create, cp_update);

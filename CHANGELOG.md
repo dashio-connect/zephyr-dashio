@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Changed:
+
+- With `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT` other than 1000, the Knob, Dial, Direction and Colour picker draw their circles as ellipses that are round on the screen, instead of being drawn larger one way and scaled back by LVGL. Dragging a Knob was slow and hard to set precisely: on Waveshare's ESP32-S3-Touch-LCD-7, turned 270, a frame took 107 to 152 ms, and now about 50. LVGL no longer needs a larger pool for it, and the build no longer checks it; `samples/display` no longer puts LVGL's pool in PSRAM for that board (#14).
+
 ## 0.50.1 (2026-12-23)
 
 Fixed:

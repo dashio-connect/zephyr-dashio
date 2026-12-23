@@ -58,23 +58,12 @@ struct dashio_display_widget {
 		       const struct dashio_display_msg *msg);
 	/* A row's height in points (DASHIO_DISPLAY_ROW_DEFINE); NULL for a control in a view */
 	float (*row_height)(const struct dashio_display_control *c);
-	/* Drawn with circles: kept round on a screen whose pixels aren't square
-	 * (CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT), by drawing it larger one way for LVGL to scale
-	 * back. Its touch handlers read lv_indev_get_point() through dashio_display_touch_point().
-	 */
-	bool round;
 };
 
 #define DASHIO_DISPLAY_WIDGET_DEFINE(_name, _type, _create, _update)                               \
 	static const STRUCT_SECTION_ITERABLE(dashio_display_widget,                                \
 					     dashio_display_widget_##_name) = {                    \
 		.type = (_type), .create = (_create), .update = (_update)}
-
-/* A widget drawn with circles (see round above) */
-#define DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(_name, _type, _create, _update)                         \
-	static const STRUCT_SECTION_ITERABLE(dashio_display_widget,                                \
-					     dashio_display_widget_##_name) = {                    \
-		.type = (_type), .create = (_create), .update = (_update), .round = true}
 
 /*
  * A control as a row of an open Menu or ButtonGroup, as the app's pop-up shows it: _height
@@ -180,12 +169,6 @@ static inline const struct dashio_display_widget_ctx *dashio_display_event_ctx(l
 {
 	return lv_event_get_user_data(e);
 }
-
-/*
- * Where the finger is, in obj's own coordinates before LVGL scales a round widget's area
- * (CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT): what lv_indev_get_point() gives, for a round widget
- */
-void dashio_display_touch_point(const lv_obj_t *obj, lv_point_t *p);
 
 /* Outline obj when keys or an encoder focus it, for an object without LVGL's theme */
 void dashio_display_focus_style(lv_obj_t *obj);

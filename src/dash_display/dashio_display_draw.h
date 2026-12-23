@@ -16,6 +16,50 @@
 
 #include <lvgl.h>
 
+/*
+ * A pixel's width over its height on the screen as it's mounted, in thousandths
+ * (CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT): turned 90 or 270 degrees, the display's columns are the
+ * screen's rows
+ */
+#if (CONFIG_DASHIO_DISPLAY_ROTATION % 180) == 0
+#define DASHIO_DRAW_PIXEL_ASPECT CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT
+#else
+#define DASHIO_DRAW_PIXEL_ASPECT (1000000 / CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT)
+#endif
+
+/* How many pixels across and down a unit of length is, on such a screen: the larger 1 */
+static inline void dashio_draw_pixel_scale(float *sx, float *sy)
+{
+	*sx = (DASHIO_DRAW_PIXEL_ASPECT > 1000) ? 1000.0f / DASHIO_DRAW_PIXEL_ASPECT : 1.0f;
+	*sy = (DASHIO_DRAW_PIXEL_ASPECT < 1000) ? DASHIO_DRAW_PIXEL_ASPECT / 1000.0f : 1.0f;
+}
+
+/*
+ * Until dashio_draw_unsquash(), what's drawn is squashed by sx across and sy down about (cx, cy),
+ * so that a round control's circles are round on a screen whose pixels aren't square: its
+ * points are mapped, its circles and arcs drawn as ellipses, its text and icons moved (not
+ * scaled). With sx and sy both 1, nothing is.
+ */
+void dashio_draw_squash(int32_t cx, int32_t cy, float sx, float sy);
+void dashio_draw_unsquash(void);
+
+/* A point, squashed if drawing is */
+void dashio_draw_map(float *x, float *y);
+
+/*
+ * What a round control draws in: its area made larger one way, about its middle, as many units
+ * as the area is wide and high; and drawing squashed to fit it back in the area, until
+ * dashio_draw_unsquash()
+ */
+void dashio_draw_round_area(const lv_area_t *area, lv_area_t *drawn);
+
+/*
+ * An ellipse rx across and ry down around (cx, cy) (each its outside), filled (border 0) or
+ * outlined border wide; not squashed
+ */
+void dashio_draw_ellipse(lv_layer_t *layer, float cx, float cy, float rx, float ry, int32_t border,
+			 lv_color_t color, lv_opa_t opa);
+
 /* A point on a circle of radius r around (cx, cy), at angle degrees */
 lv_point_t dashio_draw_polar(int32_t cx, int32_t cy, float r, float angle);
 

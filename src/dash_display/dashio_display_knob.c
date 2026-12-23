@@ -45,7 +45,8 @@ static float knob_angle(const struct dashio_display_knob *p, double value)
 		     KNOB_MIN_A, KNOB_MAX_A);
 }
 
-static void knob_draw(lv_event_t *e)
+/* Drawn in its round area, squashed onto the screen: see knob_draw() */
+static void knob_draw_round(lv_event_t *e)
 {
 	const struct dashio_display_widget_ctx *ctx = dashio_display_event_ctx(e);
 	const struct dashio_display_knob *p = &ctx->control->params.knob;
@@ -54,7 +55,10 @@ static void knob_draw(lv_event_t *e)
 	float pt = ctx->pt;
 	lv_area_t a;
 
-	lv_obj_get_coords(ctx->area, &a);
+	lv_area_t real;
+
+	lv_obj_get_coords(ctx->area, &real);
+	dashio_draw_round_area(&real, &a);
 
 	float size = MIN(lv_area_get_width(&a), lv_area_get_height(&a)) * KNOB_SPACE;
 	int32_t cx = a.x1 + lv_area_get_width(&a) / 2;
@@ -149,6 +153,12 @@ static void knob_draw(lv_event_t *e)
 			ctx->color, LV_OPA_COVER, false);
 	dashio_draw_spoke(layer, cx, cy, d / 4, d / 2 - tick_w, at,
 			  MAX((int32_t)lroundf(tick_w), 1), ctx->color, true);
+}
+
+static void knob_draw(lv_event_t *e)
+{
+	knob_draw_round(e);
+	dashio_draw_unsquash();
 }
 
 /* The knob's value moved to value: shown, and the dial with it if it follows */
@@ -254,4 +264,4 @@ static void knob_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(knob, DASHIO_CONTROL_KNOB, knob_create, knob_update);
+DASHIO_DISPLAY_WIDGET_DEFINE(knob, DASHIO_CONTROL_KNOB, knob_create, knob_update);
