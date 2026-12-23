@@ -521,7 +521,7 @@ static void colours_touched(const struct dashio_display_widget_ctx *ctx, bool en
 	lv_point_t p;
 	lv_area_t a;
 
-	lv_indev_get_point(lv_indev_active(), &p);
+	dashio_display_touch_point(colours_obj(ctx), &p);
 	lv_obj_get_coords(colours_obj(ctx), &a);
 	if (ctx->control->params.color_picker.spectrum) {
 		pick_set(ctx, CLAMP((float)(p.x - a.x1) / lv_area_get_width(&a), 0.0f, 0.9999f),
@@ -567,7 +567,7 @@ static void slider_touched(const struct dashio_display_widget_ctx *ctx, lv_obj_t
 	lv_area_t a;
 	float b;
 
-	lv_indev_get_point(lv_indev_active(), &p);
+	dashio_display_touch_point(obj, &p);
 	lv_obj_get_coords(obj, &a);
 	if (g.across) {
 		b = (p.x - a.x1 - knob / 2) / (lv_area_get_width(&a) - knob);
@@ -711,4 +711,4 @@ static void cp_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_WIDGET_DEFINE(color_picker, DASHIO_CONTROL_COLOR, cp_create, cp_update);
+DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(color_picker, DASHIO_CONTROL_COLOR, cp_create, cp_update);

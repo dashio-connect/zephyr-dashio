@@ -359,4 +359,4 @@ static void dial_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_WIDGET_DEFINE(dial, DASHIO_CONTROL_DIAL, dial_create, dial_update);
+DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(dial, DASHIO_CONTROL_DIAL, dial_create, dial_update);

@@ -726,6 +726,35 @@ if DASHIO
 				Dash app would get with this many columns: the largest N not above
 				it, else the smallest. 1 is a phone's layout, for a portrait screen.
 
+		config DASHIO_DISPLAY_ROTATION
+			int "How the screen is mounted, in degrees clockwise"
+			range 0 270
+			default 0
+			help
+				0, 90, 180 or 270: the screen is turned this far clockwise from
+				how its display draws, and the picture is turned to match, along
+				with touch. Turned 90 or 270, a landscape panel becomes a portrait
+				screen, which shows one view at a time. Set before LVGL starts,
+				with display_set_orientation(): the display's driver must support
+				it, or the screen stays as it is and logs an error.
+
+		config DASHIO_DISPLAY_PIXEL_ASPECT
+			int "A pixel's width over its height, in thousandths"
+			range 500 2000
+			default 1000
+			help
+				For a screen whose pixels aren't square, as the display draws,
+				before CONFIG_DASHIO_DISPLAY_ROTATION: the picture's width in mm
+				over its columns, divided by its height in mm over its rows, times
+				1000. Waveshare's ESP32-S3-Touch-LCD-7 is 155 x 86 mm for 800 x 480:
+				1081. Other than 1000, a Knob, Dial, Direction and Colour picker
+				are drawn larger one way and scaled back by LVGL, so their circles
+				are round; everything else is stretched to the screen, as the app
+				stretches its grid. LVGL then draws them through layers of up to
+				CONFIG_LV_Z_VDB_SIZE percent of the screen at 4 bytes a pixel: the
+				build fails unless CONFIG_LV_Z_MEM_POOL_SIZE has twice that (on the
+				ESP32, CONFIG_LV_Z_MEMORY_POOL_CUSTOM_SECTION puts it in PSRAM).
+
 		config DASHIO_DISPLAY_VIEWS_ACROSS
 			int "Views side by side"
 			range 0 4

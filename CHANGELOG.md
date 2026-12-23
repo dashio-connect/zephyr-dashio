@@ -4,6 +4,11 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- The screen can be mounted turned: `CONFIG_DASHIO_DISPLAY_ROTATION` (0, 90, 180 or 270 degrees clockwise) turns the picture and touch to match, with `display_set_orientation()` before LVGL starts. A landscape panel turned 90 or 270 is a portrait screen, one view at a time (#12).
+- `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT`, a pixel's width over its height in thousandths, for a panel whose pixels aren't square. The Knob, Dial, Direction and Colour picker are then drawn larger one way and scaled back by LVGL, so their circles are round instead of oval. LVGL needs a larger pool for it, which the build checks. `samples/display` sets it for Waveshare's ESP32-S3-Touch-LCD-7 (1081), with LVGL's pool in PSRAM (#12).
+
 ## 0.49.0 (2026-12-23)
 
 Added:

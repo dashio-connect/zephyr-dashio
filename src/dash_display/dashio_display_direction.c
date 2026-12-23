@@ -274,4 +274,4 @@ static void dir_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_WIDGET_DEFINE(direction, DASHIO_CONTROL_DIRECTION, dir_create, dir_update);
+DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(direction, DASHIO_CONTROL_DIRECTION, dir_create, dir_update);
