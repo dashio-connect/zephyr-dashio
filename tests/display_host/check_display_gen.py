@@ -198,6 +198,28 @@ text, warnings = gen.generate({}, "empty", TYPES)
 compile_c(text, "no layout")
 print("ok   no layout")
 
+# The screen the icons are sized for, as dashio_display_view.c lays it out
+import dashio_display_geom as geom  # noqa: E402
+
+screen = geom.Screen(800, 480)
+screen.place_views(3)
+if (screen.view_w, screen.view_h) != (396, 452):
+    fail(f"800x480 landscape: a column of {screen.view_w}x{screen.view_h}, not two of 396x452")
+screen.place_views(1)
+if screen.view_w != 796:
+    fail(f"800x480 with one view: {screen.view_w} wide, not 796")
+screen = geom.Screen(800, 480, rotation=90, pixel_aspect=1081)
+screen.place_views(3)
+if (screen.width, screen.view_w, screen.view_h) != (480, 476, 772):
+    fail(f"800x480 turned 90: {screen.width} wide, a view of {screen.view_w}x{screen.view_h}")
+if screen.round_area(400, 300, 20) != (400, 300 * 1000 // 925, 20):
+    fail(f"800x480 turned 90, pixel aspect 1081: a round area of {screen.round_area(400, 300, 20)}")
+screen = geom.Screen(800, 480, pixel_aspect=1081, views_across=1)
+screen.place_views(3)
+if screen.view_w != 796 or screen.round_area(400, 300, 20) != (432, 300, 20):
+    fail(f"800x480, one across, pixel aspect 1081: {screen.view_w}, {screen.round_area(400, 300, 20)}")
+print("ok   the screen's columns, turned, and round areas")
+
 # Every sample's and test's layouts
 for layout_dir in sorted(p.parent for p in REPO.glob("*/*/config_1.c64")):
     paths = [str(p) for p in layout_dir.glob("config_*.c64")]

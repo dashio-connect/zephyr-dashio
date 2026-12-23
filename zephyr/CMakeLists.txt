@@ -220,6 +220,11 @@ if(CONFIG_DASHIO)
                 list(APPEND DASHIO_DISPLAY_ARGS --screen ${DASHIO_DISPLAY_W}x${DASHIO_DISPLAY_H})
             endif()
         endif()
+        # How it's mounted and its pixels' shape, and how many views go across
+        list(APPEND DASHIO_DISPLAY_ARGS
+            --rotation ${CONFIG_DASHIO_DISPLAY_ROTATION}
+            --pixel-aspect ${CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT}
+            --views-across ${CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS})
         if(CONFIG_DASHIO_DISPLAY_ICONS_ALL)
             list(APPEND DASHIO_DISPLAY_ARGS --all-icons)
         endif()
