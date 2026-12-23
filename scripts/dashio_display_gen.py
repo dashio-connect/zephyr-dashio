@@ -366,6 +366,8 @@ def generate(layout, source, types, screen=None, all_icons=False, drawn=None, mi
         views = minis[:1]
     else:
         views = device_views
+    if screen is not None:
+        screen.place_views(len(views))
     view_index = {v["controlID"]: i for i, v in enumerate(views)}
     # The other kind's views: their controls aren't shown, and that's no surprise
     elsewhere = {v["controlID"] for v in (device_views if mini else minis)}
@@ -561,7 +563,8 @@ def icon_sizes(gen, controls, views, screen, all_icons):
             # Its pointer, and a Port/Starboard one's bow
             pointer, bow = PANEL_ICON_SIZE, PANEL_ICON_SIZE
             if screen is not None and not container:
-                pointer, bow = screen.direction_icon_sizes(*control_area(screen, entry, views[view]))
+                pointer, bow = screen.direction_icon_sizes(
+                    *screen.round_area(*control_area(screen, entry, views[view])))
             sizes.setdefault(icon_index("Direction"), set()).add(max(pointer, 1))
             if str(entry.get("style", "")).lower() == "degps":
                 sizes.setdefault(icon_index("Yacht bow"), set()).add(max(bow, 1))
@@ -647,7 +650,12 @@ def main():
     parser.add_argument("layouts", nargs="*", help="config_N.c64 and config_display.c64 files")
     parser.add_argument("--columns", type=int, default=1, help="CONFIG_DASHIO_DISPLAY_COLUMNS")
     parser.add_argument("--gperf", required=True, help="src/dashio_controls.gperf, for the control types")
-    parser.add_argument("--screen", help="The screen's size, WIDTHxHEIGHT pixels, for the icons' sizes")
+    parser.add_argument("--screen", help="The display's size, WIDTHxHEIGHT pixels, for the icons' sizes")
+    parser.add_argument("--rotation", type=int, default=0, help="CONFIG_DASHIO_DISPLAY_ROTATION")
+    parser.add_argument("--pixel-aspect", type=int, default=1000,
+                        help="CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT")
+    parser.add_argument("--views-across", type=int, default=0,
+                        help="CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS")
     parser.add_argument("--controls",
                         help="The control types built, comma separated (CONFIG_DASHIO_DISPLAY_<type>); "
                         "all if not given")
@@ -659,7 +667,8 @@ def main():
     screen = None
     if args.screen:
         width, height = (int(n) for n in args.screen.lower().split("x"))
-        screen = dashio_display_geom.Screen(width, height, args.mini)
+        screen = dashio_display_geom.Screen(width, height, args.mini, args.rotation,
+                                            args.pixel_aspect, args.views_across)
 
     path = choose_layout(args.layouts, args.columns)
     if path is None:

@@ -546,11 +546,12 @@ static void frame_draw(lv_event_t *e)
 #define PIXEL_ASPECT (1000000 / CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT)
 #endif
 
-#if CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT != 1000
+#if CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT != 1000 && defined(CONFIG_LV_Z_MEM_POOL_SYS_HEAP)
 /*
  * LVGL draws a scaled area through a layer at 4 bytes a pixel, as large as the part of the
  * area a refresh covers, at most its draw buffer (CONFIG_LV_Z_VDB_SIZE percent of the screen)
- * and a little: it must fit in LVGL's heap beside everything else
+ * and a little: it must fit in LVGL's pool beside everything else. (With the C library's heap,
+ * CONFIG_LV_Z_MEM_POOL_HEAP_LIB_C, LVGL's pool has no size to check.)
  */
 #define SCREEN_PIXELS                                                                              \
 	(DT_PROP(DT_CHOSEN(zephyr_display), width) * DT_PROP(DT_CHOSEN(zephyr_display), height))

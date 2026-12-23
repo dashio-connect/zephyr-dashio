@@ -15,6 +15,7 @@ import struct
 
 HEADER_HEIGHT = 24  # dashio_display_view.c
 VIEW_PAD = 2
+VIEWS_ACROSS_MAX = 4
 VIEW_POINTS = 390.0
 MINI_POINTS = 360.0  # A mini device view: a square this many points across, title included
 MINI_TITLE = 44.0  # ...its title bar
@@ -72,10 +73,21 @@ def px(pt, points):
 
 
 class Screen:
-    """A width by height screen, upright as LVGL draws it"""
+    """A width by height display, as its devicetree gives it, mounted turned rotation degrees
+    (CONFIG_DASHIO_DISPLAY_ROTATION), with pixel_aspect (CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT):
+    the screen LVGL draws on, upright. views_across: CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS, 0 for as
+    many as fit; place_views() then says how many views the layout has."""
 
-    def __init__(self, width, height, mini=False):
+    def __init__(self, width, height, mini=False, rotation=0, pixel_aspect=1000, views_across=0):
+        if rotation % 180:
+            # The display's columns are the screen's rows: dashio_display_view.c's PIXEL_ASPECT
+            width, height = height, width
+            pixel_aspect = 1000000 // pixel_aspect
         self.width = width
+        self.height = height
+        self.mini = mini
+        self.pixel_aspect = pixel_aspect
+        self.views_across = views_across
         if mini:
             # The mini device view filling the screen: its title bar, then its controls
             title = int(add(mul(float(height), div(MINI_TITLE, MINI_POINTS)), 0.5))
@@ -83,9 +95,29 @@ class Screen:
             self.view_h = height - title
             self.pt = div(float(min(width, height)), MINI_POINTS)
         else:
-            self.view_w = width - 2 * VIEW_PAD  # The view area's content
-            self.view_h = height - HEADER_HEIGHT - 2 * VIEW_PAD
-            self.pt = div(float(self.view_w), VIEW_POINTS)
+            self.place_views(1)
+
+    def place_views(self, num_views):
+        """The views' columns for a layout with num_views views, as dashio_display_view_init()
+        lays them out: views_across() of them, each its share of the width. The last takes what
+        the division leaves, a pixel or few more: its icons are scaled from these."""
+        if self.mini:
+            return
+        h = self.height - HEADER_HEIGHT
+        n = self.views_across if self.views_across > 0 else -(-max(self.width, 1) // max(h, 1))
+        n = max(1, min(n, num_views, VIEWS_ACROSS_MAX))
+        self.view_w = self.width // n - 2 * VIEW_PAD  # A column's content
+        self.view_h = h - 2 * VIEW_PAD
+        self.pt = div(float(self.view_w), VIEW_POINTS)
+
+    def round_area(self, w, h, th):
+        """A round widget's area (width, height, title box's height), drawn larger one way for
+        LVGL to scale back where the pixels aren't square, as round_area() does"""
+        if self.pixel_aspect < 1000:
+            h = h * 1000 // self.pixel_aspect
+        elif self.pixel_aspect > 1000:
+            w = w * self.pixel_aspect // 1000
+        return w, h, th
 
     def area(self, x, y, w, h, title_font, has_title):
         """A control's area (width, height) and its title box's height, from its place in the
