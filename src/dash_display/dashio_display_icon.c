@@ -7,10 +7,12 @@
 /* The Dash app's icons, as the build made them (scripts/dashio_display_gen.py) */
 
 #include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 
 #include <zephyr/logging/log.h>
 
+#include "dashio_display_draw.h"
 #include "dashio_display_widget.h"
 
 LOG_MODULE_DECLARE(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
@@ -81,6 +83,14 @@ bool dashio_display_icon_draw_turned(lv_layer_t *layer, int icon, int32_t cx, in
 	if (ic == NULL || size <= 0) {
 		return false;
 	}
+
+	/* In a round control on a screen whose pixels aren't square: its place mapped */
+	float mx = (float)cx;
+	float my = (float)cy;
+
+	dashio_draw_map(&mx, &my);
+	cx = (int32_t)lroundf(mx);
+	cy = (int32_t)lroundf(my);
 
 	lv_image_dsc_t image = {
 		.header =

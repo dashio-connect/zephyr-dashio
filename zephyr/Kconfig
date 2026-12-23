@@ -748,13 +748,9 @@ if DASHIO
 				over its columns, divided by its height in mm over its rows, times
 				1000. Waveshare's ESP32-S3-Touch-LCD-7 is 155 x 86 mm for 800 x 480:
 				1081. Other than 1000, a Knob, Dial, Direction and Colour picker
-				are drawn larger one way and scaled back by LVGL, so their circles
-				are round; everything else is stretched to the screen, as the app
-				stretches its grid. LVGL then draws them through layers of up to
-				CONFIG_LV_Z_VDB_SIZE percent of the screen at 4 bytes a pixel: with
-				LVGL's own pool, the build fails unless CONFIG_LV_Z_MEM_POOL_SIZE has
-				twice that (on the ESP32, CONFIG_LV_Z_MEMORY_POOL_CUSTOM_SECTION puts
-				it in PSRAM).
+				draw their circles as ellipses, so they're round on the screen;
+				everything else is stretched to the screen, as the app stretches
+				its grid.
 
 		config DASHIO_DISPLAY_VIEWS_ACROSS
 			int "Views side by side"
