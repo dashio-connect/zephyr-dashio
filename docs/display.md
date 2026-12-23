@@ -101,7 +101,7 @@ The screen doesn't draw a Map or an AV display: one in the layout shows as its f
 | `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT` | 1000 | A pixel's width over its height, in thousandths, for a screen whose pixels aren't square |
 | `CONFIG_DASHIO_DISPLAY_MINI` | n | Show the mini device view |
 | `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` | 0 (never) | Seconds each view is shown before the next, while the screen is untouched |
-| `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver |
+| `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver. `DASHIO_APP_EVT_SCREEN_OFF` and `_ON` tell the application |
 | `CONFIG_DASHIO_DISPLAY_UTC_OFFSET` | 0 | The screen's time zone, in minutes ahead of UTC, for times in TextBoxes, Event Logs and Time Graphs. Daylight saving isn't followed |
 | `CONFIG_DASHIO_DISPLAY_MSG_SIZE` | `CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH` | The longest message the screen takes; longer ones aren't shown |
 | `CONFIG_DASHIO_DISPLAY_STACK_SIZE` | 8192 | The display thread, which decodes messages and draws. `samples/display` takes 5.7 KB of it on an ESP32-S3 |
