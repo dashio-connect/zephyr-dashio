@@ -30,4 +30,9 @@ config SCREENSHOT_TAPS
 	  views, the buttons, the selector, a slider, a Menu), and saves it after each tap to
 	  screen_0.ppm... screen_15.ppm. Build with taps.conf.
 
+# The layout offers the Dash app the connections the build has (its deviceSetup): layout.py makes
+# one for each
+config DASHIO_LAYOUT_DIR
+	default "layouts/ble" if DASHIO_BLE
+
 source "Kconfig.zephyr"

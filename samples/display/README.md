@@ -6,9 +6,10 @@ The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress
 |---|---|
 | `src/main.c` | The firmware: the controls, their changing values, and the handlers for the ones the user sets |
 | `config_1.c64` | The layout, drawn on the screen and in the app |
-| `layout.py` | Makes `config_1.c64` with python-dashio |
+| `layout.py` | Makes `config_1.c64` with python-dashio, and `layouts/ble/config_1.c64`, the same offering BLE |
 | `prj.conf` | `CONFIG_DASHIO_DISPLAY`, LVGL and its fonts |
-| `boards/esp32s3_touch_lcd_7*` | Waveshare's ESP32-S3-Touch-LCD-7: its pixels' shape |
+| `app.conf` | BLE, so the Dash app can connect and show the same views as the screen |
+| `boards/esp32s3_touch_lcd_7*` | Waveshare's ESP32-S3-Touch-LCD-7: its pixels' shape, and LVGL's pool in PSRAM so BLE fits |
 | `boards/native_sim*` | A 240×320 portrait screen with touch and five keys (on the emulated GPIO), the views turning every 3 s, and a screenshot every 2 s |
 | `src/screenshot.c` | `native_sim` only: saves the screen to `screen_<n>.ppm`; with `taps.conf`, taps through it first |
 | `taps.conf` | Taps the header, buttons, the selector's list, a slider and the Settings menu, then wakes the screen once it has gone off, then does some of it with the keys, then types into the status box, saving the screen after each step |
@@ -49,3 +50,13 @@ It runs on Waveshare's ESP32-S3-Touch-LCD-7 (800×480, landscape: two views side
 ```sh
 west build -b esp32s3_touch_lcd_7/esp32s3/procpu modules/lib/dashio/samples/display -- -DCONFIG_DASHIO_DISPLAY_ROTATION=90
 ```
+
+## Beside the Dash app
+
+To compare the screen with the app, add BLE with `app.conf`:
+
+```sh
+west build -b esp32s3_touch_lcd_7/esp32s3/procpu modules/lib/dashio/samples/display -- -DEXTRA_CONF_FILE=app.conf
+```
+
+In the Dash app, add "Display demo" over Bluetooth. The app shows the same views as the screen, and a control changed on either one changes on both. With BLE on, the sample's Kconfig chooses `layouts/ble`, whose layout offers BLE to the app (its deviceSetup).
