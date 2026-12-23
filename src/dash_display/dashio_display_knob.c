@@ -254,4 +254,4 @@ static void knob_update(const struct dashio_display_widget_ctx *ctx,
 	lv_obj_invalidate(ctx->area);
 }
 
-DASHIO_DISPLAY_WIDGET_DEFINE(knob, DASHIO_CONTROL_KNOB, knob_create, knob_update);
+DASHIO_DISPLAY_ROUND_WIDGET_DEFINE(knob, DASHIO_CONTROL_KNOB, knob_create, knob_update);

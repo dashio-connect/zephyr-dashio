@@ -14,6 +14,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <zephyr/drivers/display.h>
+#include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <lvgl.h>
@@ -26,6 +28,37 @@
 #include "dashio_display_view.h"
 
 LOG_MODULE_REGISTER(dashio_display, CONFIG_DASHIO_DISPLAY_LOG_LEVEL);
+
+BUILD_ASSERT(CONFIG_DASHIO_DISPLAY_ROTATION % 90 == 0,
+	     "CONFIG_DASHIO_DISPLAY_ROTATION is 0, 90, 180 or 270");
+
+#if CONFIG_DASHIO_DISPLAY_ROTATION != 0
+BUILD_ASSERT(CONFIG_LV_Z_INIT_PRIORITY > 0, "The screen is turned before LVGL starts");
+
+/*
+ * The screen as mounted: the display turned before LVGL starts, which takes its size, and the
+ * orientation its pointer input turns touches by, from the display then
+ */
+static int display_rotation_init(void)
+{
+	const struct device *display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
+	enum display_orientation turned =
+		(enum display_orientation)(CONFIG_DASHIO_DISPLAY_ROTATION / 90);
+	int ret;
+
+	if (!device_is_ready(display)) {
+		return 0; // The display connection logs it
+	}
+	ret = display_set_orientation(display, turned);
+	if (ret < 0) {
+		LOG_ERR("%s can't be turned %d degrees (%d)", display->name,
+			CONFIG_DASHIO_DISPLAY_ROTATION, ret);
+	}
+	return 0;
+}
+
+SYS_INIT(display_rotation_init, APPLICATION, UTIL_DEC(CONFIG_LV_Z_INIT_PRIORITY));
+#endif
 
 #define DISPLAY_PRIORITY 7 // Below the connections: the screen is the least urgent
 

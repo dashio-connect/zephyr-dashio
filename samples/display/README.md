@@ -8,6 +8,7 @@ The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress
 | `config_1.c64` | The layout, drawn on the screen and in the app |
 | `layout.py` | Makes `config_1.c64` with python-dashio |
 | `prj.conf` | `CONFIG_DASHIO_DISPLAY`, LVGL and its fonts |
+| `boards/esp32s3_touch_lcd_7*` | Waveshare's ESP32-S3-Touch-LCD-7: its pixels' shape, and LVGL's pool in PSRAM |
 | `boards/native_sim*` | A 240×320 portrait screen with touch and five keys (on the emulated GPIO), the views turning every 3 s, and a screenshot every 2 s |
 | `src/screenshot.c` | `native_sim` only: saves the screen to `screen_<n>.ppm`; with `taps.conf`, taps through it first |
 | `taps.conf` | Taps the header, buttons, the selector's list, a slider and the Settings menu, then wakes the screen once it has gone off, then does some of it with the keys, then types into the status box, saving the screen after each step |
@@ -41,4 +42,10 @@ SDL_VIDEODRIVER=offscreen SDL_RENDER_DRIVER=software timeout 30 ./build/zephyr/z
 
 ## On a board
 
-A board with a display (`zephyr,display` chosen) builds it, e.g. the nRF5340 DK with Adafruit's 2.8" TFT shield (`-DSHIELD=adafruit_2_8_tft_touch_v2`) or an M5Stack CoreS3. Not run on one yet.
+A board with a display (`zephyr,display` chosen) builds it, e.g. the nRF5340 DK with Adafruit's 2.8" TFT shield (`-DSHIELD=adafruit_2_8_tft_touch_v2`) or an M5Stack CoreS3.
+
+It runs on Waveshare's ESP32-S3-Touch-LCD-7 (800×480, landscape: two views side by side), whose board definition isn't in Zephyr yet. Mounted upright, as a portrait screen, add `CONFIG_DASHIO_DISPLAY_ROTATION=90`:
+
+```sh
+west build -b esp32s3_touch_lcd_7/esp32s3/procpu modules/lib/dashio/samples/display -- -DCONFIG_DASHIO_DISPLAY_ROTATION=90
+```

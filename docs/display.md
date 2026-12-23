@@ -46,6 +46,12 @@ The app's layouts are portrait: the app doesn't turn to landscape. Stretched acr
 
 The header has each view's title over its column. Tapping it shows the next views, as many as are on the screen; when the layout has no more views than that, all of them are always shown.
 
+### Mounting: turned, and pixels that aren't square
+
+A screen can be mounted either way up. `CONFIG_DASHIO_DISPLAY_ROTATION` (0, 90, 180 or 270) says how far it's turned clockwise from how its display draws, and the picture and touch are turned to match: a landscape panel turned 90 or 270 degrees is a portrait screen, which shows one view at a time. It's set with `display_set_orientation()` before LVGL starts, so the display's driver must support it; if it doesn't, the screen stays as it is and logs an error.
+
+Some panels' pixels aren't square. The app stretches its grid to fill the screen, so a stretched rectangle looks as it would in the app, but a stretched circle is an oval. `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT` is a pixel's width over its height as the display draws (before the rotation), in thousandths: the picture's width in mm over its columns, divided by its height in mm over its rows, times 1000. Waveshare's ESP32-S3-Touch-LCD-7 is 155 × 86 mm for 800 × 480: 1081. Other than 1000, the controls with circles (Knob, Dial, Direction, Colour picker) are drawn larger one way and scaled back by LVGL, text and icons with them. LVGL draws each through a layer of up to the draw buffer's size at 4 bytes a pixel (about 170 KB on 800×480), from its pool: the build fails unless `CONFIG_LV_Z_MEM_POOL_SIZE` has twice that, so put the pool in PSRAM ([below](#lvgls-pool)).
+
 ### A small screen: the mini device view
 
 The app has a **mini device view** (python-dashio's `MiniDeviceView`, MDVW in the layout): a square of a few display-only controls, under a title bar with the device's name. With `CONFIG_DASHIO_DISPLAY_MINI`, the screen shows that view instead of the DeviceViews, filling the screen under the title bar.
@@ -91,6 +97,8 @@ The screen doesn't draw a Map or an AV display: one in the layout shows as its f
 |---|---|---|
 | `CONFIG_DASHIO_DISPLAY_COLUMNS` | 1 | The layout to show, as above |
 | `CONFIG_DASHIO_DISPLAY_VIEWS_ACROSS` | 0 (as many as fit) | Views side by side, on a landscape screen |
+| `CONFIG_DASHIO_DISPLAY_ROTATION` | 0 | How the screen is mounted, in degrees clockwise ([above](#mounting-turned-and-pixels-that-arent-square)) |
+| `CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT` | 1000 | A pixel's width over its height, in thousandths, for a screen whose pixels aren't square |
 | `CONFIG_DASHIO_DISPLAY_MINI` | n | Show the mini device view |
 | `CONFIG_DASHIO_DISPLAY_VIEW_SECONDS` | 0 (never) | Seconds each view is shown before the next, while the screen is untouched |
 | `CONFIG_DASHIO_DISPLAY_OFF_SECONDS` | 0 (never) | Seconds untouched before the screen goes off (`display_blanking_on()`). A touch wakes it, and only wakes it; whether the backlight goes off is up to the display driver |

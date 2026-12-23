@@ -536,6 +536,66 @@ static void frame_draw(lv_event_t *e)
 									 : LV_TEXT_ALIGN_CENTER);
 }
 
+/*
+ * A pixel's width over its height on the screen as it's mounted, in thousandths: turned 90 or
+ * 270 degrees, the display's columns are the screen's rows
+ */
+#if (CONFIG_DASHIO_DISPLAY_ROTATION % 180) == 0
+#define PIXEL_ASPECT CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT
+#else
+#define PIXEL_ASPECT (1000000 / CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT)
+#endif
+
+#if CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT != 1000
+/*
+ * LVGL draws a scaled area through a layer at 4 bytes a pixel, as large as the part of the
+ * area a refresh covers, at most its draw buffer (CONFIG_LV_Z_VDB_SIZE percent of the screen)
+ * and a little: it must fit in LVGL's heap beside everything else
+ */
+#define SCREEN_PIXELS                                                                              \
+	(DT_PROP(DT_CHOSEN(zephyr_display), width) * DT_PROP(DT_CHOSEN(zephyr_display), height))
+BUILD_ASSERT(2 * 4 * (SCREEN_PIXELS * CONFIG_LV_Z_VDB_SIZE / 100) * 11 / 10 <=
+		     CONFIG_LV_Z_MEM_POOL_SIZE,
+	     "CONFIG_DASHIO_DISPLAY_PIXEL_ASPECT needs a larger CONFIG_LV_Z_MEM_POOL_SIZE");
+#endif
+
+/*
+ * A round widget's area, x, y, w by h in its frame, made larger one way and scaled back by
+ * LVGL, so that its circles are round on a screen whose pixels aren't square: w and h become
+ * the size it draws in
+ */
+static void round_area(lv_obj_t *area, int32_t x, int32_t y, int32_t *w, int32_t *h)
+{
+	if (PIXEL_ASPECT < 1000) {
+		/* Pixels taller than wide: drawn taller, and squeezed back */
+		int32_t tall = *h * 1000 / PIXEL_ASPECT;
+
+		lv_obj_set_pos(area, x, y - (tall - *h) / 2);
+		lv_obj_set_size(area, *w, tall);
+		lv_obj_set_style_transform_scale_y(area, LV_SCALE_NONE * PIXEL_ASPECT / 1000, 0);
+		*h = tall;
+	} else if (PIXEL_ASPECT > 1000) {
+		int32_t wide = *w * PIXEL_ASPECT / 1000;
+
+		lv_obj_set_pos(area, x - (wide - *w) / 2, y);
+		lv_obj_set_size(area, wide, *h);
+		lv_obj_set_style_transform_scale_x(area, LV_SCALE_NONE * 1000 / PIXEL_ASPECT, 0);
+		*w = wide;
+	} else {
+		return;
+	}
+	lv_obj_set_style_transform_pivot_x(area, LV_PCT(50), 0);
+	lv_obj_set_style_transform_pivot_y(area, LV_PCT(50), 0);
+}
+
+void dashio_display_touch_point(const lv_obj_t *obj, lv_point_t *p)
+{
+	lv_indev_get_point(lv_indev_active(), p);
+	if (PIXEL_ASPECT != 1000) {
+		lv_obj_transform_point(obj, p, LV_OBJ_POINT_TRANSFORM_FLAG_INVERSE_RECURSIVE);
+	}
+}
+
 /* A control in a frame at fx, fy, fw by fh in parent: returns its place in shown[], or NULL */
 static struct shown *show_control_at(const struct dashio_display_control *c,
 				     const struct dashio_display_view *v, lv_obj_t *parent,
@@ -567,6 +627,9 @@ static struct shown *show_control_at(const struct dashio_display_control *c,
 	lv_obj_set_size(area, area_w, area_h);
 
 	s->widget = find_widget(c->type);
+	if (s->widget != NULL && s->widget->round) {
+		round_area(area, inset, area_y, &area_w, &area_h);
+	}
 	s->state = (struct dashio_display_widget_state){0};
 	s->ctx = (struct dashio_display_widget_ctx){
 		.control = c,
