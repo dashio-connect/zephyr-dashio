@@ -106,9 +106,15 @@ static void debug_event(const struct dashio_app_event_msg *evt)
 	if (evt->event < ARRAY_SIZE(debug_events) && debug_events[evt->event].name != NULL) {
 		de = &debug_events[evt->event];
 	}
-	if (evt->conn.connection < ARRAY_SIZE(conn_names)) {
+	if (evt->conn.connection < ARRAY_SIZE(conn_names) &&
+	    conn_names[evt->conn.connection] != NULL) {
 		snprintk(conn, sizeof(conn), " (%s)", conn_names[evt->conn.connection]);
 	}
+#if IS_ENABLED(CONFIG_DASHIO_EXT_CONN)
+	if (evt->conn.connection == DASHIO_EXT_CONN) {
+		snprintk(conn, sizeof(conn), " (%s)", dashio_ext_conn.name);
+	}
+#endif
 	if (evt->value != 0) {
 		snprintk(value, sizeof(value), " %lld", (long long)evt->value);
 	}

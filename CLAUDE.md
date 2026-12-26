@@ -40,6 +40,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | DCM: init, the work queue every received message and library event runs on, dispatch | `src/dashio_connection_manager.c` |
 | Dash server: which of MQTT/LTE is enabled (one at a time), starting them, the app's login, ONLINE/WHO/STE/CLK on connect, whether an app is watching | `src/dashio_server.c` |
 | Transports (zbus subscribers) | `src/ble/`, `src/tcp/`, `src/serial/` (`dashio-serial` alias), `src/mqtt/` (`dashio_mqtt_conn.h`), `src/lte/` (`DASHIO_LTE_CONN`, `dashio_lte_conn.h`) |
+| Writing a connection: the tx queue, the parser, and the external connection (`DASHIO_EXT_CONN`, `CONFIG_DASHIO_EXT_CONN`, `DASHIO_EXT_CONN_DEFINE()`), one from another module, using only this header; see docs/api.md | `include/dashio_conn.h`, `tests/ext_conn` (its loopback, `src/loop_conn.c`) |
 | LTE modem drivers (SIM7672, EG800G): not in this repo. They're a separate module, zephyr-dashio-modem (`CONFIG_DASHIO_MODEM`, which `CONFIG_DASHIO_LTE` selects), available from DashIO. The LTE connection talks to them only through `dashio_modem.h` (`dashio_modem_config_t`, the callbacks, and `dashio_modem_received()`, which it defines) | `src/lte/dashio_lte_conn.c` |
 | Data/OTA, tables, charts | `src/data_control/`, `src/table_control/`, `src/chart_control/` |
 | Storage manager (history for the Dash server, `dashio_store_*`) | `src/dsm/` (`dashio_dsm_port.c` is the glue; `dashio_dsm_log.c` the log on FCB), `include/dashio_sdu.h` |
@@ -114,6 +115,10 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   (`src/usb.c` registers both).
 - `tests/cert` (Twister ztest, `native_sim/native/64`): the certificate module alone, against real PSA
   storage and Mbed TLS, the test as its own CA. Its README has the openssl check of a request.
+- `tests/ext_conn` (Twister ztest, `native_sim/native/64`, plain and ASAN): a loopback connection
+  in the test's own source, using only `dashio_conn.h` with the test's Kconfig selecting
+  `CONFIG_DASHIO_EXT_CONN`, as another module's would. `dashio_init()` starts it, WHO's reply and a
+  broadcast reach it, and a control's message reaches its handler from `DASHIO_EXT_CONN`.
 - `tests/dsm` (Twister ztest, `native_sim/native/64`, plain, ASAN, and `large`: a 1.5 MB
   partition in sectors of two pages): the storage manager's SDU
   upload, the test as the Dash server (REQUEST, ACK, NACK), under a 1500-byte

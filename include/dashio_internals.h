@@ -8,6 +8,7 @@
 #define DASHIO_UTILS_H
 
 #include <dashio.h>
+#include <dashio_conn.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/net_buf.h>
@@ -90,9 +91,16 @@ extern "C" {
 #define DASHIO_ALL_CONN_BIT_DISPLAY 0
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_EXT_CONN)
+#define DASHIO_ALL_CONN_BIT_EXT DASHIO_EXT_CONN_BIT
+#else
+#define DASHIO_ALL_CONN_BIT_EXT 0
+#endif
+
 #define DASHIO_ALL_CONN_BIT                                                                        \
 	(DASHIO_ALL_CONN_BIT_BASE | DASHIO_ALL_CONN_BIT_BLE | DASHIO_ALL_CONN_BIT_TCP |            \
-	 DASHIO_DASH_SERVER_BITS | DASHIO_ALL_CONN_BIT_SERIAL | DASHIO_ALL_CONN_BIT_DISPLAY)
+	 DASHIO_DASH_SERVER_BITS | DASHIO_ALL_CONN_BIT_SERIAL | DASHIO_ALL_CONN_BIT_DISPLAY |      \
+	 DASHIO_ALL_CONN_BIT_EXT)
 
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
 #define CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH 1024
@@ -137,7 +145,6 @@ typedef enum {
 	DASHIO_NVS_COMMIT_ERROR = 302
 } dashio_data_error_code_t;
 
-
 /* A layout kept in settings (dashio_settings.c) */
 typedef struct {
 	uint64_t stored_hash;
@@ -158,90 +165,6 @@ typedef struct {
 /* A k_mem_slab whose blocks are in PSRAM where DASHIO_PSRAM_BSS is */
 #define DASHIO_MEM_SLAB_DEFINE_STATIC(name, block_size, num_blocks, align)                         \
 	K_MEM_SLAB_DEFINE_IN_SECT_STATIC(name, DASHIO_PSRAM_BSS, block_size, num_blocks, align)
-
-/*
- * Outbound messages. Each one is a net_buf from the tx pool in dashio_tx_msg_manager.c, holding
- * the message, with where it goes in its user data. The sender publishes it on
- * dashio_outbound_chan, and each transport takes a reference in its queue (DASHIO_TX_QUEUE_DEFINE),
- * sends it from its own thread, then unrefs it. The buffer is freed once every transport is done.
- */
-struct dashio_tx_meta {
-	dashio_connection_t to; // Target connection, or DASHIO_ALL_CONN
-	uint32_t target_mask;   // Connection types to send to
-};
-
-static inline struct dashio_tx_meta *dashio_tx_meta(struct net_buf *buf)
-{
-	return net_buf_user_data(buf);
-}
-
-ZBUS_CHAN_DECLARE(dashio_outbound_chan);
-
-/* A transport's queue of outbound messages */
-struct dashio_tx_queue {
-	struct k_msgq *msgq;
-	struct k_sem *flushed; // Given when the transport's thread reaches a flush's marker
-	uint32_t conn_bit;     // The transport's DASHIO_*_CONN_BIT
-	atomic_t active;       // Set once the transport's thread takes messages
-};
-
-/* Queue a published message if the transport is active and the message is for it */
-void dashio_tx_queue_put(struct dashio_tx_queue *queue, struct net_buf *buf);
-
-/* Start queueing messages for a transport, once its thread is ready to take them */
-void dashio_tx_queue_start(struct dashio_tx_queue *queue);
-
-/*
- * The next message for a transport, or NULL on timeout or at a flush's marker. net_buf_unref() it
- * once sent.
- */
-struct net_buf *dashio_tx_queue_get(struct dashio_tx_queue *queue, k_timeout_t timeout);
-
-/*
- * Wait until the transport's thread has finished with every message queued before the call, e.g.
- * before it disconnects on purpose. Not from that thread. 0, or -EAGAIN on timeout.
- */
-int dashio_tx_queue_flush(struct dashio_tx_queue *queue, k_timeout_t timeout);
-
-/* The message dashio_tx_queue_get() would return next, left in the queue; NULL if there's none */
-struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue);
-
-/*
- * Define a transport's queue, and a zbus listener that fills it from dashio_outbound_chan. A queue
- * holds as many messages as the tx pool has buffers, so it never overflows.
- */
-#define DASHIO_TX_QUEUE_DEFINE(_name, _conn_bit)                                                   \
-	K_MSGQ_DEFINE(_name##_msgq, sizeof(struct net_buf *), CONFIG_DASHIO_TX_BUF_COUNT, 4);      \
-	K_SEM_DEFINE(_name##_flushed, 0, 1);                                                       \
-	static struct dashio_tx_queue _name = {                                                    \
-		.msgq = &_name##_msgq, .flushed = &_name##_flushed, .conn_bit = (_conn_bit)};      \
-	static void _name##_listener_cb(const struct zbus_channel *chan)                           \
-	{                                                                                          \
-		dashio_tx_queue_put(&_name, *(struct net_buf *const *)zbus_chan_const_msg(chan));  \
-	}                                                                                          \
-	ZBUS_LISTENER_DEFINE(_name##_listener, _name##_listener_cb);                               \
-	ZBUS_CHAN_ADD_OBS(dashio_outbound_chan, _name##_listener, 0)
-
-/* Most tokens in a received message, e.g. "\t<id>\tWIFI\t<country>\t<ssid>\t<password>\n" has 5 */
-#define DASHIO_RX_MAX_TOKENS 12
-
-/*
- * A transport's parser for received messages, one per connection. dashio_rx_feed() collects a
- * message's characters in a buffer from the rx slab (CONFIG_DASHIO_RX_BUF_COUNT, shared), splitting
- * it into null-terminated tokens in place, then parses it into completed_msg, whose strings point at
- * the tokens, and hands it to the DCM. The buffer goes back to the slab between messages.
- */
-typedef struct {
-	char *message;                          // From the rx slab, while a message is part received
-	size_t message_length;                  // Characters in message
-	char *msg_tokens[DASHIO_RX_MAX_TOKENS]; // The message's tokens, in message
-	size_t token_len;                       // Number of tokens
-	size_t last_token_start;                // Where the token being received starts
-	bool discarding;                        // Dropping a bad message, up to its '\n'
-	dashio_rx_msg_t completed_msg;          // The parsed message, while it's handed to the DCM
-	dashio_connection_t dashio_connection;  // The connection the parser receives from
-	int (*deliver)(const dashio_rx_msg_t *msg); // Takes each message; NULL: the DCM's queue
-} dashio_rx_message_t;
 
 typedef struct {
 	char device_id[DASHIO_MAX_DEVICE_ID_LEN];
@@ -285,22 +208,6 @@ void dashio_rx_msg_init(dashio_rx_msg_t *msg);
 // Copy a dashio_rx_msg_t, with the strings it points to copied into strings[strings_size]
 int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *strings,
 		       size_t strings_size);
-
-// Set up a parser, with no buffer until it receives
-void dashio_rx_message_init(dashio_rx_message_t *dm);
-
-// Release a parser's buffer, e.g. when its connection closes
-void dashio_rx_message_free(dashio_rx_message_t *dm);
-
-// Drop any partly received message
-void dashio_rx_message_reset(dashio_rx_message_t *dm);
-
-/*
- * Feed received bytes to a parser. Each complete message is handed to the DCM as it ends, so data
- * may hold several messages, or part of one. A message that's too long, malformed or can't be
- * queued is logged and dropped, up to its '\n'. Returns the number of messages handed on.
- */
-int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
 
 /*
  * Queue a received message for the DCM, which then owns it. -ENOMEM if DCM_RX_QUEUE_SIZE are
@@ -862,7 +769,6 @@ int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, con
 int dashio_send_ota_update(const dashio_connection_t *dashio_to_connection, const char *json);
 
 #endif
-
 
 #ifdef __cplusplus
 }

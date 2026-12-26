@@ -1,0 +1,14 @@
+common:
+  tags: [dashio, ext_conn]
+  platform_allow:
+    - native_sim
+    - native_sim/native/64
+  integration_platforms:
+    - native_sim/native/64
+tests:
+  dashio.ext_conn: {}
+  dashio.ext_conn.asan:
+    platform_allow:
+      - native_sim/native/64
+    extra_configs:
+      - CONFIG_ASAN=y

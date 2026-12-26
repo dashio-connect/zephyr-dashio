@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# As another module's Kconfig would: its connection selects CONFIG_DASHIO_EXT_CONN
+
+config TEST_LOOP_CONN
+	bool "The test's loopback connection"
+	default y
+	select DASHIO_EXT_CONN
+
+source "Kconfig.zephyr"

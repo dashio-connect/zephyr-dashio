@@ -650,6 +650,15 @@ if DASHIO
 				up to a minute apart.
 	endif
 
+	config DASHIO_EXT_CONN
+		bool
+		help
+			A connection from another Zephyr module, which selects this and
+			defines the connection with DASHIO_EXT_CONN_DEFINE() (dashio_conn.h).
+			It's DASHIO_EXT_CONN, a local connection like serial: it gets
+			broadcasts and STATUS, and the module decides which messages it
+			passes on. At most one per build.
+
 	config DASHIO_SERIAL
 		bool "Dash protocol on a UART"
 		depends on $(dt_alias_enabled,dashio-serial)
