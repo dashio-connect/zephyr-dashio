@@ -246,8 +246,14 @@ static void registration_check(struct k_work *work)
 		rssi_wait_s = 0;
 		lte_registered = registered;
 		if (registered) {
-			LOG_INF("LTE registered, RSSI %d dBm", dashio_modem_rssi_dbm());
-			lte_event(DASHIO_APP_EVT_LTE_REGISTERED, dashio_modem_rssi_dbm());
+			int rssi = dashio_modem_rssi_dbm();
+
+			if (rssi != 0) {
+				LOG_INF("LTE registered, RSSI %d dBm", rssi);
+			} else {
+				LOG_INF("LTE registered, RSSI unknown");
+			}
+			lte_event(DASHIO_APP_EVT_LTE_REGISTERED, rssi);
 		} else {
 			LOG_INF("LTE registration lost");
 			lte_event(DASHIO_APP_EVT_LTE_REGISTRATION_LOST, 0);

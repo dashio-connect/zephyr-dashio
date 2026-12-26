@@ -354,7 +354,11 @@ static void dashio_events(const struct zbus_channel *chan)
 		post(&(struct command){.type = CMD_DISCONNECTED});
 		break;
 	case DASHIO_APP_EVT_LTE_REGISTERED:
-		LOG_INF("LTE registered, RSSI %d dBm", (int)evt->value);
+		if (evt->value != 0) {
+			LOG_INF("LTE registered, RSSI %d dBm", (int)evt->value);
+		} else {
+			LOG_INF("LTE registered, RSSI unknown");
+		}
 		break;
 	case DASHIO_APP_EVT_LTE_PSM:
 		LOG_INF("LTE modem asleep in PSM, TAU %d s", (int)evt->value);
