@@ -721,6 +721,12 @@ int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
 	ARG_UNUSED(fix);
 	return -ENOTSUP; // GNSS comes with the LTE modem
 }
+
+int dashio_gnss_fix_request(uint32_t timeout_s)
+{
+	ARG_UNUSED(timeout_s);
+	return -ENOTSUP;
+}
 #endif
 
 bool dashio_connected(dashio_connection_type type)

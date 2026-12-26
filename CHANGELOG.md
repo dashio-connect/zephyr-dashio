@@ -4,6 +4,15 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- `dashio_gnss_fix_request(timeout_s)` takes one GNSS fix, with LTE on or off: the GNSS runs until a fix with an HDOP of at most `CONFIG_DASHIO_GNSS_FIX_HDOP` (tenths, default 20) or the timeout, then goes off, and the best fix is the last fix (`DASHIO_APP_EVT_GNSS_FIX`, the Map and the store). With none, the new `DASHIO_APP_EVT_GNSS_FIX_FAILED`. An EG800G's LC76G runs with the modem off; a SIM7672's needs LTE on. Needs zephyr-dashio-modem with `dashio_modem_gnss_standalone()`.
+- `struct dashio_gnss_fix` has `utc`, the fix's time from the GNSS in UTC seconds (0 if it gave no date), to check or set the clock without the network.
+
+Changed:
+
+- A fix that arrives once the GNSS mode is off, from a GNSS being stopped, is dropped instead of published.
+
 ## 0.53.0 (2026-12-23)
 
 Added:

@@ -83,6 +83,8 @@ static bool lte_running;       // Started, and not yet powered down or asleep
 static bool lte_asleep;        // Asleep in PSM (EG800G): the next start wakes it
 static bool lte_restart;       // Start again once powered down: new settings
 static atomic_t lte_connected; // MQTT connected through the modem
+static atomic_t fix_running;   // A fix from dashio_gnss_fix_request(): set under lte_lock
+static bool fix_gnss_on;       // It has the GNSS on. Under lte_lock
 
 /* A message is sent whole: up to the modem's message size, e.g. a storage manager upload */
 static char DASHIO_PSRAM_BSS tx_text[DASHIO_MODEM_MSG_MAX_LEN + 1];
@@ -110,6 +112,12 @@ static void load_gnss_settings(void)
 						 : DASHIO_LTS_GNSS_DISABLED;
 		modem_config.gnss_interval_s = CONFIG_DASHIO_GNSS_INTERVAL;
 	}
+	if (atomic_get(&fix_running) && modem_config.gnss_mode == DASHIO_LTS_GNSS_DISABLED) {
+		/* A requested fix: every fix, for fix_end() to choose from. A SIM7672 reads these
+		 * as it runs. */
+		modem_config.gnss_mode = DASHIO_LTS_GNSS_CONTINUOUS;
+		modem_config.gnss_interval_s = 1;
+	}
 }
 
 static void load_settings(void)
@@ -135,6 +143,9 @@ static bool gnss_started; // Since the modem started
 
 static void apply_gnss(void)
 {
+	if (fix_gnss_on) {
+		return; // A requested fix has it on: a start again would reset an LC76G
+	}
 	if (modem_config.gnss_mode == DASHIO_LTS_GNSS_DISABLED) {
 		if (gnss_started) { // Never started: nothing to stop (an LC76G fails to suspend)
 			dashio_modem_gnss_stop();
@@ -171,14 +182,33 @@ static void gnss_fix_work_fn(struct k_work *work)
 
 static K_WORK_DEFINE(gnss_fix_work, gnss_fix_work_fn);
 
-/* From the driver's thread: keep it, and tell the application from the system work queue */
+/*
+ * A requested fix (dashio_gnss_fix_request()) keeps the best fix the GNSS gives until one is good
+ * enough or the timeout, then fix_end() makes it the last fix.
+ */
+static struct dashio_gnss_fix best_fix; // Under gnss_lock
+static bool have_best;
+
+static void fix_end(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(fix_end_work, fix_end);
+
+/* A known HDOP beats an unknown one, a lower one a higher; else the later fix */
+static bool better_fix(const struct dashio_gnss_fix *fix, const struct dashio_gnss_fix *than)
+{
+	if (fix->hdop <= 0.0) {
+		return than->hdop <= 0.0;
+	}
+	return than->hdop <= 0.0 || fix->hdop <= than->hdop;
+}
+
+/* From the driver's thread: keep it, and tell the application from the library's work queue */
 static void on_gnss(const dashio_gnss_info_t *info)
 {
 	if (info == NULL || !info->ok) {
 		return;
 	}
-	k_mutex_lock(&gnss_lock, K_FOREVER);
-	last_fix = (struct dashio_gnss_fix){
+	time_t utc = dashio_gnss_get_timestamp(info);
+	struct dashio_gnss_fix fix = {
 		.latitude = dashio_gnss_get_corrected_latitude(info),
 		.longitude = dashio_gnss_get_corrected_longitude(info),
 		.altitude = info->altitude,
@@ -186,10 +216,107 @@ static void on_gnss(const dashio_gnss_info_t *info)
 		.course = info->course,
 		.hdop = info->hdop,
 		.uptime_ms = k_uptime_get(),
+		.utc = utc > 0 ? utc : 0,
 	};
+
+	k_mutex_lock(&gnss_lock, K_FOREVER);
+	if (atomic_get(&fix_running)) {
+		bool good = fix.hdop > 0.0 && fix.hdop * 10.0 <= CONFIG_DASHIO_GNSS_FIX_HDOP;
+
+		if (!have_best || better_fix(&fix, &best_fix)) {
+			best_fix = fix;
+			have_best = true;
+		}
+		k_mutex_unlock(&gnss_lock);
+		if (good) {
+			(void)dashio_work_reschedule(&fix_end_work, K_NO_WAIT);
+		}
+		return;
+	}
+	if (modem_config.gnss_mode == DASHIO_LTS_GNSS_DISABLED) {
+		k_mutex_unlock(&gnss_lock);
+		return; // A late one from a GNSS being stopped
+	}
+	last_fix = fix;
 	have_fix = true;
 	k_mutex_unlock(&gnss_lock);
 	dashio_work_submit(&gnss_fix_work);
+}
+
+int dashio_gnss_fix_request(uint32_t timeout_s)
+{
+	int err = 0;
+
+	if (timeout_s == 0) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (!lte_initialized) {
+		err = -EAGAIN;
+	} else if (atomic_get(&fix_running)) {
+		err = -EALREADY;
+	} else if (modem_config.gnss_mode != DASHIO_LTS_GNSS_DISABLED) {
+		err = -EBUSY; // The GNSS mode runs it
+	} else if (!dashio_modem_gnss_standalone() && !lte_running) {
+		err = -EAGAIN; // A SIM7672's GNSS: only with the modem
+	}
+	if (err == 0) {
+		k_mutex_lock(&gnss_lock, K_FOREVER);
+		have_best = false;
+		k_mutex_unlock(&gnss_lock);
+		atomic_set(&fix_running, 1);
+		load_gnss_settings();
+		LOG_INF("GNSS fix requested, for up to %u s", timeout_s);
+		dashio_modem_gnss_start();
+		fix_gnss_on = true;
+		(void)dashio_work_reschedule(&fix_end_work, K_SECONDS(timeout_s));
+	}
+	k_mutex_unlock(&lte_lock);
+	return err;
+}
+
+/* On the library's work queue: a good enough fix came, or the timeout */
+static void fix_end(struct k_work *work)
+{
+	struct dashio_gnss_fix fix;
+	bool got;
+
+	ARG_UNUSED(work);
+	k_mutex_lock(&lte_lock, K_FOREVER);
+	if (!atomic_cas(&fix_running, 1, 0)) {
+		k_mutex_unlock(&lte_lock);
+		return; // Ended already
+	}
+	bool gnss_on = fix_gnss_on;
+
+	fix_gnss_on = false;
+	load_gnss_settings();
+	if (gnss_on && modem_config.gnss_mode == DASHIO_LTS_GNSS_DISABLED) {
+		dashio_modem_gnss_stop();
+		gnss_started = false;
+	} else if (lte_running) {
+		/* Off stops a SIM7672's GNSS that started again with the modem; a mode the app set
+		 * meanwhile takes over */
+		apply_gnss();
+	}
+	k_mutex_unlock(&lte_lock);
+
+	k_mutex_lock(&gnss_lock, K_FOREVER);
+	got = have_best;
+	if (got) {
+		fix = best_fix;
+		last_fix = fix;
+		have_fix = true;
+	}
+	have_best = false;
+	k_mutex_unlock(&gnss_lock);
+	if (got) {
+		LOG_INF("GNSS fix, HDOP %d tenths", (int)(fix.hdop * 10.0 + 0.5));
+		gnss_fix_work_fn(NULL);
+	} else {
+		LOG_WRN("No GNSS fix");
+		dashio_app_event(DASHIO_APP_EVT_GNSS_FIX_FAILED, NULL, -ETIMEDOUT);
+	}
 }
 
 int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
@@ -364,6 +491,9 @@ static void on_powerdown(int err)
 	lte_running = false;
 	lte_asleep = false;
 	gnss_started = false; // Powered down with the modem
+	if (!dashio_modem_gnss_standalone()) {
+		fix_gnss_on = false; // A SIM7672's went with it, unless the modem starts again
+	}
 	k_mutex_unlock(&lte_lock);
 	powerdown_err = err;
 	atomic_set(&powered_down, 1);

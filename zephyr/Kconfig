@@ -1456,6 +1456,17 @@ if DASHIO
 			default 60
 			range 1 86400
 
+		config DASHIO_GNSS_FIX_HDOP
+			int "HDOP, in tenths, that ends a requested fix"
+			default 20
+			range 1 500
+			help
+				dashio_gnss_fix_request() stops at the first fix whose
+				horizontal dilution of precision is at most this, in
+				tenths: 20 is an HDOP of 2.0. Lower waits longer for a
+				better fix, up to the request's timeout, which takes the
+				best fix seen.
+
 		config DASHIO_GNSS_MAP_ID
 			string "Map control that each GNSS fix is sent to"
 			default ""
