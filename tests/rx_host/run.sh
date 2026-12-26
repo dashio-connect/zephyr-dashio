@@ -26,11 +26,11 @@ def func(src, header):
         if depth == 0:
             return src[a:k + 1]
 
-internals, utils = read("include/dashio_internals.h"), read("src/dashio_utils.c")
+conn, utils = read("include/dashio_conn.h"), read("src/dashio_utils.c")
 parser = read("src/dashio_rx_msg_parser.c")
 parts = [
-    next(line for line in internals.splitlines() if line.startswith("#define DASHIO_RX_MAX_TOKENS")),
-    internals[internals.index("typedef struct {\n\tchar *message;"):internals.index("} dashio_rx_message_t;")]
+    next(line for line in conn.splitlines() if line.startswith("#define DASHIO_RX_MAX_TOKENS")),
+    conn[conn.index("typedef struct {\n\tchar *message;"):conn.index("} dashio_rx_message_t;")]
     + "} dashio_rx_message_t;",
 ]
 parts += [func(utils, h) for h in (

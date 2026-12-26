@@ -246,7 +246,7 @@ To ask about the current state:
 
 - `dashio_network_up()`: the device has a usable IP connection.
 - `dashio_wifi_configured()`: WiFi credentials are stored (set from the Dash app), e.g. to show that the device needs setting up. `dashio_wifi_rssi(&dbm)`: the WiFi signal strength; `-ENOTCONN` while not connected.
-- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_SERIAL_CONN`: the serial connection is on (a UART can't tell whether a host is there, so it counts as connected). `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE.
+- `dashio_connected(DASHIO_BLE_PERIPHERAL_CONN)`: a phone is connected over BLE. `DASHIO_TCP_CONN`: an app is connected over TCP. `DASHIO_SERIAL_CONN`: the serial connection is on (a UART can't tell whether a host is there, so it counts as connected). `DASHIO_MQTT_CONN`: the device is connected to the Dash server over WiFi; `DASHIO_LTE_CONN`: over LTE. `DASHIO_EXT_CONN`: as a module's connection says (**A connection in another module**).
 - `dashio_server_app_active()`: a Dash app is watching the device through the Dash server (see below).
 
 ### Updates to the Dash server only while an app is watching
@@ -371,3 +371,59 @@ K_THREAD_DEFINE(events_tid, 1024, events_thread, NULL, NULL, NULL, 7, 0, 0);
 ```
 
 Any number of observers can follow the channel. A message subscriber needs `CONFIG_ZBUS_MSG_SUBSCRIBER`. An event that can't be published within 100 ms (an observer's queue is full) is dropped, with a warning logged.
+
+## A connection in another module
+
+A Zephyr module can add a connection of its own, such as a bus the library doesn't know about. It gets the same messages as the library's own connections, and what it receives goes to the same handlers and tasks. There can be one in a build: the external connection, `DASHIO_EXT_CONN`.
+
+- The module's Kconfig selects `CONFIG_DASHIO_EXT_CONN`.
+- One of its files defines the connection with `DASHIO_EXT_CONN_DEFINE()`. A missing definition is an undefined symbol when the build links, and a second one is a duplicate.
+- It uses only `dashio_conn.h`, the library's header for writing a connection. That header stays the same from release to release. `dashio_internals.h` doesn't.
+
+```c
+#include <dashio_conn.h>
+
+DASHIO_TX_QUEUE_DEFINE(my_tx_queue, DASHIO_EXT_CONN_BIT);
+static dashio_rx_message_t my_parser;
+
+/* Each message the library sends: a whole DashIO message, "\t<device ID>\t<control>\t...\n" */
+static void my_tx_thread(void *p1, void *p2, void *p3)
+{
+	dashio_tx_queue_start(&my_tx_queue);
+	while (1) {
+		struct net_buf *buf = dashio_tx_queue_get(&my_tx_queue, K_FOREVER);
+
+		if (buf != NULL) {
+			my_bus_send(buf->data, buf->len);
+			net_buf_unref(buf);
+		}
+	}
+}
+K_THREAD_STACK_DEFINE(my_tx_stack, 2048);
+static struct k_thread my_tx_thread_data;
+
+/* Called once by dashio_init(), after the library's own connections */
+static bool my_init(void)
+{
+	dashio_rx_message_init(&my_parser);
+	dashio_conn_ext_init(&my_parser.dashio_connection);
+	k_thread_create(&my_tx_thread_data, my_tx_stack, K_THREAD_STACK_SIZEOF(my_tx_stack),
+			my_tx_thread, NULL, NULL, NULL, K_PRIO_PREEMPT(5), 0, K_NO_WAIT);
+	return true;
+}
+
+DASHIO_EXT_CONN_DEFINE("my bus", my_init, NULL);
+
+/* From one thread, the bus's receive thread: bytes of DashIO messages, whole or in pieces */
+void my_bus_received(const char *data, size_t len)
+{
+	dashio_rx_feed(&my_parser, data, len);
+}
+```
+
+- **Sending:** the connection gets every message the device broadcasts (its controls' states, and the rest), and the replies to messages it passed in. It takes a reference to each in its queue, and must `net_buf_unref()` each one once it's sent. The tx pool's buffers are shared, so a connection that holds on to them stops every connection.
+- **Receiving:** it's a local connection, like serial: the device treats what it passes in as it would messages from an app connected directly. It replies to WHO and STATUS, and accepts settings such as NAME. The module decides which messages it passes in. A bus between devices might pass only control messages. A message must carry the device's ID, `dashio_device_id()`, except WHO. A message for another device is dropped.
+- **Connected:** `dashio_connected(DASHIO_EXT_CONN)` calls the connection's `connected` function, or is always true when that's `NULL`, as for a bus that can't tell.
+- **Debug events** name the connection by the name given to `DASHIO_EXT_CONN_DEFINE()`.
+
+`tests/ext_conn` has a loopback connection written this way.

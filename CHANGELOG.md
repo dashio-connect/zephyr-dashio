@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- A connection from another Zephyr module, the external connection `DASHIO_EXT_CONN`. The module selects `CONFIG_DASHIO_EXT_CONN` and defines it with `DASHIO_EXT_CONN_DEFINE()`. It gets the device's messages and passes in what it receives, as the library's own connections do. The new public header `dashio_conn.h` has what a connection uses: the tx queue (`DASHIO_TX_QUEUE_DEFINE()`), the parser (`dashio_rx_feed()`), `dashio_conn_ext_init()` and `dashio_device_id()`. docs/api.md describes it, and `tests/ext_conn` tests it (#19).
+
+Changed:
+
+- The tx queue and parser declarations moved from `dashio_internals.h` to `dashio_conn.h`, which `dashio_internals.h` includes, so code that used them still builds (#19).
+
 ## 0.53.1 (2026-12-26)
 
 Fixed:

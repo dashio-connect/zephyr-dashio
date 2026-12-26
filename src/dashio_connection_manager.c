@@ -420,6 +420,12 @@ bool dashio_init(const char *device_type, const char *device_name)
 		ok = false;
 	}
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_EXT_CONN)
+	if (!dashio_ext_conn.init()) {
+		LOG_ERR("%s not started", dashio_ext_conn.name);
+		ok = false;
+	}
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_NETWORKING)
 	err = dashio_net_init();
 	if (err) {
@@ -723,6 +729,11 @@ int dashio_gnss_last_fix(struct dashio_gnss_fix *fix)
 }
 #endif
 
+const char *dashio_device_id(void)
+{
+	return dashio_device.device_id;
+}
+
 bool dashio_connected(dashio_connection_type type)
 {
 	switch (type) {
@@ -741,6 +752,10 @@ bool dashio_connected(dashio_connection_type type)
 #if IS_ENABLED(CONFIG_DASHIO_DISPLAY)
 	case DASHIO_DISPLAY_CONN:
 		return true;
+#endif
+#if IS_ENABLED(CONFIG_DASHIO_EXT_CONN)
+	case DASHIO_EXT_CONN:
+		return dashio_ext_conn.connected == NULL || dashio_ext_conn.connected();
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
 	case DASHIO_MQTT_CONN:

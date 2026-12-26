@@ -288,6 +288,7 @@ typedef enum {
 	DASHIO_LTE_CONN,  /**< The Dash server, through an LTE modem */
 	DASHIO_SERIAL_CONN,
 	DASHIO_DISPLAY_CONN, /**< The device's own screen (CONFIG_DASHIO_DISPLAY) */
+	DASHIO_EXT_CONN,     /**< A connection from another module (CONFIG_DASHIO_EXT_CONN) */
 	DASHIO_ALL_CONN
 } dashio_connection_type;
 
@@ -751,7 +752,7 @@ bool dashio_network_up(void);
  * @param type DASHIO_BLE_PERIPHERAL_CONN: a phone over BLE; DASHIO_TCP_CONN: an app over TCP;
  *             DASHIO_MQTT_CONN: the Dash server over WiFi; DASHIO_LTE_CONN: the Dash server over
  *             LTE; DASHIO_SERIAL_CONN: the serial connection is on (a UART can't tell whether a
- *             host is there).
+ *             host is there); DASHIO_EXT_CONN: as the module's connection says.
  */
 bool dashio_connected(dashio_connection_type type);
 

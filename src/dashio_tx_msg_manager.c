@@ -25,9 +25,9 @@
 LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 /* Configuration */
 #if !IS_ENABLED(CONFIG_DASHIO_BLE) && !IS_ENABLED(CONFIG_DASHIO_TCP) &&                            \
-	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_SERIAL) &&               \
-	!IS_ENABLED(CONFIG_DASHIO_DISPLAY)
-#error "At least one DashIO connection (BLE, TCP, MQTT, LTE, serial or display) must be enabled"
+	!IS_ENABLED(CONFIG_DASHIO_DASH_SERVER) && !IS_ENABLED(CONFIG_DASHIO_SERIAL) &&             \
+	!IS_ENABLED(CONFIG_DASHIO_DISPLAY) && !IS_ENABLED(CONFIG_DASHIO_EXT_CONN)
+#error "No DashIO connection: enable BLE, TCP, MQTT, LTE, serial, the display or a module's"
 #endif
 
 #ifndef CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH
