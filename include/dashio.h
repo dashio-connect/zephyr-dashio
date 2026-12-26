@@ -514,6 +514,8 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_DASH_LOGIN_SET,    /**< The Dash app set the Dash server credentials; value: 1 for a different account */
 	DASHIO_APP_EVT_PROV_SET,          /**< The Dash app changed a setting; value: enum dashio_prov_setting */
 	DASHIO_APP_EVT_GNSS_FIX,          /**< A GNSS fix (CONFIG_DASHIO_LTE): see dashio_gnss_last_fix() */
+	DASHIO_APP_EVT_GNSS_FIX_FAILED,   /**< A fix from dashio_gnss_fix_request() didn't come;
+					    *   value: -ETIMEDOUT */
 	DASHIO_APP_EVT_BLE_KEY_CONFIRMED, /**< The Dash server confirmed a new S2 key (BLE and TCP) */
 	DASHIO_APP_EVT_OTA_STARTED,       /**< A firmware update started downloading */
 	DASHIO_APP_EVT_OTA_ENDED,         /**< It stopped without installing; value: -ETIMEDOUT, -ECANCELED or -EIO */
@@ -801,8 +803,9 @@ struct dashio_gnss_fix {
 	double altitude;   /**< Metres above mean sea level */
 	double speed;      /**< Knots, over ground */
 	double course;     /**< Degrees */
-	double hdop;       /**< Horizontal dilution of precision */
+	double hdop;       /**< Horizontal dilution of precision; 0 if not known */
 	int64_t uptime_ms; /**< k_uptime_get() when it arrived */
+	int64_t utc;       /**< The fix's UTC seconds, from the GNSS; 0 if it gave no date */
 };
 
 /**
@@ -811,6 +814,26 @@ struct dashio_gnss_fix {
  * @return 0, -ENODATA before the first fix, or -ENOTSUP without CONFIG_DASHIO_LTE
  */
 int dashio_gnss_last_fix(struct dashio_gnss_fix *fix);
+
+/**
+ * @brief Take one GNSS fix, with LTE on or off
+ *
+ * For a device that wants its position now and then without keeping LTE on for it. The GNSS runs
+ * until a fix with an HDOP of at most CONFIG_DASHIO_GNSS_FIX_HDOP comes, or for timeout_s, then
+ * goes off. The best fix it saw is then the last fix: DASHIO_APP_EVT_GNSS_FIX, and with
+ * CONFIG_DASHIO_GNSS_MAP_ID the Map and the store, as for any fix. With none,
+ * DASHIO_APP_EVT_GNSS_FIX_FAILED. The fixes on the way aren't sent anywhere.
+ *
+ * An EG800G's LC76G runs with the modem off, on its own supply. A SIM7672's GNSS works only while
+ * the modem runs. The GNSS mode (CONFIG_DASHIO_GNSS_MODE_*, or the app's) must be off. Starting the
+ * GNSS can take a few seconds: call it from a thread, not the system work queue.
+ *
+ * @param timeout_s The longest the GNSS runs, in seconds
+ * @return 0 when started; -EINVAL for a timeout of 0; -EALREADY while one runs; -EBUSY when the
+ *         GNSS mode isn't off; -EAGAIN when the modem isn't set up, or its GNSS needs LTE and LTE
+ *         isn't running; -ENOTSUP without CONFIG_DASHIO_LTE
+ */
+int dashio_gnss_fix_request(uint32_t timeout_s);
 
 /** @brief Whether flight mode is on */
 bool dashio_flight_mode(void);
