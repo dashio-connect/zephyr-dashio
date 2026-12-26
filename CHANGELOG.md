@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.53.1 (2026-12-26)
+
+Fixed:
+
+- The LTE connection's log, and `samples/mqtt_history`'s, say "RSSI unknown" when the modem hasn't given the signal strength by registration, not "RSSI 0 dBm" (#18).
+
 ## 0.53.0 (2026-12-23)
 
 Added:
