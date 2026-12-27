@@ -327,6 +327,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_INSTALLATION_SET` | The device joined an installation from the Dash app, was moved by the Dash server, went back from an account the server refused, or left with a new Dash login (`CONFIG_DASHIO_INSTALLATION`, [installations.md](installations.md)). It reconnects under the new account | `conn`: where it came from; `value`: `enum dashio_ins_change` |
 | `DASHIO_APP_EVT_INSTALLATION_STATUS` | The Dash server answered the device's role report | `conn`: the server's transport; `value`: `enum dashio_ins_status` (`DASHIO_INS_STATUS_ASSIGNED`, `_TAKEN`, `_NO_ROLE`, `_NOT_INSTALLATION`) |
 | `DASHIO_APP_EVT_NFC_READ` | A phone read the device's NFC tag (`CONFIG_DASHIO_NFC`, [nfc.md](nfc.md)): one is being held to the device | |
+| `DASHIO_APP_EVT_TASKS_LOADED` | The device's tasks were loaded, at start or from the app (`CONFIG_DASHIO_TASKS`): a connection to other devices asks for its remote triggers' states again (**Other devices' messages**) | |
 | `DASHIO_APP_EVT_SCREEN_OFF` / `_ON` | The device's screen went off, untouched for `CONFIG_DASHIO_DISPLAY_OFF_SECONDS`, or a touch woke it ([display.md](display.md)), e.g. to dim other lights or slow the application's updates | `conn`: the display |
 
 To follow them, add an observer to the channel. A listener is the simplest:
@@ -430,3 +431,25 @@ void my_bus_received(const char *data, size_t len)
 - **Debug events** name the connection by the name given to `DASHIO_EXT_CONN_DEFINE()`.
 
 `tests/ext_conn` has a loopback connection written this way.
+
+### Other devices' messages
+
+A connection that carries other Dash devices' messages, such as a bus between devices, passes them
+in for tasks between devices ([tasks.md](tasks.md#tasks-between-devices),
+`CONFIG_DASHIO_TASK_REMOTE`). Each message has a hop count, which the connection carries with it.
+
+- **Commands for this device** from another device's task: `dashio_rx_feed_remote(&parser, data,
+  len, hops)`, in place of `dashio_rx_feed()`. They reach the handlers and tasks as the app's do,
+  and `dashio_rx_msg_t` says `remote` and `hops`. Anything but a control's command (BTTN, SLDR,
+  KNOB, TEXT, SLCTR, CLR) is dropped: another device can't ask for STATUS or set NAME.
+- **Other devices' states**: `dashio_remote_state(message, len, hops)`, from any thread, with the
+  message as that device sent it (`\t<its ID>\t<type>\t<control ID>\t<fields>\n`). It returns
+  `-ENOENT` when no task wants it, so the connection can pass in every state it sees.
+- **What the tasks want**: `dashio_remote_wanted(out, max)` lists the remote triggers (device ID,
+  control type and ID), for a connection that asks other devices for their states, at start and on
+  `DASHIO_APP_EVT_TASKS_LOADED`.
+- **Sending**: each buffer's `struct dashio_tx_meta` has `hops`, the message's hop count (0 for
+  what the firmware sends, more for what a task's output sends), and `command`. A command is a
+  task's `send` for another device, `\t<its ID>\t<type>\t<control ID>[\t<value>]\n` as the app
+  would send it, and goes only to the external connection. Everything else the device sends is its
+  own.

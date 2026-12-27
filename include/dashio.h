@@ -439,13 +439,15 @@ typedef struct {
 	char *control_id;         // The control's ID, e.g. "SLDR"; NULL for messages without one
 	dashio_controls_t control_type;
 	dashio_connection_t dashio_from_connection;
+	bool remote;  // From another Dash device, not an app (tasks between devices)
+	uint8_t hops; // Its hop count; 0 from an app
 	union {
 		dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
 		dashio_cfg_request_msg_t cfg_request; // CFG
 		dashio_credentials_t credentials;     // DASHIO, WIFI
 		dashio_data_msg_t dashio_data;        // DATA
 		float rx_float_value;                 // KNOB, SLDR
-		char *text;                           // TEXT, CLR, NAME
+		char *text;                           // TEXT, CLR, NAME; BTTN: ON, OFF, NULL
 		int rx_int_value;                     // SLCTR
 		dashio_sec_connect_msg_t sec_connect; // CONNECT
 		dashio_sec_msg_t sec;                 // SEC
@@ -543,6 +545,9 @@ enum dashio_app_event {
 	DASHIO_APP_EVT_SCREEN_OFF,        /**< The device's screen went off, untouched for
 					    *   CONFIG_DASHIO_DISPLAY_OFF_SECONDS; conn: the display */
 	DASHIO_APP_EVT_SCREEN_ON,         /**< A touch woke it; conn: the display */
+	DASHIO_APP_EVT_TASKS_LOADED,      /**< The device's tasks were loaded, at start or from
+					   *   the app (CONFIG_DASHIO_TASKS); a connection to other
+					   *   devices asks dashio_remote_wanted() again */
 };
 
 /**

@@ -20,6 +20,7 @@
 
 struct loop_msg {
 	size_t len;
+	struct loop_meta meta;
 	char data[LOOP_MSG_SIZE];
 };
 
@@ -48,6 +49,8 @@ static void loop_tx_thread(void *p1, void *p2, void *p3)
 			continue;
 		}
 		msg.len = MIN(buf->len, sizeof(msg.data) - 1);
+		msg.meta.command = dashio_tx_meta(buf)->command;
+		msg.meta.hops = dashio_tx_meta(buf)->hops;
 		memcpy(msg.data, buf->data, msg.len);
 		msg.data[msg.len] = '\0';
 		(void)k_msgq_put(&loop_out, &msg, K_NO_WAIT); /* the test reads what it needs */
@@ -72,12 +75,20 @@ void loop_feed(const char *data)
 	dashio_rx_feed(&loop_parser, data, strlen(data));
 }
 
-bool loop_next(char *buf, size_t size, k_timeout_t timeout)
+void loop_feed_remote(const char *data, uint8_t hops)
+{
+	dashio_rx_feed_remote(&loop_parser, data, strlen(data), hops);
+}
+
+bool loop_next(char *buf, size_t size, k_timeout_t timeout, struct loop_meta *meta)
 {
 	static struct loop_msg msg;
 
 	if (k_msgq_get(&loop_out, &msg, timeout) != 0) {
 		return false;
+	}
+	if (meta != NULL) {
+		*meta = msg.meta;
 	}
 	strncpy(buf, msg.data, size - 1);
 	buf[size - 1] = '\0';

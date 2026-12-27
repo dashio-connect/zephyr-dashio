@@ -757,6 +757,16 @@ void dashio_task_app_message(const dashio_rx_msg_t *msg);
 void dashio_task_data_message(const dashio_rx_msg_t *msg);
 #endif
 
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+/* The hop count of a message being sent: a task's output's while it runs, else 0 */
+uint8_t dashio_task_tx_hops(void);
+/*
+ * A task's command for another device ("\t<its ID>\t<type>\t<control ID>[\t<value>]\n"), to
+ * DASHIO_EXT_CONN with struct dashio_tx_meta's command set
+ */
+int dashio_send_remote_command(const char *message, size_t length, uint8_t hops);
+#endif
+
 #ifdef CONFIG_DASHIO_DATA_OTA
 
 int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connection, float percent);

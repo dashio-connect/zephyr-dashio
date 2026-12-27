@@ -64,6 +64,7 @@ enum op {
 	OP_SET,
 	OP_STORE,
 	OP_CALL,
+	OP_SEND,
 	OP_COUNT,
 };
 
@@ -88,8 +89,9 @@ static const struct {
 	[OP_EDGE] = {"edge", 1, 1, false},     [OP_MEDIAN] = {"median", 1, 1, false},
 	[OP_GATE] = {"gate", 1, 1, false},     [OP_RATE] = {"rate", 1, 1, false},
 	[OP_FORMAT] = {"format", 0, 4, false}, [OP_ALARM] = {"alarm", 1, 2, true},
-	[OP_LOG] = {"log", 1, 2, true}, [OP_SET] = {"set", 2, 2, true},
-	[OP_STORE] = {"store", 2, 2, true}, [OP_CALL] = {"call", 1, 4, true},
+	[OP_LOG] = {"log", 1, 2, true},        [OP_SET] = {"set", 2, 2, true},
+	[OP_STORE] = {"store", 2, 2, true},    [OP_CALL] = {"call", 1, 4, true},
+	[OP_SEND] = {"send", 1, 2, true},
 };
 
 const char *dashio_task_op_name(int index)
@@ -160,6 +162,7 @@ struct tj_trigger {
 	const char *from;
 	int32_t every;
 	const char *at;
+	const char *dev;
 };
 
 static const struct json_obj_descr tj_trigger_descr[] = {
@@ -168,6 +171,7 @@ static const struct json_obj_descr tj_trigger_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tj_trigger, from, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_trigger, every, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct tj_trigger, at, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tj_trigger, dev, JSON_TOK_STRING),
 };
 
 /* Every op's fields: a node uses those its op has. Numbers absent are INT32_MIN. */
@@ -197,6 +201,7 @@ struct tj_node {
 	const char *line;
 	const char *name;
 	const char *axis;
+	const char *dev;
 };
 
 static const struct json_obj_descr tj_node_descr[] = {
@@ -224,6 +229,7 @@ static const struct json_obj_descr tj_node_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tj_node, line, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, name, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, axis, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tj_node, dev, JSON_TOK_STRING),
 };
 
 /* One more node than a task may have, so too many is ERR 503, not a parse error */
@@ -364,8 +370,15 @@ static int opt_text(struct dashio_task_set *set, const char *src, size_t max_len
 	return src == NULL ? 0 : add_text(set, src, max_len, at);
 }
 
+/* A device ID for `dev`: another device's, on a device with tasks between devices */
+static bool dev_ok(const char *dev, const struct dashio_task_io *io)
+{
+	return io->send != NULL && dev[0] != '\0' && strlen(dev) <= DASHIO_TASK_DEV_LEN &&
+	       (io->device_id == NULL || strcmp(dev, io->device_id()) != 0);
+}
+
 static int compile_trigger(const struct dashio_task_set *set, const struct tj_trigger *tj,
-			   struct dashio_task_trigger *trig)
+			   struct dashio_task_trigger *trig, const struct dashio_task_io *io)
 {
 	int type = dashio_task_ctrl_parse(tj->type);
 
@@ -380,6 +393,10 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 
 	if (type == DASHIO_TASK_CTRL_CLK) {
 		bool every = tj->every != INT32_MIN;
+
+		if (tj->dev != NULL) {
+			return DASHIO_TASK_ERR_TRIGGER;
+		}
 
 		if (every == (tj->at != NULL)) {
 			return DASHIO_TASK_ERR_TRIGGER; /* Neither or both */
@@ -404,7 +421,14 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 		if (tj->every != INT32_MIN || tj->at != NULL) {
 			return DASHIO_TASK_ERR_TRIGGER;
 		}
-		if (tj->from == NULL || strcmp(tj->from, "device") == 0) {
+		if (tj->dev != NULL) {
+			/* Another device's control: its states, so no `from` */
+			if (!dev_ok(tj->dev, io) || tj->from != NULL) {
+				return DASHIO_TASK_ERR_TRIGGER;
+			}
+			strcpy(trig->dev, tj->dev);
+			trig->from = DASHIO_TASK_FROM_REMOTE;
+		} else if (tj->from == NULL || strcmp(tj->from, "device") == 0) {
 			trig->from = DASHIO_TASK_FROM_DEVICE;
 		} else if (strcmp(tj->from, "app") == 0) {
 			trig->from = DASHIO_TASK_FROM_APP;
@@ -417,7 +441,8 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 	for (int i = 0; i < set->task_count; i++) {
 		const struct dashio_task_trigger *other = &set->tasks[i].trigger;
 
-		if (other->type == trig->type && strcmp(other->id, trig->id) == 0) {
+		if (other->type == trig->type && strcmp(other->id, trig->id) == 0 &&
+		    strcmp(other->dev, trig->dev) == 0) {
 			return DASHIO_TASK_ERR_DUPLICATE;
 		}
 	}
@@ -493,6 +518,16 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 		}
 		node->kind = (uint8_t)type;
 		node->field = (int8_t)field;
+		if (tj->dev != NULL) {
+			/* Another device's: checked against the remote triggers later */
+			if (!dev_ok(tj->dev, io)) {
+				return DASHIO_TASK_ERR_CTRL;
+			}
+			err = add_text(set, tj->dev, DASHIO_TASK_DEV_LEN, &node->str2);
+			if (err != 0) {
+				return err;
+			}
+		}
 		return need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
 	}
 	case OP_TIME:
@@ -621,6 +656,21 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 		node->extra = (int16_t)call;
 		return 0;
 	}
+	case OP_SEND: {
+		int type = dashio_task_ctrl_parse(tj->type);
+		bool takes_commands =
+			type == DASHIO_TASK_CTRL_BTTN || type == DASHIO_TASK_CTRL_SLDR ||
+			type == DASHIO_TASK_CTRL_KNOB || type == DASHIO_TASK_CTRL_TEXT ||
+			type == DASHIO_TASK_CTRL_SLCTR || type == DASHIO_TASK_CTRL_CLR;
+
+		if (tj->dev == NULL || !dev_ok(tj->dev, io) || !takes_commands ||
+		    (node->input_count == 1 && type != DASHIO_TASK_CTRL_BTTN)) {
+			return DASHIO_TASK_ERR_SEND; /* Only a button's can be a press */
+		}
+		node->kind = (uint8_t)type;
+		err = add_text(set, tj->dev, DASHIO_TASK_DEV_LEN, &node->str2);
+		return (err != 0) ? err : need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
+	}
 	default: /* Arithmetic, logic */
 		return 0;
 	}
@@ -662,7 +712,7 @@ int dashio_task_add(struct dashio_task_set *set, char *json, size_t len,
 
 	struct dashio_task *task = &set->tasks[set->task_count];
 
-	err = compile_trigger(set, &parsed.trigger, &task->trigger);
+	err = compile_trigger(set, &parsed.trigger, &task->trigger, io);
 	for (size_t i = 0; err == 0 && i < parsed.nodes_len; i++) {
 		err = compile_node(set, &parsed.nodes[i], (int)i,
 				   &set->nodes[set->node_count + i], io);
@@ -680,7 +730,8 @@ int dashio_task_add(struct dashio_task_set *set, char *json, size_t len,
 	return 0;
 }
 
-int dashio_task_find(const struct dashio_task_set *set, uint8_t msg_type, const char *id)
+int dashio_task_find(const struct dashio_task_set *set, const char *dev, uint8_t msg_type,
+		     const char *id)
 {
 	uint8_t type = (msg_type == DASHIO_TASK_CTRL_CLK) ? msg_type
 							  : dashio_task_trigger_type(msg_type);
@@ -689,16 +740,34 @@ int dashio_task_find(const struct dashio_task_set *set, uint8_t msg_type, const 
 		return -1;
 	}
 	for (int i = 0; i < set->task_count; i++) {
-		if (set->tasks[i].trigger.type == type && strcmp(set->tasks[i].trigger.id, id) == 0) {
+		const struct dashio_task_trigger *t = &set->tasks[i].trigger;
+
+		if (t->type == type && strcmp(t->id, id) == 0 &&
+		    strcmp(t->dev, dev != NULL ? dev : "") == 0) {
 			return i;
 		}
 	}
 	return -1;
 }
 
+int dashio_task_set_check(const struct dashio_task_set *set)
+{
+	for (int i = 0; i < set->node_count; i++) {
+		const struct dashio_task_node *node = &set->nodes[i];
+
+		if (node->op == OP_CTRL && node->str2 != 0 &&
+		    dashio_task_find(set, text_at(set, node->str2), node->kind,
+				     text_at(set, node->str1)) < 0) {
+			return DASHIO_TASK_ERR_CTRL;
+		}
+	}
+	return 0;
+}
+
 /* ================================ Running ================================ */
 
 static struct dashio_task_value values[CONFIG_DASHIO_TASK_MAX_TASK_NODES];
+static uint8_t out_hops;                               /* The run's outputs' hop count */
 static char scratch[CONFIG_DASHIO_TASK_RUN_TEXT_SIZE]; /* Texts made during a run */
 static size_t scratch_used;
 
@@ -1015,8 +1084,12 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 		}
 		return text(msg->fields[node->field]);
 	case OP_SOURCE:
-		return text(msg == NULL ? "clk"
-					: (msg->source == DASHIO_TASK_FROM_APP ? "app" : "device"));
+		if (msg == NULL) {
+			return text("clk");
+		}
+		return text((msg->source & DASHIO_TASK_FROM_REMOTE) ? "remote"
+			    : (msg->source & DASHIO_TASK_FROM_APP)  ? "app"
+								    : "device");
 	case OP_MSG:
 		return text(msg == NULL ? "CLK" : dashio_task_ctrl_name(msg->type));
 	case OP_CONST:
@@ -1026,8 +1099,8 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 		char *buf = scratch_take(CONFIG_DASHIO_TASK_MAX_TEXT_LEN + 1);
 
 		if (buf == NULL || io->ctrl == NULL ||
-		    io->ctrl(node->kind, text_at(set, node->str1), node->field, buf,
-			     CONFIG_DASHIO_TASK_MAX_TEXT_LEN + 1) < 0) {
+		    io->ctrl(text_at(set, node->str2), node->kind, text_at(set, node->str1),
+			     node->field, buf, CONFIG_DASHIO_TASK_MAX_TEXT_LEN + 1) < 0) {
 			return nothing;
 		}
 		return text(buf);
@@ -1137,7 +1210,13 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 	}
 	case OP_SET:
 		if (io->set != NULL) {
-			io->set(node->kind, id, &in[1]);
+			io->set(node->kind, id, &in[1], out_hops);
+		}
+		break;
+	case OP_SEND:
+		if (io->send != NULL) {
+			io->send(text_at(set, node->str2), node->kind, id,
+				 node->input_count > 1 ? &in[1] : NULL, out_hops);
 		}
 		break;
 	case OP_STORE: {
@@ -1164,13 +1243,15 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio_task_msg *msg,
 		     const struct dashio_task_io *io)
 {
-	if (index < 0 || index >= set->task_count) {
-		return;
+	if (index < 0 || index >= set->task_count ||
+	    (msg != NULL && msg->hops >= DASHIO_TASK_MAX_HOPS)) {
+		return; /* A chain of tasks across devices ends */
 	}
 	const struct dashio_task *task = &set->tasks[index];
 	struct dashio_task_node *nodes = &set->nodes[task->first];
 
 	scratch_used = 0;
+	out_hops = (uint8_t)((msg != NULL ? msg->hops : 0) + 1);
 	for (int i = 0; i < task->count; i++) {
 		values[i] = evaluate(set, &nodes[i], values, msg, io);
 	}

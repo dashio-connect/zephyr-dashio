@@ -121,6 +121,8 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 
 	dashio_rx_msg_init(rx_msg);
 	rx_msg->dashio_from_connection = dm->dashio_connection;
+	rx_msg->remote = dm->remote;
+	rx_msg->hops = dm->hops;
 	if (n == 0) {
 		return -EBADMSG;
 	}
@@ -214,6 +216,15 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 		rx_msg->control_data.credentials.password = t[4];
 		break;
 	case DASHIO_CONTROL_BUTTON:
+		/* A press from the app; ON or OFF from another device's task */
+		set_control_id(rx_msg, t[2]);
+		if (n >= 4) {
+			if (strcmp(t[3], "ON") != 0 && strcmp(t[3], "OFF") != 0) {
+				return -EBADMSG;
+			}
+			rx_msg->control_data.text = t[3];
+		}
+		break;
 	case DASHIO_CONTROL_MENU:
 	case DASHIO_CONTROL_BUTTON_GROUP:
 		set_control_id(rx_msg, t[2]);
@@ -370,5 +381,18 @@ int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len)
 		k_mem_slab_free(&dashio_rx_message_slab, dm->message);
 		dm->message = NULL;
 	}
+	return handed_on;
+}
+
+int dashio_rx_feed_remote(dashio_rx_message_t *dm, const char *data, size_t len, uint8_t hops)
+{
+	int handed_on;
+
+	/* A message ending in this feed is another device's */
+	dm->remote = true;
+	dm->hops = hops;
+	handed_on = dashio_rx_feed(dm, data, len);
+	dm->remote = false;
+	dm->hops = 0;
 	return handed_on;
 }

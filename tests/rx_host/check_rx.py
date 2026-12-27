@@ -60,7 +60,10 @@ CASES = [
     ("\tDEV1\tTEXT\tTX1\t\n", [msg("TEXT", "TX1", text="")]),  # Cleared text
     ("\tDEV1\tCLR\tC1\t#ff0000\n", [msg("CLR", "C1", text="#ff0000")]),
     ("\tDEV1\tNAME\tMy Device\n", [msg("NAME", text="My Device")]),
-    ("\tDEV1\tBTTN\tB1\n", [msg("BTTN", "B1")]),
+    ("\tDEV1\tBTTN\tB1\n", [msg("BTTN", "B1", text="(null)")]),  # A press
+    # Another device's command (tasks between devices) gives the state
+    ("\tDEV1\tBTTN\tB1\tON\n", [msg("BTTN", "B1", text="ON")]),
+    ("\tDEV1\tBTTN\tB1\tOFF\n", [msg("BTTN", "B1", text="OFF")]),
     ("\tDEV1\tMENU\tM1\n", [msg("MENU", "M1")]),
     ("\tDEV1\tBTGP\tG1\n", [msg("BTGP", "G1")]),
     # Provisioning menu opened: its "control ID" is PROV
@@ -115,6 +118,7 @@ BAD = [
     "\tDEV1\tTEXT\tT1\t" + "a" * 3000 + "\n",
     "\tDEV1\tFOO\tX\n",
     "garbage\n",
+    "\tDEV1\tBTTN\tB1\tMAYBE\n",
     "\tDEV1\tKNOB\tKB1\tabc\n",
     "\tDEV1\tKNOB\tKB1\t\n",
     "\tDEV1\tSLCTR\tSEL\t1x\n",

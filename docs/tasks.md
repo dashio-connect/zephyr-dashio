@@ -36,7 +36,8 @@ A trigger is the whole control: a Slider's task runs on its position (`SLDR`) an
 (`BAR`), a Knob's on `KNOB` and `KBDL`, a TextBox's on `TEXT` and `TXTC`. The task picks which it
 wants.
 
-A state that a task's output sends doesn't run another task, so tasks can't trigger each other.
+A state that a task's output sends doesn't run another task on the device, so its tasks can't
+trigger each other. Tasks on different devices can: see **Tasks between devices**.
 
 ## Functions your firmware gives tasks
 
@@ -72,6 +73,7 @@ only valid during the call.
 | `set` | The control's read-back: `dashio_send_button()`, `dashio_send_text_box()`, `dashio_send_single_bar()` (Slider), `dashio_send_knob_dial()` (Knob), `dashio_send_selector_position()`, `dashio_send_dial()`, `dashio_send_direction()` |
 | `store` | `dashio_send_time_graph_line()`, and with the storage manager `dashio_store_time_graph_float()` if you registered the line |
 | `call` | Your function |
+| `send` | A command to another device's control (**Tasks between devices**) |
 
 A `set` sends the control's state like your own `dashio_send_*()` would, so it's kept for STATUS,
 and it's subject to the same rule: the control must be in a layout, or have room in
@@ -102,12 +104,40 @@ With the defaults, tasks cost about 23 KB of RAM and 26 KB of flash on the nRF53
 (`samples/mqtt_history`). To make them smaller, lower `_MAX_NODES`, `_MAX_TASK_NODES`,
 `_TEXT_SIZE` and `_JSON_SIZE` to what your users' tasks need.
 
+## Tasks between devices
+
+With a connection that carries other Dash devices' messages, such as a bus of Dash devices from
+another module ([api.md](api.md#a-connection-in-another-module)), tasks work across devices with
+no master: a switch's task commands a relay, and the relay's state, coming back, sets the switch's
+LED. `CONFIG_DASHIO_TASK_REMOTE` turns it on, and is on by default with the external connection.
+INFO then lists `REMOTE` in its `types`, and `send` in its `ops`. Without it, a task with `dev` or
+`send` is refused (506, 507, 508).
+
+- **A remote trigger** (`"dev": "<its ID>"` in the trigger): the task runs on another device's
+  control, each time its state changes. The last state is kept, so a `ctrl` node with the same
+  `dev` reads it. A `ctrl` node can't read another device's control that isn't one of the tasks'
+  remote triggers (507). A remote trigger has no `from`, and can't be `CLK` or the device's own ID.
+- **A command from another device's `send`** runs the control's handler and its `from` `"app"`
+  task, as a message from the app would. A `source` node gives `"remote"`. A Button's command says
+  `ON` or `OFF`, or is a press with no value.
+- **The `send` output** commands another device's control: a Button, Slider, Knob, TextBox,
+  Selector or Colour (508 for others). With no second input, a Button's is a press.
+- **Hop counts** stop devices' tasks looping for ever: a run's outputs carry its trigger's count
+  plus one (the device's own triggers count 0), and a message with 4 or more runs nothing. The
+  switch's command reaches the relay at 1, the relay's state comes back at 2, and the LED's state
+  goes out at 3.
+
+Each remote trigger costs about 130 bytes (its IDs and `CONFIG_DASHIO_TASK_MSG_LEN`).
+
+The connection's side is in [api.md](api.md#other-devices-messages).
+
 ## Not yet
 
-- Sending to another device. It needs a service on the Dash server that routes tasks' messages
-  between devices, with access control.
+- Routing tasks' messages between devices through the Dash server, with access control.
 
 ## Testing
 
 `tests/tasks_host/run.sh` runs the engine on the host (each node, refusals, the specification's
-examples). `tests/protocol` uploads tasks over the serial connection and checks what they do.
+examples, remote triggers, `send` and hop counts). `tests/protocol` uploads tasks over the serial
+connection and checks what they do. `tests/ext_conn` uploads a switch's and a relay's tasks over its
+loopback connection, and checks the commands, states and hop counts that pass through it.

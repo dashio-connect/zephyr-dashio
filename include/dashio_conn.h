@@ -21,6 +21,7 @@
 #ifndef DASHIO_CONN_H
 #define DASHIO_CONN_H
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -93,6 +94,17 @@ const char *dashio_device_id(void);
 struct dashio_tx_meta {
 	dashio_connection_t to; // Target connection, or DASHIO_ALL_CONN
 	uint32_t target_mask;   // Connection types to send to
+	/*
+	 * Tasks between devices (CONFIG_DASHIO_TASK_REMOTE): the message's hop count, 0 for one the
+	 * firmware sent, for a connection that carries it to other devices
+	 */
+	uint8_t hops;
+	/*
+	 * A command for another device, from a task's send output: "\t<its ID>\t<type>\t<control
+	 * ID>[\t<value>]\n", as the app would send it. Only to DASHIO_EXT_CONN. Everything else the
+	 * device sends is its own, with its own ID.
+	 */
+	bool command;
 };
 
 static inline struct dashio_tx_meta *dashio_tx_meta(struct net_buf *buf)
@@ -168,6 +180,8 @@ typedef struct {
 	dashio_rx_msg_t completed_msg;          // The parsed message, while it's handed to the DCM
 	dashio_connection_t dashio_connection;  // The connection the parser receives from
 	int (*deliver)(const dashio_rx_msg_t *msg); // Takes each message; NULL: the DCM's queue
+	bool remote;                                // While dashio_rx_feed_remote() feeds it
+	uint8_t hops;                               // Its hop count
 } dashio_rx_message_t;
 
 // Set up a parser, with no buffer until it receives
@@ -185,6 +199,64 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm);
  * queued is logged and dropped, up to its '\n'. Returns the number of messages handed on.
  */
 int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
+
+/* ================================== Other devices' messages ================================= */
+
+/*
+ * Tasks between devices (docs/tasks.md): a connection that carries other devices' messages, such
+ * as a bus of Dash devices, passes in their commands and states with their hop counts, and sends
+ * the tasks' commands for them (struct dashio_tx_meta's command).
+ */
+
+/**
+ * @brief As dashio_rx_feed(), for another device's commands to this device's controls, with their
+ * hop count: a message's dashio_rx_msg_t says remote and hops, a task's source node gives "remote",
+ * and anything but a control's command (BTTN, SLDR, KNOB, TEXT, SLCTR, CLR) is dropped.
+ */
+int dashio_rx_feed_remote(dashio_rx_message_t *dm, const char *data, size_t len, uint8_t hops);
+
+/** The longest device ID a task can name */
+#define DASHIO_REMOTE_DEVICE_ID_LEN 16
+
+/** A control on another device that the tasks want: a remote trigger */
+struct dashio_remote_ctrl {
+	char device_id[DASHIO_REMOTE_DEVICE_ID_LEN + 1];
+	dashio_controls_t control_type;
+	char control_id[DASHIO_CONTROL_ID_LEN + 1];
+};
+
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) || defined(__DOXYGEN__)
+/**
+ * @brief Another device's state, as it sent it: "\t<its ID>\t<type>\t<control ID>\t<fields>\n",
+ * from any thread. A remote trigger's task runs when the state changed and hops is below 4.
+ *
+ * @return 0, -ENOENT if no task wants it, -EINVAL for a malformed message
+ */
+int dashio_remote_state(const char *message, size_t len, uint8_t hops);
+
+/**
+ * @brief The remote controls the tasks want, so the connection can ask for their states, e.g.
+ * when DASHIO_APP_EVT_TASKS_LOADED says the tasks changed.
+ *
+ * @return How many there are; at most max are written to out
+ */
+size_t dashio_remote_wanted(struct dashio_remote_ctrl *out, size_t max);
+#else
+static inline int dashio_remote_state(const char *message, size_t len, uint8_t hops)
+{
+	ARG_UNUSED(message);
+	ARG_UNUSED(len);
+	ARG_UNUSED(hops);
+	return -ENOTSUP;
+}
+
+static inline size_t dashio_remote_wanted(struct dashio_remote_ctrl *out, size_t max)
+{
+	ARG_UNUSED(out);
+	ARG_UNUSED(max);
+	return 0;
+}
+#endif
 
 #ifdef __cplusplus
 }

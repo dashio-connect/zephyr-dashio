@@ -86,6 +86,7 @@ static const struct debug_event debug_events[] = {
 	[DASHIO_APP_EVT_NFC_READ] = {"NFC tag read", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SCREEN_OFF] = {"Screen off", DASHIO_COLOR_WHITE},
 	[DASHIO_APP_EVT_SCREEN_ON] = {"Screen on", DASHIO_COLOR_WHITE},
+	[DASHIO_APP_EVT_TASKS_LOADED] = {"Tasks loaded", DASHIO_COLOR_WHITE},
 };
 
 static const char *const conn_names[] = {
