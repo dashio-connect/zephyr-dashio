@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.56.0 (2026-12-28)
+
 Added:
 
 - Tasks between devices (`CONFIG_DASHIO_TASK_REMOTE`, on by default with the external connection): a remote trigger (`dev` in the trigger) runs a task on another device's state, a `ctrl` node with `dev` reads that state, and the new `send` output commands another device's control. A command from another device runs the control's handler and `from` `"app"` task, with `source` `"remote"`. Hop counts stop tasks looping between devices: a run's outputs carry its trigger's plus one, and 4 runs nothing. New ERR codes 507 (a `ctrl` the device can't read) and 508 (a bad `send`). INFO lists `types` (`REMOTE` when on). docs/tasks.md describes it (#23).
