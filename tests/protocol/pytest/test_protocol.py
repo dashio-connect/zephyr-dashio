@@ -617,6 +617,7 @@ def test_tsk_info(dash, tasks):
     assert info["action"] == "INFO" and info["chunkSize"] == 1536
     assert {"input", "median", "gate", "alarm", "call"} <= set(info["ops"])
     assert info["calls"] == ["echo"]
+    assert info["types"] == [] and "send" not in info["ops"]  # No tasks between devices here
 
 
 def test_tsk_upload_and_get(dash, tasks):

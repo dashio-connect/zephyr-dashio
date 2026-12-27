@@ -46,12 +46,16 @@ static void record(const char *fmt, ...)
 	strncat(out, "\n", sizeof(out) - strlen(out) - 1);
 }
 
-static int io_ctrl(uint8_t type, const char *id, int field, char *buf, size_t len)
+static char remote_state[64] = ""; /* Another device's control, for ctrl with dev */
+
+static int io_ctrl(const char *dev, uint8_t type, const char *id, int field, char *buf, size_t len)
 {
-	if (ctrl_state[0] == '\0') {
+	const char *state = (dev != NULL) ? remote_state : ctrl_state;
+
+	if (state[0] == '\0') {
 		return -1;
 	}
-	return snprintf(buf, len, "%s", ctrl_state);
+	return snprintf(buf, len, "%s", state);
 }
 
 static bool io_now(int64_t *utc)
@@ -75,13 +79,39 @@ static void io_log(const char *id, int color, const char *text)
 	record("log %s %d %s", id, color, text);
 }
 
-static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v)
+static bool show_hops; /* Record the outputs' hop counts too */
+
+static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v, uint8_t hops)
 {
-	if (v->type == DASHIO_TASK_NUMBER) {
-		record("set %s %s %g", dashio_task_ctrl_name(type), id, (double)v->number);
-	} else {
-		record("set %s %s '%s'", dashio_task_ctrl_name(type), id, v->text);
+	char h[8] = "";
+
+	if (show_hops) {
+		snprintf(h, sizeof(h), " h%u", hops);
 	}
+	if (v->type == DASHIO_TASK_NUMBER) {
+		record("set %s %s %g%s", dashio_task_ctrl_name(type), id, (double)v->number, h);
+	} else {
+		record("set %s %s '%s'%s", dashio_task_ctrl_name(type), id, v->text, h);
+	}
+}
+
+static void io_send(const char *dev, uint8_t type, const char *id,
+		    const struct dashio_task_value *v, uint8_t hops)
+{
+	if (v == NULL) {
+		record("send %s %s %s press h%u", dev, dashio_task_ctrl_name(type), id, hops);
+	} else if (v->type == DASHIO_TASK_NUMBER) {
+		record("send %s %s %s %g h%u", dev, dashio_task_ctrl_name(type), id,
+		       (double)v->number, hops);
+	} else {
+		record("send %s %s %s '%s' h%u", dev, dashio_task_ctrl_name(type), id, v->text,
+		       hops);
+	}
+}
+
+static const char *io_device_id(void)
+{
+	return "SELF";
 }
 
 static void io_store(const char *id, const char *line, const char *name, int color, char axis,
@@ -125,6 +155,16 @@ static const struct dashio_task_io io = {
 	.store = io_store,
 	.call_find = io_call_find,
 	.call = io_call,
+	.send = io_send,
+	.device_id = io_device_id,
+};
+
+/* A device without tasks between devices */
+static const struct dashio_task_io io_local = {
+	.ctrl = io_ctrl,
+	.set = io_set,
+	.call_find = io_call_find,
+	.call = io_call,
 };
 
 static struct dashio_task_set set;
@@ -144,14 +184,18 @@ static void reset(void)
 	uptime_now = 0;
 	utc_now = -1;
 	ctrl_state[0] = '\0';
+	remote_state[0] = '\0';
+	show_hops = false;
 }
 
-/* Run the task for a message: fields separated by '|' */
-static void msg(const char *type, const char *id, uint8_t source, const char *fields)
+/* Run the task for a message from dev (NULL: the device's own control): fields separated by '|' */
+static void msg_hops(const char *dev, const char *type, const char *id, uint8_t source,
+		     const char *fields, uint8_t hops)
 {
 	static char copy[256];
-	struct dashio_task_msg m = {.source = source, .type = (uint8_t)dashio_task_ctrl_parse(type)};
-	int index = dashio_task_find(&set, m.type, id);
+	struct dashio_task_msg m = {
+		.source = source, .type = (uint8_t)dashio_task_ctrl_parse(type), .hops = hops};
+	int index = dashio_task_find(&set, dev, m.type, id);
 
 	snprintf(copy, sizeof(copy), "%s", fields);
 	for (char *f = copy; fields[0] != '\0' && m.field_count < DASHIO_TASK_MAX_FIELDS;) {
@@ -171,9 +215,14 @@ static void msg(const char *type, const char *id, uint8_t source, const char *fi
 	}
 }
 
+static void msg(const char *type, const char *id, uint8_t source, const char *fields)
+{
+	msg_hops(NULL, type, id, source, fields, 0);
+}
+
 static void clk(const char *id)
 {
-	dashio_task_run(&set, dashio_task_find(&set, DASHIO_TASK_CTRL_CLK, id), NULL, &io);
+	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, id), NULL, &io);
 }
 
 #define OUT_IS(expected) CHECK(strcmp(out, expected) == 0, "out:\n%s\nexpected:\n%s", out, expected)
@@ -585,6 +634,191 @@ static void test_time_and_text(void)
 	OUT_IS("log L -1 a b\"c\xc3\xa9\\\nlog L -1 3723 0\nlog L -1 a b\"c\xc3\xa9\\\n");
 }
 
+static int add_with(const char *json, const struct dashio_task_io *with)
+{
+	char buf[4096];
+
+	snprintf(buf, sizeof(buf), "%s", json);
+	return dashio_task_add(&set, buf, strlen(buf), with);
+}
+
+#define NODES_SEND_R1                                                                              \
+	"\"nodes\":[{\"op\":\"const\",\"value\":1},"                                               \
+	"{\"op\":\"send\",\"in\":[0],\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"}]"
+
+/* Tasks between devices: remote triggers, ctrl with dev, send, hop counts */
+static void test_remote(void)
+{
+	static const struct {
+		const char *json;
+		int err;
+	} refused[] = {
+		/* A remote trigger: not CLK, no `from`, not the device's own ID, not too long */
+		{"{\"trigger\":{\"dev\":\"R\",\"type\":\"CLK\",\"id\":\"C\",\"every\":5}"
+		 "," NODES_SEND_R1 "}",
+		 506},
+		{"{\"trigger\":{\"dev\":\"R\",\"type\":\"BTTN\",\"id\":\"B\",\"from\":\"app\"}"
+		 "," NODES_SEND_R1 "}",
+		 506},
+		{"{\"trigger\":{\"dev\":\"SELF\",\"type\":\"BTTN\",\"id\":\"B\"}," NODES_SEND_R1
+		 "}",
+		 506},
+		{"{\"trigger\":{\"dev\":\"\",\"type\":\"BTTN\",\"id\":\"B\"}," NODES_SEND_R1 "}",
+		 506},
+		{"{\"trigger\":{\"dev\":\"ABCDEFGHIJKLMNOPQ\",\"type\":\"BTTN\",\"id\":\"B\"}"
+		 "," NODES_SEND_R1 "}",
+		 506},
+		/* send: a dev, another's, a type that takes commands, a value but for BTTN */
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"const\","
+		 "\"value\":1},{\"op\":\"send\",\"in\":[0],\"type\":\"BTTN\",\"id\":\"R1\"}]}",
+		 508},
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"const\","
+		 "\"value\":1},{\"op\":\"send\",\"in\":[0],\"dev\":\"SELF\",\"type\":\"BTTN\","
+		 "\"id\":\"R1\"}]}",
+		 508},
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"const\","
+		 "\"value\":1},{\"op\":\"send\",\"in\":[0,0],\"dev\":\"R\",\"type\":\"DIAL\","
+		 "\"id\":\"D\"}]}",
+		 508},
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"const\","
+		 "\"value\":1},{\"op\":\"send\",\"in\":[0],\"dev\":\"R\",\"type\":\"SLDR\","
+		 "\"id\":\"S\"}]}",
+		 508},
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"const\","
+		 "\"value\":1},{\"op\":\"send\",\"in\":[0,0,0],\"dev\":\"R\",\"type\":\"SLDR\","
+		 "\"id\":\"S\"}]}",
+		 502},
+		/* ctrl with dev: another device's */
+		{"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"ctrl\","
+		 "\"dev\":\"SELF\",\"type\":\"BTTN\",\"id\":\"R1\"}]}",
+		 507},
+	};
+
+	for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+		reset();
+		int err = add(refused[i].json);
+
+		CHECK(err == refused[i].err, "refused[%zu]: %d, not %d", i, err, refused[i].err);
+		CHECK(set.task_count == 0 && set.node_count == 0 && set.text_used == 0,
+		      "refused[%zu] left the set changed", i);
+	}
+
+	/* A device without them refuses dev and send */
+	reset();
+	CHECK(add_with("{\"trigger\":{\"dev\":\"R\",\"type\":\"BTTN\",\"id\":\"B\"},"
+		       "\"nodes\":[{\"op\":\"input\"}]}",
+		       &io_local) == 506,
+	      "local dev");
+	CHECK(add_with("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"}," NODES_SEND_R1 "}",
+		       &io_local) == 508,
+	      "local send");
+	CHECK(add_with("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":"
+		       "\"ctrl\",\"dev\":\"R\",\"type\":\"BTTN\",\"id\":\"R1\"}]}",
+		       &io_local) == 507,
+	      "local ctrl dev");
+
+	/* The same control on two devices is two triggers; twice on one isn't */
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"R1\"}," NODES_SEND_R1 "}") == 0, "own");
+	CHECK(add("{\"trigger\":{\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"},"
+		  "\"nodes\":[{\"op\":\"input\"}]}") == 0,
+	      "remote");
+	CHECK(add("{\"trigger\":{\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"},"
+		  "\"nodes\":[{\"op\":\"input\"}]}") == 504,
+	      "remote twice");
+	CHECK(dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_BTTN, "R1") == 0, "find own");
+	CHECK(dashio_task_find(&set, "RELAY1", DASHIO_TASK_CTRL_BTTN, "R1") == 1, "find remote");
+	CHECK(dashio_task_find(&set, "OTHER", DASHIO_TASK_CTRL_BTTN, "R1") < 0, "find other");
+
+	/* ctrl with dev reads only one of the set's remote triggers: checked once the set's in */
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[{\"op\":\"ctrl\","
+		  "\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"},{\"op\":\"not\",\"in\":[0]},"
+		  "{\"op\":\"const\",\"value\":1},{\"op\":\"send\",\"in\":[2,1],\"dev\":\"RELAY1\","
+		  "\"type\":\"BTTN\",\"id\":\"R1\"}]}") == 0,
+	      "toggle");
+	CHECK(dashio_task_set_check(&set) == 507, "no remote trigger for the ctrl");
+	CHECK(add("{\"trigger\":{\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"},"
+		  "\"nodes\":[{\"op\":\"input\"}]}") == 0,
+	      "its remote trigger, after it");
+	CHECK(dashio_task_set_check(&set) == 0, "the set's fine");
+	/* A toggle: the relay's last state, inverted */
+	remote_state[0] = '\0';
+	msg("BTTN", "B", DASHIO_TASK_FROM_DEVICE, "ON");
+	OUT_IS(""); /* No state yet: nothing */
+	snprintf(remote_state, sizeof(remote_state), "ON");
+	msg("BTTN", "B", DASHIO_TASK_FROM_DEVICE, "ON");
+	OUT_IS("send RELAY1 BTTN R1 0 h1\n");
+
+	/* source gives remote; a press, and values */
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\",\"from\":\"app\"},\"nodes\":["
+		  "{\"op\":\"source\"},{\"op\":\"const\",\"value\":1},"
+		  "{\"op\":\"log\",\"in\":[1,0],\"id\":\"L\"},"
+		  "{\"op\":\"send\",\"in\":[1],\"dev\":\"R\",\"type\":\"BTTN\",\"id\":\"P\"},"
+		  "{\"op\":\"send\",\"in\":[1,1],\"dev\":\"R\",\"type\":\"KNOB\",\"id\":\"K\"},"
+		  "{\"op\":\"send\",\"in\":[1,0],\"dev\":\"R\",\"type\":\"TEXT\",\"id\":\"T\"}]"
+		  "}") == 0,
+	      "source");
+	msg("BTTN", "B", DASHIO_TASK_FROM_APP, "");
+	msg_hops(NULL, "BTTN", "B", DASHIO_TASK_FROM_REMOTE | DASHIO_TASK_FROM_APP, "", 2);
+	OUT_IS("log L -1 app\nsend R BTTN P press h1\nsend R KNOB K 1 h1\nsend R TEXT T 'app' h1\n"
+	       "log L -1 remote\nsend R BTTN P press h3\nsend R KNOB K 1 h3\nsend R TEXT T "
+	       "'remote' h3\n");
+
+	/* Hop counts: a message with 4 or more runs nothing */
+	out[0] = '\0';
+	msg_hops(NULL, "BTTN", "B", DASHIO_TASK_FROM_APP, "", 3);
+	msg_hops(NULL, "BTTN", "B", DASHIO_TASK_FROM_APP, "", 4);
+	OUT_IS("log L -1 app\nsend R BTTN P press h4\nsend R KNOB K 1 h4\nsend R TEXT T 'app' "
+	       "h4\n");
+}
+
+/* The spec's switch and relay, as three task sets on two devices */
+static void test_switch_and_relay(void)
+{
+	const char *sw_button = "{\"trigger\":{\"type\":\"BTTN\",\"id\":\"SW\"},\"nodes\":["
+				"{\"op\":\"input\"},{\"op\":\"match\",\"in\":[0],\"text\":\"ON\"},"
+				"{\"op\":\"const\",\"value\":1},"
+				"{\"op\":\"send\",\"in\":[2,1],\"dev\":\"RELAY1\",\"type\":"
+				"\"BTTN\",\"id\":\"R1\"}]}";
+	const char *relay =
+		"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"R1\",\"from\":\"app\"},\"nodes\":["
+		"{\"op\":\"input\"},{\"op\":\"match\",\"in\":[0],\"text\":\"ON\"},"
+		"{\"op\":\"const\",\"value\":1},{\"op\":\"call\",\"in\":[2,1],\"name\":\"pump_on\"}"
+		","
+		"{\"op\":\"set\",\"in\":[2,1],\"type\":\"BTTN\",\"id\":\"R1\"}]}";
+	const char *sw_led =
+		"{\"trigger\":{\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"},\"nodes\":["
+		"{\"op\":\"input\"},{\"op\":\"match\",\"in\":[0],\"text\":\"ON\"},"
+		"{\"op\":\"const\",\"value\":1},{\"op\":\"call\",\"in\":[2,1],\"name\":\"beep\"},"
+		"{\"op\":\"set\",\"in\":[2,1],\"type\":\"BTTN\",\"id\":\"LED\"}]}";
+
+	/* The switch: its button goes ON */
+	reset();
+	show_hops = true;
+	CHECK(add(sw_button) == 0 && add(sw_led) == 0 && dashio_task_set_check(&set) == 0,
+	      "switch");
+	msg("BTTN", "SW", DASHIO_TASK_FROM_DEVICE, "ON");
+	OUT_IS("send RELAY1 BTTN R1 1 h1\n");
+
+	/* The relay: the command, from another device at hop 1 */
+	reset();
+	show_hops = true;
+	CHECK(add(relay) == 0, "relay");
+	msg_hops(NULL, "BTTN", "R1", DASHIO_TASK_FROM_APP, "ON", 1);
+	msg_hops(NULL, "BTTN", "R1", DASHIO_TASK_FROM_APP, "", 1); /* An app's press: nothing */
+	OUT_IS("call pump_on 1 1\nset BTTN R1 1 h2\n");
+
+	/* The switch again: the relay's R1 state at hop 2, ON then OFF */
+	reset();
+	show_hops = true;
+	CHECK(add(sw_button) == 0 && add(sw_led) == 0, "switch again");
+	msg_hops("RELAY1", "BTTN", "R1", DASHIO_TASK_FROM_REMOTE, "ON", 2);
+	msg_hops("RELAY1", "BTTN", "R1", DASHIO_TASK_FROM_REMOTE, "OFF", 2);
+	OUT_IS("call beep 1 1\nset BTTN LED 1 h3\ncall beep 1 0\nset BTTN LED 0 h3\n");
+}
+
 int main(void)
 {
 	test_refusals();
@@ -594,6 +828,8 @@ int main(void)
 	test_ops();
 	test_edges_and_filters();
 	test_time_and_text();
+	test_remote();
+	test_switch_and_relay();
 	printf("%d checks, %d failed\n", checks, failures);
 	return failures != 0;
 }

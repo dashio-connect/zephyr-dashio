@@ -44,6 +44,8 @@
 #define DASHIO_TASK_MAX_INPUTS 4
 #define DASHIO_TASK_MAX_FIELDS 8 /* A trigger message's fields after the control ID */
 #define DASHIO_TASK_MEDIAN_MAX 9
+#define DASHIO_TASK_DEV_LEN    16 /* A device ID, for tasks between devices */
+#define DASHIO_TASK_MAX_HOPS   4  /* A message with this hop count or more runs no task */
 
 /* The spec's ERR codes */
 enum dashio_task_err {
@@ -54,6 +56,8 @@ enum dashio_task_err {
 	DASHIO_TASK_ERR_DUPLICATE = 504, /* Two tasks with the same trigger */
 	DASHIO_TASK_ERR_CALL = 505,     /* A call the device doesn't have */
 	DASHIO_TASK_ERR_TRIGGER = 506,  /* A bad trigger */
+	DASHIO_TASK_ERR_CTRL = 507,     /* A ctrl node the device can't read */
+	DASHIO_TASK_ERR_SEND = 508,     /* A bad send */
 };
 
 /* Control and message types a task knows: the first eight can be triggers */
@@ -74,44 +78,67 @@ enum dashio_task_ctrl {
 	DASHIO_TASK_CTRL_COUNT,
 };
 
-/* Where a run's message came from; a trigger's `from` is a mask of the first two */
+/*
+ * Where a run's message came from. A trigger's `from` is a mask: DEVICE and APP for the device's
+ * own control (a command from another device counts as the app's), REMOTE for another device's.
+ */
 enum dashio_task_source {
 	DASHIO_TASK_FROM_DEVICE = 1,
 	DASHIO_TASK_FROM_APP = 2,
 	DASHIO_TASK_FROM_CLK = 4,
+	DASHIO_TASK_FROM_REMOTE = 8, /* Another device: its command, or its state */
 };
 
 struct dashio_task_trigger {
 	uint8_t type; /* enum dashio_task_ctrl: a trigger type or CLK */
-	uint8_t from; /* Mask of DASHIO_TASK_FROM_DEVICE and _APP */
+	uint8_t from; /* Mask of DASHIO_TASK_FROM_DEVICE and _APP, or _REMOTE */
 	char id[DASHIO_TASK_ID_LEN + 1];
+	char dev[DASHIO_TASK_DEV_LEN + 1]; /* Another device's ID; "" for the device's own */
 	uint32_t every_s; /* CLK: every this many seconds, or 0 */
 	int32_t at_s;     /* CLK: once a day at this many seconds past UTC midnight, or -1 */
 };
 
-/* A run's message: its type and fields after the control ID. NULL for a CLK run. */
+/*
+ * A run's message: its type and fields after the control ID. NULL for a CLK run. A command from
+ * another device has source APP | REMOTE: it runs `from` "app" tasks, and `source` says "remote".
+ */
 struct dashio_task_msg {
-	uint8_t source; /* enum dashio_task_source */
+	uint8_t source; /* A mask of enum dashio_task_source */
 	uint8_t type;   /* enum dashio_task_ctrl */
+	uint8_t hops;   /* Its hop count: 0 but from another device */
 	uint8_t field_count;
 	const char *fields[DASHIO_TASK_MAX_FIELDS];
 };
 
 /* What a task reads and does, given by the library (or a test) */
 struct dashio_task_io {
-	/* A field of a control's current state into buf: its length, or negative if there's none */
-	int (*ctrl)(uint8_t type, const char *id, int field, char *buf, size_t len);
+	/*
+	 * A field of a control's current state into buf: its length, or negative if there's none.
+	 * dev: another device's control, a remote trigger's last state; NULL for the device's own.
+	 */
+	int (*ctrl)(const char *dev, uint8_t type, const char *id, int field, char *buf,
+		    size_t len);
 	/* UTC seconds; false until the clock is set */
 	bool (*now)(int64_t *utc);
 	int64_t (*uptime_ms)(void);
 	void (*alarm)(const char *id, const char *title, const char *text);
 	void (*log)(const char *id, int color, const char *text);
-	void (*set)(uint8_t type, const char *id, const struct dashio_task_value *value);
+	/* hops: the state's hop count, as other devices receive it */
+	void (*set)(uint8_t type, const char *id, const struct dashio_task_value *value,
+		    uint8_t hops);
 	void (*store)(const char *id, const char *line, const char *name, int color, char axis,
 		      float value);
 	/* The index of a call by name, or negative */
 	int (*call_find)(const char *name);
 	void (*call)(int index, const struct dashio_task_value *args, size_t count);
+	/*
+	 * Tasks between devices: a command to another device's control, with its hop count. value
+	 * NULL: a button press. NULL: the device doesn't have them (no `dev`, no `send`).
+	 */
+	void (*send)(const char *dev, uint8_t type, const char *id,
+		     const struct dashio_task_value *value, uint8_t hops);
+	/* The device's own ID, which `dev` mustn't be; NULL: not checked */
+	const char *(*device_id)(void);
 };
 
 /* A compiled node. Its state is kept between runs, and cleared when the task is loaded. */
@@ -122,7 +149,7 @@ struct dashio_task_node {
 	uint8_t kind;   /* Per op: msg filter, ctrl type, edge, time part, gate mode, axis */
 	int8_t field;   /* input and ctrl: the field; round: dp; median: n */
 	int16_t extra;  /* color (-1: not given), call index, median window */
-	uint16_t str1;  /* Texts, as offsets into the set's text + 1 (0: none) */
+	uint16_t str1;  /* Texts: offsets into the set's text + 1 (0: none); ctrl, send: str2 dev */
 	uint16_t str2;
 	uint16_t str3;
 	float p1;
@@ -185,10 +212,17 @@ void dashio_task_set_clear(struct dashio_task_set *set);
 int dashio_task_add(struct dashio_task_set *set, char *json, size_t len,
 		    const struct dashio_task_io *io);
 
-/* The task triggered by a message of this type for this control, or -1 */
-int dashio_task_find(const struct dashio_task_set *set, uint8_t msg_type, const char *id);
+/*
+ * After the last task: 0, or ERR 507 if a ctrl node reads another device's control that isn't one
+ * of the set's remote triggers
+ */
+int dashio_task_set_check(const struct dashio_task_set *set);
 
-/* Run a task. msg is NULL for a CLK run. */
+/* The task triggered by a message of this type for this control (dev NULL: own), or -1 */
+int dashio_task_find(const struct dashio_task_set *set, const char *dev, uint8_t msg_type,
+		     const char *id);
+
+/* Run a task. msg is NULL for a CLK run. One with DASHIO_TASK_MAX_HOPS or more runs nothing. */
 void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio_task_msg *msg,
 		     const struct dashio_task_io *io);
 

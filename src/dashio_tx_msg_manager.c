@@ -404,7 +404,15 @@ static struct net_buf *tx_alloc(size_t size, const dashio_connection_t *dashio_t
 		LOG_WRN("No tx buffer for %zu bytes", size);
 		return NULL;
 	}
-	tx_address(dashio_tx_meta(buf), dashio_to_connection);
+	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
+
+	tx_address(meta, dashio_to_connection);
+	meta->command = false;
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+	meta->hops = dashio_task_tx_hops();
+#else
+	meta->hops = 0;
+#endif
 	return buf;
 }
 
@@ -514,6 +522,26 @@ int dashio_send_message(const char *message, size_t length,
 {
 	return tx_send_copy(message, length, dashio_to_connection);
 }
+
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+int dashio_send_remote_command(const char *message, size_t length, uint8_t hops)
+{
+	struct net_buf *buf = net_buf_alloc_len(&dashio_tx_pool, length, DASHIO_TX_TIMEOUT);
+
+	if (buf == NULL) {
+		LOG_WRN("No tx buffer for %zu bytes", length);
+		return -ENOMEM;
+	}
+	struct dashio_tx_meta *meta = dashio_tx_meta(buf);
+
+	dashio_conn_all_init(&meta->to);
+	meta->target_mask = DASHIO_EXT_CONN_BIT;
+	meta->hops = hops;
+	meta->command = true;
+	net_buf_add_mem(buf, message, length);
+	return tx_publish(buf);
+}
+#endif
 
 #if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
 int dashio_send_announce(const char *message)

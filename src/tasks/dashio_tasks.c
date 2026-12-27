@@ -13,6 +13,10 @@
  *   tx manager's pool_lock, which the hook is called under) and queues a run. Runs, CLK schedules
  *   and provisioning all happen on the DCM's work queue, so the task set needs no lock.
  * - A state sent by a task's output doesn't run a task: no task triggers another.
+ * - Tasks between devices (CONFIG_DASHIO_TASK_REMOTE): a remote trigger has a slot in remote_slots
+ *   (under key_lock too) with the other device's last state, which dashio_remote_state() keeps and
+ *   a ctrl node reads. A run's outputs carry its hop count: send's in the command's tx meta, set's
+ *   in the state's (dashio_task_tx_hops()), so the devices' tasks can't loop for ever.
  * - Provisioning (DATA TSK): an update compiles into the other of two sets, and is swapped in on
  *   its last good chunk. The JSON is kept in settings in two banks, dashio_cfg/task/a|b/<n>, with
  *   dashio_cfg/task/active saying which bank holds how many, written last.
@@ -32,6 +36,7 @@
 #include <zephyr/sys/clock.h>
 
 #include <dashio.h>
+#include <dashio_conn.h>
 #include <dashio_controls.h>
 #include <dashio_data.h>
 #include <dashio_internals.h>
@@ -42,6 +47,7 @@
 LOG_MODULE_REGISTER(dashio_tasks, CONFIG_DASHIO_TASKS_LOG_LEVEL);
 
 BUILD_ASSERT(DASHIO_TASK_ID_LEN == DASHIO_CONTROL_ID_LEN, "The engine's control ID length");
+BUILD_ASSERT(DASHIO_TASK_DEV_LEN == DASHIO_REMOTE_DEVICE_ID_LEN, "The engine's device ID length");
 
 #define TASK_KEY_FMT     "dashio_cfg/task/%c/%d"
 #define TASK_ACTIVE_KEY  "dashio_cfg/task/active"
@@ -127,6 +133,56 @@ static struct trigger_key trigger_keys[2 * CONFIG_DASHIO_TASK_MAX_TASKS];
 static size_t trigger_key_count;
 static struct k_spinlock key_lock;
 
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+/* Another device's control that a task triggers on, and its last state */
+struct remote_slot {
+	char dev[DASHIO_TASK_DEV_LEN + 1];
+	uint8_t msg_type; /* The trigger's type; its read-back type finds it too */
+	char id[DASHIO_CONTROL_ID_LEN + 1];
+	char fields[CONFIG_DASHIO_TASK_MSG_LEN]; /* Tab separated, "" until it's sent one */
+};
+
+static DASHIO_PSRAM_BSS struct remote_slot remote_slots[CONFIG_DASHIO_TASK_MAX_TASKS];
+static size_t remote_slot_count;
+
+static struct remote_slot *remote_find(const char *dev, uint8_t msg_type, const char *id)
+{
+	for (size_t i = 0; i < remote_slot_count; i++) {
+		struct remote_slot *r = &remote_slots[i];
+
+		if ((r->msg_type == msg_type || second_type(r->msg_type) == msg_type) &&
+		    strcmp(r->dev, dev) == 0 && strcmp(r->id, id) == 0) {
+			return r;
+		}
+	}
+	return NULL;
+}
+
+/*
+ * The active set's remote triggers into remote_slots. Their states are cleared, as the tasks'
+ * are: the connection asks for them again on DASHIO_APP_EVT_TASKS_LOADED.
+ */
+static void index_remote(void)
+{
+	K_SPINLOCK(&key_lock) {
+		remote_slot_count = 0;
+		for (int i = 0; i < active->task_count; i++) {
+			const struct dashio_task_trigger *t = &active->tasks[i].trigger;
+			struct remote_slot *r = &remote_slots[remote_slot_count];
+
+			if (t->dev[0] == '\0') {
+				continue;
+			}
+			strcpy(r->dev, t->dev);
+			strcpy(r->id, t->id);
+			r->msg_type = t->type;
+			r->fields[0] = '\0';
+			remote_slot_count++;
+		}
+	}
+}
+#endif
+
 static void index_triggers(void)
 {
 	struct trigger_key keys[ARRAY_SIZE(trigger_keys)];
@@ -136,7 +192,7 @@ static void index_triggers(void)
 		const struct dashio_task_trigger *t = &active->tasks[i].trigger;
 		uint8_t types[2] = {t->type, second_type(t->type)};
 
-		if (t->type == DASHIO_TASK_CTRL_CLK) {
+		if (t->type == DASHIO_TASK_CTRL_CLK || t->dev[0] != '\0') {
 			continue;
 		}
 		for (int j = 0; j < 2 && types[j] != DASHIO_TASK_CTRL_NONE; j++) {
@@ -153,6 +209,9 @@ static void index_triggers(void)
 		memcpy(trigger_keys, keys, count * sizeof(keys[0]));
 		trigger_key_count = count;
 	}
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+	index_remote();
+#endif
 }
 
 static bool find_trigger(uint64_t key, uint8_t from, struct trigger_key *found)
@@ -182,7 +241,9 @@ struct task_run {
 	bool has_fields; /* An app's button press has none */
 	uint8_t source;
 	uint8_t msg_type;
+	uint8_t hops;
 	char id[DASHIO_CONTROL_ID_LEN + 1];
+	char dev[DASHIO_TASK_DEV_LEN + 1]; /* A remote trigger's device; "" for the device's own */
 	char fields[CONFIG_DASHIO_TASK_MSG_LEN]; /* Tab separated */
 };
 
@@ -197,25 +258,33 @@ static bool sent_by_task(void)
 	return in_run && k_current_get() == k_work_queue_thread_get(&dashio_dcm_work_q);
 }
 
-static void queue_run(const struct trigger_key *trigger, uint8_t source, const char *fields,
-		      size_t len, bool has_fields)
+/* Fields cut to fit, keeping whole ones: field 0, the value, is first */
+static size_t fit_fields(const char *fields, size_t len, size_t size)
 {
-	struct task_run run = {
-		.has_fields = has_fields, .source = source, .msg_type = trigger->msg_type};
-
-	strcpy(run.id, trigger->id);
-	if (len >= sizeof(run.fields)) {
-		/* Keep whole fields: field 0, the value, is first */
-		len = sizeof(run.fields) - 1;
+	if (len >= size) {
+		len = size - 1;
 		while (len > 0 && fields[len] != '\t') {
 			len--;
 		}
 	}
+	return len;
+}
+
+/* A run for the task triggered by msg_type and id (on dev, NULL: the device's own) */
+static void queue_run(const char *dev, uint8_t msg_type, const char *id, uint8_t source,
+		      uint8_t hops, const char *fields, size_t len, bool has_fields)
+{
+	struct task_run run = {
+		.has_fields = has_fields, .source = source, .msg_type = msg_type, .hops = hops};
+
+	strcpy(run.id, id);
+	strcpy(run.dev, (dev != NULL) ? dev : "");
+	len = fit_fields(fields, len, sizeof(run.fields));
 	memcpy(run.fields, fields, len);
 	run.fields[len] = '\0';
 	if (k_msgq_put(&task_runs, &run, K_NO_WAIT) != 0) {
-		LOG_WRN("Task for %s %s dropped: CONFIG_DASHIO_TASK_QUEUE_LEN runs waiting",
-			dashio_task_ctrl_name(run.msg_type), run.id);
+		LOG_WRN("Task for %s %s %s dropped: CONFIG_DASHIO_TASK_QUEUE_LEN runs waiting",
+			run.dev, dashio_task_ctrl_name(run.msg_type), run.id);
 		return;
 	}
 	dashio_work_submit(&run_work);
@@ -245,7 +314,8 @@ void dashio_task_state_sent(uint64_t key, const char *message, size_t len)
 	while (end > at && (message[end - 1] == '\n' || message[end - 1] == '\r')) {
 		end--;
 	}
-	queue_run(&trigger, DASHIO_TASK_FROM_DEVICE, &message[at], end - at, true);
+	queue_run(NULL, trigger.msg_type, trigger.id, DASHIO_TASK_FROM_DEVICE, 0, &message[at],
+		  end - at, true);
 }
 
 void dashio_task_app_message(const dashio_rx_msg_t *msg)
@@ -269,16 +339,34 @@ void dashio_task_app_message(const dashio_rx_msg_t *msg)
 		break;
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
+	case DASHIO_CONTROL_BUTTON: /* A press has no text, ON or OFF from another device */
 		text = (msg->control_data.text != NULL) ? msg->control_data.text : "";
 		break;
-	default: /* A button press has no fields */
+	default:
 		break;
 	}
-	queue_run(&trigger, DASHIO_TASK_FROM_APP, text, strlen(text),
-		  msg->control_type != DASHIO_CONTROL_BUTTON);
+	uint8_t source = DASHIO_TASK_FROM_APP;
+	uint8_t hops = 0;
+
+	if (msg->remote) {
+		/* A command from another device, which runs app tasks */
+		source |= DASHIO_TASK_FROM_REMOTE;
+		hops = msg->hops;
+	}
+	queue_run(NULL, trigger.msg_type, trigger.id, source, hops, text, strlen(text),
+		  msg->control_type != DASHIO_CONTROL_BUTTON || msg->control_data.text != NULL);
 }
 
 static const struct dashio_task_io task_io;
+
+static uint8_t out_hops; /* The hop count of what a task's output sends */
+
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+uint8_t dashio_task_tx_hops(void)
+{
+	return sent_by_task() ? out_hops : 0;
+}
+#endif
 
 static void run_task(int index, const struct dashio_task_msg *msg)
 {
@@ -293,12 +381,14 @@ static void run_work_handler(struct k_work *work)
 	struct task_run run;
 
 	while (k_msgq_get(&task_runs, &run, K_NO_WAIT) == 0) {
-		int index = dashio_task_find(active, run.msg_type, run.id);
+		int index =
+			dashio_task_find(active, run.dev[0] ? run.dev : NULL, run.msg_type, run.id);
 
 		if (index < 0) {
 			continue; /* The tasks were replaced meanwhile */
 		}
-		struct dashio_task_msg msg = {.source = run.source, .type = run.msg_type};
+		struct dashio_task_msg msg = {
+			.source = run.source, .type = run.msg_type, .hops = run.hops};
 		char *field = run.fields;
 
 		while (run.has_fields && msg.field_count < DASHIO_TASK_MAX_FIELDS) {
@@ -399,8 +489,52 @@ static int message_field(const char *message, size_t len, int field, char *buf, 
 
 static char state_copy[CONFIG_DASHIO_MAX_STATE_LENGTH];
 
-static int io_ctrl(uint8_t type, const char *id, int field, char *buf, size_t len)
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+/* Field n of a remote slot's state, into buf */
+static int remote_field(const char *dev, uint8_t type, const char *id, int field, char *buf,
+			size_t len)
 {
+	char fields[CONFIG_DASHIO_TASK_MSG_LEN];
+	int err = -ENOENT;
+
+	K_SPINLOCK(&key_lock) {
+		const struct remote_slot *r = remote_find(dev, type, id);
+
+		if (r != NULL && r->fields[0] != '\0') {
+			strcpy(fields, r->fields);
+			err = 0;
+		}
+	}
+	if (err != 0) {
+		return err;
+	}
+	const char *at = fields;
+
+	for (int i = 0; i < field; i++) {
+		at = strchr(at, '\t');
+		if (at == NULL) {
+			return -ENOENT;
+		}
+		at++;
+	}
+	size_t n = strcspn(at, "\t");
+
+	n = MIN(n, len - 1);
+	memcpy(buf, at, n);
+	buf[n] = '\0';
+	return (int)n;
+}
+#endif
+
+static int io_ctrl(const char *dev, uint8_t type, const char *id, int field, char *buf, size_t len)
+{
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+	if (dev != NULL) {
+		return remote_field(dev, type, id, field, buf, len);
+	}
+#else
+	ARG_UNUSED(dev); /* The engine refuses ctrl with dev */
+#endif
 	int n = dashio_state_read(control_type(type), id, state_copy, sizeof(state_copy));
 
 	return (n < 0) ? n : message_field(state_copy, n, field, buf, len);
@@ -453,11 +587,13 @@ static void io_log(const char *id, int color, const char *text)
 #endif
 }
 
-static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v)
+static void io_set(uint8_t type, const char *id, const struct dashio_task_value *v, uint8_t hops)
 {
 	float f = 0.0f;
 	bool number = dashio_task_value_number(v, &f);
 	int err = -EINVAL;
+
+	out_hops = hops; /* For the state's tx meta: dashio_task_tx_hops() */
 
 	switch (type) {
 	case DASHIO_TASK_CTRL_BTTN: {
@@ -536,6 +672,156 @@ static void io_call(int index, const struct dashio_task_value *args, size_t coun
 	call->fn(args, count);
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+/* The text of a command's value, as the app would send it; false if the type can't take it */
+static bool command_value(uint8_t type, const struct dashio_task_value *v, char *buf, size_t size)
+{
+	float f = 0.0f;
+	bool number = dashio_task_value_number(v, &f);
+
+	switch (type) {
+	case DASHIO_TASK_CTRL_BTTN:
+		snprintk(buf, size, "%s",
+			 (number ? f != 0.0f : strcmp(v->text, "ON") == 0) ? "ON" : "OFF");
+		return true;
+	case DASHIO_TASK_CTRL_SLDR:
+	case DASHIO_TASK_CTRL_KNOB:
+		snprintk(buf, size, "%.5g", (double)f);
+		return number;
+	case DASHIO_TASK_CTRL_SLCTR:
+		snprintk(buf, size, "%d", (int)f);
+		return number && f >= 0.0f && f <= 255.0f;
+	case DASHIO_TASK_CTRL_TEXT:
+		if (v->type == DASHIO_TASK_NUMBER) {
+			snprintk(buf, size, "%.5g", (double)v->number);
+		} else {
+			snprintk(buf, size, "%s", v->text);
+		}
+		return true;
+	case DASHIO_TASK_CTRL_CLR:
+		snprintk(buf, size, "%s", (v->type == DASHIO_TASK_NUMBER) ? "" : v->text);
+		return v->type != DASHIO_TASK_NUMBER;
+	default:
+		return false;
+	}
+}
+
+static void io_send(const char *dev, uint8_t type, const char *id,
+		    const struct dashio_task_value *v, uint8_t hops)
+{
+	char value[CONFIG_DASHIO_TASK_MAX_TEXT_LEN + 1] = "";
+	char message[DASHIO_TASK_DEV_LEN + DASHIO_CONTROL_ID_LEN + sizeof(value) + 16];
+	int err;
+
+	if (v != NULL && !command_value(type, v, value, sizeof(value))) {
+		err = -EINVAL;
+	} else {
+		int len = snprintk(message, sizeof(message), "\t%s\t%s\t%s%s%s\n", dev,
+				   dashio_task_ctrl_name(type), id, (v != NULL) ? "\t" : "", value);
+
+		err = (len < (int)sizeof(message)) ? dashio_send_remote_command(message, len, hops)
+						   : -EMSGSIZE;
+	}
+	if (err != 0) {
+		LOG_WRN("Task send %s %s %s: %d", dev, dashio_task_ctrl_name(type), id, err);
+	}
+}
+
+static const char *io_device_id(void)
+{
+	return dashio_device_id();
+}
+
+static uint8_t remote_type(const char *name, size_t len)
+{
+	for (uint8_t t = 1; t < DASHIO_TASK_CTRL_COUNT; t++) {
+		const char *n = dashio_task_ctrl_name(t);
+
+		if (strlen(n) == len && strncmp(n, name, len) == 0) {
+			return t;
+		}
+	}
+	return DASHIO_TASK_CTRL_NONE;
+}
+
+int dashio_remote_state(const char *message, size_t len, uint8_t hops)
+{
+	/* \t<device ID>\t<type>\t<control ID>\t<fields>\n */
+	const char *part[4];
+	size_t part_len[3];
+	size_t at = 0;
+
+	while (len > 0 && (message[len - 1] == '\n' || message[len - 1] == '\r')) {
+		len--;
+	}
+	for (int i = 0; i < 4; i++) {
+		if (at >= len || message[at] != '\t') {
+			return -EINVAL;
+		}
+		part[i] = &message[++at];
+		while (at < len && message[at] != '\t') {
+			at++;
+		}
+		if (i < 3) {
+			part_len[i] = &message[at] - part[i];
+		}
+	}
+	if (part_len[0] == 0 || part_len[0] > DASHIO_TASK_DEV_LEN || part_len[2] == 0 ||
+	    part_len[2] > DASHIO_CONTROL_ID_LEN) {
+		return -EINVAL;
+	}
+	uint8_t type = remote_type(part[1], part_len[1]);
+	char dev[DASHIO_TASK_DEV_LEN + 1];
+	char id[DASHIO_CONTROL_ID_LEN + 1];
+	const char *fields = part[3];
+	size_t fields_len = fit_fields(fields, &message[len] - fields, CONFIG_DASHIO_TASK_MSG_LEN);
+	bool found = false;
+	bool changed = false;
+
+	memcpy(dev, part[0], part_len[0]);
+	dev[part_len[0]] = '\0';
+	memcpy(id, part[2], part_len[2]);
+	id[part_len[2]] = '\0';
+	K_SPINLOCK(&key_lock) {
+		struct remote_slot *r = remote_find(dev, type, id);
+
+		if (r != NULL) {
+			found = true;
+			changed = strlen(r->fields) != fields_len ||
+				  strncmp(r->fields, fields, fields_len) != 0;
+			memcpy(r->fields, fields, fields_len);
+			r->fields[fields_len] = '\0';
+		}
+	}
+	if (!found) {
+		return -ENOENT;
+	}
+	if (changed && hops < DASHIO_TASK_MAX_HOPS) {
+		queue_run(dev, type, id, DASHIO_TASK_FROM_REMOTE, hops, fields, fields_len, true);
+	}
+	return 0;
+}
+
+size_t dashio_remote_wanted(struct dashio_remote_ctrl *out, size_t max)
+{
+	size_t count = 0;
+
+	K_SPINLOCK(&key_lock) {
+		for (size_t i = 0; i < remote_slot_count; i++) {
+			const struct remote_slot *r = &remote_slots[i];
+
+			if (count < max) {
+				strcpy(out[count].device_id, r->dev);
+				out[count].control_type = control_type(r->msg_type);
+				strcpy(out[count].control_id, r->id);
+			}
+			count++;
+		}
+	}
+	return count;
+}
+#endif
+
 static const struct dashio_task_io task_io = {
 	.ctrl = io_ctrl,
 	.now = io_now,
@@ -546,6 +832,10 @@ static const struct dashio_task_io task_io = {
 	.store = io_store,
 	.call_find = io_call_find,
 	.call = io_call,
+#if IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE)
+	.send = io_send,
+	.device_id = io_device_id,
+#endif
 };
 
 /* ================================ Settings ================================ */
@@ -610,9 +900,15 @@ void dashio_tasks_init(void)
 			LOG_ERR("Stored task %d not loaded: %d", n, err);
 		}
 	}
+	int err = dashio_task_set_check(active);
+
+	if (err != 0) {
+		LOG_ERR("Stored tasks read a remote control they don't trigger on: %d", err);
+	}
 	LOG_INF("%d tasks", active->task_count);
 	index_triggers();
 	clk_restart();
+	dashio_app_event(DASHIO_APP_EVT_TASKS_LOADED, NULL, 0);
 }
 
 /* ================================ Provisioning: DATA TSK ================================ */
@@ -683,6 +979,7 @@ static int commit(int count)
 	index_triggers();
 	clk_restart();
 	LOG_INF("%d tasks loaded", active->task_count);
+	dashio_app_event(DASHIO_APP_EVT_TASKS_LOADED, NULL, 0);
 	return 0;
 }
 
@@ -747,6 +1044,10 @@ static void send_info(const dashio_connection_t *to)
 			      CONFIG_DASHIO_TASK_MAX_TEXT_LEN, DASHIO_TASK_MAX_INPUTS);
 
 	for (int i = 0; dashio_task_op_name(i) != NULL && len < sizeof(reply); i++) {
+		if (!IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) &&
+		    strcmp(dashio_task_op_name(i), "send") == 0) {
+			continue; /* Refused with 508 */
+		}
 		len += snprintk(&reply[len], sizeof(reply) - len, "%s\"%s\"", i ? "," : "",
 				dashio_task_op_name(i));
 	}
@@ -762,7 +1063,8 @@ static void send_info(const dashio_connection_t *to)
 		}
 	}
 	if (len < sizeof(reply)) {
-		len += snprintk(&reply[len], sizeof(reply) - len, "]}");
+		len += snprintk(&reply[len], sizeof(reply) - len, "],\"types\":[%s]}",
+				IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) ? "\"REMOTE\"" : "");
 	}
 	if (len >= sizeof(reply)) {
 		LOG_ERR("REQUEST INFO doesn't fit: too many calls?");
@@ -903,6 +1205,13 @@ static void handle_update(const dashio_rx_msg_t *msg)
 	}
 	xfer.receiving = false;
 	k_work_cancel_delayable(&xfer_timer);
+	err = dashio_task_set_check(staging());
+	if (err != 0) {
+		LOG_WRN("Tasks refused: %d", err);
+		delete_bank(!active_bank, 1, xfer.total);
+		send_err(from, err);
+		return;
+	}
 	if (commit(xfer.total) != 0) {
 		delete_bank(!active_bank, 1, xfer.total);
 		send_err(from, DASHIO_NVS_STORE_ERROR);

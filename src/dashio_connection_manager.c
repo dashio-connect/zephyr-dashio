@@ -481,6 +481,22 @@ static bool is_device_message(dashio_controls_t type)
 	}
 }
 
+/* What another device may send: a control's command, as a task's send output makes */
+static bool is_remote_command(dashio_controls_t type)
+{
+	switch (type) {
+	case DASHIO_CONTROL_BUTTON:
+	case DASHIO_CONTROL_SLIDER:
+	case DASHIO_CONTROL_KNOB:
+	case DASHIO_CONTROL_TEXT:
+	case DASHIO_CONTROL_SELECTOR:
+	case DASHIO_CONTROL_COLOR:
+		return true;
+	default:
+		return false;
+	}
+}
+
 /* The application's handler for a control: its own, else its type's, else the default one */
 static dashio_handler_t find_app_handler(const dashio_rx_msg_t *msg)
 {
@@ -522,6 +538,12 @@ void dashio_dcm_process(dashio_rx_msg_t *rx_message, bool decrypted)
 		dashio_installation_server_heard(); // The prefix works: during a move, confirms it
 	}
 #endif
+
+	if (rx_message->remote && !is_remote_command(rx_message->control_type)) {
+		/* Another device commands controls only, never the device's settings */
+		LOG_WRN("Control type %d from another device dropped", rx_message->control_type);
+		return;
+	}
 
 	bool handled = false;
 	bool to_app = false;

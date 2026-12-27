@@ -1779,6 +1779,18 @@ if DASHIO
 			Fields that don't fit are left off the end; field 0, the value,
 			is first.
 
+	config DASHIO_TASK_REMOTE
+		bool "Tasks between devices"
+		depends on DASHIO_EXT_CONN
+		default y
+		help
+			Tasks triggered by another Dash device's control, the send output
+			that commands one, and ctrl nodes that read one, over a
+			connection that carries other devices' messages (the external
+			connection, e.g. a bus of Dash devices). Each remote trigger
+			keeps its last state: 2 x CONFIG_DASHIO_TASK_MSG_LEN bytes and
+			its IDs. See docs/tasks.md, "Tasks between devices".
+
 	config DASHIO_TASKS_LOG_LEVEL
 		int "DashIO tasks log level"
 		default 0

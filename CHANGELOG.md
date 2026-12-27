@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- Tasks between devices (`CONFIG_DASHIO_TASK_REMOTE`, on by default with the external connection): a remote trigger (`dev` in the trigger) runs a task on another device's state, a `ctrl` node with `dev` reads that state, and the new `send` output commands another device's control. A command from another device runs the control's handler and `from` `"app"` task, with `source` `"remote"`. Hop counts stop tasks looping between devices: a run's outputs carry its trigger's plus one, and 4 runs nothing. New ERR codes 507 (a `ctrl` the device can't read) and 508 (a bad `send`). INFO lists `types` (`REMOTE` when on). docs/tasks.md describes it (#23).
+- For the connection that carries other devices' messages (`dashio_conn.h`): `dashio_rx_feed_remote()` for their commands, `dashio_remote_state()` for their states, `dashio_remote_wanted()` for the remote triggers, and `hops` and `command` in `struct dashio_tx_meta`. The new event `DASHIO_APP_EVT_TASKS_LOADED` says when to ask for their states again. docs/api.md describes it, and `tests/ext_conn` tests it (#23).
+- `dashio_rx_msg_t` has `remote` and `hops`, and a BTTN message's `control_data.text` is `ON` or `OFF` when it has a value (another device's command), `NULL` for a press (#23).
+
+Changed:
+
+- A BTTN message with a value other than `ON` or `OFF` is dropped as malformed (#23).
+
 ## 0.55.0 (2026-12-27)
 
 Added:

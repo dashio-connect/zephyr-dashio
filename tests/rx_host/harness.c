@@ -90,6 +90,7 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
 	case DASHIO_CONTROL_DEVICE_NAME:
+	case DASHIO_CONTROL_BUTTON:
 		print_str("text", msg->control_data.text);
 		break;
 	case DASHIO_CONTROL_CONFIG:
