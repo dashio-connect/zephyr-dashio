@@ -17,9 +17,10 @@
  *   (under key_lock too) with the other device's last state, which dashio_remote_state() keeps and
  *   a ctrl node reads. A run's outputs carry its hop count: send's in the command's tx meta, set's
  *   in the state's (dashio_task_tx_hops()), so the devices' tasks can't loop for ever.
- * - Provisioning (DATA TSK): an update compiles into the other of two sets, and is swapped in on
- *   its last good chunk. The JSON is kept in settings in two banks, dashio_cfg/task/a|b/<n>, with
- *   dashio_cfg/task/active saying which bank holds how many, written last.
+ * - Provisioning (DATA TSK, or dashio_tasks_load() from firmware, run on the DCM's queue too): an
+ *   update compiles into the other of two sets, and is swapped in on its last good chunk. The JSON
+ * is kept in settings in two banks, dashio_cfg/task/a|b/<n>, with dashio_cfg/task/active saying
+ * which bank holds how many, written last.
  */
 
 #include <errno.h>
@@ -847,6 +848,7 @@ struct task_active {
 };
 
 static DASHIO_PSRAM_BSS char json_buf[CONFIG_DASHIO_TASK_JSON_SIZE + 1];
+static bool tasks_ready; /* dashio_tasks_init() has run: dashio_tasks_load() can */
 
 static void task_key(char *key, size_t size, uint8_t bank, int n)
 {
@@ -909,6 +911,7 @@ void dashio_tasks_init(void)
 	index_triggers();
 	clk_restart();
 	dashio_app_event(DASHIO_APP_EVT_TASKS_LOADED, NULL, 0);
+	tasks_ready = true;
 }
 
 /* ================================ Provisioning: DATA TSK ================================ */
@@ -1255,6 +1258,101 @@ static void handle_get(const dashio_rx_msg_t *msg)
 		 "\",\"hash\":\"%s\"}",
 		 chunk.chunkNum, active_stored, hash);
 	send_reply(from, "GET", reply, json_buf);
+}
+
+/* ================================ Provisioning: from firmware ================================ */
+
+/* As an upload from the app, all at once, on the DCM's queue: 0, or negative with *code set */
+static int load_tasks(const char *const *tasks, size_t count, int *code)
+{
+	int err = 0;
+	size_t n;
+
+	xfer_end(); /* As a new upload, it replaces one under way */
+	dashio_task_set_clear(staging());
+	if (count > CONFIG_DASHIO_TASK_MAX_TASKS) {
+		*code = DASHIO_TASK_ERR_LIMITS;
+		return -E2BIG;
+	}
+	for (n = 0; n < count && err == 0; n++) {
+		size_t len = (tasks[n] != NULL) ? strlen(tasks[n]) : 0;
+		char key[32];
+
+		if (len == 0 || len > CONFIG_DASHIO_TASK_JSON_SIZE) {
+			*code = (len == 0) ? DASHIO_TASK_ERR_JSON : DASHIO_TASK_ERR_LIMITS;
+			err = (len == 0) ? -EINVAL : -E2BIG;
+			break;
+		}
+		memcpy(json_buf, tasks[n], len); /* Compiling changes the text */
+		json_buf[len] = '\0';
+		*code = dashio_task_add(staging(), json_buf, len, &task_io);
+		if (*code != 0) {
+			LOG_WRN("Task %zu refused: %d", n + 1, *code);
+			err = (*code == DASHIO_TASK_ERR_LIMITS) ? -E2BIG : -EINVAL;
+			break;
+		}
+		task_key(key, sizeof(key), !active_bank, (int)n + 1);
+		err = settings_save_one(key, tasks[n], len);
+		if (err != 0) {
+			*code = DASHIO_NVS_STORE_ERROR;
+		}
+	}
+	if (err == 0) {
+		*code = dashio_task_set_check(staging());
+		err = (*code != 0) ? -EINVAL : commit((int)count);
+		if (*code == 0 && err != 0) {
+			*code = DASHIO_NVS_STORE_ERROR;
+		}
+	}
+	if (err != 0) {
+		delete_bank(!active_bank, 1, (int)MIN(n + 1, count)); /* What came of it */
+	}
+	return err;
+}
+
+static struct {
+	struct k_work work;
+	struct k_sem done;
+	const char *const *tasks;
+	size_t count;
+	int code;
+	int err;
+} load_req;
+static K_MUTEX_DEFINE(load_lock); /* One caller at a time */
+
+static void load_work_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+	load_req.err = load_tasks(load_req.tasks, load_req.count, &load_req.code);
+	k_sem_give(&load_req.done);
+}
+
+int dashio_tasks_load(const char *const *tasks, size_t count, int *err_code)
+{
+	int code = 0;
+	int err;
+
+	if (!tasks_ready || (count > 0 && tasks == NULL)) {
+		return tasks_ready ? -EINVAL : -EAGAIN;
+	}
+	if (k_current_get() == k_work_queue_thread_get(&dashio_dcm_work_q)) {
+		err = load_tasks(tasks, count, &code); /* E.g. a control's handler */
+	} else {
+		k_mutex_lock(&load_lock, K_FOREVER);
+		k_work_init(&load_req.work, load_work_handler);
+		k_sem_init(&load_req.done, 0, 1);
+		load_req.tasks = tasks;
+		load_req.count = count;
+		(void)dashio_work_submit(&load_req.work);
+		k_sem_take(&load_req.done, K_FOREVER);
+		err = load_req.err;
+		code = load_req.code;
+		k_mutex_unlock(&load_lock);
+	}
+	if (err_code != NULL) {
+		*err_code = code;
+	}
+	return err;
 }
 
 void dashio_task_data_message(const dashio_rx_msg_t *msg)

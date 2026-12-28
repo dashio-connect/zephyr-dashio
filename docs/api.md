@@ -280,6 +280,13 @@ The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph
 
 Each publishes `DASHIO_APP_EVT_CLOCK_SET`. `dashio_clock_valid()` says whether it has the time, e.g. before running a schedule.
 
+## Tasks
+
+With `CONFIG_DASHIO_TASKS`, the user's tasks from the app run on the device ([tasks.md](tasks.md)).
+From `dashio_tasks.h`: `DASHIO_TASK_CALL_DEFINE()` gives tasks a function of yours,
+`dashio_task_count()` says how many are loaded, and `dashio_tasks_load()` replaces them with your
+firmware's, as an upload from the app does ([tasks.md](tasks.md#tasks-from-your-firmware)).
+
 ## Events
 
 The library publishes events on the zbus channel `dashio_app_event_chan`. Each is a `struct dashio_app_event_msg`:

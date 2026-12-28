@@ -64,6 +64,42 @@ Calls run on the library's work queue, the one your handlers run on: keep them s
 block. Hand longer work to a thread of your own, through a `k_msgq` as above. Text arguments are
 only valid during the call.
 
+## Tasks from your firmware
+
+`dashio_tasks_load()` replaces the device's tasks with tasks your firmware gives, for a device
+that ships with its tasks set up, or one whose connection can't carry `DATA TSK`. It treats them
+as an upload from the app: each is checked (a refusal loads none of them and keeps the tasks as
+they were), they're stored, survive a restart, and a later upload from the app replaces them. The
+app reads them back like its own.
+
+Load defaults only when the device has none, so the user's changes in the app are kept:
+
+```c
+#include <dashio_tasks.h>
+
+static const char *const default_tasks[] = {
+	"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"SW\"},\"nodes\":[...]}",
+};
+
+int main(void)
+{
+	dashio_init("Switch", "Switch");
+	if (dashio_task_count() == 0) {
+		int code;
+		int err = dashio_tasks_load(default_tasks, ARRAY_SIZE(default_tasks), &code);
+
+		if (err != 0) {
+			LOG_ERR("Default tasks refused: %d (ERR %d)", err, code);
+		}
+	}
+	...
+}
+```
+
+Call it after `dashio_init()`, from any thread, a control's handler included; it waits while the
+tasks are stored. It returns `-EINVAL` for a refused task and `-E2BIG` for too many tasks or one too
+big, with the ERR code the app would have had in `code`. A count of 0 removes every task.
+
 ## What a task's outputs do
 
 | Output | The library calls |
@@ -140,4 +176,6 @@ The connection's side is in [api.md](api.md#other-devices-messages).
 `tests/tasks_host/run.sh` runs the engine on the host (each node, refusals, the specification's
 examples, remote triggers, `send` and hop counts). `tests/protocol` uploads tasks over the serial
 connection and checks what they do. `tests/ext_conn` uploads a switch's and a relay's tasks over its
-loopback connection, and checks the commands, states and hop counts that pass through it.
+loopback connection, and checks the commands, states and hop counts that pass through it, then
+loads tasks with `dashio_tasks_load()`: refusals, the app reading them back, and a load from a
+control's handler.

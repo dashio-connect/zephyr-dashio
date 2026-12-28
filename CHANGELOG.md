@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.57.0 (2026-12-28)
+
+Added:
+
+- `dashio_tasks_load()` (`dashio_tasks.h`): the firmware replaces the device's tasks, as an upload from the app does, for a device shipped with tasks or a connection that can't carry `DATA TSK`. All or none, checked, stored, read back by the app, replaced by a later upload; the ERR code of a refusal. docs/tasks.md shows loading defaults only when the device has none (#25).
+
 ## 0.56.0 (2026-12-28)
 
 Added:

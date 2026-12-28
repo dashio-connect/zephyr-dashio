@@ -9,7 +9,8 @@
  * loopback in loop_conn.c, is started by dashio_init(), gets replies and broadcasts, and hands
  * received messages to the handlers as coming from DASHIO_EXT_CONN. Then tasks between devices,
  * over it: a task's command for another device, another device's state running a remote trigger,
- * and its command running an app task, each with its hop count.
+ * and its command running an app task, each with its hop count. Last, tasks loaded by the
+ * firmware (dashio_tasks_load()), from a test thread and from a control's handler.
  */
 
 #include <stdio.h>
@@ -20,6 +21,7 @@
 
 #include <dashio.h>
 #include <dashio_conn.h>
+#include <dashio_tasks.h>
 
 #include "loop_conn.h"
 
@@ -245,4 +247,95 @@ ZTEST(ext_conn, test_11_remote_not_command)
 	snprintf(prefix, sizeof(prefix), "\t%s\tWHO\t", dashio_device_id());
 	loop_feed_remote("\tWHO\n", 1);
 	zassert_false(wait_ms(prefix, msg, sizeof(msg), 300), "WHO from another device answered");
+}
+
+/* ============================ Tasks from the firmware ============================ */
+
+/* A call the device doesn't have: refused with 505 */
+#define BAD_CALL                                                                                   \
+	"{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B2\"},\"nodes\":["                               \
+	"{\"op\":\"const\",\"value\":1},{\"op\":\"call\",\"in\":[0],\"name\":\"nobody\"}]}"
+
+/* The stored tasks, as the app reads them back: chunk @p n's reply */
+static bool tsk_get(int n, char *msg, size_t size)
+{
+	char fields[48];
+
+	snprintf(fields, sizeof(fields), "GET\t{\"chunkNum\":%d}", n);
+	tsk_send(fields);
+	return tsk_reply("GET", msg, size);
+}
+
+/* Loaded, stored and read back as the app's are; a refused set leaves the tasks as they were */
+ZTEST(ext_conn, test_12_load)
+{
+	const char *one[] = {SW_BUTTON};
+	const char *refused[] = {SW_BUTTON, BAD_CALL};
+	const char *empty[] = {""};
+	const char *many[CONFIG_DASHIO_TASK_MAX_TASKS + 1];
+	int code = -1;
+
+	zassert_ok(dashio_tasks_load(one, ARRAY_SIZE(one), &code));
+	zassert_equal(code, 0);
+	zassert_equal(dashio_task_count(), 1);
+	zassert_equal(dashio_remote_wanted(NULL, 0), 0, "a remote trigger left from the upload");
+	zassert_true(tsk_get(1, msg, sizeof(msg)), "no GET reply");
+	zassert_not_null(strstr(msg, "\"numChunks\":1"), "%s", msg);
+	zassert_not_null(strstr(msg, SW_BUTTON), "%s", msg);
+
+	zassert_equal(dashio_tasks_load(refused, ARRAY_SIZE(refused), &code), -EINVAL);
+	zassert_equal(code, 505);
+	zassert_equal(dashio_task_count(), 1);
+	zassert_true(tsk_get(1, msg, sizeof(msg)), "no GET reply");
+	zassert_not_null(strstr(msg, "\"numChunks\":1"), "%s", msg);
+	zassert_not_null(strstr(msg, SW_BUTTON), "%s", msg);
+
+	for (size_t i = 0; i < ARRAY_SIZE(many); i++) {
+		many[i] = SW_BUTTON;
+	}
+	zassert_equal(dashio_tasks_load(many, ARRAY_SIZE(many), &code), -E2BIG);
+	zassert_equal(code, 503);
+	zassert_equal(dashio_tasks_load(empty, 1, &code), -EINVAL);
+	zassert_equal(code, 500);
+	zassert_equal(dashio_tasks_load(NULL, 1, NULL), -EINVAL);
+	zassert_equal(dashio_task_count(), 1);
+}
+
+/* Loaded tasks run: the switch's and the relay's again, SW's state commanding R1 */
+ZTEST(ext_conn, test_13_load_runs)
+{
+	const char *tasks[] = {SW_BUTTON, SW_LED, RELAY};
+
+	zassert_ok(dashio_tasks_load(tasks, ARRAY_SIZE(tasks), NULL));
+	zassert_equal(dashio_task_count(), 3);
+	zassert_equal(dashio_remote_wanted(NULL, 0), 1);
+	zassert_ok(dashio_send_button("SW", DASHIO_BUTTON_OFF));
+	zassert_true(wait_for("\tRELAY1\tBTTN\tR1\tOFF\n", msg, sizeof(msg)), "no command");
+	zassert_equal(meta.hops, 1);
+}
+
+/* From a control's handler, which runs on the library's own queue: no tasks left */
+static K_SEM_DEFINE(clear_sem, 0, 1);
+static int clear_err = 1;
+
+static void clear_handler(const dashio_rx_msg_t *msg)
+{
+	ARG_UNUSED(msg);
+	clear_err = dashio_tasks_load(NULL, 0, NULL);
+	k_sem_give(&clear_sem);
+}
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "CLEAR", clear_handler);
+
+ZTEST(ext_conn, test_14_load_from_handler)
+{
+	char cmd[64];
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tBTTN\tCLEAR\n", dashio_device_id());
+	loop_feed(cmd);
+	zassert_ok(k_sem_take(&clear_sem, K_SECONDS(2)), "the handler didn't run");
+	zassert_ok(clear_err);
+	zassert_equal(dashio_task_count(), 0);
+	zassert_equal(dashio_remote_wanted(NULL, 0), 0);
+	zassert_true(tsk_get(1, msg, sizeof(msg)), "no GET reply");
+	zassert_not_null(strstr(msg, "\"numChunks\":0"), "%s", msg);
 }
