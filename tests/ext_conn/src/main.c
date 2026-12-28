@@ -11,7 +11,8 @@
  * over it: a task's command for another device, another device's state running a remote trigger,
  * and its command running an app task, each with its hop count. Last, tasks loaded by the
  * firmware (dashio_tasks_load()), from a test thread and from a control's handler. And a join's
- * handshake between two devices (dashio_security.h), with the targets' PSA Crypto.
+ * handshake between two devices (dashio_security.h), with the targets' PSA Crypto. And BUS
+ * messages reaching the connection's handler from a secure source only, and its reply.
  */
 
 #include <stdio.h>
@@ -396,4 +397,92 @@ ZTEST(ext_conn, test_15_join_handshake)
 					     (const uint8_t *)DASH_SEC_DEFAULT_KEY,
 					     DASH_SEC_DEFAULT_KEY_LEN, tag));
 	zassert_false(dashio_sec_join_verify(&joiner, tag, &pw, 1, NULL));
+}
+
+/* BUS messages: the connection's handler, which only a secure source reaches */
+static K_SEM_DEFINE(bus_sem, 0, 1);
+static char bus_sub[16];
+static char bus_args[DASHIO_BUS_MAX_ARGS][24];
+static uint8_t bus_argc;
+static dashio_connection_type bus_from;
+
+static void bus_handler(const dashio_rx_msg_t *msg)
+{
+	snprintf(bus_sub, sizeof(bus_sub), "%s", msg->control_id ? msg->control_id : "");
+	bus_argc = msg->control_data.bus.argc;
+	for (size_t i = 0; i < bus_argc; i++) {
+		snprintf(bus_args[i], sizeof(bus_args[i]), "%s", msg->control_data.bus.args[i]);
+	}
+	bus_from = msg->dashio_from_connection.connection;
+	k_sem_give(&bus_sem);
+}
+DASHIO_BUS_HANDLER_DEFINE(test, bus_handler);
+
+/* Feed a message as if it came from @p type, decrypted or not */
+static void feed_from(dashio_connection_type type, bool encrypted, const char *data)
+{
+	static dashio_rx_message_t parser;
+
+	dashio_rx_message_init(&parser);
+	parser.dashio_connection = (dashio_connection_t){.connection = type};
+	parser.encrypted = encrypted;
+	(void)dashio_rx_feed(&parser, data, strlen(data));
+	dashio_rx_message_free(&parser);
+}
+
+ZTEST(ext_conn, test_16_bus_from_secure_source)
+{
+	char cmd[96];
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tBUS\tADMIT\tA1B2C3D4E5F6\tpass word\n",
+		 dashio_device_id());
+	k_sem_reset(&bus_sem);
+	feed_from(DASHIO_BLE_PERIPHERAL_CONN, true, cmd); // Decrypted, from an ENC message
+	zassert_ok(k_sem_take(&bus_sem, K_SECONDS(2)), "BUS from an ENC message not handled");
+	zassert_str_equal(bus_sub, "ADMIT");
+	zassert_equal(bus_argc, 2);
+	zassert_str_equal(bus_args[0], "A1B2C3D4E5F6");
+	zassert_str_equal(bus_args[1], "pass word");
+	zassert_equal(bus_from, DASHIO_BLE_PERIPHERAL_CONN);
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tBUS\n", dashio_device_id());
+	feed_from(DASHIO_MQTT_CONN, false, cmd); // The Dash server
+	zassert_ok(k_sem_take(&bus_sem, K_SECONDS(2)), "BUS from the Dash server not handled");
+	zassert_str_equal(bus_sub, "");
+	zassert_equal(bus_argc, 0);
+	zassert_equal(bus_from, DASHIO_MQTT_CONN);
+}
+
+ZTEST(ext_conn, test_17_bus_plain_dropped)
+{
+	char cmd[64];
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tBUS\tLEAVE\n", dashio_device_id());
+	k_sem_reset(&bus_sem);
+	feed_from(DASHIO_BLE_PERIPHERAL_CONN, false, cmd); // Plain text, even when authenticated
+	feed_from(DASHIO_TCP_CONN, false, cmd);
+	feed_from(DASHIO_SERIAL_CONN, false, cmd);
+	loop_feed(cmd); // The bus itself
+	loop_feed_remote(cmd, 0);
+	zassert_equal(k_sem_take(&bus_sem, K_MSEC(500)), -EAGAIN, "plain BUS reached the handler");
+}
+
+/* dashio_send_to(): to that connection only, never a broadcast */
+ZTEST(ext_conn, test_18_send_to)
+{
+	char reply[64];
+	int len = snprintf(reply, sizeof(reply), "\t%s\tBUS\tNONE\t0\n", dashio_device_id());
+	dashio_connection_t other = {.connection = DASHIO_BLE_PERIPHERAL_CONN};
+	dashio_connection_t ext;
+
+	dashio_conn_ext_init(&ext);
+	zassert_equal(dashio_send_to(NULL, reply, len), -EINVAL);
+	zassert_equal(dashio_send_to(&ext, reply, 0), -EINVAL);
+
+	zassert_ok(dashio_send_to(&other, reply, len));
+	zassert_false(wait_ms(reply, msg, sizeof(msg), 300),
+		      "sent to another connection reached ext");
+
+	zassert_ok(dashio_send_to(&ext, reply, len));
+	zassert_true(wait_for(reply, msg, sizeof(msg)), "dashio_send_to() didn't reach ext");
 }

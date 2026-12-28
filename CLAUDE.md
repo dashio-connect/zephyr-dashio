@@ -40,7 +40,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | DCM: init, the work queue every received message and library event runs on, dispatch | `src/dashio_connection_manager.c` |
 | Dash server: which of MQTT/LTE is enabled (one at a time), starting them, the app's login, ONLINE/WHO/STE/CLK on connect, whether an app is watching | `src/dashio_server.c` |
 | Transports (zbus subscribers) | `src/ble/`, `src/tcp/`, `src/serial/` (`dashio-serial` alias), `src/mqtt/` (`dashio_mqtt_conn.h`), `src/lte/` (`DASHIO_LTE_CONN`, `dashio_lte_conn.h`) |
-| Writing a connection: the tx queue, the parser, and the external connection (`DASHIO_EXT_CONN`, `CONFIG_DASHIO_EXT_CONN`, `DASHIO_EXT_CONN_DEFINE()`), one from another module, using only this header; see docs/api.md | `include/dashio_conn.h`, `tests/ext_conn` (its loopback, `src/loop_conn.c`) |
+| Writing a connection: the tx queue, the parser, and the external connection (`DASHIO_EXT_CONN`, `CONFIG_DASHIO_EXT_CONN`, `DASHIO_EXT_CONN_DEFINE()`), one from another module, using only this header; see docs/api.md. `BUS` messages for the secure bus's handler (`DASHIO_BUS_HANDLER_DEFINE()`, taken only from `ENC` or the Dash server) and `dashio_send_to()` | `include/dashio_conn.h`, `src/dashio_bus.c`, `tests/ext_conn` (its loopback, `src/loop_conn.c`) |
 | LTE modem drivers (SIM7672, EG800G): not in this repo. They're a separate module, zephyr-dashio-modem (`CONFIG_DASHIO_MODEM`, which `CONFIG_DASHIO_LTE` selects), available from DashIO. The LTE connection talks to them only through `dashio_modem.h` (`dashio_modem_config_t`, the callbacks, and `dashio_modem_received()`, which it defines) | `src/lte/dashio_lte_conn.c` |
 | Data/OTA, tables, charts | `src/data_control/`, `src/table_control/`, `src/chart_control/` |
 | Storage manager (history for the Dash server, `dashio_store_*`) | `src/dsm/` (`dashio_dsm_port.c` is the glue; `dashio_dsm_log.c` the log on FCB), `include/dashio_sdu.h` |
@@ -123,7 +123,8 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   tasks between devices over it: a switch's and a relay's tasks uploaded by DATA TSK, `send`'s
   command, `dashio_remote_state()`, another device's command, and their hop counts. Then
   `dashio_tasks_load()`: a refusal keeping the tasks, GET reading them back, a load from a
-  control's handler. Then a join's handshake between two sessions in bytes (`dashio_security.h`,
+  control's handler. Then `BUS` messages: handled from a decrypted message and the Dash server,
+  dropped in plain text and from the bus; `dashio_send_to()` reaching that connection only. Then a join's handshake between two sessions in bytes (`dashio_security.h`,
   the test's Kconfig selecting `CONFIG_DASHIO_SECURITY`), with TF-PSA-Crypto. Tests run in name order (`test_01_...`), and the uploads are paced: the
   device asks for the next chunk just before it frees the last one's buffer.
 - `tests/dsm` (Twister ztest, `native_sim/native/64`, plain, ASAN, and `large`: a 1.5 MB

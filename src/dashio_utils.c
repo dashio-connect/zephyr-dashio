@@ -197,6 +197,8 @@ void dashio_rx_msg_init(dashio_rx_msg_t *msg)
 	dashio_conn_all_init(&msg->dashio_from_connection);
 }
 
+BUILD_ASSERT(DASHIO_BUS_MAX_ARGS <= 3, "dashio_rx_msg_copy() copies 3 fields and the control ID");
+
 /* The string fields a message of its control type uses. Returns how many, up to 3. */
 static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 {
@@ -239,6 +241,11 @@ static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 		fields[1] = &msg->control_data.prov.value;
 		fields[2] = &msg->control_data.prov.value2;
 		return 3;
+	case DASHIO_CONTROL_BUS:
+		for (size_t i = 0; i < DASHIO_BUS_MAX_ARGS; i++) {
+			fields[i] = &msg->control_data.bus.args[i];
+		}
+		return DASHIO_BUS_MAX_ARGS;
 	case DASHIO_CONTROL_ENCRYPTED:
 		fields[0] = &msg->control_data.enc.counter;
 		fields[1] = &msg->control_data.enc.gcm_tag;

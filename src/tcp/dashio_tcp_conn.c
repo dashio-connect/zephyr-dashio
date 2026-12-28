@@ -364,6 +364,7 @@ static void tcp_sec_decrypt(struct tcp_client *client, const dashio_rx_msg_t *ms
 	}
 	decrypted_parser.deliver = tcp_sec_deliver_decrypted;
 	decrypted_parser.dashio_connection = client->parser.dashio_connection;
+	decrypted_parser.encrypted = true;
 	(void)dashio_rx_feed(&decrypted_parser, plain, len);
 	dashio_rx_message_reset(&decrypted_parser);
 	memset(plain, 0, len);

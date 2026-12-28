@@ -472,6 +472,7 @@ static bool is_device_message(dashio_controls_t type)
 	case DASHIO_CONTROL_COMMS_MODE:
 	case DASHIO_CONTROL_SECURITY:
 	case DASHIO_CONTROL_ENCRYPTED:
+	case DASHIO_CONTROL_BUS:
 	case DASHIO_CONTROL_LOG: // History requests: the Dash server keeps the history
 	case DASHIO_CONTROL_TIME_GRAPH:
 	case DASHIO_CONTROL_MAP:

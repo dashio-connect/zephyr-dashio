@@ -103,6 +103,12 @@ CASES = [
     ("\tDEV1\tENC\t0\tWZt/TqRSzY/PQp8Qt1Yn5g==\tdMQILxpYQyRoUqYHOvh56S+BmXMGJw==\n",
      [msg("ENC", counter=0, tag="WZt/TqRSzY/PQp8Qt1Yn5g==", cipher="dMQILxpYQyRoUqYHOvh56S+BmXMGJw==")]),
     ("\tDEV1\tENC\t3\tWZt/TqRSzY/PQp8Qt1Yn5g==\t\n", [msg("ENC", counter=3, tag="WZt/TqRSzY/PQp8Qt1Yn5g==", cipher="")]),
+    # The secure bus: the subcommand is the control ID, then up to three arguments
+    ("\tDEV1\tBUS\n", [msg("BUS", argc=0)]),
+    ("\tDEV1\tBUS\tDEVICES\n", [msg("BUS", "DEVICES", argc=0)]),
+    ("\tDEV1\tBUS\tADMIT\tA1B2C3D4E5F6\tpass word\n",
+     [msg("BUS", "ADMIT", argc=2) + " arg=A1B2C3D4E5F6 arg=pass word"]),
+    ("\tDEV1\tBUS\tX\t1\t2\t3\n", [msg("BUS", "X", argc=3) + " arg=1 arg=2 arg=3"]),
     # Framing
     ("\tDEV1\tSTATUS\r\n", [msg("STATUS")]),
     ("DEV1\tSTATUS\n", [msg("STATUS")]),
@@ -130,6 +136,7 @@ BAD = [
     "\tDEV1\tDATA\tSDU\n",
     "\tDEV1\tSEC\tTAG\n",
     "\tDEV1\tENC\t0\tWZt/TqRSzY/PQp8Qt1Yn5g==\n",
+    "\tDEV1\tBUS\tX\t1\t2\t3\t4\n",  # Four arguments
 ]
 CASES += [(bad + STATUS, [msg("STATUS")]) for bad in BAD]
 WHOLE = [(stream, lines) for stream, lines in CASES if stream.endswith("\n")]  # All in one stream

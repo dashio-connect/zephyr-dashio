@@ -426,6 +426,15 @@ typedef struct {
 	char *cipher; // Base64, empty for an empty message
 } dashio_enc_msg_t;
 
+/** The most arguments a BUS message has after its subcommand */
+#define DASHIO_BUS_MAX_ARGS 3
+
+/* BUS [<subcommand> [<argument>...]]: the subcommand is the message's control_id, NULL for none */
+typedef struct {
+	char *args[DASHIO_BUS_MAX_ARGS]; // e.g. ADMIT's device ID and password
+	uint8_t argc;                    // How many there are
+} dashio_bus_msg_t;
+
 /* A provisioning setting from the Dash app, e.g. PROV GNSS ONE 30; all NULL when it opens the menu */
 typedef struct {
 	char *setting; // BBE, PLMN, APN, GNSS or FLMD
@@ -441,6 +450,7 @@ typedef struct {
 	dashio_connection_t dashio_from_connection;
 	bool remote;  // From another Dash device, not an app (tasks between devices)
 	uint8_t hops; // Its hop count; 0 from an app
+	bool encrypted; // It came in an ENC message, over BLE or TCP with security
 	union {
 		dashio_dsm_request_msg_t dsm_request; // LOG, TGRPH, MAP, CLK
 		dashio_cfg_request_msg_t cfg_request; // CFG
@@ -453,6 +463,7 @@ typedef struct {
 		dashio_sec_msg_t sec;                 // SEC
 		dashio_enc_msg_t enc;                 // ENC
 		dashio_prov_msg_t prov;               // PROV
+		dashio_bus_msg_t bus;                 // BUS
 	} control_data;
 } dashio_rx_msg_t;
 
