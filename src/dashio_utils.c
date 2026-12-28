@@ -222,6 +222,7 @@ static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 	case DASHIO_CONTROL_TEXT:
 	case DASHIO_CONTROL_COLOR:
 	case DASHIO_CONTROL_DEVICE_NAME:
+	case DASHIO_CONTROL_BUTTON: // ON or OFF, from another device
 		fields[0] = &msg->control_data.text;
 		return 1;
 	case DASHIO_CONTROL_DATA:

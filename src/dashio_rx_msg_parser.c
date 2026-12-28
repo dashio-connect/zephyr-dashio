@@ -279,6 +279,10 @@ void dashio_rx_message_init(dashio_rx_message_t *dm)
 
 void dashio_rx_message_reset(dashio_rx_message_t *dm)
 {
+	/* Clear what the message held: it may be secret (a password, a join code) */
+	if (dm->message != NULL) {
+		memset(dm->message, 0, dm->message_length);
+	}
 	dm->message_length = 0;
 	dm->token_len = 0;
 	dm->last_token_start = 0;
@@ -287,11 +291,11 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm)
 
 void dashio_rx_message_free(dashio_rx_message_t *dm)
 {
+	dashio_rx_message_reset(dm);
 	if (dm->message != NULL) {
 		k_mem_slab_free(&dashio_rx_message_slab, dm->message);
 		dm->message = NULL;
 	}
-	dashio_rx_message_reset(dm);
 }
 
 /* Drop the message being received, up to its '\n', at ch */
@@ -384,6 +388,8 @@ int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len)
 			if (dm->message_length >= 2 &&
 			    dm->message[dm->message_length - 2] == '\r') {
 				dm->message[--dm->message_length - 1] = '\n';
+				/* Where the '\n' was: past the length that reset() clears */
+				dm->message[dm->message_length] = '\0';
 			}
 			handed_on += end_message(dm);
 			dashio_rx_message_reset(dm);

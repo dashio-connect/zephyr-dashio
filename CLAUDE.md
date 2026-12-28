@@ -94,7 +94,8 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
     (passes against both).
   - `tests/rx_host/run.sh` (also needs gperf) builds the receive parser, `dashio_rx_feed()`, with the
     address sanitizer, and feeds it message streams whole, in chunks and split at every position:
-    each control's fields, framing, bad messages and resync, and the shared buffer pool.
+    each control's fields, framing, bad messages and resync, and the shared buffer pool, each
+    buffer all zero when it's freed (a message may hold a password).
   - `tests/display_host/run.sh` (also needs gperf) checks the screen's decoder of the device's
     messages, with the sanitizers: framing, bad messages, and PKG messages from python-dashio's
     `make_packages()`, cut at every byte; the screen's layout generator, whose tables must
