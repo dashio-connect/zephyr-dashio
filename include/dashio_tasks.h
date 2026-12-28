@@ -78,6 +78,25 @@ struct dashio_task_call {
  */
 int dashio_task_count(void);
 
+/**
+ * @brief Replace the device's tasks with tasks from the firmware
+ *
+ * As an upload from the app does: all of them or none, each checked as the app's are, stored,
+ * and run from then on. They survive a restart, and a later upload from the app replaces them.
+ * An upload under way is stopped. For tasks the device ships with, load them only when it has
+ * none (dashio_task_count() is 0 after dashio_init()), so the user's changes are kept.
+ *
+ * Call it after dashio_init(), from any thread. It waits while the tasks are stored.
+ *
+ * @param tasks The tasks' JSON, as the app sends them; the caller keeps them
+ * @param count How many; 0 removes every task
+ * @param err_code If not NULL, the ERR code the app would have been sent: 0, a task's refusal
+ *	(500-508), or 301 if storing failed
+ * @return 0; -EINVAL for a task refused; -E2BIG for too many tasks, or one too long or too
+ *	big; -EAGAIN before dashio_init(); or a settings error
+ */
+int dashio_tasks_load(const char *const *tasks, size_t count, int *err_code);
+
 #ifdef __cplusplus
 }
 #endif
