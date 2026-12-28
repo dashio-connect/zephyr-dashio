@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.61.1 (2026-12-29)
+
 Fixed:
 
 - A received message's text stayed in memory after it was handled: in the parser's buffer, and in the copy waiting for the connection manager, both freed without being cleared. Those held WIFI's and DASHIO's passwords and BUS ADMIT's join password. Both are now cleared before they're freed. `tests/rx_host` checks the parser's buffer is all zero each time it's freed.
