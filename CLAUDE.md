@@ -50,7 +50,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | Certificates for the Dash server (`CONFIG_DASHIO_CERT`): key, request, check and state; CRT messages | `src/cert/dashio_cert.c`, `src/cert/dashio_crt_msg.c`, `include/dashio_cert.h`, `include/dashio_server_ca.h` |
 | Installations (`CONFIG_DASHIO_INSTALLATION`): prefix, role, moves, SVR_ROLE; INS messages | `src/installation/dashio_installation.c`, `src/installation/dashio_ins_msg.c`, `include/dashio_installation.h` |
 | Tasks (`CONFIG_DASHIO_TASKS`): the engine (JSON to nodes, runs; no kernel calls, host-tested); triggers, CLK, outputs, DATA TSK and `dashio_tasks_load()` (both on the DCM's queue), settings; tasks between devices (`CONFIG_DASHIO_TASK_REMOTE`: remote triggers' slots, `send`, hop counts; the connection's side in `dashio_conn.h`) | `src/tasks/dashio_task_engine.c`, `src/tasks/dashio_tasks.c`, `include/dashio_tasks.h` (`DASHIO_TASK_CALL_DEFINE`) |
-| Security S1/S2 over BLE and TCP (`CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_TCP_SECURITY`, `CONFIG_DASHIO_SECURITY_S2`), see `docs/security.md` | `src/security/dashio_security.c` (protocol), `dashio_secure_link.c` (what BLE and TCP share: WHO's level, the handshake's steps, S2 with the server), `dashio_sec_keys.c` (S2 keys); `src/ble/dashio_ble_secure_link.c` (BLE in the DCM); TCP's handshake, decryption and encryption in `src/tcp/dashio_tcp_conn.c` |
+| Security S1/S2 over BLE and TCP (`CONFIG_DASHIO_BLE_SECURITY`, `CONFIG_DASHIO_TCP_SECURITY`, `CONFIG_DASHIO_SECURITY_S2`), see `docs/security.md` | `src/security/dashio_security.c` (protocol, both sides, base64 and bytes; `include/dashio_security.h` is public, for a secure connection in another module), `dashio_secure_link.c` (what BLE and TCP share: WHO's level, the handshake's steps, S2 with the server), `dashio_sec_join.c` (a join from another device: S2 keys and the caller's passwords, never S1's), `dashio_sec_keys.c` (S2 keys); `src/ble/dashio_ble_secure_link.c` (BLE in the DCM); TCP's handshake, decryption and encryption in `src/tcp/dashio_tcp_conn.c` |
 | NFC tag (`CONFIG_DASHIO_NFC`, NCS only): the URL with the device ID and a tap key, a new key after each read; the tap keys are the S1 handshake's alternative passwords in `dashio_secure_link.c`, see `docs/nfc.md` | `src/nfc/dashio_nfc.c`, `include/dashio_nfc.h` |
 | Kconfig / CMake | `zephyr/Kconfig`, `zephyr/CMakeLists.txt` |
 | cfg64 layout decoder; Menu/ButtonGroup table generator (build time) | `scripts/dashio_config_parser.py`, `scripts/dashio_layout_gen.py` |
@@ -86,7 +86,8 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   - `tests/pkg_host/run.sh` builds the PKG packaging code with Zephyr's `json_escape()` and
     compares it with python-dashio.
   - `tests/security_host/run.sh` checks the security protocol against its spec's test vectors,
-    TCP's new handshake that keeps the keys in use, long messages, and the S2 key store, against
+    from both sides, TCP's new handshake that keeps the keys in use, long messages, the byte forms,
+    the S2 key store, and joining (S2 keys and the caller's passwords, never S1's), against
     Mbed TLS 3.6 (downloaded once; TF-PSA-Crypto doesn't build on the host from a west checkout).
   - `tests/tasks_host/run.sh` builds the task engine with Zephyr's `json.c` and the sanitizers:
     refusals and their ERR codes, each op, the spec's examples. `ZEPHYR_BASE` picks the tree
@@ -122,7 +123,8 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   tasks between devices over it: a switch's and a relay's tasks uploaded by DATA TSK, `send`'s
   command, `dashio_remote_state()`, another device's command, and their hop counts. Then
   `dashio_tasks_load()`: a refusal keeping the tasks, GET reading them back, a load from a
-  control's handler. Tests run in name order (`test_01_...`), and the uploads are paced: the
+  control's handler. Then a join's handshake between two sessions in bytes (`dashio_security.h`,
+  the test's Kconfig selecting `CONFIG_DASHIO_SECURITY`), with TF-PSA-Crypto. Tests run in name order (`test_01_...`), and the uploads are paced: the
   device asks for the next chunk just before it frees the last one's buffer.
 - `tests/dsm` (Twister ztest, `native_sim/native/64`, plain, ASAN, and `large`: a 1.5 MB
   partition in sectors of two pages): the storage manager's SDU

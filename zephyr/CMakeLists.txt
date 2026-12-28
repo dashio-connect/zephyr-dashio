@@ -169,6 +169,7 @@ if(CONFIG_DASHIO)
         zephyr_library_sources(
             ../src/security/dashio_security.c
             ../src/security/dashio_secure_link.c
+            ../src/security/dashio_sec_join.c
         )
         zephyr_library_sources_ifdef(CONFIG_DASHIO_SECURITY_S2 ../src/security/dashio_sec_keys.c)
     endif()

@@ -10,7 +10,8 @@
  * received messages to the handlers as coming from DASHIO_EXT_CONN. Then tasks between devices,
  * over it: a task's command for another device, another device's state running a remote trigger,
  * and its command running an app task, each with its hop count. Last, tasks loaded by the
- * firmware (dashio_tasks_load()), from a test thread and from a control's handler.
+ * firmware (dashio_tasks_load()), from a test thread and from a control's handler. And a join's
+ * handshake between two devices (dashio_security.h), with the targets' PSA Crypto.
  */
 
 #include <stdio.h>
@@ -21,6 +22,7 @@
 
 #include <dashio.h>
 #include <dashio_conn.h>
+#include <dashio_security.h>
 #include <dashio_tasks.h>
 
 #include "loop_conn.h"
@@ -338,4 +340,59 @@ ZTEST(ext_conn, test_14_load_from_handler)
 	zassert_equal(dashio_remote_wanted(NULL, 0), 0);
 	zassert_true(tsk_get(1, msg, sizeof(msg)), "no GET reply");
 	zassert_not_null(strstr(msg, "\"numChunks\":0"), "%s", msg);
+}
+
+/* ============================ A join's handshake ============================ */
+
+/*
+ * A member admitting a new device, as a secure bus does it: the handshake in bytes, the new
+ * device's install code its password (no S2 key here), the bus key sent over the session
+ */
+ZTEST(ext_conn, test_15_join_handshake)
+{
+	static struct dash_sec_session admitter, joiner;
+	const char *code = "K7Q2-M9XD-44TR";
+	struct dash_sec_password pw = {(const uint8_t *)code, strlen(code)};
+	uint8_t nonce_i[DASH_SEC_NONCE_LEN], pub_i[DASH_SEC_PUB_KEY_LEN];
+	uint8_t nonce_r[DASH_SEC_NONCE_LEN], pub_r[DASH_SEC_PUB_KEY_LEN], tag[DASH_SEC_TAG_LEN];
+	uint8_t aad[48], bus_key[33], cipher[33], back[33], gcm[DASH_SEC_GCM_TAG_LEN];
+	uint64_t counter;
+	int matched;
+	int aad_len = dash_sec_aad("NEWDEV", aad, sizeof(aad));
+
+	zassert_false(dashio_sec_s2_active());
+	zassert_ok(dash_sec_initiator_start(&admitter, nonce_i, pub_i));
+	zassert_ok(dashio_sec_join_respond(&joiner, nonce_i, pub_i, &pw, 1, nonce_r, pub_r));
+	zassert_ok(dash_sec_initiator_finish(&admitter, nonce_r, pub_r, pw.password, pw.len, tag));
+	zassert_true(dashio_sec_join_verify(&joiner, tag, &pw, 1, &matched));
+	zassert_equal(matched, 0);
+
+	for (size_t i = 0; i < sizeof(bus_key); i++) {
+		bus_key[i] = (uint8_t)(i + 1);
+	}
+	zassert_ok(dash_sec_encrypt_bytes(&admitter, aad, aad_len, bus_key, sizeof(bus_key), cipher,
+					  gcm, &counter));
+	zassert_equal(dash_sec_decrypt_bytes(&joiner, aad, aad_len, counter, gcm, cipher,
+					     sizeof(cipher), back),
+		      sizeof(back));
+	zassert_mem_equal(back, bus_key, sizeof(bus_key));
+	zassert_equal(dash_sec_decrypt_bytes(&joiner, aad, aad_len, counter, gcm, cipher,
+					     sizeof(cipher), back),
+		      -EALREADY);
+
+	/* The joiner's reply authenticates the admitter's session */
+	zassert_false(dash_sec_is_authenticated(&admitter));
+	zassert_ok(
+		dash_sec_encrypt_bytes(&joiner, aad, aad_len, bus_key, 1, cipher, gcm, &counter));
+	zassert_equal(
+		dash_sec_decrypt_bytes(&admitter, aad, aad_len, counter, gcm, cipher, 1, back), 1);
+	zassert_true(dash_sec_is_authenticated(&admitter));
+
+	/* S1's built-in key never joins */
+	zassert_ok(dash_sec_initiator_start(&admitter, nonce_i, pub_i));
+	zassert_ok(dashio_sec_join_respond(&joiner, nonce_i, pub_i, &pw, 1, nonce_r, pub_r));
+	zassert_ok(dash_sec_initiator_finish(&admitter, nonce_r, pub_r,
+					     (const uint8_t *)DASH_SEC_DEFAULT_KEY,
+					     DASH_SEC_DEFAULT_KEY_LEN, tag));
+	zassert_false(dashio_sec_join_verify(&joiner, tag, &pw, 1, NULL));
 }

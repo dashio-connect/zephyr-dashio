@@ -6,8 +6,13 @@
 
 /**
  * @file dashio_security.h
- * @brief DashIO session security (responder side), compatible with the Dash app: S1 and S2 over
- * BLE and TCP.
+ * @brief DashIO session security, compatible with the Dash app: S1 and S2 over BLE and TCP, and
+ * the same handshake between devices for a connection in another module.
+ *
+ * A public header (docs/api.md, "Security for a connection in another module"), kept stable
+ * across releases like dashio_conn.h: a connection outside the library, such as a secure bus,
+ * runs the handshake as either side, in bytes, and encrypts bytes with a session. It needs
+ * CONFIG_DASHIO_SECURITY, which the module's Kconfig selects.
  *
  * Handshake (app = initiator, device = responder):
  *   app -> \t<id>\tCONNECT\t<nonceI_b64>\t<pubI_b64>\n
@@ -17,6 +22,13 @@
  * then either side may send
  *   \t<id>\tENC\t<counter>\t<gcmTag_b64>\t<cipher_b64>\n  (dash_sec_encrypt_message /
  * dash_sec_decrypt_message)
+ *
+ * Between devices, in bytes: the initiator's dash_sec_initiator_start() gives nonce I and public
+ * key I; the responder's dash_sec_responder_connect_bin() takes them and gives nonce R and public
+ * key R (dashio_sec_join_respond() with the device's own passwords); the initiator's
+ * dash_sec_initiator_finish() takes those and gives the tag, which the responder checks with
+ * dash_sec_verify_tag_alt() (dashio_sec_join_verify()). Then each side encrypts bytes with
+ * dash_sec_encrypt_bytes() and its own key.
  *
  * Keys: X25519 ECDH, HKDF-SHA256 (salt = nonceI || nonceR, ikm = shared || password),
  * HMAC-SHA256 key confirmation over pubI || pubR || nonceI || nonceR, AES-256-GCM with
@@ -46,6 +58,7 @@ extern "C" {
 #define DASH_SEC_GCM_TAG_B64_LEN   24 /* 16-byte GCM tag */
 #define DASH_SEC_MAX_PLAINTEXT_LEN 200 /* Over BLE; TCP sets its own with the _buf functions */
 #define DASH_SEC_GCM_TAG_LEN       16
+#define DASH_SEC_TAG_LEN           32 /* The key confirmation tag, in bytes */
 
 /* Work space dash_sec_encrypt_message_buf() and dash_sec_decrypt_message_buf() need for a
  * plaintext of up to len bytes */
@@ -93,6 +106,10 @@ struct dash_sec_session {
 	/* Authenticated when a new CONNECT came (the Dash app repeats the handshake every few
 	 * seconds): still trusted until that handshake's SEC TAG. Set by the BLE link. */
 	bool renewing;
+	/* The initiator's side (dash_sec_initiator_start()), and its private key until
+	 * dash_sec_initiator_finish() */
+	bool initiator;
+	uint8_t initiator_private[32];
 };
 
 /**
@@ -206,7 +223,138 @@ int dash_sec_decrypt_message_buf(struct dash_sec_session *s, const char *device_
 				 const char *cipher_b64, char *out, size_t out_size, uint8_t *work,
 				 size_t work_size);
 
+/**
+ * @brief As dash_sec_responder_connect(), in bytes: for a connection that carries them.
+ *
+ * @param nonce_i The initiator's nonce
+ * @param pub_i The initiator's public key
+ * @param nonce_r Receives the responder's nonce
+ * @param pub_r Receives the responder's public key
+ * @return 0; -EINVAL for a password over 64 bytes; another negative error if a crypto operation
+ *	failed. The session is reset on failure.
+ */
+int dash_sec_responder_connect_bin(struct dash_sec_session *s,
+				   const uint8_t nonce_i[DASH_SEC_NONCE_LEN],
+				   const uint8_t pub_i[DASH_SEC_PUB_KEY_LEN],
+				   const uint8_t *password, size_t password_len,
+				   uint8_t nonce_r[DASH_SEC_NONCE_LEN],
+				   uint8_t pub_r[DASH_SEC_PUB_KEY_LEN]);
+
+/**
+ * @brief As dash_sec_verify_tag_b64_alt(), in bytes.
+ *
+ * @param tag The initiator's key confirmation tag; NULL fails as a wrong one does
+ */
+bool dash_sec_verify_tag_alt(struct dash_sec_session *s, const uint8_t tag[DASH_SEC_TAG_LEN],
+			     const struct dash_sec_password *alt_passwords,
+			     size_t num_alt_passwords, int *matched);
+
+/**
+ * @brief Start a handshake as the initiator: the role the Dash app has with a device.
+ *
+ * Resets the session, and makes a new X25519 key pair and nonce I, for the responder.
+ *
+ * @param nonce_i Receives nonce I
+ * @param pub_i Receives public key I
+ * @return 0, or a negative error if a crypto operation failed (the session is reset)
+ */
+int dash_sec_initiator_start(struct dash_sec_session *s, uint8_t nonce_i[DASH_SEC_NONCE_LEN],
+			     uint8_t pub_i[DASH_SEC_PUB_KEY_LEN]);
+
+/**
+ * @brief Finish the initiator's handshake with the responder's reply.
+ *
+ * Derives the keys with the password, as the responder does, and makes the key confirmation tag
+ * to send it. The session can encrypt at once (its keys are ready, counters from 0), and becomes
+ * DASH_SEC_AUTHENTICATED when a message from the responder first decrypts: until then nothing
+ * shows the responder had the password.
+ *
+ * @param nonce_r The responder's nonce
+ * @param pub_r The responder's public key
+ * @param tag Receives the tag
+ * @return 0; -EINVAL without dash_sec_initiator_start() first, or for a password over 64 bytes;
+ *	another negative error if a crypto operation failed. The session is reset on failure.
+ */
+int dash_sec_initiator_finish(struct dash_sec_session *s, const uint8_t nonce_r[DASH_SEC_NONCE_LEN],
+			      const uint8_t pub_r[DASH_SEC_PUB_KEY_LEN], const uint8_t *password,
+			      size_t password_len, uint8_t tag[DASH_SEC_TAG_LEN]);
+
+/**
+ * @brief The additional data of an ENC message for a device: "\t<device ID>\tENC\t\n"
+ *
+ * @return Its length, or -ENOMEM if out is too small
+ */
+int dash_sec_aad(const char *device_id, uint8_t *out, size_t size);
+
+/**
+ * @brief Encrypt bytes with the session's send key, as S1/S2's ENC does
+ *
+ * AES-256-GCM with the nonce 4 zero bytes || the 64-bit big-endian counter, and the caller's
+ * additional data (such as dash_sec_aad()'s). The counter then goes up by one.
+ *
+ * @param cipher Receives the ciphertext: len bytes
+ * @param tag Receives the 16-byte GCM tag
+ * @param counter Receives the counter used, for the receiver
+ * @return 0; -ENOTCONN if the session has no keys; -EINVAL for a missing buffer; another
+ *	negative error if encryption failed
+ */
+int dash_sec_encrypt_bytes(struct dash_sec_session *s, const uint8_t *aad, size_t aad_len,
+			   const uint8_t *plain, size_t len, uint8_t *cipher,
+			   uint8_t tag[DASH_SEC_GCM_TAG_LEN], uint64_t *counter);
+
+/**
+ * @brief Decrypt bytes with the session's receive key
+ *
+ * A counter below the next one expected is a replay. On success the receive counter goes on
+ * from this one, and an initiator's session becomes DASH_SEC_AUTHENTICATED.
+ *
+ * @param plain Receives the plaintext: len bytes, all zero if it didn't verify
+ * @return len; -ENOTCONN if the session has no keys; -EALREADY for a replay; -EBADMSG if it
+ *	didn't verify (a wrong key, tag, counter or additional data); -EINVAL for a missing buffer
+ */
+int dash_sec_decrypt_bytes(struct dash_sec_session *s, const uint8_t *aad, size_t aad_len,
+			   uint64_t counter, const uint8_t tag[DASH_SEC_GCM_TAG_LEN],
+			   const uint8_t *cipher, size_t len, uint8_t *plain);
+
+/**
+ * @brief The responder's side of a handshake from another device (joining a secure bus)
+ *
+ * As dash_sec_responder_connect_bin(), with the device's own passwords: its S2 keys, current,
+ * previous and pending, as over BLE, then the caller's (an install code, an NFC tap's key). Never
+ * S1's built-in key: it's public, so anyone could join with it. The first of them derives the
+ * keys; dashio_sec_join_verify() tries the others.
+ *
+ * @param passwords The caller's passwords, after the S2 keys; may be NULL with count 0
+ * @return 0; -ENOENT with no password at all; as dash_sec_responder_connect_bin() otherwise
+ */
+int dashio_sec_join_respond(struct dash_sec_session *s, const uint8_t nonce_i[DASH_SEC_NONCE_LEN],
+			    const uint8_t pub_i[DASH_SEC_PUB_KEY_LEN],
+			    const struct dash_sec_password *passwords, size_t count,
+			    uint8_t nonce_r[DASH_SEC_NONCE_LEN],
+			    uint8_t pub_r[DASH_SEC_PUB_KEY_LEN]);
+
+/**
+ * @brief Check the initiator's tag after dashio_sec_join_respond(), with the same passwords
+ *
+ * @param matched If not NULL, set to the index in passwords of the caller's password that
+ *	matched, or -1 for an S2 key or none (so the caller can retire a used tap key)
+ * @return true if the tag verified: the session is authenticated, with that password's keys
+ */
+bool dashio_sec_join_verify(struct dash_sec_session *s, const uint8_t tag[DASH_SEC_TAG_LEN],
+			    const struct dash_sec_password *passwords, size_t count, int *matched);
+
+/**
+ * @brief Whether the device has an S2 key (CONFIG_DASHIO_SECURITY_S2, and one the Dash server
+ * has confirmed): what a device waiting to join says it joins with
+ */
+bool dashio_sec_s2_active(void);
+
 #ifdef DASH_SEC_TESTING
+/* Deterministic variant of dash_sec_initiator_start() for test vectors */
+int dash_sec_initiator_start_fixed(struct dash_sec_session *s, const uint8_t my_private[32],
+				   const uint8_t my_nonce[DASH_SEC_NONCE_LEN],
+				   uint8_t nonce_i[DASH_SEC_NONCE_LEN],
+				   uint8_t pub_i[DASH_SEC_PUB_KEY_LEN]);
 /* Deterministic variant of dash_sec_responder_connect() for test vectors */
 int dash_sec_responder_connect_fixed(struct dash_sec_session *s, const char *nonce_b64,
 				     const char *pub_b64, const uint8_t *password,

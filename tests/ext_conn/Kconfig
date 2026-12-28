@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# As another module's Kconfig would: its connection selects CONFIG_DASHIO_EXT_CONN
+# As another module's Kconfig would: its connection selects CONFIG_DASHIO_EXT_CONN, and
+# CONFIG_DASHIO_SECURITY for a secure one
 
 config TEST_LOOP_CONN
 	bool "The test's loopback connection"
 	default y
 	select DASHIO_EXT_CONN
+	# A secure connection's handshake between devices (dashio_security.h)
+	select DASHIO_SECURITY
 
 source "Kconfig.zephyr"

@@ -460,3 +460,34 @@ in for tasks between devices ([tasks.md](tasks.md#tasks-between-devices),
   task's `send` for another device, `\t<its ID>\t<type>\t<control ID>[\t<value>]\n` as the app
   would send it, and goes only to the external connection. Everything else the device sends is its
   own.
+
+### Security between devices
+
+A secure connection, such as a bus whose devices share a key, runs S1/S2's handshake with other
+devices to let one in, and sends secrets over its session ([security.md](security.md)). Its
+Kconfig selects `CONFIG_DASHIO_SECURITY`, and it uses `dashio_security.h`, which is kept stable
+across releases like `dashio_conn.h`. Everything is in bytes, as a bus carries it; the Dash app's
+base64 forms are the same protocol.
+
+- **The initiator** (the side the Dash app has with a device, here a device already in, admitting
+  another): `dash_sec_initiator_start()` gives nonce I and public key I to send.
+  `dash_sec_initiator_finish()` takes the reply's nonce R and public key R and the password, and
+  gives the key confirmation tag to send. The session can encrypt at once, and is authenticated
+  when the other side's first message decrypts.
+- **The responder** (the device being let in): `dashio_sec_join_respond()` takes nonce I and
+  public key I and gives nonce R and public key R; `dashio_sec_join_verify()` checks the tag. The
+  passwords are the device's S2 keys (current, previous and pending, as over BLE) and the ones
+  the connection gives (an install code, an NFC tap's key), **never S1's built-in key**: it's
+  public, so anyone could join with it. `-ENOENT` when there's none. `dashio_sec_s2_active()`
+  says whether the device has an S2 key, so the connection can say which password it takes.
+  `dash_sec_responder_connect_bin()` and `dash_sec_verify_tag_alt()` do the same with passwords
+  of the connection's choosing.
+- **Encrypting bytes**: `dash_sec_encrypt_bytes()` and `dash_sec_decrypt_bytes()`, S1/S2's `ENC`
+  on a byte string, with the additional data the connection gives (`dash_sec_aad()` makes
+  `ENC`'s, `\t<device ID>\tENC\t\n`): AES-256-GCM, the nonce four zero bytes and the 64-bit
+  big-endian counter, a 16-byte tag, each side with its own key. A counter below the next one
+  expected is a replay (`-EALREADY`); one that doesn't verify is `-EBADMSG`, and gives back
+  nothing of the plaintext.
+
+The session is the caller's (`struct dash_sec_session`), and the calls lock, so threads can share
+one. `dash_sec_reset()` wipes it.
