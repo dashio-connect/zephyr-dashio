@@ -12,6 +12,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <dashio_conn.h>
 #include <dashio_defines.h>
 #include <dashio_internals.h>
 #include <time.h>
@@ -153,10 +154,15 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 	/*
 	 * After the layout ID: the security level on the connections with the handshake (BLE, TCP,
 	 * when their security is on), as the Dash app starts it on any connection but MQTT that
-	 * reports one; then TSK when the device takes tasks, for the app's task editor
+	 * reports one; then TSK when the device takes tasks, for the app's task editor; then BUS
+	 * when a secure bus takes BUS messages (DASHIO_BUS_HANDLER_DEFINE()), for the app's bus
+	 * setup
 	 */
 	const char *level = "";
 	const char *tasks = IS_ENABLED(CONFIG_DASHIO_TASKS) ? "\tTSK" : "";
+	size_t bus_handlers;
+
+	STRUCT_SECTION_COUNT(dashio_bus_handler, &bus_handlers);
 
 #if IS_ENABLED(CONFIG_DASHIO_SECURITY)
 	if (with_security) {
@@ -165,8 +171,9 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 #else
 	ARG_UNUSED(with_security);
 #endif
-	return device_msg(result_msg, result_msg_len, "\tWHO\t%s\t%s\t%s%s%s%s\n", device_type,
-			  device_name, revision, (level[0] != '\0') ? "\t" : "", level, tasks);
+	return device_msg(result_msg, result_msg_len, "\tWHO\t%s\t%s\t%s%s%s%s%s\n", device_type,
+			  device_name, revision, (level[0] != '\0') ? "\t" : "", level, tasks,
+			  (bus_handlers > 0) ? "\tBUS" : "");
 }
 
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,

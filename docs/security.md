@@ -38,6 +38,7 @@ With `CONFIG_DASHIO_BLE_SECURITY`:
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake. Everything else, including `CFG` and control messages, is dropped.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
 - Only the provisioning messages need to be encrypted. Control values, `STATUS` and `CFG` replies go in plain text, which is acceptable at BLE's short range.
+- `BUS` replies (a secure bus's device list and join results, docs/api.md) are always encrypted for the connection that asked.
 - `NAME`, `WIFI`, `DASHIO` and `TCP` replies are sent in **plain text** by default, because the Dash app expects them that way: it times out waiting for an encrypted provisioning reply. `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES=y` encrypts them separately for each authenticated connection, as the protocol specifies; a connection that hasn't authenticated then doesn't get them. Messages from the app can be encrypted either way, and the application doesn't change.
 - An `ENC` message holds up to 200 bytes of plaintext.
 
@@ -117,7 +118,7 @@ An NFC tap's key (`CONFIG_DASHIO_NFC_TAP_KEY`) is accepted at S1 alongside the b
 | `src/security/dashio_secure_link.c` | What BLE and TCP share: the level `WHO` reports, the handshake's two steps with their replies, and S2's `SEC KEY` on each Dash server connection, and the server's echo, which isn't passed to the app. |
 | `src/security/dashio_sec_keys.c`, `include/dashio_sec_keys.h` | S2 key store: generating, announcing, promoting on the server's echo, rotation. |
 | `src/ble/dashio_ble_secure_link.c` | BLE in the DCM: the handshake, decrypting `ENC` and handling the result in place, holding back an unauthenticated connection's messages, and which messages are private. |
-| `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. With `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES`, the BLE thread encrypts private replies for each connection as it sends them. |
+| `src/ble/dashio_ble_peripheral.c` | A session per BLE client, reset on connect, on disconnect and when a handle is reused. The BLE thread encrypts private replies (`BUS`'s, and with `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES` the provisioning ones) for each connection as it sends them. |
 | `src/tcp/dashio_tcp_conn.c` | A session per TCP client. The receive thread does the handshake and decrypts `ENC`, in the stream's order; the send thread encrypts everything for each authenticated client. |
 | `src/dashio_msg_formatters.c` | The security level in `WHO`, on a secure connection. |
 
