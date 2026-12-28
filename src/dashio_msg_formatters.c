@@ -151,10 +151,12 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 		 bool with_security, char *result_msg, ssize_t result_msg_len)
 {
 	/*
-	 * The security level goes at the end on the connections with the handshake (BLE, TCP, when
-	 * their security is on): the Dash app starts it on any connection but MQTT that reports one
+	 * After the layout ID: the security level on the connections with the handshake (BLE, TCP,
+	 * when their security is on), as the Dash app starts it on any connection but MQTT that
+	 * reports one; then TSK when the device takes tasks, for the app's task editor
 	 */
 	const char *level = "";
+	const char *tasks = IS_ENABLED(CONFIG_DASHIO_TASKS) ? "\tTSK" : "";
 
 #if IS_ENABLED(CONFIG_DASHIO_SECURITY)
 	if (with_security) {
@@ -163,8 +165,8 @@ int make_who_msg(const char *device_type, const char *device_name, const char *r
 #else
 	ARG_UNUSED(with_security);
 #endif
-	return device_msg(result_msg, result_msg_len, "\tWHO\t%s\t%s\t%s%s%s\n", device_type,
-			  device_name, revision, (level[0] != '\0') ? "\t" : "", level);
+	return device_msg(result_msg, result_msg_len, "\tWHO\t%s\t%s\t%s%s%s%s\n", device_type,
+			  device_name, revision, (level[0] != '\0') ? "\t" : "", level, tasks);
 }
 
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,

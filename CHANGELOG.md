@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.59.0 (2026-12-28)
+
+Added:
+
+- With `CONFIG_DASHIO_TASKS`, WHO ends with `TSK`, after the security level if there is one, so the Dash app offers its task editor for the device without `TSK` in the layout's `deviceSetup`.
+
 ## 0.58.0 (2026-12-28)
 
 Added:

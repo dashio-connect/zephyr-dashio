@@ -82,6 +82,7 @@ ZTEST(ext_conn, test_02_who_reply)
 	snprintf(prefix, sizeof(prefix), "\t%s\tWHO\tExtTest\tExt conn test\t", dashio_device_id());
 	loop_feed("\tWHO\n");
 	zassert_true(wait_for(prefix, msg, sizeof(msg)), "no WHO reply");
+	zassert_not_null(strstr(msg, "\tTSK\n"), "no TSK at WHO's end: %s", msg);
 }
 
 /* A control's message reaches its handler, from DASHIO_EXT_CONN */

@@ -16,8 +16,9 @@ CONFIG_DASHIO_TASKS=y
 ```
 
 The library then answers the app's `DATA TSK` messages, keeps the tasks in settings across
-restarts, and runs them. The app offers its task editor for devices whose layout lists `TSK` in
-`deviceSetup`, as it does `MDB` for the Modbus gateway.
+restarts, and runs them. The device's WHO ends with `TSK`, after the security level if there is
+one (`\t<id>\tWHO\t<type>\t<name>\t<layout ID>\tS1\tTSK\n`), and the app offers its task editor
+for a device that sends it.
 
 ## What runs a task
 

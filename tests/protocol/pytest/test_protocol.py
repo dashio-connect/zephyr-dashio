@@ -115,17 +115,17 @@ def download_layout(dash, columns: int) -> str:
 def test_who(dash):
     """WHO's layout field: "#" and the 64-bit FNV-1a of the one layout's C64. With layouts for
     several column counts (the layouts scenario), three of them: for 1, 2 and 3 columns, the hash
-    of the layout an app with that many downloads (dash#54)."""
+    of the layout an app with that many downloads (dash#54). Then TSK: the app has tasks on."""
     reply = find(dash.ask("WHO"), "WHO")
     assert reply[:5] == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test"]
     downloads = [download_layout(dash, columns) for columns in (1, 2, 3)]
     if len(set(downloads)) == 1:
         assert downloads[0] == layout_c64()
-        assert reply[5:] == ["#" + fnv1a(layout_c64())]
+        assert reply[5:] == ["#" + fnv1a(layout_c64()), "TSK"]
     else:
         # config_1 and config_3: two columns get the nearest, config_1
         assert downloads == [layout_c64(1), layout_c64(1), layout_c64(3)]
-        assert reply[5:] == [",".join("#" + fnv1a(c64) for c64 in downloads)]
+        assert reply[5:] == [",".join("#" + fnv1a(c64) for c64 in downloads), "TSK"]
 
 
 def test_connect(dash):
