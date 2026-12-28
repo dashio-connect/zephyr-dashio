@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.57.1 (2026-12-28)
+
 Fixed:
 
 - Tasks: UTF-8 written as it is in a task's text (`"°C"`) was encoded again, so it was stored garbled (`Â°C`), and a long enough text of such characters was written past the end of the task set's text. It's now copied as it is, and the length check holds. A `\u` surrogate pair (an emoji) is now decoded, not stored as `??` (dashio-connect/dash#251).
