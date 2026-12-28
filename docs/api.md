@@ -491,3 +491,48 @@ base64 forms are the same protocol.
 
 The session is the caller's (`struct dash_sec_session`), and the calls lock, so threads can share
 one. `dash_sec_reset()` wipes it.
+
+### BUS messages
+
+The Dash app sets up a secure bus with `BUS` messages to a device, over its usual connections:
+make the first key, list the bus's devices, admit a device with its password, leave. What each one
+does is the connection's: it registers the handler, and the library takes the messages, checks
+where they came from, and passes them on.
+
+```c
+static dashio_connection_t admit_from; /* Where the app's ADMIT came from */
+
+static void my_bus(const dashio_rx_msg_t *msg)
+{
+	char reply[64];
+
+	if (msg->control_id == NULL) { /* A bare BUS: the device's state */
+		int len = snprintf(reply, sizeof(reply), "\t%s\tBUS\tNONE\t0\n",
+				   dashio_device_id());
+
+		dashio_send_to(&msg->dashio_from_connection, reply, len);
+	} else if (strcmp(msg->control_id, "ADMIT") == 0 && msg->control_data.bus.argc == 2) {
+		admit_from = msg->dashio_from_connection; /* The result comes after the handshake */
+		/* ... args[0] is the device ID, args[1] its password ... */
+	}
+}
+DASHIO_BUS_HANDLER_DEFINE(my_bus, my_bus);
+```
+
+- **The message:** `\t<id>\tBUS[\t<subcommand>[\t<argument>...]]\n`. The subcommand is
+  `msg->control_id` (`NULL` for a bare `BUS`), and up to three arguments are in
+  `msg->control_data.bus` (`args`, `argc`). A message with more is dropped as malformed. A new
+  subcommand needs no change in the library.
+- **Only from a secure source:** a `BUS` message carries join passwords and changes who can command
+  the device, so the handler gets it only when it came in an `ENC` message (BLE or TCP with
+  security; `msg->encrypted`) or from the Dash server (MQTT, LTE). In plain text (BLE, even
+  authenticated, or TCP without security, serial) or from the external connection itself, it's
+  logged and dropped.
+- **Replies:** `dashio_send_to(conn, message, len)` sends a message to that connection only, never
+  as a broadcast, so a device list or a join's result goes only to the app that asked. Keep
+  `msg->dashio_from_connection` for a reply that comes later. Over BLE, `BUS` replies are
+  encrypted, as NAME's are; over TCP with security everything is.
+- **Without a handler,** the device doesn't answer `BUS`, and the app reads no reply as no secure
+  bus. At most one handler per build: the first is used.
+
+`tests/ext_conn` has a handler that takes them, and shows plain ones dropped.

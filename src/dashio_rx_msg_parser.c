@@ -123,6 +123,7 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 	rx_msg->dashio_from_connection = dm->dashio_connection;
 	rx_msg->remote = dm->remote;
 	rx_msg->hops = dm->hops;
+	rx_msg->encrypted = dm->encrypted;
 	if (n == 0) {
 		return -EBADMSG;
 	}
@@ -156,6 +157,18 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			rx_msg->control_data.prov.setting = t[2];
 			rx_msg->control_data.prov.value = t[3];
 			rx_msg->control_data.prov.value2 = (n >= 5) ? t[4] : NULL;
+		}
+		break;
+	case DASHIO_CONTROL_BUS:
+		/* [subcommand [arguments]]: the secure bus's handler reads them */
+		if (n > 3 + DASHIO_BUS_MAX_ARGS) {
+			return -EBADMSG;
+		}
+		if (n >= 3) {
+			set_control_id(rx_msg, t[2]);
+		}
+		for (size_t i = 3; i < n; i++) {
+			rx_msg->control_data.bus.args[rx_msg->control_data.bus.argc++] = t[i];
 		}
 		break;
 	case DASHIO_CONTROL_STORE_AND_FORWARD:

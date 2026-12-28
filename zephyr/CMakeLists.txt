@@ -123,6 +123,7 @@ if(CONFIG_DASHIO)
         ../src/dashio_controls.c
         ../src/dashio_connection.c
         ../src/dashio_connection_manager.c
+        ../src/dashio_bus.c
         ../src/data_control/dashio_data.c
     )
     zephyr_library_sources_ifdef(CONFIG_DASHIO_DASH_SERVER ../src/dashio_server.c)

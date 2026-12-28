@@ -29,6 +29,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/net_buf.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/sys/iterable_sections.h>
 #include <zephyr/zbus/zbus.h>
 
 #include <dashio.h>
@@ -182,6 +183,7 @@ typedef struct {
 	int (*deliver)(const dashio_rx_msg_t *msg); // Takes each message; NULL: the DCM's queue
 	bool remote;                                // While dashio_rx_feed_remote() feeds it
 	uint8_t hops;                               // Its hop count
+	bool encrypted; // Its messages were decrypted: set by the library's BLE and TCP only
 } dashio_rx_message_t;
 
 // Set up a parser, with no buffer until it receives
@@ -199,6 +201,46 @@ void dashio_rx_message_reset(dashio_rx_message_t *dm);
  * queued is logged and dropped, up to its '\n'. Returns the number of messages handed on.
  */
 int dashio_rx_feed(dashio_rx_message_t *dm, const char *data, size_t len);
+
+/* ======================================= BUS messages ======================================= */
+
+/*
+ * The Dash app sets up a secure bus of devices with BUS messages, over the device's usual
+ * connections. The connection that runs the bus handles them:
+ * "\t<id>\tBUS[\t<subcommand>[\t<argument>...]]\n", the subcommand in msg->control_id (NULL for
+ * a bare BUS) and up to DASHIO_BUS_MAX_ARGS arguments in msg->control_data.bus. A message with
+ * more is dropped as malformed.
+ *
+ * The handler runs on the DCM's work queue, and only for a BUS message that came in an ENC
+ * message (BLE or TCP with security) or from the Dash server. One in plain text (BLE or TCP
+ * without security, serial), or from the external connection itself, is logged and dropped.
+ * Without a handler, the device doesn't answer BUS. It replies with dashio_send_to(), to
+ * msg->dashio_from_connection, which it can keep for a reply that comes later.
+ */
+
+/** A BUS message's handler, as DASHIO_BUS_HANDLER_DEFINE() registers it */
+struct dashio_bus_handler {
+	void (*handle)(const dashio_rx_msg_t *msg);
+};
+
+/**
+ * @brief Handle BUS messages. At most one per build: the first is used.
+ *
+ * @param _name A name for it, unique in the build
+ * @param _handle Its function, void (*)(const dashio_rx_msg_t *msg)
+ */
+#define DASHIO_BUS_HANDLER_DEFINE(_name, _handle)                                                  \
+	static const STRUCT_SECTION_ITERABLE(dashio_bus_handler,                                   \
+					     dashio_bus_##_name) = {.handle = (_handle)}
+
+/**
+ * @brief Send a message to one connection only, e.g. a reply to the one a request came from. Not
+ * a broadcast: the device's own messages, "\t<its ID>\t...\n", copied into a buffer from the tx
+ * pool. A connection that has closed since drops it.
+ *
+ * @return 0, -EINVAL without a connection or a message, -ENOMEM with no buffer free
+ */
+int dashio_send_to(const dashio_connection_t *to, const char *message, size_t length);
 
 /* ================================== Other devices' messages ================================= */
 

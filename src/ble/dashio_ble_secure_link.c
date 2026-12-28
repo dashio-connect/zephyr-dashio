@@ -103,6 +103,7 @@ static void decrypt(struct dash_sec_session *session, const dashio_rx_msg_t *msg
 	/* Handle it as if it had arrived in plain text, straight away */
 	decrypted_parser.deliver = deliver_decrypted;
 	decrypted_parser.dashio_connection = msg->dashio_from_connection;
+	decrypted_parser.encrypted = true;
 	(void)dashio_rx_feed(&decrypted_parser, plain, len);
 	dashio_rx_message_reset(&decrypted_parser);
 	memset(plain, 0, sizeof(plain));
@@ -152,6 +153,7 @@ bool dashio_ble_sec_is_private(const char *message, size_t len)
 	case DASHIO_CONTROL_WIFI:
 	case DASHIO_CONTROL_DASHIO:
 	case DASHIO_CONTROL_TCP:
+	case DASHIO_CONTROL_BUS:
 		return true;
 	default:
 		return false;

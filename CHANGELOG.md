@@ -4,6 +4,13 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.60.0 (2026-12-28)
+
+Added:
+
+- `BUS` messages, for the Dash app setting up a secure bus through a connection in another module (`dashio_conn.h`, docs/api.md): `DASHIO_BUS_HANDLER_DEFINE()` registers the handler, which runs on the DCM's queue with the subcommand as the message's `control_id` and up to three arguments in `control_data.bus`. It gets only `BUS` from an `ENC` message (BLE or TCP with security) or the Dash server: one in plain text, or from the external connection, is dropped. `dashio_send_to()` sends a reply to that connection only. Over BLE, `BUS` replies are encrypted. Without a handler the device doesn't answer `BUS` (#22).
+- `dashio_rx_msg_t` has `encrypted`: the message came in an `ENC` message (#22).
+
 ## 0.59.0 (2026-12-28)
 
 Added:

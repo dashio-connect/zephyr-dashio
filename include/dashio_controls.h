@@ -86,6 +86,7 @@ typedef enum {
 	DASHIO_DATA_TYPE_TSK,     // TSK: the device's tasks (CONFIG_DASHIO_TASKS)
 	DASHIO_DATA_MSG_SVR_ACK,  // The Dash server took a chunk the device uploaded (DATA CFG)
 	DASHIO_DATA_MSG_SVR_NACK, // The Dash server refused one: send it again
+	DASHIO_CONTROL_BUS,       // BUS: the app setting up a secure bus (DASHIO_BUS_HANDLER_DEFINE)
 } dashio_controls_t;
 
 /**
