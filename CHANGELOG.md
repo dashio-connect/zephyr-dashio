@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.61.0 (2026-12-28)
+
 Added:
 
 - With a `BUS` handler (`DASHIO_BUS_HANDLER_DEFINE()`), WHO ends with `BUS`, after the security level and `TSK` when there are those, so the Dash app offers to set up the device's secure bus.
