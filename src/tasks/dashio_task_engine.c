@@ -284,16 +284,37 @@ static void put_utf8(char **out, unsigned int cp)
 	} else if (cp < 0x800) {
 		*(*out)++ = (char)(0xc0 | (cp >> 6));
 		*(*out)++ = (char)(0x80 | (cp & 0x3f));
-	} else {
+	} else if (cp < 0x10000) {
 		*(*out)++ = (char)(0xe0 | (cp >> 12));
+		*(*out)++ = (char)(0x80 | ((cp >> 6) & 0x3f));
+		*(*out)++ = (char)(0x80 | (cp & 0x3f));
+	} else {
+		*(*out)++ = (char)(0xf0 | (cp >> 18));
+		*(*out)++ = (char)(0x80 | ((cp >> 12) & 0x3f));
 		*(*out)++ = (char)(0x80 | ((cp >> 6) & 0x3f));
 		*(*out)++ = (char)(0x80 | (cp & 0x3f));
 	}
 }
 
+/* A \u escape's four hex digits at src: the code unit, or -1 */
+static int hex4(const char *src)
+{
+	char hex[5] = {0};
+	char *end;
+
+	if (strnlen(src, 4) < 4) {
+		return -1;
+	}
+	memcpy(hex, src, 4);
+	unsigned long v = strtoul(hex, &end, 16);
+
+	return (end == &hex[4]) ? (int)v : -1;
+}
+
 /*
  * Copy a JSON string's text (its escapes still in it) into the set's text, unescaped. Tabs and
- * line ends become spaces: they would end a DashIO message or field. Its offset + 1 in *at.
+ * line ends become spaces: they would end a DashIO message or field. UTF-8 in the JSON is copied
+ * as it is, and a \u escape (a surrogate pair too) becomes UTF-8. Its offset + 1 in *at.
  */
 static int add_text(struct dashio_task_set *set, const char *src, size_t max_len, uint16_t *at)
 {
@@ -301,13 +322,20 @@ static int add_text(struct dashio_task_set *set, const char *src, size_t max_len
 	char *start = &set->text[set->text_used];
 	char *out = start;
 
-	/* An escape gives no more bytes than it takes, so the escaped length bounds the result */
+	/*
+	 * Each byte copied gives one byte, and an escape no more bytes than it takes (\uXXXX at
+	 * most 3, a pair 4 for 12), so the escaped length bounds the result
+	 */
 	if (strlen(src) + 1 > room) {
 		return DASHIO_TASK_ERR_LIMITS;
 	}
 	while (*src != '\0') {
 		unsigned int c = (unsigned char)*src++;
 
+		if (c >= 0x80) {
+			*out++ = (char)c; /* Part of a UTF-8 character already */
+			continue;
+		}
 		if (c == '\\' && *src != '\0') {
 			c = (unsigned char)*src++;
 			switch (c) {
@@ -319,20 +347,25 @@ static int add_text(struct dashio_task_set *set, const char *src, size_t max_len
 				c = ' ';
 				break;
 			case 'u': {
-				char hex[5] = {0};
-				char *end;
+				int u = hex4(src);
 
-				if (strnlen(src, 4) < 4) {
-					return DASHIO_TASK_ERR_JSON;
-				}
-				memcpy(hex, src, 4);
-				c = (unsigned int)strtoul(hex, &end, 16);
-				if (end != &hex[4]) {
+				if (u < 0) {
 					return DASHIO_TASK_ERR_JSON;
 				}
 				src += 4;
+				c = (unsigned int)u;
+				if (c >= 0xd800 && c <= 0xdbff && src[0] == '\\' && src[1] == 'u') {
+					int lo = hex4(&src[2]);
+
+					if (lo >= 0xdc00 && lo <= 0xdfff) {
+						/* A pair: a character outside the basic plane */
+						c = 0x10000 + ((c - 0xd800) << 10) +
+						    ((unsigned int)lo - 0xdc00);
+						src += 6;
+					}
+				}
 				if (c >= 0xd800 && c <= 0xdfff) {
-					c = '?'; /* Surrogate pairs aren't decoded */
+					c = '?'; /* Half a pair */
 				}
 				break;
 			}
