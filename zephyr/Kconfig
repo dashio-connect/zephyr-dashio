@@ -559,7 +559,9 @@ if DASHIO
 		help
 			The session security protocol (S1, S2) that BLE and TCP share:
 			selected by CONFIG_DASHIO_BLE_SECURITY and
-			CONFIG_DASHIO_TCP_SECURITY.
+			CONFIG_DASHIO_TCP_SECURITY, and by a secure connection in another
+			module, which runs the handshake with other devices through
+			dashio_security.h (docs/api.md).
 
 	if DASHIO_SECURITY
 		config DASHIO_SECURITY_LOG_LEVEL

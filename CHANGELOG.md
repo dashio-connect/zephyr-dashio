@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.58.0 (2026-12-28)
+
+Added:
+
+- Security between devices, for a secure connection in another module (`dashio_security.h`, now public and kept stable, docs/api.md): the initiator's side of S1/S2's handshake (`dash_sec_initiator_start()`, `dash_sec_initiator_finish()`), the responder's in bytes (`dash_sec_responder_connect_bin()`, `dash_sec_verify_tag_alt()`), joining with the device's S2 keys and the connection's passwords but never S1's built-in key (`dashio_sec_join_respond()`, `dashio_sec_join_verify()`, `dashio_sec_s2_active()`), and `ENC` on bytes with the caller's additional data (`dash_sec_encrypt_bytes()`, `dash_sec_decrypt_bytes()`, `dash_sec_aad()`). The module's Kconfig selects `CONFIG_DASHIO_SECURITY` (#21).
+
 ## 0.57.1 (2026-12-28)
 
 Fixed:

@@ -230,6 +230,172 @@ int main(void)
 		CHECK(dash_sec_decrypt_message_buf(&s, fl[0], fl[2], fl[3], fl[4], long_out, sizeof long_out, work, sizeof work) > 0);
 	}
 
+	/* The initiator, against the same vectors from the app's side */
+	{
+		uint8_t app_priv[32], app_nonce[16], nonce_i[16], pub_i[32], want_pub[32];
+		uint8_t tag[32], want_tag[32];
+		size_t olen;
+		struct dash_sec_session app, dev;
+
+		hex("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20", app_priv,
+		    32);
+		hex("404142434445464748494a4b4c4d4e4f", app_nonce, 16);
+		mbedtls_base64_decode(
+			want_pub, 32, &olen,
+			(const unsigned char *)"B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=", 44);
+		mbedtls_base64_decode(
+			want_tag, 32, &olen,
+			(const unsigned char *)"D7F64eNhS6fbpipod9Ku0UtkQ6NRHHRSpoyL8uvteG4=", 44);
+
+		dash_sec_reset(&app);
+		CHECK(dash_sec_initiator_finish(&app, dev_nonce, want_pub, pw, 11, tag) ==
+		      -EINVAL); /* no start */
+		r = dash_sec_initiator_start_fixed(&app, app_priv, app_nonce, nonce_i, pub_i);
+		CHECK(r == 0 && memcmp(nonce_i, app_nonce, 16) == 0 &&
+		      memcmp(pub_i, want_pub, 32) == 0);
+		CHECK(!dash_sec_keys_ready(&app));
+		/* The device's reply, from the spec: its nonce, and its public key from its private
+		 * key */
+		r = dash_sec_responder_connect_fixed(
+			&dev, "QEFCQ0RFRkdISUpLTE1OTw==",
+			"B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9/AsrhtHHw=", pw, 11, dev_priv, dev_nonce,
+			n64, sizeof n64, p64, sizeof p64);
+		CHECK(r == 0);
+		r = dash_sec_initiator_finish(&app, dev.responder_nonce, dev.responder_pub, pw,
+					      DASH_SEC_DEFAULT_KEY_LEN, tag);
+		CHECK(r == 0 && memcmp(tag, want_tag, 32) == 0);
+		CHECK(memcmp(app.tx_key, k_i2r, 32) == 0 && memcmp(app.rx_key, k_r2i, 32) == 0);
+		static const uint8_t zero[32];
+		CHECK(memcmp(app.initiator_private, zero, 32) == 0 &&
+		      memcmp(app.shared, zero, 32) == 0);
+		CHECK(dash_sec_keys_ready(&app) && !dash_sec_is_authenticated(&app));
+		CHECK(!dash_sec_verify_tag_alt(&app, tag, NULL, 0,
+					       NULL)); /* an initiator checks no tag */
+		CHECK(dash_sec_keys_ready(&app));      /* and keeps its keys */
+
+		/* app -> dev ENC, as the spec's vector, in text and in bytes */
+		const char *wifi = "\tAA:BB:CC:DD:EE:FF\tWIFI\tMySSID\tMyPassword\n";
+		struct dash_sec_session app2 = app;
+		r = dash_sec_encrypt_message(&app, wifi, strlen(wifi), out, sizeof out);
+		CHECK(r > 0 &&
+		      strcmp(out, "\tAA:BB:CC:DD:EE:FF\tENC\t0\tWZt/TqRSzY/"
+				  "PQp8Qt1Yn5g==\tdMQILxpYQyRoUqYHOvh56S+BmXMGJw==\n") == 0);
+
+		uint8_t aad[64], cipher[64], gcm[16], want_c[32], want_g[16], plain[64];
+		uint64_t ctr = 99;
+		int aad_len = dash_sec_aad("AA:BB:CC:DD:EE:FF", aad, sizeof aad);
+		CHECK(aad_len == 24 && memcmp(aad, "\tAA:BB:CC:DD:EE:FF\tENC\t\n", 24) == 0);
+		uint8_t small[10];
+		CHECK(dash_sec_aad("AA:BB:CC:DD:EE:FF", small, sizeof small) == -ENOMEM);
+		const char *wifi_plain = "WIFI\tMySSID\tMyPassword";
+		CHECK(dash_sec_encrypt_bytes(&app2, aad, aad_len, (const uint8_t *)wifi_plain,
+					     strlen(wifi_plain), cipher, gcm, &ctr) == 0);
+		mbedtls_base64_decode(
+			want_c, sizeof want_c, &olen,
+			(const unsigned char *)"dMQILxpYQyRoUqYHOvh56S+BmXMGJw==", 32);
+		mbedtls_base64_decode(want_g, 16, &olen,
+				      (const unsigned char *)"WZt/TqRSzY/PQp8Qt1Yn5g==", 24);
+		CHECK(ctr == 0 && memcmp(cipher, want_c, strlen(wifi_plain)) == 0 &&
+		      memcmp(gcm, want_g, 16) == 0);
+
+		/* dev -> app ENC: the spec's vector decrypts, which authenticates the initiator */
+		r = dash_sec_decrypt_message(&app, "AA:BB:CC:DD:EE:FF", "0",
+					     "JNAuplNPKbs5WVFBXjhXaQ==", "rtJu/A==", out,
+					     sizeof out);
+		CHECK(r > 0 && strcmp(out, "\tAA:BB:CC:DD:EE:FF\tWIFI\n") == 0);
+		CHECK(dash_sec_is_authenticated(&app));
+		uint8_t c4[4], g4[16];
+		mbedtls_base64_decode(c4, 4, &olen, (const unsigned char *)"rtJu/A==", 8);
+		mbedtls_base64_decode(g4, 16, &olen,
+				      (const unsigned char *)"JNAuplNPKbs5WVFBXjhXaQ==", 24);
+		CHECK(!dash_sec_is_authenticated(&app2));
+		CHECK(dash_sec_decrypt_bytes(&app2, aad, aad_len, 0, g4, c4, 4, plain) == 4 &&
+		      memcmp(plain, "WIFI", 4) == 0);
+		CHECK(dash_sec_is_authenticated(&app2));
+		CHECK(dash_sec_decrypt_bytes(&app2, aad, aad_len, 0, g4, c4, 4, plain) ==
+		      -EALREADY);
+	}
+
+	/* A handshake in bytes between two devices: random keys, the right and a wrong password */
+	{
+		struct dash_sec_session ini, resp;
+		uint8_t nonce_i[16], pub_i[32], nonce_r[16], pub_r[32], tag[32];
+		const uint8_t code[] = "INSTALL-CODE-1234";
+		uint8_t aad[64], plain[40], cipher[40], gcm[16], back[40];
+		uint64_t ctr;
+		int aad_len = dash_sec_aad("NEWDEV", aad, sizeof aad);
+
+		CHECK(dash_sec_initiator_start(&ini, nonce_i, pub_i) == 0);
+		CHECK(dash_sec_responder_connect_bin(&resp, nonce_i, pub_i, code, sizeof code - 1,
+						     nonce_r, pub_r) == 0);
+		CHECK(dash_sec_initiator_finish(&ini, nonce_r, pub_r, code, sizeof code - 1, tag) ==
+		      0);
+		CHECK(dash_sec_verify_tag_alt(&resp, tag, NULL, 0, NULL) &&
+		      dash_sec_is_authenticated(&resp));
+
+		/* The bus key, initiator to responder, and the reply */
+		for (int i = 0; i < 33; i++) {
+			plain[i] = (uint8_t)(i * 7);
+		}
+		CHECK(dash_sec_encrypt_bytes(&ini, aad, aad_len, plain, 33, cipher, gcm, &ctr) ==
+			      0 &&
+		      ctr == 0);
+		CHECK(memcmp(cipher, plain, 33) != 0);
+		CHECK(dash_sec_decrypt_bytes(&resp, aad, aad_len, ctr, gcm, cipher, 33, back) ==
+			      33 &&
+		      memcmp(back, plain, 33) == 0);
+		CHECK(dash_sec_decrypt_bytes(&resp, aad, aad_len, ctr, gcm, cipher, 33, back) ==
+		      -EALREADY); /* replay */
+		CHECK(!dash_sec_is_authenticated(&ini));
+		CHECK(dash_sec_encrypt_bytes(&resp, aad, aad_len, plain, 1, cipher, gcm, &ctr) ==
+			      0 &&
+		      ctr == 0);
+		/* Tampered, wrong additional data, wrong counter: nothing of it comes out */
+		cipher[0] ^= 1;
+		memset(back, 0x55, sizeof back);
+		CHECK(dash_sec_decrypt_bytes(&ini, aad, aad_len, ctr, gcm, cipher, 1, back) ==
+			      -EBADMSG &&
+		      back[0] == 0);
+		cipher[0] ^= 1;
+		CHECK(dash_sec_decrypt_bytes(&ini, aad, aad_len - 1, ctr, gcm, cipher, 1, back) ==
+		      -EBADMSG);
+		CHECK(dash_sec_decrypt_bytes(&ini, aad, aad_len, ctr + 1, gcm, cipher, 1, back) ==
+		      -EBADMSG);
+		CHECK(!dash_sec_is_authenticated(&ini));
+		CHECK(dash_sec_decrypt_bytes(&ini, aad, aad_len, ctr, gcm, cipher, 1, back) == 1 &&
+		      back[0] == plain[0]);
+		CHECK(dash_sec_is_authenticated(&ini));
+		/* No plaintext at all: the tag still covers the additional data */
+		CHECK(dash_sec_encrypt_bytes(&ini, aad, aad_len, NULL, 0, NULL, gcm, &ctr) == 0 &&
+		      ctr == 1);
+		CHECK(dash_sec_decrypt_bytes(&resp, aad, aad_len, ctr, gcm, NULL, 0, NULL) == 0);
+		CHECK(dash_sec_encrypt_bytes(&ini, NULL, 0, plain, 4, NULL, gcm, &ctr) == -EINVAL);
+
+		/* A wrong password: the tag fails, and the responder has no session */
+		CHECK(dash_sec_initiator_start(&ini, nonce_i, pub_i) == 0);
+		CHECK(dash_sec_responder_connect_bin(&resp, nonce_i, pub_i, code, sizeof code - 1,
+						     nonce_r, pub_r) == 0);
+		CHECK(dash_sec_initiator_finish(&ini, nonce_r, pub_r, (const uint8_t *)"GUESS", 5,
+						tag) == 0);
+		CHECK(!dash_sec_verify_tag_alt(&resp, tag, NULL, 0, NULL));
+		CHECK(resp.auth_state == DASH_SEC_AUTH_FAIL && !dash_sec_keys_ready(&resp));
+		CHECK(!dash_sec_verify_tag_alt(&resp, NULL, NULL, 0, NULL));
+		/* And the initiator's keys don't open what a responder with the right ones would
+		 * send */
+		struct dash_sec_session right;
+		uint8_t n2[16], p2[32];
+		CHECK(dash_sec_initiator_start(&ini, nonce_i, pub_i) == 0);
+		CHECK(dash_sec_responder_connect_bin(&right, nonce_i, pub_i, code, sizeof code - 1,
+						     n2, p2) == 0);
+		CHECK(dash_sec_initiator_finish(&ini, n2, p2, (const uint8_t *)"GUESS", 5, tag) ==
+		      0);
+		CHECK(dash_sec_encrypt_bytes(&right, aad, aad_len, plain, 8, cipher, gcm, &ctr) ==
+		      0);
+		CHECK(dash_sec_decrypt_bytes(&ini, aad, aad_len, ctr, gcm, cipher, 8, back) ==
+		      -EBADMSG);
+		CHECK(!dash_sec_is_authenticated(&ini));
+	}
+
 	printf("%s: %d failure(s)\n", fails ? "FAILED" : "PASSED", fails);
 	return fails != 0;
 }

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Check the security protocol (src/security/dashio_security.c) against the test vectors in
-# the protocol's spec, and the S2 key store (src/security/dashio_sec_keys.c), on the host, with
+# the protocol's spec, from both sides, the S2 key store (src/security/dashio_sec_keys.c) and
+# joining (src/security/dashio_sec_join.c), on the host, with
 # the address and undefined behaviour sanitizers.
 #
 # Needs a C compiler and a PSA Crypto library. The targets use TF-PSA-Crypto, but the PSA API is
@@ -53,3 +54,8 @@ $CC $CFLAGS -DDASH_SEC_TESTING $INC "$REPO/src/security/dashio_security.c" \
 $CC $CFLAGS -DCONFIG_DASHIO_SECURITY_KEY_ROTATION_DAYS=3 $INC "$HERE/test_sec_keys.c" "$LIB" \
 	-o "$BUILD/test_sec_keys"
 "$BUILD/test_sec_keys" | tail -1
+
+$CC $CFLAGS -DCONFIG_DASHIO_SECURITY_S2 -DCONFIG_DASHIO_SECURITY_KEY_ROTATION_DAYS=3 $INC \
+	"$REPO/src/security/dashio_security.c" "$REPO/src/security/dashio_sec_keys.c" \
+	"$REPO/src/security/dashio_sec_join.c" "$HERE/test_join.c" "$LIB" -o "$BUILD/test_join"
+"$BUILD/test_join" | tail -1
