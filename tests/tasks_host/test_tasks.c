@@ -634,6 +634,39 @@ static void test_time_and_text(void)
 	OUT_IS("log L -1 a b\"c\xc3\xa9\\\nlog L -1 3723 0\nlog L -1 a b\"c\xc3\xa9\\\n");
 }
 
+/* UTF-8 in a text, raw or escaped, and a raw text too long for its node */
+static void test_utf8(void)
+{
+	char json[2048];
+	size_t n;
+
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":60},\"nodes\":["
+		  "{\"op\":\"const\",\"text\":\"\xc2\xb0"
+		  "C \\u00b0C\"},"
+		  "{\"op\":\"log\",\"in\":[0,0],\"id\":\"L\"},"
+		  "{\"op\":\"const\",\"text\":\"\xf0\x9f\x98\x80 \\ud83d\\ude00 \\ud83d \\ude00\"},"
+		  "{\"op\":\"log\",\"in\":[2,2],\"id\":\"L\"}]}") == 0,
+	      "add");
+	clk("C");
+	/* Raw UTF-8 as it is; an escape and a pair as UTF-8; half a pair '?' */
+	OUT_IS("log L -1 \xc2\xb0"
+	       "C \xc2\xb0"
+	       "C\nlog L -1 \xf0\x9f\x98\x80 \xf0\x9f\x98\x80 ? ?\n");
+
+	/* 500 two-byte characters: refused for its length, and nothing written past the text */
+	reset();
+	n = (size_t)snprintf(json, sizeof(json),
+			     "{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":60},"
+			     "\"nodes\":[{\"op\":\"const\",\"text\":\"");
+	for (int i = 0; i < 500; i++) {
+		json[n++] = (char)0xc2;
+		json[n++] = (char)0xb0;
+	}
+	snprintf(&json[n], sizeof(json) - n, "\"},{\"op\":\"log\",\"in\":[0,0],\"id\":\"L\"}]}");
+	CHECK(add(json) == DASHIO_TASK_ERR_LIMITS, "a long raw text");
+}
+
 static int add_with(const char *json, const struct dashio_task_io *with)
 {
 	char buf[4096];
@@ -828,6 +861,7 @@ int main(void)
 	test_ops();
 	test_edges_and_filters();
 	test_time_and_text();
+	test_utf8();
 	test_remote();
 	test_switch_and_relay();
 	printf("%d checks, %d failed\n", checks, failures);
