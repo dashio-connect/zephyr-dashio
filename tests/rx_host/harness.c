@@ -40,7 +40,10 @@
 
 #define DASHIO_RX_MESSAGE_BUFFER_SIZE 1024
 
-/* One parser's slab: an exact-size heap block, so the address sanitizer sees any overrun */
+/*
+ * One parser's slab: an exact-size heap block, so the address sanitizer sees any overrun. It starts
+ * zeroed, and must be zeroed again when it's freed: a message's bytes may be secret.
+ */
 struct k_mem_slab {
 	int used;
 };
@@ -52,13 +55,21 @@ static int k_mem_slab_alloc(struct k_mem_slab *slab, void **mem, int timeout)
 	if (slab->used) {
 		return -ENOMEM;
 	}
-	*mem = malloc(DASHIO_RX_MESSAGE_BUFFER_SIZE);
+	*mem = calloc(1, DASHIO_RX_MESSAGE_BUFFER_SIZE);
 	slab->used = 1;
 	return 0;
 }
 
 static void k_mem_slab_free(struct k_mem_slab *slab, void *mem)
 {
+	const unsigned char *bytes = mem;
+
+	for (size_t i = 0; i < DASHIO_RX_MESSAGE_BUFFER_SIZE; i++) {
+		if (bytes[i] != 0) {
+			fprintf(stderr, "rx buffer freed with byte %zu not cleared\n", i);
+			abort();
+		}
+	}
 	free(mem);
 	slab->used = 0;
 }

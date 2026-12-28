@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- A received message's text stayed in memory after it was handled: in the parser's buffer, and in the copy waiting for the connection manager, both freed without being cleared. Those held WIFI's and DASHIO's passwords and BUS ADMIT's join password. Both are now cleared before they're freed. `tests/rx_host` checks the parser's buffer is all zero each time it's freed.
+- A button's `ON` or `OFF` from another device (a task's `send`) reached the connection manager pointing into the parser's buffer, which it hadn't copied, so the next message received could change it before the button's handler and task read it. It's now copied with the message's other strings. Clearing the parser's buffer showed it: `tests/ext_conn`'s command from another device failed.
+- docs/api.md: a connection kept for a later `BUS` reply must be forgotten when it disconnects, as BLE handles and TCP sockets are reused.
+
 ## 0.61.0 (2026-12-28)
 
 Added:

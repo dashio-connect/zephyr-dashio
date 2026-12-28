@@ -78,7 +78,8 @@ SYS_INIT(dcm_start, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 /*
  * A received message waiting for the DCM, with its own copies of the strings it points to, so the
  * transport's parser can take the next message at once. The messages (in PSRAM where there is
- * some) are queued by pointer, and one work item takes them in turn.
+ * some) are queued by pointer, and one work item takes them in turn. Each is cleared before it's
+ * freed, as its strings may be secret (WIFI's and DASHIO's passwords, BUS ADMIT's join password).
  */
 struct dcm_msg {
 	dashio_rx_msg_t msg;
@@ -96,6 +97,7 @@ static void dcm_rx_work_handler(struct k_work *work)
 	while (k_msgq_get(&dcm_rx_queue, &dcm_msg, K_NO_WAIT) == 0) {
 		dashio_dcm_process(&dcm_msg->msg, false);
 		dashio_rx_msg_release(&dcm_msg->msg);
+		memset(dcm_msg, 0, sizeof(*dcm_msg));
 		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
 	}
 }
@@ -116,6 +118,7 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *dashio_message)
 		err = k_msgq_put(&dcm_rx_queue, &dcm_msg, K_NO_WAIT); // Never full: one per slab block
 	}
 	if (err != 0) {
+		memset(dcm_msg, 0, sizeof(*dcm_msg));
 		k_mem_slab_free(&dcm_msg_slab, dcm_msg);
 		return err;
 	}
