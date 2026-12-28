@@ -490,7 +490,7 @@ struct dash_sec_session *dashio_ble_session(uint16_t handle)
 /* A private reply, encrypted for each connection, so not sent in a batch */
 static bool ble_is_private(struct net_buf *buf)
 {
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 	return dashio_ble_sec_is_private((const char *)buf->data, buf->len);
 #else
 	ARG_UNUSED(buf);
@@ -498,7 +498,7 @@ static bool ble_is_private(struct net_buf *buf)
 #endif
 }
 
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 /* Send a private reply encrypted to each connection it's for, never in plain text */
 static void ble_send_encrypted(const struct dashio_tx_meta *meta, const char *message,
 			       uint16_t message_length)
@@ -567,7 +567,7 @@ static void ble_send_tx_buf(struct net_buf *buf)
 	uint16_t limit = ble_batch_limit(&meta);
 
 	if (ble_is_private(buf)) {
-#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES)
+#if IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY)
 		ble_send_encrypted(&meta, (const char *)buf->data, buf->len);
 #endif
 		net_buf_unref(buf);

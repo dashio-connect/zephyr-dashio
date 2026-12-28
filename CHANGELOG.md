@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.61.0 (2026-12-28)
+
+Added:
+
+- With a `BUS` handler (`DASHIO_BUS_HANDLER_DEFINE()`), WHO ends with `BUS`, after the security level and `TSK` when there are those, so the Dash app offers to set up the device's secure bus.
+
+Fixed:
+
+- `BUS` replies over BLE went out in plain text unless `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES` was set, though 0.60.0 said they were encrypted. They're now always encrypted on an authenticated BLE connection, whatever that option says.
+
 ## 0.60.0 (2026-12-28)
 
 Added:

@@ -149,12 +149,13 @@ bool dashio_ble_sec_handle(const dashio_rx_msg_t *msg, bool decrypted)
 bool dashio_ble_sec_is_private(const char *message, size_t len)
 {
 	switch (dashio_sec_msg_control(message, len)) {
+	case DASHIO_CONTROL_BUS: // Always: the app that sends BUS takes ENC replies
+		return true;
 	case DASHIO_CONTROL_DEVICE_NAME:
 	case DASHIO_CONTROL_WIFI:
 	case DASHIO_CONTROL_DASHIO:
 	case DASHIO_CONTROL_TCP:
-	case DASHIO_CONTROL_BUS:
-		return true;
+		return IS_ENABLED(CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES);
 	default:
 		return false;
 	}

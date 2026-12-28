@@ -530,9 +530,13 @@ DASHIO_BUS_HANDLER_DEFINE(my_bus, my_bus);
   logged and dropped.
 - **Replies:** `dashio_send_to(conn, message, len)` sends a message to that connection only, never
   as a broadcast, so a device list or a join's result goes only to the app that asked. Keep
-  `msg->dashio_from_connection` for a reply that comes later. Over BLE, `BUS` replies are
-  encrypted, as NAME's are; over TCP with security everything is.
-- **Without a handler,** the device doesn't answer `BUS`, and the app reads no reply as no secure
-  bus. At most one handler per build: the first is used.
+  `msg->dashio_from_connection` for a reply that comes later. Over BLE, `BUS` replies are always
+  encrypted (`ENC`), whatever `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES` says; over TCP with
+  security everything is.
+- **WHO:** with a handler, the device's WHO ends with `BUS`, after the security level and `TSK`
+  when there are those (`\t<id>\tWHO\t<type>\t<name>\t<layout ID>\tS1\tTSK\tBUS\n`), and the app
+  offers to set up the bus.
+- **Without a handler,** neither: the device doesn't answer `BUS`, and WHO has no `BUS`. At most
+  one handler per build: the first is used.
 
 `tests/ext_conn` has a handler that takes them, and shows plain ones dropped.
