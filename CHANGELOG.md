@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- Tasks: seeing what happened. The device keeps a record in RAM of its tasks' recent runs (when, which task, its trigger, and what each output did) and each task's last run node by node, which the app reads with DATA TSK REQUEST `RUNS` and `TRACE`. A restart or new tasks clear it. INFO gives `maxRuns` and `maxTraceText`. `CONFIG_DASHIO_TASK_RUNS` (16; 0 leaves it out) and `CONFIG_DASHIO_TASK_TRACE_TEXT` (16) size it, about 2.6 KB with the defaults. See docs/tasks.md, "Seeing what happened" (Closes #42).
+
 ## 0.65.0 (2026-12-29)
 
 Added:

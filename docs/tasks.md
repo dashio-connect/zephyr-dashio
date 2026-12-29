@@ -122,6 +122,19 @@ and it's subject to the same rule: the control must be in a layout, or have room
 `CONFIG_DASHIO_EXTRA_STATES`. Register stored lines and logs at startup as
 [storage.md](storage.md) describes; a task doesn't register them.
 
+## Seeing what happened
+
+The device keeps a record of its tasks' recent runs, so the app's task editor can show what a task
+did, and why one didn't act. The app asks for it with DATA TSK REQUEST: `RUNS` for the recent
+runs (when, which task, what triggered it, and what each output did: acted, its first input
+false, an input that gave nothing, or a value it couldn't use), and `TRACE` for one task's last
+run, a value for each node. Nothing is sent unasked.
+
+The record is in RAM only: a restart clears it, and so do new tasks, from the app or
+`dashio_tasks_load()`. `CONFIG_DASHIO_TASK_RUNS` sets how many runs it keeps (16), and
+`CONFIG_DASHIO_TASK_TRACE_TEXT` how much of each text a trace keeps (16 bytes); `RUNS` 0 leaves the
+record out, and INFO then doesn't offer it. The messages' format is in the tasks specification.
+
 ## The clock
 
 `CONFIG_DASHIO_TASK_CLOCK` (on by default with tasks) gives the device one clock: a list of
@@ -225,12 +238,15 @@ update leaves the old tasks running.
 | `CONFIG_DASHIO_TASK_MSG_LEN` | 96 | A trigger message's fields kept for its run |
 | `CONFIG_DASHIO_TASK_RUN_TEXT_SIZE` | 512 | Text made during a run |
 | `CONFIG_DASHIO_TASK_CLOCK_ENTRIES` | 8 | The clock's entries, about 40 bytes each, and 20 more each to save them |
+| `CONFIG_DASHIO_TASK_RUNS` | 16 | Runs in the record of what happened, about 40 bytes each; 0 leaves the record out |
+| `CONFIG_DASHIO_TASK_TRACE_TEXT` | 16 | A text in a task's last run, kept for each node: about this + 12 bytes a node (`_MAX_NODES`) |
 
 With the defaults, tasks cost about 23 KB of RAM and 26 KB of flash on the nRF5340
 (`dash-device-nrf5340`), and on an ESP32-S3 with PSRAM 3.7 KB of internal RAM and 21 KB of PSRAM
 (`samples/mqtt_history`). To make them smaller, lower `_MAX_NODES`, `_MAX_TASK_NODES`,
 `_TEXT_SIZE` and `_JSON_SIZE` to what your users' tasks need. The clock adds about 0.7 KB of RAM
-and 5 KB of flash (nRF5340).
+and 5 KB of flash (nRF5340), and the record of what happened about 2.6 KB of RAM (32-bit, the
+defaults).
 
 ## Tasks between devices
 
@@ -266,10 +282,11 @@ The connection's side is in [api.md](api.md#other-devices-messages).
 ## Testing
 
 `tests/tasks_host/run.sh` runs the engine on the host (each node, refusals, the specification's
-examples, remote triggers, `send` and hop counts), and the clock: its entries, when alerts are due
+examples, remote triggers, `send` and hop counts, the record of what happened), and the clock: its entries, when alerts are due
 (weekdays, both daylight saving changes), and time zones' offsets against the host's own libc. `tests/protocol` uploads tasks over the serial
 connection and checks what they do, and the `TMR` messages: setting, listing and removing entries,
-the refusals, a delay started by a message and by a task's `tmr`, and an alert in a time zone. `tests/ext_conn` uploads a switch's and a relay's tasks over its
+the refusals, a delay started by a message and by a task's `tmr`, and an alert in a time zone; and
+a run's record, read with `RUNS` and `TRACE`. `tests/ext_conn` uploads a switch's and a relay's tasks over its
 loopback connection, and checks the commands, states and hop counts that pass through it, then
 loads tasks with `dashio_tasks_load()`: refusals, the app reading them back, and a load from a
 control's handler.

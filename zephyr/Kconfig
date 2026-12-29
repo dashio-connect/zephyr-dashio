@@ -1760,6 +1760,25 @@ if DASHIO
 		default 512
 		range 128 4096
 
+	config DASHIO_TASK_RUNS
+		int "Runs kept, so the app can see what the tasks did"
+		default 16
+		range 0 64
+		help
+			A record in RAM of the tasks' recent runs (when, which task, its
+			trigger, what each output did), and each task's last run node by
+			node, which the app reads with DATA TSK REQUEST RUNS and TRACE. A
+			restart or new tasks clear it. About 48 bytes a run, and
+			DASHIO_TASK_TRACE_TEXT + 9 bytes a node. 0: no record.
+
+	config DASHIO_TASK_TRACE_TEXT
+		int "The longest text in a task's last run, as the app sees it"
+		depends on DASHIO_TASK_RUNS > 0
+		default 16
+		range 1 64
+		help
+			A text a node gave is cut to this many bytes in the record.
+
 	config DASHIO_TASK_JSON_SIZE
 		int "The longest JSON for one task"
 		default 1536

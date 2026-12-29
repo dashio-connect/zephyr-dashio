@@ -187,6 +187,7 @@ static const struct dashio_task_io io_local = {
 };
 
 static struct dashio_task_set set;
+static struct dashio_task_record rec; /* Every run's, for RUNS and TRACE */
 
 static int add(const char *json)
 {
@@ -199,6 +200,7 @@ static int add(const char *json)
 static void reset(void)
 {
 	dashio_task_set_clear(&set);
+	dashio_task_record_clear(&rec);
 	out[0] = '\0';
 	uptime_now = 0;
 	utc_now = -1;
@@ -229,7 +231,7 @@ static void msg_hops(const char *dev, const char *type, const char *id, uint8_t 
 		const struct dashio_task_trigger *t = &set.tasks[index].trigger;
 
 		if (t->from & source) {
-			dashio_task_run(&set, index, &m, &io);
+			dashio_task_run(&set, index, &m, &io, &rec);
 		}
 	}
 }
@@ -241,7 +243,8 @@ static void msg(const char *type, const char *id, uint8_t source, const char *fi
 
 static void clk(const char *id)
 {
-	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, id), NULL, &io);
+	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, id), NULL, &io,
+			&rec);
 }
 
 /* The clock's task, for an entry that's due */
@@ -252,7 +255,8 @@ static void clock_due(const char *entry, const char *kind)
 				    .field_count = 2,
 				    .fields = {entry, kind}};
 
-	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, ""), &m, &io);
+	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, ""), &m, &io,
+			&rec);
 }
 
 static int add_local(const char *json)
@@ -755,6 +759,96 @@ static int add_with(const char *json, const struct dashio_task_io *with)
 #define NODES_SEND_R1                                                                              \
 	"\"nodes\":[{\"op\":\"const\",\"value\":1},"                                               \
 	"{\"op\":\"send\",\"in\":[0],\"dev\":\"RELAY1\",\"type\":\"BTTN\",\"id\":\"R1\"}]"
+
+/* ---------------- What happened: RUNS and TRACE ---------------- */
+
+#define JSON_IS(got, expected)                                                                     \
+	CHECK(strcmp(got, expected) == 0, "json:\n%s\nexpected:\n%s", got, expected)
+
+static void test_record(void)
+{
+	char json[4096];
+	int n;
+
+	reset();
+	CHECK(dashio_task_runs_json(&rec, 5, -1, json, sizeof(json)) > 0, "runs");
+	JSON_IS(json, "{\"action\":\"RUNS\",\"ms\":5,\"runs\":[]}");
+	/* Each output's outcome: acted, an input nothing, its first input false, a value it can't
+	 * use */
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":["
+		  "{\"op\":\"input\"},{\"op\":\"const\",\"value\":1},"
+		  "{\"op\":\"const\",\"text\":\"a\\\"b "
+		  "\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\"},"
+		  "{\"op\":\"log\",\"in\":[1,2],\"id\":\"L\"},"
+		  "{\"op\":\"log\",\"in\":[0,2],\"id\":\"L\"},"
+		  "{\"op\":\"const\",\"value\":0},{\"op\":\"log\",\"in\":[5,2],\"id\":\"L\"},"
+		  "{\"op\":\"store\",\"in\":[1,2],\"id\":\"TG1\",\"line\":\"L1\"},"
+		  "{\"op\":\"div\",\"in\":[1,5]},{\"op\":\"scale\",\"in\":[1],\"scale\":1e30},"
+		  "{\"op\":\"mul\",\"in\":[9,9]}]}") == 0,
+	      "add B");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":60},\"nodes\":["
+		  "{\"op\":\"const\",\"value\":2.5},{\"op\":\"log\",\"in\":[0,0],\"id\":\"L\"}]"
+		  "}") == 0,
+	      "add C");
+	CHECK(dashio_task_trace_json(&set, &rec, 1, json, sizeof(json)) > 0, "trace before");
+	JSON_IS(json, "{\"action\":\"TRACE\",\"task\":1,\"values\":[]}");
+	CHECK(dashio_task_trace_json(&set, &rec, 2, json, sizeof(json)) == -EINVAL, "no task 2");
+	CHECK(dashio_task_trace_json(&set, &rec, -1, json, sizeof(json)) == -EINVAL, "no task -1");
+
+	uptime_now = 1000;
+	msg("BTTN", "B", DASHIO_TASK_FROM_DEVICE, "");
+	uptime_now = 2000;
+	utc_now = 1798480800;
+	clk("C");
+	uptime_now = 3000;
+	msg_hops(NULL, "BTTN", "B", DASHIO_TASK_FROM_DEVICE, "", DASHIO_TASK_MAX_HOPS);
+	CHECK(dashio_task_runs_json(&rec, 3500, 1798480801, json, sizeof(json)) > 0, "runs");
+	JSON_IS(json,
+		"{\"action\":\"RUNS\",\"ms\":3500,\"utc\":1798480801,\"runs\":["
+		"{\"ms\":1000,\"task\":0,\"source\":\"device\",\"msg\":\"BTTN\",\"hops\":0,"
+		"\"out\":\"1-0!\"},"
+		"{\"ms\":2000,\"utc\":1798480800,\"task\":1,\"source\":\"clk\",\"msg\":\"CLK\","
+		"\"hops\":0,\"out\":\"1\"},"
+		"{\"ms\":3000,\"utc\":1798480800,\"task\":0,\"source\":\"device\",\"msg\":\"BTTN\","
+		"\"hops\":4,\"out\":\"\",\"stopped\":\"hops\"}]}");
+
+	/*
+	 * The trace: the stopped run left the last one's. Texts escaped, and cut at a character's
+	 * boundary. A number out of range is nothing, as everywhere.
+	 */
+	CHECK(dashio_task_trace_json(&set, &rec, 0, json, sizeof(json)) > 0, "trace B");
+	JSON_IS(json,
+		"{\"action\":\"TRACE\",\"task\":0,\"ms\":1000,\"values\":[null,1,"
+		"\"a\\\"b "
+		"\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\",null,null,0,null,null,null,"
+		"1e+30,null]}");
+	CHECK(dashio_task_trace_json(&set, &rec, 1, json, sizeof(json)) > 0, "trace C");
+	JSON_IS(json, "{\"action\":\"TRACE\",\"task\":1,\"ms\":2000,\"utc\":1798480800,"
+		      "\"values\":[2.5,null]}");
+
+	/* Too small for every run: the newest that fit; too small for any */
+	n = dashio_task_runs_json(&rec, 3500, -1, json, 200);
+	CHECK(n > 0 && n < 200 && strstr(json, "\"ms\":1000") == NULL &&
+		      strstr(json, "\"stopped\":\"hops\"") != NULL,
+	      "newest that fit: %s", json);
+	CHECK(dashio_task_runs_json(&rec, 3500, -1, json, 20) == -ENOMEM, "none fit");
+	CHECK(dashio_task_trace_json(&set, &rec, 0, json, 40) == -ENOMEM, "trace too long");
+
+	/* The ring: the oldest given up */
+	for (int i = 0; i < CONFIG_DASHIO_TASK_RUNS + 3; i++) {
+		uptime_now = 10000 + i;
+		clk("C");
+	}
+	CHECK(dashio_task_runs_json(&rec, 0, -1, json, sizeof(json)) > 0 &&
+		      strstr(json, "\"ms\":10002,") == NULL &&
+		      strstr(json, "\"ms\":10003,") != NULL && strstr(json, "BTTN") == NULL,
+	      "ring: %s", json);
+	dashio_task_record_clear(&rec);
+	CHECK(dashio_task_runs_json(&rec, 0, -1, json, sizeof(json)) > 0 &&
+		      strstr(json, "\"runs\":[]") != NULL,
+	      "cleared");
+	utc_now = -1;
+}
 
 /* Tasks between devices: remote triggers, ctrl with dev, send, hop counts */
 static void test_remote(void)
@@ -1303,6 +1397,7 @@ int main(void)
 	test_time_and_text();
 	test_time_local();
 	test_utf8();
+	test_record();
 	test_remote();
 	test_switch_and_relay();
 	test_clock_tasks();
