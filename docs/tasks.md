@@ -167,8 +167,10 @@ due: the clock's task acts.
 
 The time zone is a POSIX `TZ` string, such as `NZST-12NZDT,M9.5.0,M4.1.0/3` or `CET-1CEST,M3.5.0,M10.5.0/3`,
 so the device follows daylight saving itself; an empty one is UTC. A zone with daylight saving
-must give its rules (the dates after the names): no country's are assumed. The `time` node still
-gives UTC.
+must give its rules (the dates after the names): no country's are assumed. The `time` node gives
+UTC, or the time in this zone with `"local": true`: `{"op": "time", "part": "day_s", "local": true}`
+is the seconds since local midnight, so a task can do something only in the evening, and
+`"weekday"` with it is the local weekday. A device without the clock refuses `local` (ERR 500).
 
 The entries and the zone are kept in settings (`dashio_cfg/clock`). Where an interval had got to
 isn't: after a restart a `REPEAT` runs again from start-up, and a `ONCE` that was running is

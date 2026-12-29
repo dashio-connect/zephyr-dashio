@@ -189,6 +189,11 @@ static void clock_event(const struct dashio_app_event_msg *evt)
 }
 DASHIO_EVENT_HANDLER_DEFINE(tasks_clock, 5, clock_event);
 
+int32_t dashio_tasks_clock_offset(int64_t utc)
+{
+	return dashio_task_clock_tz_offset(&task_clock.tz, utc);
+}
+
 /* =========== Changing the entries: the TMR messages and the firmware's =========== */
 
 /* Add or change an alert: the entry, or NULL with the error in *err */

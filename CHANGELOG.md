@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- Tasks: the `time` node in local time. With `"local": true`, its `day_s` and `weekday` are in the clock's time zone (`TMR TZ`, or `dashio_tasks_clock_set_zone()`), daylight saving followed; UTC when no zone is set. A device without the clock refuses it (ERR 500). See docs/tasks.md, "The clock" (Closes #40).
+
 ## 0.64.0 (2026-12-29)
 
 Added:
