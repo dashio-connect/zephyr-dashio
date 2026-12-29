@@ -109,6 +109,14 @@ CASES = [
     ("\tDEV1\tBUS\tADMIT\tA1B2C3D4E5F6\tpass word\n",
      [msg("BUS", "ADMIT", argc=2) + " arg=A1B2C3D4E5F6 arg=pass word"]),
     ("\tDEV1\tBUS\tX\t1\t2\t3\n", [msg("BUS", "X", argc=3) + " arg=1 arg=2 arg=3"]),
+    # The clock: the subcommand is the control ID, then up to four arguments; TZ's may be empty
+    ("\tDEV1\tTMR\n", [msg("TMR", argc=0)]),
+    ("\tDEV1\tTMR\tSET\tWAKE\tAT\t06:30\t01234\n",
+     [msg("TMR", "SET", argc=4) + " arg=WAKE arg=AT arg=06:30 arg=01234"]),
+    ("\tDEV1\tTMR\tSTART\tOFF\n", [msg("TMR", "START", argc=1) + " arg=OFF"]),
+    ("\tDEV1\tTMR\tTZ\tNZST-12NZDT,M9.5.0,M4.1.0/3\n",
+     [msg("TMR", "TZ", argc=1) + " arg=NZST-12NZDT,M9.5.0,M4.1.0/3"]),
+    ("\tDEV1\tTMR\tTZ\t\n", [msg("TMR", "TZ", argc=1) + " arg="]),
     # Framing
     ("\tDEV1\tSTATUS\r\n", [msg("STATUS")]),
     ("DEV1\tSTATUS\n", [msg("STATUS")]),
@@ -137,6 +145,7 @@ BAD = [
     "\tDEV1\tSEC\tTAG\n",
     "\tDEV1\tENC\t0\tWZt/TqRSzY/PQp8Qt1Yn5g==\n",
     "\tDEV1\tBUS\tX\t1\t2\t3\t4\n",  # Four arguments
+    "\tDEV1\tTMR\tSET\tA\tINT\t5\tONCE\tX\n",  # Five arguments
 ]
 CASES += [(bad + STATUS, [msg("STATUS")]) for bad in BAD]
 WHOLE = [(stream, lines) for stream, lines in CASES if stream.endswith("\n")]  # All in one stream

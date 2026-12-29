@@ -87,6 +87,7 @@ typedef enum {
 	DASHIO_DATA_MSG_SVR_ACK,  // The Dash server took a chunk the device uploaded (DATA CFG)
 	DASHIO_DATA_MSG_SVR_NACK, // The Dash server refused one: send it again
 	DASHIO_CONTROL_BUS,       // BUS: the app setting up a secure bus (DASHIO_BUS_HANDLER_DEFINE)
+	DASHIO_CONTROL_TIMER, // TMR: the app setting the clock's entries (CONFIG_DASHIO_TASK_CLOCK)
 } dashio_controls_t;
 
 /**

@@ -4,6 +4,15 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Added:
+
+- Tasks: the clock (`CONFIG_DASHIO_TASK_CLOCK`, on with tasks). One clock on each device, with entries the app's task editor sets with `TMR` messages, kept in settings: alerts at a time of day on chosen weekdays, in the clock's POSIX time zone (daylight saving followed by the device), and intervals, repeating or once. A task with the trigger `{"type": "CLK"}` (no ID) runs when an entry is due, with the entry's ID and kind as its fields. The `tmr` output starts and stops intervals, so a task can turn a light off two minutes after the last press. INFO lists `CLOCK` in `types`, `tmr` in `ops`, and `maxClock`; ERR 509 is a bad `tmr`. `CONFIG_DASHIO_TASK_CLOCK_ENTRIES` (8) sets the number of entries. See docs/tasks.md, "The clock" (Closes #33).
+
+Changed:
+
+- INFO's `types` has `CLOCK` when the clock is on, so a device with tasks between devices gives `["REMOTE","CLOCK"]`.
+- A received message may have four strings besides its control ID (`TMR SET`'s), up from three.
+
 ## 0.61.1 (2026-12-29)
 
 Fixed:

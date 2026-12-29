@@ -4,14 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * The task engine on the host (run.sh): compiling, refusals, each op, and the spec's examples.
- * Outputs are recorded as lines of text in `out`.
+ * Outputs are recorded as lines of text in `out`. Then the clock (dashio_task_clock.c): its
+ * entries, and time zones against the host's own libc.
  */
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <time.h>
+
+#include "dashio_task_clock.h"
 #include "dashio_task_engine.h"
 
 static int failures;
@@ -145,7 +150,13 @@ static void io_call(int index, const struct dashio_task_value *args, size_t coun
 	record("%s", line);
 }
 
+static void io_timer(const char *id, bool start, uint32_t secs)
+{
+	record("tmr %s %s %u", start ? "start" : "stop", id, secs);
+}
+
 static const struct dashio_task_io io = {
+	.timer = io_timer,
 	.ctrl = io_ctrl,
 	.now = io_now,
 	.uptime_ms = io_uptime,
@@ -223,6 +234,25 @@ static void msg(const char *type, const char *id, uint8_t source, const char *fi
 static void clk(const char *id)
 {
 	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, id), NULL, &io);
+}
+
+/* The clock's task, for an entry that's due */
+static void clock_due(const char *entry, const char *kind)
+{
+	struct dashio_task_msg m = {.source = DASHIO_TASK_FROM_CLK,
+				    .type = DASHIO_TASK_CTRL_CLK,
+				    .field_count = 2,
+				    .fields = {entry, kind}};
+
+	dashio_task_run(&set, dashio_task_find(&set, NULL, DASHIO_TASK_CTRL_CLK, ""), &m, &io);
+}
+
+static int add_local(const char *json)
+{
+	char buf[1024];
+
+	snprintf(buf, sizeof(buf), "%s", json);
+	return dashio_task_add(&set, buf, strlen(buf), &io_local);
 }
 
 #define OUT_IS(expected) CHECK(strcmp(out, expected) == 0, "out:\n%s\nexpected:\n%s", out, expected)
@@ -852,6 +882,368 @@ static void test_switch_and_relay(void)
 	OUT_IS("call beep 1 1\nset BTTN LED 1 h3\ncall beep 1 0\nset BTTN LED 0 h3\n");
 }
 
+/* ---------------- The clock ---------------- */
+
+/* The clock's trigger and the tmr output in the engine */
+static void test_clock_tasks(void)
+{
+	static const char *const one = "{\"op\":\"const\",\"value\":1}";
+	char json[512];
+
+	reset();
+	/* Without the clock: no clock trigger, no tmr */
+	CHECK(add_local("{\"trigger\":{\"type\":\"CLK\"},\"nodes\":[{\"op\":\"input\"}]}") ==
+		      DASHIO_TASK_ERR_TRIGGER,
+	      "clock trigger without the clock");
+	snprintf(json, sizeof(json),
+		 "{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[%s,"
+		 "{\"op\":\"tmr\",\"in\":[0],\"id\":\"OFF\",\"do\":\"start\"}]}",
+		 one);
+	CHECK(add_local(json) == DASHIO_TASK_ERR_TMR, "tmr without the clock");
+
+	/* With it: tmr's refusals */
+	static const struct {
+		const char *node;
+		int err;
+	} bad[] = {
+		{"{\"op\":\"tmr\",\"in\":[0],\"id\":\"OFF\"}", DASHIO_TASK_ERR_TMR},
+		{"{\"op\":\"tmr\",\"in\":[0],\"id\":\"OFF\",\"do\":\"go\"}", DASHIO_TASK_ERR_TMR},
+		{"{\"op\":\"tmr\",\"in\":[0],\"do\":\"stop\"}", DASHIO_TASK_ERR_JSON},
+		{"{\"op\":\"tmr\",\"in\":[0],\"id\":\"TOOLONGID\",\"do\":\"stop\"}",
+		 DASHIO_TASK_ERR_LIMITS},
+		{"{\"op\":\"tmr\",\"id\":\"OFF\",\"do\":\"stop\"}", DASHIO_TASK_ERR_INPUTS},
+	};
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		snprintf(json, sizeof(json),
+			 "{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":[%s,%s]}", one,
+			 bad[i].node);
+		int err = add(json);
+
+		CHECK(err == bad[i].err, "tmr case %zu: got %d, wanted %d", i, err, bad[i].err);
+	}
+	/* The clock's trigger: no dev, no from, one of them, and schedules still need an id */
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"dev\":\"OTHER\"},\"nodes\":[{\"op\":\"input\"}]"
+		  "}") == DASHIO_TASK_ERR_TRIGGER,
+	      "clock with dev");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"from\":\"app\"},\"nodes\":[{\"op\":\"input\"}]"
+		  "}") == DASHIO_TASK_ERR_TRIGGER,
+	      "clock with from");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"every\":60},\"nodes\":[{\"op\":\"input\"}]}") ==
+		      DASHIO_TASK_ERR_TRIGGER,
+	      "a schedule without an id");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"at\":\"06:00\"},\"nodes\":[{\"op\":\"input\"}]"
+		  "}") == DASHIO_TASK_ERR_TRIGGER,
+	      "a daily time without an id");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\"},\"nodes\":[{\"op\":\"input\"}]}") ==
+		      DASHIO_TASK_ERR_TRIGGER,
+	      "an id without a schedule");
+
+	/* The run: the entry's ID and kind, source clk, msg CLK */
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\"},\"nodes\":["
+		  "{\"op\":\"input\"},{\"op\":\"input\",\"field\":1},{\"op\":\"source\"},"
+		  "{\"op\":\"msg\"},"
+		  "{\"op\":\"format\",\"in\":[0,1,2,3],\"text\":\"{0} {1} {2} {3}\"},"
+		  "{\"op\":\"log\",\"in\":[4,4],\"id\":\"EL\"}]}") == 0,
+	      "the clock's task");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\"},\"nodes\":[{\"op\":\"input\"}]}") ==
+		      DASHIO_TASK_ERR_DUPLICATE,
+	      "a second clock task");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C1\",\"every\":60},\"nodes\":["
+		  "{\"op\":\"input\"}]}") == 0,
+	      "a schedule beside the clock");
+	clock_due("WAKE", "AT");
+	OUT_IS("log EL -1 WAKE AT clk CLK\n");
+
+	/* tmr: start, start for in[1] seconds, stop; not for a time out of range */
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"KNOB\",\"id\":\"K\"},\"nodes\":["
+		  "{\"op\":\"const\",\"value\":1},{\"op\":\"input\"},"
+		  "{\"op\":\"tmr\",\"in\":[0],\"id\":\"OFF\",\"do\":\"start\"},"
+		  "{\"op\":\"tmr\",\"in\":[0,1],\"id\":\"FAN\",\"do\":\"start\"},"
+		  "{\"op\":\"tmr\",\"in\":[0],\"id\":\"PUMP\",\"do\":\"stop\"}]}") == 0,
+	      "tmr");
+	msg("KNOB", "K", DASHIO_TASK_FROM_DEVICE, "30");
+	OUT_IS("tmr start OFF 0\ntmr start FAN 30\ntmr stop PUMP 0\n");
+	out[0] = '\0';
+	msg("KNOB", "K", DASHIO_TASK_FROM_DEVICE, "0.5");
+	OUT_IS("tmr start OFF 0\ntmr stop PUMP 0\n");
+	out[0] = '\0';
+	msg("KNOB", "K", DASHIO_TASK_FROM_DEVICE, "86401");
+	OUT_IS("tmr start OFF 0\ntmr stop PUMP 0\n");
+
+	/* The spec's staircase light */
+	reset();
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"STAIR\",\"from\":\"app\"},\"nodes\":["
+		  "{\"op\":\"const\",\"value\":1},"
+		  "{\"op\":\"call\",\"in\":[0,0],\"name\":\"beep\"},"
+		  "{\"op\":\"set\",\"in\":[0,0],\"type\":\"BTTN\",\"id\":\"LIGHT\"},"
+		  "{\"op\":\"tmr\",\"in\":[0],\"id\":\"OFF\",\"do\":\"start\"}]}") == 0,
+	      "the stair button's task");
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\"},\"nodes\":["
+		  "{\"op\":\"input\"},"
+		  "{\"op\":\"match\",\"in\":[0],\"text\":\"OFF\"},"
+		  "{\"op\":\"match\",\"in\":[0],\"text\":\"WAKE\"},"
+		  "{\"op\":\"const\",\"value\":0},{\"op\":\"const\",\"value\":1},"
+		  "{\"op\":\"call\",\"in\":[1,3],\"name\":\"beep\"},"
+		  "{\"op\":\"set\",\"in\":[1,3],\"type\":\"BTTN\",\"id\":\"LIGHT\"},"
+		  "{\"op\":\"call\",\"in\":[2,4],\"name\":\"beep\"},"
+		  "{\"op\":\"set\",\"in\":[2,4],\"type\":\"BTTN\",\"id\":\"LIGHT\"},"
+		  "{\"op\":\"tmr\",\"in\":[2],\"id\":\"OFF\",\"do\":\"start\"}]}") == 0,
+	      "the stair clock's task");
+	msg("BTTN", "STAIR", DASHIO_TASK_FROM_APP, "");
+	OUT_IS("call beep 1 1\nset BTTN LIGHT 1\ntmr start OFF 0\n");
+	out[0] = '\0';
+	clock_due("OFF", "INT");
+	OUT_IS("call beep 1 0\nset BTTN LIGHT 0\n");
+	out[0] = '\0';
+	clock_due("WAKE", "AT");
+	OUT_IS("call beep 1 1\nset BTTN LIGHT 1\ntmr start OFF 0\n");
+}
+
+/* POSIX TZ strings, and their offsets against the host's libc, every 15 minutes for two years */
+static void test_clock_tz(void)
+{
+	static const char *const good[] = {
+		"",
+		"UTC0",
+		"NZST-12NZDT,M9.5.0,M4.1.0/3",
+		"EST5EDT,M3.2.0,M11.1.0",
+		"GMT0BST,M3.5.0/1,M10.5.0",
+		"CET-1CEST,M3.5.0,M10.5.0/3",
+		"AEST-10AEDT,M10.1.0,M4.1.0/3",
+		"<+0545>-5:45",
+		"LHST-10:30LHDT-11,M10.1.0,M4.1.0",
+		"<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45",
+		"XXX3YYY,J60/2,J300/2",
+		"XXX3YYY,59,299",
+	};
+	static const char *const bad[] = {
+		"NZST",
+		"NZ-12",
+		"NZST-12NZDT",
+		"NZST-12NZDT,M13.1.0,M4.1.0",
+		"NZST-25",
+		"NZST-12NZDT,M9.6.0,M4.1.0",
+		"NZST-12NZDT,M9.5.7,M4.1.0",
+		"NZST-12NZDT,M9.5.0",
+		"<+05-5",
+		"NZST-12x",
+		"NZST-12NZDT,J0,J100",
+		"NZST-12NZDT,M9.5.0,M4.1.0/3:6",
+	};
+	struct dashio_task_clock_tz tz;
+
+	/* Negative rule times (Greenland's): not every libc takes them, so checked here alone */
+	CHECK(dashio_task_clock_tz_parse("<-02>2<-01>,M3.5.0/-1,M10.5.0/0", &tz) == 0 &&
+		      tz.start.time_s == -3600 && tz.std_east == -7200 && tz.dst_east == -3600,
+	      "negative rule times");
+	CHECK(dashio_task_clock_tz_offset(&tz, 1767225600) == -7200 &&
+		      dashio_task_clock_tz_offset(&tz, 1767225600 + 180 * 86400) == -3600,
+	      "Greenland's winter and summer");
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		CHECK(dashio_task_clock_tz_parse(bad[i], &tz) != 0, "%s parsed", bad[i]);
+	}
+	for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+		int err = dashio_task_clock_tz_parse(good[i], &tz);
+
+		CHECK(err == 0, "%s didn't parse: %d", good[i], err);
+		if (err != 0 || good[i][0] == '\0') {
+			continue;
+		}
+		setenv("TZ", good[i], 1);
+		tzset();
+		int wrong = 0;
+		const int64_t from = 1767225600; /* 2026-01-01 */
+
+		for (int64_t t = from; t < from + 2 * 366 * 86400LL; t += 900) {
+			time_t tt = (time_t)t;
+			struct tm tm;
+
+			localtime_r(&tt, &tm);
+			if (tm.tm_gmtoff != dashio_task_clock_tz_offset(&tz, t) && wrong++ == 0) {
+				printf("  %s at %lld: libc %ld, ours %d\n", good[i], (long long)t,
+				       (long)tm.tm_gmtoff, dashio_task_clock_tz_offset(&tz, t));
+			}
+		}
+		CHECK(wrong == 0, "%s: %d offsets differ from libc's", good[i], wrong);
+	}
+	unsetenv("TZ");
+	tzset();
+}
+
+/* When an alert is next due: days, the same second, daylight saving's two changes */
+static void test_clock_next(void)
+{
+	struct dashio_task_clock_tz nz;
+	const int64_t tue_0630 = 1798479000; /* Tuesday 2026-12-29 06:30 NZDT */
+	const uint8_t weekdays = 0x1f;
+
+	CHECK(dashio_task_clock_tz_parse("NZST-12NZDT,M9.5.0,M4.1.0/3", &nz) == 0, "NZ");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, weekdays, tue_0630 - 1) == tue_0630,
+	      "just before");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, weekdays, tue_0630) ==
+		      tue_0630 + 86400,
+	      "at the second: the next day");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, weekdays, 1798740000) == 1798997400,
+	      "Friday after it: Monday");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, 0x60, tue_0630) == 1798824600,
+	      "weekends: Saturday 2027-01-02");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, 0x40, tue_0630) == 1798911000,
+	      "Sundays: 2027-01-03");
+	CHECK(dashio_task_clock_next_at(&nz, 6 * 3600 + 1800, 0, tue_0630) == -1, "no days");
+
+	/* 02:30 on 5 April 2026 comes twice: due the first time, and not again that day */
+	CHECK(dashio_task_clock_next_at(&nz, 2 * 3600 + 1800, 0x7f, 1775309400 - 3600) ==
+		      1775309400,
+	      "the first 02:30");
+	CHECK(dashio_task_clock_next_at(&nz, 2 * 3600 + 1800, 0x7f, 1775309400) == 1775399400,
+	      "not the second 02:30: the next day's");
+	/* 02:30 on 27 September 2026 is skipped: due when the clock jumps past it */
+	CHECK(dashio_task_clock_next_at(&nz, 2 * 3600 + 1800, 0x7f, 1790424000) == 1790431200,
+	      "the skipped 02:30");
+
+	/* UTC: midnight */
+	struct dashio_task_clock_tz utc;
+
+	CHECK(dashio_task_clock_tz_parse("", &utc) == 0, "UTC");
+	CHECK(dashio_task_clock_next_at(&utc, 0, 0x7f, 1767225600 - 1) == 1767225600, "midnight");
+	CHECK(dashio_task_clock_next_at(&utc, 0, 0x7f, 1767225600) == 1767225600 + 86400,
+	      "the next midnight");
+}
+
+/* The entries: fields, the table by ID, intervals, alerts, what's due, the replies' text */
+static void test_clock_entries(void)
+{
+	static struct dashio_task_clock c;
+	const struct dashio_task_clock_entry *due;
+	char text[64];
+	int err = 0;
+
+	CHECK(dashio_task_clock_parse_time("06:30") == 23400, "06:30");
+	CHECK(dashio_task_clock_parse_time("23:59:59") == 86399, "23:59:59");
+	CHECK(dashio_task_clock_parse_time("24:00") < 0 &&
+		      dashio_task_clock_parse_time("6:30") < 0 &&
+		      dashio_task_clock_parse_time("06:30:5") < 0 &&
+		      dashio_task_clock_parse_time("06-30") < 0,
+	      "bad times");
+	CHECK(dashio_task_clock_parse_days("01234") == 0x1f &&
+		      dashio_task_clock_parse_days("60") == 0x41,
+	      "days");
+	CHECK(dashio_task_clock_parse_days("") < 0 && dashio_task_clock_parse_days("7") < 0 &&
+		      dashio_task_clock_parse_days("00") < 0,
+	      "bad days");
+	CHECK(dashio_task_clock_parse_secs("1") == 1 &&
+		      dashio_task_clock_parse_secs("86400") == 86400,
+	      "secs");
+	CHECK(dashio_task_clock_parse_secs("0") < 0 && dashio_task_clock_parse_secs("86401") < 0 &&
+		      dashio_task_clock_parse_secs("1.5") < 0 &&
+		      dashio_task_clock_parse_secs("") < 0,
+	      "bad secs");
+	CHECK(dashio_task_clock_id_ok("OFF") && !dashio_task_clock_id_ok("END") &&
+		      !dashio_task_clock_id_ok("TZ") && !dashio_task_clock_id_ok("") &&
+		      !dashio_task_clock_id_ok("TOOLONGID"),
+	      "IDs");
+
+	dashio_task_clock_init(&c);
+	/* Kept in order of ID */
+	CHECK(dashio_task_clock_set_int(&c, "OFF", 120, false, 0, &err) != NULL, "OFF");
+	CHECK(dashio_task_clock_set_int(&c, "BEAT", 10, true, 0, &err) != NULL, "BEAT");
+	CHECK(dashio_task_clock_set_at(&c, "WAKE", 23400, 0x1f, -1, &err) != NULL, "WAKE");
+	CHECK(c.count == 3 && strcmp(c.entries[0].id, "BEAT") == 0 &&
+		      strcmp(c.entries[1].id, "OFF") == 0 && strcmp(c.entries[2].id, "WAKE") == 0,
+	      "order");
+	CHECK(dashio_task_clock_set_int(&c, "END", 10, true, 0, &err) == NULL && err == -EINVAL,
+	      "a reserved ID");
+	CHECK(dashio_task_clock_set_int(&c, "X", 0, true, 0, &err) == NULL && err == -EINVAL,
+	      "0 seconds");
+	CHECK(dashio_task_clock_set_at(&c, "X", 23400, 0, -1, &err) == NULL && err == -EINVAL,
+	      "no days");
+
+	/* The replies' text */
+	dashio_task_clock_entry_text(&c.entries[0], 2500, text, sizeof(text));
+	CHECK(strcmp(text, "INT\t10\tREPEAT\tRUN\t8") == 0, "BEAT: %s", text);
+	dashio_task_clock_entry_text(&c.entries[1], 2500, text, sizeof(text));
+	CHECK(strcmp(text, "INT\t120\tONCE\tSTOP\t0") == 0, "OFF: %s", text);
+	dashio_task_clock_entry_text(&c.entries[2], 2500, text, sizeof(text));
+	CHECK(strcmp(text, "AT\t06:30\t01234") == 0, "WAKE: %s", text);
+	CHECK(dashio_task_clock_entry_text(&c.entries[2], 0, text, 8) < 0, "too small");
+
+	/* No time yet: the alert isn't due; the REPEAT is every 10 s */
+	CHECK(dashio_task_clock_wait_ms(&c, 0, -1) == 10000, "wait for BEAT");
+	CHECK(dashio_task_clock_take_due(&c, 9999, -1) == NULL, "nothing at 9.999 s");
+	due = dashio_task_clock_take_due(&c, 10000, -1);
+	CHECK(due != NULL && strcmp(due->id, "BEAT") == 0, "BEAT at 10 s");
+	CHECK(dashio_task_clock_take_due(&c, 10000, -1) == NULL, "once");
+	CHECK(dashio_task_clock_wait_ms(&c, 10000, -1) == 10000, "and again in 10 s");
+
+	/* ONCE: started, restarted from the full time, for another time, stopped */
+	CHECK(dashio_task_clock_start(&c, "OFF", 0, 15000) == 0, "start OFF");
+	CHECK(dashio_task_clock_start(&c, "OFF", 0, 60000) == 0, "restart OFF");
+	CHECK(c.entries[1].due_ms == 180000, "from the full time");
+	CHECK(dashio_task_clock_start(&c, "OFF", 5, 60000) == 0 && c.entries[1].due_ms == 65000,
+	      "for 5 s this time");
+	CHECK(c.entries[1].secs == 120, "the entry unchanged");
+	CHECK(dashio_task_clock_start(&c, "WAKE", 0, 0) == -EINVAL, "an alert can't start");
+	CHECK(dashio_task_clock_start(&c, "NONE", 0, 0) == -ENOENT, "no such entry");
+
+	/* Falling behind: BEAT is due at 20 s, then 30 s; at 66 s, both are due, BEAT first */
+	due = dashio_task_clock_take_due(&c, 66000, -1);
+	CHECK(due != NULL && strcmp(due->id, "BEAT") == 0, "BEAT first by ID");
+	due = dashio_task_clock_take_due(&c, 66000, -1);
+	CHECK(due != NULL && strcmp(due->id, "OFF") == 0, "then OFF");
+	CHECK(dashio_task_clock_take_due(&c, 66000, -1) == NULL, "BEAT once, not caught up");
+	CHECK(!c.entries[1].running, "OFF stopped");
+	CHECK(c.entries[0].due_ms == 76000, "BEAT 10 s on from now");
+	CHECK(dashio_task_clock_stop(&c, "BEAT") == 0 &&
+		      dashio_task_clock_wait_ms(&c, 66000, -1) == -1,
+	      "nothing running");
+
+	/* The time: WAKE in NZ time; a change of zone moves it */
+	struct dashio_task_clock_tz nz;
+	const int64_t tue_0630 = 1798479000;
+
+	dashio_task_clock_tz_parse("NZST-12NZDT,M9.5.0,M4.1.0/3", &nz);
+	dashio_task_clock_tz_set(&c, "NZST-12NZDT,M9.5.0,M4.1.0/3", &nz, tue_0630 - 60);
+	CHECK(dashio_task_clock_wait_ms(&c, 66000, tue_0630 - 60) == 60000, "WAKE in a minute");
+	CHECK(dashio_task_clock_take_due(&c, 66000, tue_0630 - 1) == NULL, "not yet");
+	due = dashio_task_clock_take_due(&c, 66000, tue_0630);
+	CHECK(due != NULL && strcmp(due->id, "WAKE") == 0, "WAKE at 06:30");
+	CHECK(c.entries[2].due_utc == tue_0630 + 86400, "then tomorrow");
+	/* The clock jumps forward two days: due once, then the next after now */
+	due = dashio_task_clock_take_due(&c, 66000, tue_0630 + 2 * 86400 + 10);
+	CHECK(due != NULL && c.entries[2].due_utc == tue_0630 + 3 * 86400, "no catching up");
+	dashio_task_clock_time_set(&c, tue_0630);
+	CHECK(c.entries[2].due_utc == tue_0630, "a time set at the second: due now");
+
+	/* Changing an interval stops it; a REPEAT runs again from then */
+	CHECK(dashio_task_clock_start(&c, "OFF", 0, 70000) == 0, "OFF running");
+	CHECK(dashio_task_clock_set_int(&c, "OFF", 30, false, 71000, &err) != NULL &&
+		      !c.entries[1].running,
+	      "a changed ONCE stopped");
+	CHECK(dashio_task_clock_set_int(&c, "BEAT", 5, true, 71000, &err) != NULL &&
+		      c.entries[0].running && c.entries[0].due_ms == 76000,
+	      "a changed REPEAT runs from now");
+
+	/* Full, and removing */
+	for (int i = c.count; i < CONFIG_DASHIO_TASK_CLOCK_ENTRIES; i++) {
+		char id[8];
+
+		snprintf(id, sizeof(id), "E%d", i);
+		CHECK(dashio_task_clock_set_int(&c, id, 10, false, 0, &err) != NULL, "%s", id);
+	}
+	CHECK(dashio_task_clock_set_int(&c, "MORE", 10, false, 0, &err) == NULL && err == -ENOSPC,
+	      "full");
+	CHECK(dashio_task_clock_set_int(&c, "OFF", 60, false, 0, &err) != NULL,
+	      "a change when full");
+	CHECK(dashio_task_clock_del(&c, "OFF") == 0 && dashio_task_clock_find(&c, "OFF") == NULL &&
+		      c.count == CONFIG_DASHIO_TASK_CLOCK_ENTRIES - 1,
+	      "removed");
+	CHECK(dashio_task_clock_del(&c, "OFF") == -ENOENT, "removed already");
+	for (int i = 1; i < c.count; i++) {
+		CHECK(strcmp(c.entries[i - 1].id, c.entries[i].id) < 0, "still in order");
+	}
+}
+
 int main(void)
 {
 	test_refusals();
@@ -864,6 +1256,10 @@ int main(void)
 	test_utf8();
 	test_remote();
 	test_switch_and_relay();
+	test_clock_tasks();
+	test_clock_tz();
+	test_clock_next();
+	test_clock_entries();
 	printf("%d checks, %d failed\n", checks, failures);
 	return failures != 0;
 }

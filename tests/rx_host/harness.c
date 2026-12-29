@@ -141,6 +141,12 @@ int send_rx_msg_to_dcm(const dashio_rx_msg_t *msg)
 			print_str("arg", msg->control_data.bus.args[i]);
 		}
 		break;
+	case DASHIO_CONTROL_TIMER:
+		fprintf(out, " argc=%u", msg->control_data.tmr.argc);
+		for (size_t i = 0; i < msg->control_data.tmr.argc; i++) {
+			print_str("arg", msg->control_data.tmr.args[i]);
+		}
+		break;
 	case DASHIO_CONTROL_ENCRYPTED:
 		print_str("counter", msg->control_data.enc.counter);
 		print_str("tag", msg->control_data.enc.gcm_tag);

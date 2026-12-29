@@ -65,6 +65,7 @@ enum op {
 	OP_STORE,
 	OP_CALL,
 	OP_SEND,
+	OP_TMR,
 	OP_COUNT,
 };
 
@@ -91,7 +92,7 @@ static const struct {
 	[OP_FORMAT] = {"format", 0, 4, false}, [OP_ALARM] = {"alarm", 1, 2, true},
 	[OP_LOG] = {"log", 1, 2, true},        [OP_SET] = {"set", 2, 2, true},
 	[OP_STORE] = {"store", 2, 2, true},    [OP_CALL] = {"call", 1, 4, true},
-	[OP_SEND] = {"send", 1, 2, true},
+	[OP_SEND] = {"send", 1, 2, true},      [OP_TMR] = {"tmr", 1, 2, true},
 };
 
 const char *dashio_task_op_name(int index)
@@ -202,6 +203,7 @@ struct tj_node {
 	const char *name;
 	const char *axis;
 	const char *dev;
+	const char *do_; /* tmr's "do" */
 };
 
 static const struct json_obj_descr tj_node_descr[] = {
@@ -230,6 +232,7 @@ static const struct json_obj_descr tj_node_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tj_node, name, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, axis, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, dev, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM_NAMED(struct tj_node, "do", do_, JSON_TOK_STRING),
 };
 
 /* One more node than a task may have, so too many is ERR 503, not a parse error */
@@ -417,6 +420,17 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 
 	memset(trig, 0, sizeof(*trig));
 	trig->at_s = -1;
+	if (type == DASHIO_TASK_CTRL_CLK && tj->id == NULL && tj->every == INT32_MIN &&
+	    tj->at == NULL) {
+		/* The clock's task: on a device with the clock, once */
+		if (io->timer == NULL || tj->dev != NULL || tj->from != NULL) {
+			return DASHIO_TASK_ERR_TRIGGER;
+		}
+		trig->type = (uint8_t)type;
+		return (dashio_task_find(set, NULL, DASHIO_TASK_CTRL_CLK, "") >= 0)
+			       ? DASHIO_TASK_ERR_DUPLICATE
+			       : 0;
+	}
 	if (!(is_trigger_type(type) || type == DASHIO_TASK_CTRL_CLK) || tj->id == NULL ||
 	    tj->id[0] == '\0' || strlen(tj->id) > DASHIO_TASK_ID_LEN) {
 		return DASHIO_TASK_ERR_TRIGGER;
@@ -704,6 +718,14 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 		err = add_text(set, tj->dev, DASHIO_TASK_DEV_LEN, &node->str2);
 		return (err != 0) ? err : need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
 	}
+	case OP_TMR:
+		if (io->timer == NULL || tj->do_ == NULL ||
+		    (strcmp(tj->do_, "start") != 0 && strcmp(tj->do_, "stop") != 0)) {
+			return DASHIO_TASK_ERR_TMR;
+		}
+		node->kind = (tj->do_[2] == 'a'); /* 1: start */
+		/* An unknown ID isn't refused: the entries change without the tasks */
+		return need_text(set, tj->id, DASHIO_TASK_ID_LEN, &node->str1);
 	default: /* Arithmetic, logic */
 		return 0;
 	}
@@ -1117,7 +1139,7 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 		}
 		return text(msg->fields[node->field]);
 	case OP_SOURCE:
-		if (msg == NULL) {
+		if (msg == NULL || (msg->source & DASHIO_TASK_FROM_CLK)) {
 			return text("clk");
 		}
 		return text((msg->source & DASHIO_TASK_FROM_REMOTE) ? "remote"
@@ -1268,6 +1290,18 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 			io->call(node->extra, in, node->input_count);
 		}
 		break;
+	case OP_TMR: {
+		float secs = 0.0f;
+
+		if (node->kind && node->input_count > 1 &&
+		    (!dashio_task_value_number(&in[1], &secs) || secs < 1.0f || secs > 86400.0f)) {
+			return; /* For a time the clock can't take */
+		}
+		if (io->timer != NULL) {
+			io->timer(id, node->kind, (uint32_t)secs);
+		}
+		break;
+	}
 	default:
 		break;
 	}

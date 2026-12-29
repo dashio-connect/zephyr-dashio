@@ -1795,6 +1795,26 @@ if DASHIO
 			keeps its last state: 2 x CONFIG_DASHIO_TASK_MSG_LEN bytes and
 			its IDs. See docs/tasks.md, "Tasks between devices".
 
+	config DASHIO_TASK_CLOCK
+		bool "The clock: alerts and intervals the Dash app sets"
+		default y
+		help
+			One clock on the device, with entries the app's task editor sets
+			with TMR messages: alerts at a time of day on chosen weekdays, in
+			the clock's POSIX time zone, and intervals, repeating or once (a
+			delay, which a task starts with the tmr output). The clock's
+			task, with the trigger {"type": "CLK"}, runs when an entry is
+			due. The entries are kept in settings. See docs/tasks.md, "The
+			clock".
+
+	config DASHIO_TASK_CLOCK_ENTRIES
+		int "The clock's entries"
+		depends on DASHIO_TASK_CLOCK
+		default 8
+		range 1 32
+		help
+			About 40 bytes each, and the same again in settings.
+
 	config DASHIO_TASKS_LOG_LEVEL
 		int "DashIO tasks log level"
 		default 0

@@ -156,7 +156,8 @@ ZTEST(ext_conn, test_06_tasks_info)
 	tsk_send("REQUEST\t{\"action\":\"INFO\"}");
 	zassert_true(tsk_reply("REQUEST", msg, sizeof(msg)), "no INFO");
 	zassert_not_null(strstr(msg, "\"send\""), "%s", msg);
-	zassert_not_null(strstr(msg, "\"types\":[\"REMOTE\"]"), "%s", msg);
+	zassert_not_null(strstr(msg, "\"types\":[\"REMOTE\",\"CLOCK\"]"), "%s", msg);
+	zassert_not_null(strstr(msg, "\"maxClock\":8"), "%s", msg);
 }
 
 ZTEST(ext_conn, test_07_tasks_upload)

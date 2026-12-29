@@ -171,6 +171,18 @@ static int parse_tokens_to_rx_msg(dashio_rx_message_t *dm)
 			rx_msg->control_data.bus.args[rx_msg->control_data.bus.argc++] = t[i];
 		}
 		break;
+	case DASHIO_CONTROL_TIMER:
+		/* [subcommand [arguments]]: the clock's entries (dashio_tasks_clock.c) */
+		if (n > 3 + DASHIO_TMR_MAX_ARGS) {
+			return -EBADMSG;
+		}
+		if (n >= 3) {
+			set_control_id(rx_msg, t[2]);
+		}
+		for (size_t i = 3; i < n; i++) {
+			rx_msg->control_data.tmr.args[rx_msg->control_data.tmr.argc++] = t[i];
+		}
+		break;
 	case DASHIO_CONTROL_STORE_AND_FORWARD:
 		/* END [+ count], from the Dash server after the held commands */
 		if (n >= 3) {

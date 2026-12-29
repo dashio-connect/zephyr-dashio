@@ -617,7 +617,8 @@ def test_tsk_info(dash, tasks):
     assert info["action"] == "INFO" and info["chunkSize"] == 1536
     assert {"input", "median", "gate", "alarm", "call"} <= set(info["ops"])
     assert info["calls"] == ["echo"]
-    assert info["types"] == [] and "send" not in info["ops"]  # No tasks between devices here
+    assert info["types"] == ["CLOCK"] and "send" not in info["ops"]  # No tasks between devices
+    assert info["maxClock"] == 8 and "tmr" in info["ops"]
 
 
 def test_tsk_upload_and_get(dash, tasks):
@@ -705,3 +706,99 @@ def test_tsk_remove_all(dash, tasks):
     assert json.loads(tsk_reply(tsk_ask(dash, "GET", '{"chunkNum":1}'), "GET")[5])["numChunks"] == 0
     dash.ask("KNOB", "KNB", "10")
     assert not find(dash.ask("KNOB", "KNB", "90"), "DIAL", "DIAL")
+
+
+# ---------------- The clock (TMR) ----------------
+
+def tmr(dash, *fields, timeout=1.0):
+    """A TMR message's replies: the fields of each after its TMR"""
+    return [r[3:] for r in dash.ask("TMR", *fields, timeout=timeout) if r[2:3] == ["TMR"]]
+
+
+@pytest.fixture
+def clock(dash, tasks):
+    yield
+    for entry in tmr(dash):
+        if entry[0] not in ("END", "TZ"):
+            tmr(dash, "DEL", entry[0])
+    tmr(dash, "TZ", "")
+    tsk_upload(dash)
+
+
+CLOCK_ECHO = {  # The clock's task: echo the entry that's due, and its kind
+    "trigger": {"type": "CLK"},
+    "nodes": [{"op": "input"}, {"op": "input", "field": 1}, {"op": "const", "value": 1},
+              {"op": "call", "in": [2, 0, 1], "name": "echo"}]}
+BUTTON_STARTS_OFF = {  # BTN pressed in the app: start OFF
+    "trigger": {"type": "BTTN", "id": "BTN", "from": "app"},
+    "nodes": [{"op": "const", "value": 1}, {"op": "tmr", "in": [0], "id": "OFF", "do": "start"}]}
+
+
+def test_tmr_set_list_delete(dash, clock):
+    assert tmr(dash) == [["END"]]
+    assert tmr(dash, "SET", "WAKE", "AT", "06:30", "40123") == [["WAKE", "AT", "06:30", "01234"]]
+    assert tmr(dash, "SET", "OFF", "INT", "120", "ONCE") == [["OFF", "INT", "120", "ONCE", "STOP", "0"]]
+    beat = tmr(dash, "SET", "BEAT", "INT", "600", "REPEAT")
+    assert beat[0][:4] == ["BEAT", "INT", "600", "REPEAT"] and beat[0][4] == "RUN"
+    assert tmr(dash, "TZ", "NZST-12NZDT,M9.5.0,M4.1.0/3") == [["TZ", "NZST-12NZDT,M9.5.0,M4.1.0/3"]]
+    listed = tmr(dash)
+    assert [e[0] for e in listed] == ["BEAT", "OFF", "WAKE", "TZ", "END"]  # In order of ID
+    assert tmr(dash, "SET", "WAKE", "AT", "07:15:30", "56") == [["WAKE", "AT", "07:15:30", "56"]]
+    assert tmr(dash, "DEL", "BEAT") == [["DEL", "BEAT"]]
+    assert [e[0] for e in tmr(dash)] == ["OFF", "WAKE", "TZ", "END"]
+
+
+@pytest.mark.parametrize("fields, reason", [
+    (("SET", "X", "AT", "6:30", "0"), "BAD"),
+    (("SET", "X", "AT", "06:30", "7"), "BAD"),
+    (("SET", "X", "INT", "0", "ONCE"), "BAD"),
+    (("SET", "X", "INT", "86401", "ONCE"), "BAD"),
+    (("SET", "X", "INT", "5", "TWICE"), "BAD"),
+    (("SET", "END", "INT", "5", "ONCE"), "BAD"),
+    (("SET", "TOOLONGID", "INT", "5", "ONCE"), "BAD"),
+    (("SET", "X", "AT", "06:30"), "BAD"),
+    (("TZ", "Pacific/Auckland"), "BAD"),
+    (("DEL", "NONE"), "NOT_FOUND"),
+    (("START", "NONE"), "NOT_FOUND"),
+    (("NOSUCH",), "BAD"),
+])
+def test_tmr_refused(dash, clock, fields, reason):
+    assert tmr(dash, *fields) == [["FAIL", reason]]
+
+
+def test_tmr_full(dash, clock):
+    for n in range(8):
+        assert tmr(dash, "SET", f"E{n}", "INT", "60", "ONCE")[0][0] == f"E{n}"
+    assert tmr(dash, "SET", "MORE", "INT", "60", "ONCE") == [["FAIL", "FULL"]]
+    assert tmr(dash, "SET", "E0", "INT", "30", "ONCE")[0][:2] == ["E0", "INT"]  # A change fits
+
+
+def test_tmr_once_runs_the_clock_task(dash, clock):
+    assert tsk_upload(dash, CLOCK_ECHO)[5] == "SUCCESS"
+    tmr(dash, "SET", "OFF", "INT", "1", "ONCE")
+    assert not find(dash.replies(timeout=1.5), "TEXT", "TXT")  # A ONCE waits to be started
+    started = tmr(dash, "START", "OFF")
+    assert started[0][:5] == ["OFF", "INT", "1", "ONCE", "RUN"]
+    reply = find(dash.replies(timeout=2.5), "TEXT", "TXT")
+    assert reply and reply[4] == "echo 1 OFF INT"
+    assert tmr(dash)[0] == ["OFF", "INT", "1", "ONCE", "STOP", "0"]  # Stopped after
+
+
+def test_tmr_output_starts_an_interval(dash, clock):
+    assert tsk_upload(dash, CLOCK_ECHO, BUTTON_STARTS_OFF)[5] == "SUCCESS"
+    tmr(dash, "SET", "OFF", "INT", "1", "ONCE")
+    dash.ask("TEXT", "TXT", "quiet")
+    dash.ask("BTTN", "BTN", timeout=0.5)
+    reply = find(dash.replies(timeout=2.5), "TEXT", "TXT")
+    assert reply and reply[4] == "echo 1 OFF INT"
+
+
+def test_tmr_alert_at_a_time(dash, clock):
+    assert tsk_upload(dash, CLOCK_ECHO)[5] == "SUCCESS"
+    dash.ask("TEXT", "TXT", "quiet")
+    now = 1798479000 - 2  # Two seconds before Tuesday 2026-12-29 06:30 in New Zealand
+    dash.ask("CLK", "r1", str(now))
+    tmr(dash, "TZ", "NZST-12NZDT,M9.5.0,M4.1.0/3")
+    tmr(dash, "SET", "WAKE", "AT", "06:30", "01234")
+    reply = find(dash.replies(timeout=4.0), "TEXT", "TXT")
+    assert reply and reply[4] == "echo 1 WAKE AT"
