@@ -771,6 +771,38 @@ bool dashio_clock_valid(void);
  */
 int dashio_clock_set(time_t utc);
 
+/**
+ * @brief Where the clock's time came from, from the worst to the best
+ *
+ * A connection that shares the time between devices (a bus) serves it only from a source of
+ * DASHIO_CLOCK_SOURCE_RTC or better, so time taken from another device never goes round.
+ */
+enum dashio_clock_source {
+	DASHIO_CLOCK_SOURCE_NONE = 0, /**< Not set */
+	DASHIO_CLOCK_SOURCE_DEVICE,   /**< Another device, e.g. over a bus: never served on */
+	DASHIO_CLOCK_SOURCE_RTC,      /**< The board's hardware RTC, read at startup */
+	DASHIO_CLOCK_SOURCE_FIRMWARE, /**< The application, from a source it doesn't name */
+	DASHIO_CLOCK_SOURCE_APP,      /**< The Dash app (CLK, the phone's time) */
+	DASHIO_CLOCK_SOURCE_SERVER,   /**< The Dash server (CLK, each time MQTT connects) */
+	DASHIO_CLOCK_SOURCE_GNSS,     /**< GNSS */
+};
+
+/**
+ * @brief Set the clock, to a fraction of a second, saying where the time came from
+ *
+ * As dashio_clock_set(), which is this with DASHIO_CLOCK_SOURCE_FIRMWARE and no fraction.
+ *
+ * @param utc    The time since 1970-01-01 UTC; tv_nsec from 0 to 999999999
+ * @param source Where it came from, not DASHIO_CLOCK_SOURCE_NONE
+ *
+ * @return 0, -EINVAL for a time before November 2023, a bad tv_nsec or no source, or the error
+ *         setting the system clock
+ */
+int dashio_clock_set_from(const struct timespec *utc, enum dashio_clock_source source);
+
+/** @brief Where the clock's time last came from: DASHIO_CLOCK_SOURCE_NONE until it's set */
+enum dashio_clock_source dashio_clock_source(void);
+
 /** @brief Whether the device has a usable IP connection, on any interface */
 bool dashio_network_up(void);
 

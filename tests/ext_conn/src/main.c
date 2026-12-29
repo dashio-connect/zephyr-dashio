@@ -12,13 +12,15 @@
  * and its command running an app task, each with its hop count. Last, tasks loaded by the
  * firmware (dashio_tasks_load()), from a test thread and from a control's handler. And a join's
  * handshake between two devices (dashio_security.h), with the targets' PSA Crypto. And BUS
- * messages reaching the connection's handler from a secure source only, and its reply.
+ * messages reaching the connection's handler from a secure source only, and its reply. Last, where
+ * the clock's time came from (dashio_clock_source()), which a bus needs to serve it.
  */
 
 #include <stdio.h>
 #include <string.h>
 
 #include <zephyr/kernel.h>
+#include <zephyr/sys/clock.h>
 #include <zephyr/ztest.h>
 
 #include <dashio.h>
@@ -486,4 +488,40 @@ ZTEST(ext_conn, test_18_send_to)
 
 	zassert_ok(dashio_send_to(&ext, reply, len));
 	zassert_true(wait_for(reply, msg, sizeof(msg)), "dashio_send_to() didn't reach ext");
+}
+
+/* Where the clock's time came from: the application, its precise setter, and the Dash app's CLK */
+ZTEST(ext_conn, test_19_clock_source)
+{
+	const struct timespec gnss = {.tv_sec = 1798479000, .tv_nsec = 500000000};
+	struct timespec bad = {.tv_sec = 1798479000, .tv_nsec = 1000000000};
+	struct timespec now;
+	char cmd[64];
+
+	if (!dashio_clock_valid()) {
+		zassert_equal(dashio_clock_source(), DASHIO_CLOCK_SOURCE_NONE);
+	}
+	zassert_equal(dashio_clock_set_from(NULL, DASHIO_CLOCK_SOURCE_GNSS), -EINVAL);
+	zassert_equal(dashio_clock_set_from(&bad, DASHIO_CLOCK_SOURCE_GNSS), -EINVAL);
+	bad.tv_nsec = -1;
+	zassert_equal(dashio_clock_set_from(&bad, DASHIO_CLOCK_SOURCE_GNSS), -EINVAL);
+	bad = (struct timespec){.tv_sec = 1000};
+	zassert_equal(dashio_clock_set_from(&bad, DASHIO_CLOCK_SOURCE_GNSS), -EINVAL);
+	zassert_equal(dashio_clock_set_from(&gnss, DASHIO_CLOCK_SOURCE_NONE), -EINVAL);
+
+	zassert_ok(dashio_clock_set_from(&gnss, DASHIO_CLOCK_SOURCE_GNSS));
+	zassert_equal(dashio_clock_source(), DASHIO_CLOCK_SOURCE_GNSS);
+	zassert_ok(sys_clock_gettime(SYS_CLOCK_REALTIME, &now));
+	zassert_true(now.tv_sec == gnss.tv_sec ||
+			     (now.tv_sec == gnss.tv_sec + 1 && now.tv_nsec < gnss.tv_nsec),
+		     "the clock has %lld.%09ld", (long long)now.tv_sec, now.tv_nsec);
+
+	zassert_ok(dashio_clock_set(1798479100));
+	zassert_equal(dashio_clock_source(), DASHIO_CLOCK_SOURCE_FIRMWARE);
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tCLK\t1798479200\n", dashio_device_id());
+	snprintf(prefix, sizeof(prefix), "\t%s\tCLK\n", dashio_device_id());
+	loop_feed(cmd);
+	zassert_true(wait_for(prefix, msg, sizeof(msg)), "no CLK back to the app");
+	zassert_equal(dashio_clock_source(), DASHIO_CLOCK_SOURCE_APP);
 }

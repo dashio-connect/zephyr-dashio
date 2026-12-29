@@ -9,7 +9,8 @@
  * when MQTT connects), by the Dash app (CLK, offered with CLK in the layout's deviceSetup), by the
  * application (dashio_clock_set(), e.g. from GNSS), or at startup from the board's hardware RTC
  * (CONFIG_DASHIO_RTC). Each setting also writes the RTC, so the time survives a reboot while the
- * RTC has power, and publishes DASHIO_APP_EVT_CLOCK_SET.
+ * RTC has power, and publishes DASHIO_APP_EVT_CLOCK_SET. dashio_clock_source() says which set it
+ * last, so a bus serves the time only when it came first-hand.
  */
 
 #include <errno.h>
@@ -17,6 +18,7 @@
 #include <time.h>
 #include <zephyr/device.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/clock.h>
 #include <zephyr/sys/timeutil.h>
 #ifdef CONFIG_DASHIO_RTC
@@ -77,6 +79,8 @@ static time_t rtc_read(void)
 }
 #endif /* CONFIG_DASHIO_RTC */
 
+static atomic_t source = ATOMIC_INIT(DASHIO_CLOCK_SOURCE_NONE);
+
 static time_t clock_now(void)
 {
 	struct timespec now;
@@ -89,44 +93,63 @@ bool dashio_clock_valid(void)
 	return clock_now() >= DASHIO_VALID_TIME;
 }
 
-/* Sets the clock and the RTC, and publishes CLOCK_SET with where the time came from */
-static int clock_set(time_t utc, const dashio_connection_t *from, bool write_rtc)
+enum dashio_clock_source dashio_clock_source(void)
 {
-	struct timespec now = {.tv_sec = utc};
+	return (enum dashio_clock_source)atomic_get(&source);
+}
+
+/*
+ * Sets the clock and, but for the RTC's own time, the RTC, and publishes CLOCK_SET with the
+ * connection the time came from
+ */
+static int clock_set(const struct timespec *utc, enum dashio_clock_source from_source,
+		     const dashio_connection_t *from)
+{
 	int ret;
 
-	if (utc < DASHIO_VALID_TIME) {
+	if (utc->tv_sec < DASHIO_VALID_TIME || utc->tv_nsec < 0 ||
+	    utc->tv_nsec >= (long)NSEC_PER_SEC || from_source == DASHIO_CLOCK_SOURCE_NONE) {
 		return -EINVAL;
 	}
-	ret = sys_clock_settime(SYS_CLOCK_REALTIME, &now);
+	ret = sys_clock_settime(SYS_CLOCK_REALTIME, utc);
 	if (ret != 0) {
 		return ret;
 	}
+	atomic_set(&source, from_source);
 #ifdef CONFIG_DASHIO_RTC
-	if (write_rtc) {
-		rtc_write(utc);
+	if (from_source != DASHIO_CLOCK_SOURCE_RTC) {
+		rtc_write(utc->tv_sec);
 	}
-#else
-	ARG_UNUSED(write_rtc);
 #endif
-	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, from, utc);
+	dashio_app_event(DASHIO_APP_EVT_CLOCK_SET, from, utc->tv_sec);
 	return 0;
+}
+
+int dashio_clock_set_from(const struct timespec *utc, enum dashio_clock_source from_source)
+{
+	if (utc == NULL) {
+		return -EINVAL;
+	}
+	return clock_set(utc, from_source, NULL);
 }
 
 int dashio_clock_set(time_t utc)
 {
-	return clock_set(utc, NULL, true);
+	const struct timespec ts = {.tv_sec = utc};
+
+	return clock_set(&ts, DASHIO_CLOCK_SOURCE_FIRMWARE, NULL);
 }
 
 void dashio_clock_init(void)
 {
 #ifdef CONFIG_DASHIO_RTC
-	time_t utc;
+	struct timespec utc = {0};
 
 	rtc = find_rtc();
-	utc = rtc_read();
-	if (utc >= DASHIO_VALID_TIME && clock_set(utc, NULL, false) == 0) {
-		LOG_INF("Clock set from the RTC: %lld", (long long)utc);
+	utc.tv_sec = rtc_read();
+	if (utc.tv_sec >= DASHIO_VALID_TIME &&
+	    clock_set(&utc, DASHIO_CLOCK_SOURCE_RTC, NULL) == 0) {
+		LOG_INF("Clock set from the RTC: %lld", (long long)utc.tv_sec);
 	}
 #endif
 }
@@ -146,18 +169,20 @@ static bool from_server(const dashio_rx_msg_t *msg)
 /* CLK, with the time: from the Dash server, or from the Dash app, which wants CLK back */
 static enum dashio_msg_result clock_msg(dashio_rx_msg_t *msg)
 {
-	time_t utc = msg->control_data.dsm_request.from_time;
+	const struct timespec utc = {.tv_sec = msg->control_data.dsm_request.from_time};
+	bool server = from_server(msg);
 	char reply[DASHIO_MAX_DEVICE_ID_LEN + 8];
 	int len;
 
-	if (clock_set(utc, &msg->dashio_from_connection, true) != 0) {
-		LOG_WRN("Time not set: %lld", (long long)utc);
+	if (clock_set(&utc, server ? DASHIO_CLOCK_SOURCE_SERVER : DASHIO_CLOCK_SOURCE_APP,
+		      &msg->dashio_from_connection) != 0) {
+		LOG_WRN("Time not set: %lld", (long long)utc.tv_sec);
 		return DASHIO_MSG_DONE;
 	}
-	LOG_INF("Clock set to %lld by connection type %d, request %s", (long long)utc,
+	LOG_INF("Clock set to %lld by connection type %d, request %s", (long long)utc.tv_sec,
 		msg->dashio_from_connection.connection,
 		msg->control_data.dsm_request.req_id ? msg->control_data.dsm_request.req_id : "-");
-	if (!from_server(msg)) {
+	if (!server) {
 		len = make_clk_request_msg(reply, sizeof(reply));
 		if (len > 0) {
 			(void)dashio_send_message(reply, len, &msg->dashio_from_connection);
