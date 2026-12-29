@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.63.0 (2026-12-29)
+
+Added:
+
+- The clock's source: `dashio_clock_source()` says where the time last came from (another device, the RTC, the application, the Dash app, the Dash server, GNSS), and `dashio_clock_set_from()` sets the clock to a fraction of a second with its source. A connection that shares the time between devices serves it only when it came first-hand. See docs/api.md, "The clock" (Closes #35).
+
 ## 0.62.0 (2026-12-29)
 
 Added:
