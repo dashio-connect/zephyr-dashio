@@ -100,7 +100,7 @@ int dashio_task_clock_parse_days(const char *text);
 /* Seconds as a whole number, 1 to DASHIO_TASK_CLOCK_MAX_S: them, or -EINVAL */
 int32_t dashio_task_clock_parse_secs(const char *text);
 
-/* An entry ID: 1 to 8 characters, and none of the TMR message's words */
+/* An entry ID: 1 to 8 characters, no control characters, and none of the TMR message's words */
 bool dashio_task_clock_id_ok(const char *id);
 
 /* ---- The entries ---- */

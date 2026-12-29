@@ -18,6 +18,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __ZEPHYR__
 #include <zephyr/sys/iterable_sections.h>
@@ -96,6 +97,80 @@ int dashio_task_count(void);
  *	big; -EAGAIN before dashio_init(); or a settings error
  */
 int dashio_tasks_load(const char *const *tasks, size_t count, int *err_code);
+
+/**
+ * @name The clock's entries, from the firmware (CONFIG_DASHIO_TASK_CLOCK)
+ *
+ * As the app's TMR messages do (docs/tasks.md, "The clock"): alerts at a time of day on chosen
+ * weekdays, and intervals, kept in settings and changed by the app later. A device that only the
+ * bus reaches gets its entries this way, with its tasks from dashio_tasks_load(). For entries the
+ * device ships with, set them only when it has none (dashio_tasks_clock_count() is 0 after
+ * dashio_init()), so the user's changes are kept.
+ *
+ * Call them after dashio_init(), from any thread: they run on the library's queue, and wait. An
+ * entry's ID is 1 to 8 characters, not a TMR word (SET, DEL, START, STOP, TZ, END, FAIL).
+ * Each returns 0, -EINVAL for a field that's wrong, or -EAGAIN before dashio_init().
+ * @{
+ */
+
+/**
+ * @brief Add an alert, or change the entry with that ID
+ *
+ * @param id   The entry's ID
+ * @param time `HH:MM` or `HH:MM:SS`, in the clock's time zone (UTC without one)
+ * @param days The weekdays as digits, 0 Monday to 6 Sunday: `"01234"` is Monday to Friday
+ * @return As above, or -ENOSPC when the clock is full (CONFIG_DASHIO_TASK_CLOCK_ENTRIES)
+ */
+int dashio_tasks_clock_set_alert(const char *id, const char *time, const char *days);
+
+/**
+ * @brief Add an interval, or change the entry with that ID
+ *
+ * A change stops it; then a repeating one runs again from now, and one that runs once waits to
+ * be started (dashio_tasks_clock_start(), or a task's tmr output).
+ *
+ * @param id      The entry's ID
+ * @param seconds 1 to 86400
+ * @param repeat  true to run all the time, false for a delay that runs once when started
+ * @return As above, or -ENOSPC when the clock is full
+ */
+int dashio_tasks_clock_set_interval(const char *id, uint32_t seconds, bool repeat);
+
+/**
+ * @brief Remove an entry
+ *
+ * @return As above, or -ENOENT if there's none with that ID
+ */
+int dashio_tasks_clock_delete(const char *id);
+
+/**
+ * @brief Start an interval, as a task's tmr output does: again from the full time if it's running
+ *
+ * @param id      The entry's ID
+ * @param seconds For this time only, 1 to 86400; 0 for the entry's own
+ * @return As above (-EINVAL for an alert), or -ENOENT if there's none with that ID
+ */
+int dashio_tasks_clock_start(const char *id, uint32_t seconds);
+
+/**
+ * @brief Stop an interval
+ *
+ * @return As dashio_tasks_clock_start()
+ */
+int dashio_tasks_clock_stop(const char *id);
+
+/**
+ * @brief Set the clock's time zone, for its alerts
+ *
+ * @param zone A POSIX TZ string, with the rules for daylight saving if it has any
+ *	(`"NZST-12NZDT,M9.5.0,M4.1.0/3"`); `""` for UTC
+ */
+int dashio_tasks_clock_set_zone(const char *zone);
+
+/** @brief How many entries the clock has: -EAGAIN before dashio_init() */
+int dashio_tasks_clock_count(void);
+
+/** @} */
 
 #ifdef __cplusplus
 }

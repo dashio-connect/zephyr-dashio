@@ -174,6 +174,36 @@ The entries and the zone are kept in settings (`dashio_cfg/clock`). Where an int
 isn't: after a restart a `REPEAT` runs again from start-up, and a `ONCE` that was running is
 stopped.
 
+### From the firmware
+
+The firmware can set the same entries itself, with the calls in `dashio_tasks.h`: a product's
+default alerts, say, or a delay its own code starts. The app lists them with `TMR` as it does its
+own, and can change or delete them.
+
+```c
+#include <dashio_tasks.h>
+
+dashio_tasks_clock_set_zone("NZST-12NZDT,M9.5.0,M4.1.0/3");
+dashio_tasks_clock_set_alert("WAKE", "06:30", "01234");  /* 06:30, Monday to Friday */
+dashio_tasks_clock_set_interval("OFF", 120, false);      /* A delay, started below */
+dashio_tasks_clock_start("OFF", 0);                      /* 0: its own 120 s */
+```
+
+| Call | Does |
+| --- | --- |
+| `dashio_tasks_clock_set_alert(id, time, days)` | Adds or changes an alert, the fields as `TMR SET ... AT` takes them |
+| `dashio_tasks_clock_set_interval(id, seconds, repeat)` | Adds or changes an interval: `repeat` is `REPEAT`, else `ONCE` |
+| `dashio_tasks_clock_delete(id)` | Deletes an entry |
+| `dashio_tasks_clock_start(id, seconds)`, `dashio_tasks_clock_stop(id)` | Starts an interval, for its own seconds (0) or others this time; stops it |
+| `dashio_tasks_clock_set_zone(zone)` | Sets the time zone; `""` is UTC |
+| `dashio_tasks_clock_count()` | The number of entries |
+
+Each returns 0 (the count for `dashio_tasks_clock_count()`), or `-EINVAL` for a field `TMR` would
+refuse as `BAD` (and for starting or stopping an alert), `-ENOSPC` for no room for another entry,
+`-ENOENT` for no such entry, or `-EAGAIN` before `dashio_init()`. They're kept in settings as the
+app's are. Any thread may call them: they run on the library's work queue, as the `TMR` messages
+do, and wait for it, so they're quick from a control's handler, which already runs there.
+
 ## Sizes
 
 Two sets of tasks are kept: the running ones, and an update's while the app sends it. The new set

@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.64.0 (2026-12-29)
+
+Added:
+
+- Tasks: the clock's entries from the firmware. `dashio_tasks_clock_set_alert()`, `_set_interval()`, `_delete()`, `_start()`, `_stop()`, `_set_zone()` and `_count()` in `dashio_tasks.h` set the entries and the time zone the app's `TMR` messages do, from any thread, and the app lists them with its own. See docs/tasks.md, "From the firmware" (Closes #38).
+
+Changed:
+
+- Tasks: a clock entry's ID can't have a control character, which would break the `TMR` message's fields.
+
 ## 0.63.1 (2026-12-29)
 
 Fixed:

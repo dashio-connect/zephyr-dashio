@@ -368,6 +368,11 @@ bool dashio_task_clock_id_ok(const char *id)
 	if (len == 0 || len > DASHIO_TASK_CLOCK_ID_LEN) {
 		return false;
 	}
+	for (size_t i = 0; i < len; i++) {
+		if ((unsigned char)id[i] < 0x20 || id[i] == 0x7F) {
+			return false; /* A tab or newline would break TMR's fields */
+		}
+	}
 	for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
 		if (strcmp(id, words[i]) == 0) {
 			return false;

@@ -13,7 +13,8 @@
  * firmware (dashio_tasks_load()), from a test thread and from a control's handler. And a join's
  * handshake between two devices (dashio_security.h), with the targets' PSA Crypto. And BUS
  * messages reaching the connection's handler from a secure source only, and its reply. Last, where
- * the clock's time came from (dashio_clock_source()), which a bus needs to serve it.
+ * the clock's time came from (dashio_clock_source()), which a bus needs to serve it, and the
+ * clock's entries set by the firmware.
  */
 
 #include <stdio.h>
@@ -524,4 +525,118 @@ ZTEST(ext_conn, test_19_clock_source)
 	loop_feed(cmd);
 	zassert_true(wait_for(prefix, msg, sizeof(msg)), "no CLK back to the app");
 	zassert_equal(dashio_clock_source(), DASHIO_CLOCK_SOURCE_APP);
+}
+
+/* The TMR listing as the app reads it, one entry per line, the fields after TMR */
+static void tmr_list(char *out, size_t size)
+{
+	char cmd[64];
+	size_t used = 0;
+
+	snprintf(cmd, sizeof(cmd), "\t%s\tTMR\n", dashio_device_id());
+	snprintf(prefix, sizeof(prefix), "\t%s\tTMR\t", dashio_device_id());
+	loop_feed(cmd);
+	out[0] = '\0';
+	while (wait_for(prefix, msg, sizeof(msg))) {
+		const char *fields = msg + strlen(prefix);
+
+		used += snprintf(out + used, size - used, "%s", fields);
+		if (strncmp(fields, "END", 3) == 0 || used >= size) {
+			return;
+		}
+	}
+	zassert_unreachable("no END in the TMR listing: %s", out);
+}
+
+static K_SEM_DEFINE(clock_sem, 0, 1);
+static int clock_count_in_handler;
+
+static void clock_handler(const dashio_rx_msg_t *msg)
+{
+	ARG_UNUSED(msg);
+	clock_count_in_handler = dashio_tasks_clock_count(); /* On the DCM's queue: straight away */
+	k_sem_give(&clock_sem);
+}
+DASHIO_HANDLER_DEFINE(DASHIO_CONTROL_BUTTON, "B2", clock_handler);
+
+/* The clock's entries set by the firmware (dashio_tasks.h), as the app's TMR messages list them */
+ZTEST(ext_conn, test_20_clock_entries)
+{
+	char listed[256];
+	char cmd[64];
+
+	zassert_equal(dashio_tasks_clock_count(), 0);
+	zassert_ok(dashio_tasks_clock_set_alert("WAKE", "06:30", "40123"));
+	zassert_ok(dashio_tasks_clock_set_interval("OFF", 120, false));
+	zassert_ok(dashio_tasks_clock_set_interval("BEAT", 600, true));
+	zassert_ok(dashio_tasks_clock_set_zone("NZST-12NZDT,M9.5.0,M4.1.0/3"));
+	zassert_equal(dashio_tasks_clock_count(), 3);
+	tmr_list(listed, sizeof(listed));
+	zassert_true(strncmp(listed, "BEAT\tINT\t600\tREPEAT\tRUN\t", 24) == 0, "%s", listed);
+	zassert_not_null(strstr(listed, "\nOFF\tINT\t120\tONCE\tSTOP\t0\n"), "%s", listed);
+	zassert_not_null(strstr(listed,
+				"\nWAKE\tAT\t06:30\t01234\nTZ\tNZST-12NZDT,M9.5.0,M4.1.0/3\n"
+				"END\n"),
+			 "%s", listed);
+
+	/* Refused, and nothing changed */
+	zassert_equal(dashio_tasks_clock_set_alert("X", "6:30", "0"), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_alert("X", "06:30", "7"), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_alert(NULL, "06:30", "0"), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_alert("X", "06:30", NULL), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_interval("X", 0, true), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_interval("X", 86401, true), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_interval("END", 5, true), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_interval("A\tB", 5, true), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_interval("TOOLONGID", 5, true), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_zone("Pacific/Auckland"), -EINVAL);
+	zassert_equal(dashio_tasks_clock_set_zone(NULL), -EINVAL);
+	zassert_equal(dashio_tasks_clock_start("WAKE", 0), -EINVAL, "an alert doesn't start");
+	zassert_equal(dashio_tasks_clock_start("NONE", 0), -ENOENT);
+	zassert_equal(dashio_tasks_clock_stop("NONE"), -ENOENT);
+	zassert_equal(dashio_tasks_clock_delete("NONE"), -ENOENT);
+	zassert_equal(dashio_tasks_clock_count(), 3);
+
+	/* Started for its own time, or for another this time; stopped */
+	zassert_ok(dashio_tasks_clock_start("OFF", 0));
+	tmr_list(listed, sizeof(listed));
+	zassert_not_null(strstr(listed, "\nOFF\tINT\t120\tONCE\tRUN\t"), "%s", listed);
+	zassert_ok(dashio_tasks_clock_stop("OFF"));
+	zassert_ok(dashio_tasks_clock_start("OFF", 30));
+	zassert_ok(dashio_tasks_clock_stop("OFF"));
+	tmr_list(listed, sizeof(listed));
+	zassert_not_null(strstr(listed, "\nOFF\tINT\t120\tONCE\tSTOP\t0\n"), "%s", listed);
+
+	/* From a control's handler, on the DCM's queue */
+	snprintf(cmd, sizeof(cmd), "\t%s\tBTTN\tB2\n", dashio_device_id());
+	loop_feed(cmd);
+	zassert_ok(k_sem_take(&clock_sem, K_SECONDS(2)), "no B2");
+	zassert_equal(clock_count_in_handler, 3);
+
+	/* Full: a new one is refused, a change still fits */
+	for (int n = 0; dashio_tasks_clock_count() < CONFIG_DASHIO_TASK_CLOCK_ENTRIES; n++) {
+		char id[8];
+
+		snprintf(id, sizeof(id), "E%d", n);
+		zassert_ok(dashio_tasks_clock_set_interval(id, 60, false));
+	}
+	zassert_equal(dashio_tasks_clock_set_interval("MORE", 60, false), -ENOSPC);
+	zassert_ok(dashio_tasks_clock_set_alert("WAKE", "07:15:30", "56"));
+
+	/* Deleted, and the zone back to UTC */
+	tmr_list(listed, sizeof(listed));
+	for (char *line = listed; *line != '\0';) {
+		char *tab = strchr(line, '\t');
+		char *end = strchr(line, '\n');
+
+		if (tab != NULL && end != NULL && strncmp(line, "TZ\t", 3) != 0) {
+			*tab = '\0';
+			zassert_ok(dashio_tasks_clock_delete(line), "%s", line);
+		}
+		line = (end != NULL) ? end + 1 : line + strlen(line);
+	}
+	zassert_ok(dashio_tasks_clock_set_zone(""));
+	zassert_equal(dashio_tasks_clock_count(), 0);
+	tmr_list(listed, sizeof(listed));
+	zassert_str_equal(listed, "END\n");
 }
