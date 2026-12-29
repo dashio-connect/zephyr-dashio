@@ -774,12 +774,13 @@ int dashio_clock_set(time_t utc);
 /**
  * @brief Where the clock's time came from, from the worst to the best
  *
- * A connection that shares the time between devices (a bus) serves it only from a source of
- * DASHIO_CLOCK_SOURCE_RTC or better, so time taken from another device never goes round.
+ * A connection that shares the time between devices (a bus) ranks it by its source. It sets the
+ * clock from another device with DASHIO_CLOCK_SOURCE_DEVICE, the lowest, which it serves only when
+ * no device has the time first-hand.
  */
 enum dashio_clock_source {
 	DASHIO_CLOCK_SOURCE_NONE = 0, /**< Not set */
-	DASHIO_CLOCK_SOURCE_DEVICE,   /**< Another device, e.g. over a bus: never served on */
+	DASHIO_CLOCK_SOURCE_DEVICE,   /**< Another device, e.g. over a bus */
 	DASHIO_CLOCK_SOURCE_RTC,      /**< The board's hardware RTC, read at startup */
 	DASHIO_CLOCK_SOURCE_FIRMWARE, /**< The application, from a source it doesn't name */
 	DASHIO_CLOCK_SOURCE_APP,      /**< The Dash app (CLK, the phone's time) */
