@@ -280,7 +280,7 @@ The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph
 
 Each publishes `DASHIO_APP_EVT_CLOCK_SET`. `dashio_clock_valid()` says whether it has the time, e.g. before running a schedule.
 
-`dashio_clock_source()` says where the time last came from, from the worst to the best: none, another device (`DASHIO_CLOCK_SOURCE_DEVICE`), the RTC, your application without saying (`dashio_clock_set()`), the Dash app, the Dash server, GNSS. A connection that shares the time between devices, such as a bus, serves it only when it came first-hand, from the RTC or better, and sets it from another device with `DASHIO_CLOCK_SOURCE_DEVICE`, so time never goes round in a loop.
+`dashio_clock_source()` says where the time last came from, from the worst to the best: none, another device (`DASHIO_CLOCK_SOURCE_DEVICE`), the RTC, your application without saying (`dashio_clock_set()`), the Dash app, the Dash server, GNSS. A connection that shares the time between devices, such as a bus, ranks it by its source. It sets the clock from another device with `DASHIO_CLOCK_SOURCE_DEVICE`, which ranks lowest: it serves that only when no device has the time first-hand, so the time stays when its source restarts without it.
 
 ## Tasks
 
