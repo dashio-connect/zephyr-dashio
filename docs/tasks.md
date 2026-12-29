@@ -30,8 +30,8 @@ Each task has one **trigger**. A control triggers at most one task.
 - **A message from the app** for the control, after your handler has run. A task triggered this
   way sees the value the app sent, whether or not your handler accepted it. A button press has no
   value: the task acts on the press itself.
-- **A schedule** (`CLK`): every so many seconds, or once a day at a UTC time. A daily time waits
-  until the clock is set (by the Dash server, the app, `dashio_clock_set()` or an RTC).
+- **A schedule** (`CLK`): every so many seconds, from when the tasks were loaded. A time of day
+  is one of the clock's alerts, below.
 - **The clock** (`{"type": "CLK"}`, with no ID): one task, run when any of the clock's alerts or
   intervals is due. The app sets those with `TMR` messages, apart from the tasks (**The clock**).
 

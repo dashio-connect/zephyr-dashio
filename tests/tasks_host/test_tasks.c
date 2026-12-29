@@ -320,10 +320,11 @@ static void test_refusals(void)
 		{"{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":0},\"nodes\":[{\"op\":"
 		 "\"input\"}]}",
 		 DASHIO_TASK_ERR_TRIGGER},
-		{"{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"at\":\"24:00\"},\"nodes\":[{\"op\":"
+		/* No daily time: that's one of the clock's alerts */
+		{"{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"at\":\"06:30\"},\"nodes\":[{\"op\":"
 		 "\"input\"}]}",
 		 DASHIO_TASK_ERR_TRIGGER},
-		{"{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"at\":\"6:00\"},\"nodes\":[{\"op\":"
+		{"{\"trigger\":{\"type\":\"KNOB\",\"id\":\"K1\",\"at\":\"06:30\"},\"nodes\":[{\"op\":"
 		 "\"input\"}]}",
 		 DASHIO_TASK_ERR_TRIGGER},
 		/* Fields */
@@ -392,10 +393,10 @@ static void test_refusals(void)
 	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"K1\",\"every\":60},\"nodes\":[{\"op\":"
 		  "\"const\",\"value\":1}]}") == 0,
 	      "CLK with a control's ID");
-	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"at\":\"06:30:15\"},\"nodes\":[{"
+	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":86400},\"nodes\":[{"
 		  "\"op\":\"const\",\"value\":1}]}") == 0 &&
-		      set.tasks[2].trigger.at_s == 6 * 3600 + 30 * 60 + 15,
-	      "at");
+		      set.tasks[2].trigger.every_s == 86400,
+	      "every, up to a day");
 }
 
 /* The spec's first example */
@@ -1074,7 +1075,7 @@ static void test_clock_tasks(void)
 	      "a schedule without an id");
 	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"at\":\"06:00\"},\"nodes\":[{\"op\":\"input\"}]"
 		  "}") == DASHIO_TASK_ERR_TRIGGER,
-	      "a daily time without an id");
+	      "a daily time, not the clock's task");
 	CHECK(add("{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\"},\"nodes\":[{\"op\":\"input\"}]}") ==
 		      DASHIO_TASK_ERR_TRIGGER,
 	      "an id without a schedule");

@@ -102,8 +102,7 @@ struct dashio_task_trigger {
 	uint8_t from; /* Mask of DASHIO_TASK_FROM_DEVICE and _APP, or _REMOTE */
 	char id[DASHIO_TASK_ID_LEN + 1];
 	char dev[DASHIO_TASK_DEV_LEN + 1]; /* Another device's ID; "" for the device's own */
-	uint32_t every_s; /* CLK: every this many seconds, or 0 */
-	int32_t at_s;     /* CLK: once a day at this many seconds past UTC midnight, or -1 */
+	uint32_t every_s; /* CLK: every this many seconds; 0 for the clock's task */
 	/* CLK with neither, and id "": the clock's task, run when one of its entries is due */
 };
 

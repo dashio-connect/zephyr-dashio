@@ -440,22 +440,15 @@ static time_t utc_now(void)
 	return sys_clock_gettime(SYS_CLOCK_REALTIME, &now) == 0 ? now.tv_sec : 0;
 }
 
-/* Schedule a CLK task's next run; after_run: it has just run, so not again within a minute */
-static void clk_schedule(int index, bool after_run)
+/* Schedule a CLK task's next run, every_s from now */
+static void clk_schedule(int index)
 {
 	const struct dashio_task_trigger *t = &active->tasks[index].trigger;
 
 	if (t->type != DASHIO_TASK_CTRL_CLK || t->id[0] == '\0') {
 		return; /* Not a schedule: a control, or the clock's task */
 	}
-	if (t->every_s != 0) {
-		dashio_work_reschedule(&clk_works[index], K_SECONDS(t->every_s));
-	} else if (dashio_clock_valid()) {
-		int64_t from = (int64_t)utc_now() + (after_run ? 60 : 0);
-		int64_t wait = ((int64_t)t->at_s - from % 86400 + 86400) % 86400;
-
-		dashio_work_reschedule(&clk_works[index], K_SECONDS(wait + (after_run ? 60 : 0)));
-	} /* else: when the clock is set */
+	dashio_work_reschedule(&clk_works[index], K_SECONDS(t->every_s));
 }
 
 static void clk_work_handler(struct k_work *work)
@@ -464,7 +457,7 @@ static void clk_work_handler(struct k_work *work)
 
 	if (index < active->task_count) {
 		run_task(index, NULL);
-		clk_schedule(index, true);
+		clk_schedule(index);
 	}
 }
 
@@ -474,22 +467,10 @@ static void clk_restart(void)
 		k_work_cancel_delayable(&clk_works[i]);
 	}
 	for (int i = 0; i < active->task_count; i++) {
-		clk_schedule(i, false);
+		clk_schedule(i);
 	}
 }
 
-static void tasks_event(const struct dashio_app_event_msg *evt)
-{
-	if (evt->event != DASHIO_APP_EVT_CLOCK_SET) {
-		return;
-	}
-	for (int i = 0; i < active->task_count; i++) {
-		if (active->tasks[i].trigger.at_s >= 0) {
-			clk_schedule(i, false); /* A daily time, from the new clock */
-		}
-	}
-}
-DASHIO_EVENT_HANDLER_DEFINE(tasks, 5, tasks_event);
 
 /* ================================ What tasks read and do ================================ */
 

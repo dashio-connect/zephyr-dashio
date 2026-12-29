@@ -422,9 +422,10 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 	int type = dashio_task_ctrl_parse(tj->type);
 
 	memset(trig, 0, sizeof(*trig));
-	trig->at_s = -1;
-	if (type == DASHIO_TASK_CTRL_CLK && tj->id == NULL && tj->every == INT32_MIN &&
-	    tj->at == NULL) {
+	if (tj->at != NULL) {
+		return DASHIO_TASK_ERR_TRIGGER; /* A time of day is one of the clock's alerts */
+	}
+	if (type == DASHIO_TASK_CTRL_CLK && tj->id == NULL && tj->every == INT32_MIN) {
 		/* The clock's task: on a device with the clock, once */
 		if (io->timer == NULL || tj->dev != NULL || tj->from != NULL) {
 			return DASHIO_TASK_ERR_TRIGGER;
@@ -442,33 +443,12 @@ static int compile_trigger(const struct dashio_task_set *set, const struct tj_tr
 	strcpy(trig->id, tj->id);
 
 	if (type == DASHIO_TASK_CTRL_CLK) {
-		bool every = tj->every != INT32_MIN;
-
-		if (tj->dev != NULL) {
-			return DASHIO_TASK_ERR_TRIGGER;
+		if (tj->dev != NULL || tj->every < 1 || tj->every > 86400) {
+			return DASHIO_TASK_ERR_TRIGGER; /* No every (INT32_MIN), or out of range */
 		}
-
-		if (every == (tj->at != NULL)) {
-			return DASHIO_TASK_ERR_TRIGGER; /* Neither or both */
-		}
-		if (every) {
-			if (tj->every < 1 || tj->every > 86400) {
-				return DASHIO_TASK_ERR_TRIGGER;
-			}
-			trig->every_s = (uint32_t)tj->every;
-		} else {
-			unsigned int h, m, s = 0;
-			char end;
-			int n = sscanf(tj->at, "%2u:%2u:%2u%c", &h, &m, &s, &end);
-
-			if ((n != 2 && n != 3) || h > 23 || m > 59 || s > 59 ||
-			    strlen(tj->at) != (n == 2 ? 5U : 8U)) {
-				return DASHIO_TASK_ERR_TRIGGER;
-			}
-			trig->at_s = (int32_t)(h * 3600 + m * 60 + s);
-		}
+		trig->every_s = (uint32_t)tj->every;
 	} else {
-		if (tj->every != INT32_MIN || tj->at != NULL) {
+		if (tj->every != INT32_MIN) {
 			return DASHIO_TASK_ERR_TRIGGER;
 		}
 		if (tj->dev != NULL) {
