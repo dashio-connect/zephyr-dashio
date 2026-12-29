@@ -619,6 +619,32 @@ def test_tsk_info(dash, tasks):
     assert info["calls"] == ["echo"]
     assert info["types"] == ["CLOCK"] and "send" not in info["ops"]  # No tasks between devices
     assert info["maxClock"] == 8 and "tmr" in info["ops"]
+    assert info["maxRuns"] == 16 and info["maxTraceText"] == 16
+
+
+def tsk_request(dash, **fields):
+    """A DATA TSK REQUEST's JSON reply, or its ERR's code as an int"""
+    replies = tsk_ask(dash, "REQUEST", json.dumps(fields))
+    err = find(replies, "DATA", "TSK", "ERR")
+    return int(err[5]) if err else json.loads(tsk_reply(replies, "REQUEST")[5])
+
+
+def test_tsk_runs_and_trace(dash, tasks):
+    assert tsk_upload(dash, KNOB_OVER_50, BUTTON_PRESS)[5] == "SUCCESS"
+    assert tsk_request(dash, action="RUNS")["runs"] == []  # New tasks: a new record
+    assert tsk_request(dash, action="TRACE", task=1) == {"action": "TRACE", "task": 1, "values": []}
+    dash.ask("BTTN", "BTN", timeout=0.5)
+    runs = tsk_request(dash, action="RUNS")
+    assert len(runs["runs"]) == 1, runs
+    run = runs["runs"][0]
+    assert {k: run[k] for k in ("task", "source", "msg", "hops", "out")} == {
+        "task": 1, "source": "app", "msg": "BTTN", "hops": 0, "out": "1"}
+    assert 0 <= runs["ms"] - run["ms"] < 2000
+    trace = tsk_request(dash, action="TRACE", task=1)
+    assert trace["values"] == [1, "app", None] and trace["ms"] == run["ms"]
+    assert tsk_request(dash, action="TRACE", task=2) == 500  # No such task
+    assert tsk_request(dash, action="TRACE") == 500
+    dash.ask("TEXT", "TXT", "quiet")  # So the next echo is sent
 
 
 def test_tsk_upload_and_get(dash, tasks):

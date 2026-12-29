@@ -117,6 +117,13 @@ static uint8_t second_type(uint8_t task)
 
 static DASHIO_PSRAM_BSS struct dashio_task_set sets[2];
 static struct dashio_task_set *active = &sets[0];
+#if CONFIG_DASHIO_TASK_RUNS > 0
+/* What happened: the recent runs and each task's last, for REQUEST RUNS and TRACE */
+static DASHIO_PSRAM_BSS struct dashio_task_record record;
+#define RECORD (&record)
+#else
+#define RECORD NULL
+#endif
 static uint8_t active_bank; /* 0: settings bank 'a', 1: 'b' */
 static uint8_t active_stored; /* How many tasks the active bank holds */
 
@@ -375,7 +382,7 @@ uint8_t dashio_task_tx_hops(void)
 static void run_task(int index, const struct dashio_task_msg *msg)
 {
 	in_run = true;
-	dashio_task_run(active, index, msg, &task_io);
+	dashio_task_run(active, index, msg, &task_io, RECORD);
 	in_run = false;
 }
 
@@ -910,6 +917,9 @@ void dashio_tasks_init(void)
 		k_work_init_delayable(&clk_works[i], clk_work_handler);
 	}
 	dashio_task_set_clear(active);
+#if CONFIG_DASHIO_TASK_RUNS > 0
+	dashio_task_record_clear(&record);
+#endif
 #if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
 	dashio_tasks_clock_init();
 #endif
@@ -1001,6 +1011,9 @@ static int commit(int count)
 	delete_bank(active_bank, 1, active_stored);
 	delete_bank(bank, count + 1, CONFIG_DASHIO_TASK_MAX_TASKS); /* Left from before */
 	active = staging();
+#if CONFIG_DASHIO_TASK_RUNS > 0
+	dashio_task_record_clear(&record); /* A task's index may now be another's */
+#endif
 	active_bank = bank;
 	active_stored = (uint8_t)count;
 	k_msgq_purge(&task_runs);
@@ -1016,6 +1029,7 @@ struct tsk_request {
 	const char *action;
 	const char *devType;
 	int32_t numChunks;
+	int32_t task; /* TRACE's */
 };
 
 static const struct json_obj_descr tsk_request_descr[] = {
@@ -1023,6 +1037,7 @@ static const struct json_obj_descr tsk_request_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tsk_request, action, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tsk_request, devType, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tsk_request, numChunks, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct tsk_request, task, JSON_TOK_NUMBER),
 };
 
 struct tsk_chunk {
@@ -1106,6 +1121,13 @@ static void send_info(const dashio_connection_t *to)
 				CONFIG_DASHIO_TASK_CLOCK_ENTRIES);
 	}
 #endif
+#if CONFIG_DASHIO_TASK_RUNS > 0
+	if (len < sizeof(reply)) {
+		len += snprintk(&reply[len], sizeof(reply) - len,
+				",\"maxRuns\":%d,\"maxTraceText\":%d", CONFIG_DASHIO_TASK_RUNS,
+				CONFIG_DASHIO_TASK_TRACE_TEXT);
+	}
+#endif
 	if (len < sizeof(reply)) {
 		len += snprintk(&reply[len], sizeof(reply) - len, "}");
 	}
@@ -1117,11 +1139,37 @@ static void send_info(const dashio_connection_t *to)
 	send_reply(to, "REQUEST", reply, NULL);
 }
 
+#if CONFIG_DASHIO_TASK_RUNS > 0
+/* REQUEST RUNS and TRACE: what happened */
+static void send_record(const dashio_connection_t *to, const struct tsk_request *req)
+{
+	int len;
+
+	if (strcmp(req->action, "RUNS") == 0) {
+		int64_t utc;
+
+		len = dashio_task_runs_json(&record, k_uptime_get(), io_now(&utc) ? utc : -1, reply,
+					    sizeof(reply));
+	} else {
+		len = dashio_task_trace_json(active, &record, (int)req->task, reply, sizeof(reply));
+		if (len == -EINVAL) {
+			send_err(to, DASHIO_TASK_ERR_JSON); /* No such task */
+			return;
+		}
+	}
+	if (len < 0) {
+		send_err(to, DASHIO_DATA_MEM_OVERFLOW_ERROR);
+		return;
+	}
+	send_reply(to, "REQUEST", reply, NULL);
+}
+#endif
+
 static void handle_request(const dashio_rx_msg_t *msg)
 {
 	const dashio_connection_t *from = &msg->dashio_from_connection;
 	char json[160];
-	struct tsk_request req = {.numChunks = INT32_MIN};
+	struct tsk_request req = {.numChunks = INT32_MIN, .task = -1};
 
 	if (!PARSE_JSON(msg, json, tsk_request_descr, &req) || req.action == NULL) {
 		send_err(from, DASHIO_JSON_PARSE_ERROR);
@@ -1131,6 +1179,12 @@ static void handle_request(const dashio_rx_msg_t *msg)
 		send_err(from, DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR);
 		return;
 	}
+#if CONFIG_DASHIO_TASK_RUNS > 0
+	if (strcmp(req.action, "RUNS") == 0 || strcmp(req.action, "TRACE") == 0) {
+		send_record(from, &req);
+		return;
+	}
+#endif
 	if (strcmp(req.action, "INFO") == 0) {
 		send_info(from);
 		return;

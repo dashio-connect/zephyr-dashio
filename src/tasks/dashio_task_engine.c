@@ -11,6 +11,7 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -1099,6 +1100,22 @@ static struct dashio_task_value format(const struct dashio_task_set *set,
 	return text(out);
 }
 
+/* What the source and msg nodes give */
+static const char *source_name(const struct dashio_task_msg *msg)
+{
+	if (msg == NULL || (msg->source & DASHIO_TASK_FROM_CLK)) {
+		return "clk";
+	}
+	return (msg->source & DASHIO_TASK_FROM_REMOTE) ? "remote"
+	       : (msg->source & DASHIO_TASK_FROM_APP)  ? "app"
+						       : "device";
+}
+
+static const char *msg_name(const struct dashio_task_msg *msg)
+{
+	return msg == NULL ? "CLK" : dashio_task_ctrl_name(msg->type);
+}
+
 static struct dashio_task_value evaluate(struct dashio_task_set *set,
 					 struct dashio_task_node *node, const struct dashio_task_value *base,
 					 const struct dashio_task_msg *msg,
@@ -1143,14 +1160,9 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 		}
 		return text(msg->fields[node->field]);
 	case OP_SOURCE:
-		if (msg == NULL || (msg->source & DASHIO_TASK_FROM_CLK)) {
-			return text("clk");
-		}
-		return text((msg->source & DASHIO_TASK_FROM_REMOTE) ? "remote"
-			    : (msg->source & DASHIO_TASK_FROM_APP)  ? "app"
-								    : "device");
+		return text(source_name(msg));
 	case OP_MSG:
-		return text(msg == NULL ? "CLK" : dashio_task_ctrl_name(msg->type));
+		return text(msg_name(msg));
 	case OP_CONST:
 		return node->kind == DASHIO_TASK_TEXT ? text(text_at(set, node->str1))
 						      : number(node->p1);
@@ -1235,19 +1247,20 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 	}
 }
 
-static void act(struct dashio_task_set *set, const struct dashio_task_node *node,
-		const struct dashio_task_io *io)
+/* An output's action, if its inputs say so: what it did */
+static enum dashio_task_out act(struct dashio_task_set *set, const struct dashio_task_node *node,
+				const struct dashio_task_io *io)
 {
 	struct dashio_task_value in[DASHIO_TASK_MAX_INPUTS];
 
 	for (int i = 0; i < node->input_count; i++) {
 		in[i] = values[node->in[i]];
 		if (in[i].type == DASHIO_TASK_NOTHING) {
-			return;
+			return DASHIO_TASK_OUT_NOTHING;
 		}
 	}
 	if (!truth(&in[0])) {
-		return;
+		return DASHIO_TASK_OUT_FALSE;
 	}
 	const char *id = text_at(set, node->str1);
 
@@ -1257,7 +1270,7 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 		const char *body = (node->input_count > 1) ? as_text(&in[1]) : text_at(set, node->str2);
 
 		if (body == NULL) {
-			return;
+			return DASHIO_TASK_OUT_UNUSABLE;
 		}
 		if (node->op == OP_ALARM && io->alarm != NULL) {
 			const char *title = text_at(set, node->str3);
@@ -1284,7 +1297,10 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 		const char *line = text_at(set, node->str2);
 		const char *name = text_at(set, node->str3);
 
-		if (io->store != NULL && dashio_task_value_number(&in[1], &f)) {
+		if (!dashio_task_value_number(&in[1], &f)) {
+			return DASHIO_TASK_OUT_UNUSABLE;
+		}
+		if (io->store != NULL) {
 			io->store(id, line, name != NULL ? name : line, node->extra, (char)node->kind,
 				  f);
 		}
@@ -1300,7 +1316,7 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 
 		if (node->kind && node->input_count > 1 &&
 		    (!dashio_task_value_number(&in[1], &secs) || secs < 1.0f || secs > 86400.0f)) {
-			return; /* For a time the clock can't take */
+			return DASHIO_TASK_OUT_UNUSABLE; /* A time the clock can't take */
 		}
 		if (io->timer != NULL) {
 			io->timer(id, node->kind, (uint32_t)secs);
@@ -1310,14 +1326,214 @@ static void act(struct dashio_task_set *set, const struct dashio_task_node *node
 	default:
 		break;
 	}
+	return DASHIO_TASK_OUT_ACTED;
+}
+
+/* ================================ What happened ================================ */
+
+/* The ring's size: 1 when there's no record (CONFIG_DASHIO_TASK_RUNS 0), which nothing uses */
+#define RUNS_N                                                                                     \
+	((int)(sizeof(((struct dashio_task_record *)0)->runs) / sizeof(struct dashio_task_run_rec)))
+
+void dashio_task_record_clear(struct dashio_task_record *rec)
+{
+	memset(rec, 0, sizeof(*rec));
+}
+
+/* A new run in the ring, the oldest given up when it's full */
+static struct dashio_task_run_rec *record_run(struct dashio_task_record *rec, int index,
+					      const struct dashio_task_msg *msg,
+					      const struct dashio_task_io *io)
+{
+	struct dashio_task_run_rec *r = &rec->runs[rec->next];
+	int64_t utc;
+
+	memset(r, 0, sizeof(*r));
+	r->ms = uptime(io);
+	r->utc = (io->now != NULL && io->now(&utc)) ? utc : -1;
+	r->source = source_name(msg);
+	r->msg = msg_name(msg);
+	r->task = (uint8_t)index;
+	r->hops = (msg != NULL) ? msg->hops : 0;
+	rec->next = (uint16_t)((rec->next + 1) % RUNS_N);
+	if (rec->count < RUNS_N) {
+		rec->count++;
+	}
+	return r;
+}
+
+/* The longest start of text that fits in max bytes without cutting a character */
+static size_t utf8_cut(const char *text, size_t max)
+{
+	size_t n = strlen(text);
+
+	if (n <= max) {
+		return n;
+	}
+	while (max > 0 && ((unsigned char)text[max] & 0xC0) == 0x80) {
+		max--; /* Back to the start of the character it would cut */
+	}
+	return max;
+}
+
+/* The task's node values, kept for TRACE */
+static void record_trace(struct dashio_task_record *rec, const struct dashio_task *task, int index,
+			 const struct dashio_task_run_rec *r)
+{
+	rec->last[index].ran = true;
+	rec->last[index].ms = r->ms;
+	rec->last[index].utc = r->utc;
+	for (int i = 0; i < task->count; i++) {
+		struct dashio_task_trace_value *t = &rec->values[task->first + i];
+
+		t->type = values[i].type;
+		t->number = values[i].number;
+		t->text[0] = '\0';
+		if (values[i].type == DASHIO_TASK_TEXT && values[i].text != NULL) {
+			size_t n = utf8_cut(values[i].text, CONFIG_DASHIO_TASK_TRACE_TEXT);
+
+			memcpy(t->text, values[i].text, n);
+			t->text[n] = '\0';
+		}
+	}
+}
+
+/* Appends to a JSON reply; false once it's out of room */
+struct json_out {
+	char *buf;
+	size_t len;
+	size_t used;
+	bool full;
+};
+
+static void out_printf(struct json_out *o, const char *fmt, ...)
+{
+	va_list ap;
+
+	if (o->full) {
+		return;
+	}
+	va_start(ap, fmt);
+	int n = vsnprintf(&o->buf[o->used], o->len - o->used, fmt, ap);
+
+	va_end(ap);
+	if (n < 0 || (size_t)n >= o->len - o->used) {
+		o->full = true;
+	} else {
+		o->used += (size_t)n;
+	}
+}
+
+static void out_text(struct json_out *o, const char *text)
+{
+	char esc[CONFIG_DASHIO_TASK_TRACE_TEXT * 6 + 1];
+	size_t n = strlen(text);
+
+	if (n >= sizeof(esc)) {
+		o->full = true;
+		return;
+	}
+	memcpy(esc, text, n + 1);
+	if (json_escape(esc, &n, sizeof(esc)) != 0) {
+		o->full = true;
+		return;
+	}
+	esc[n] = '\0';
+	out_printf(o, "\"%s\"", esc);
+}
+
+/* "ms":..[,"utc":..] */
+static void out_when(struct json_out *o, int64_t ms, int64_t utc)
+{
+	out_printf(o, "\"ms\":%lld", (long long)ms);
+	if (utc >= 0) {
+		out_printf(o, ",\"utc\":%lld", (long long)utc);
+	}
+}
+
+static void out_run(struct json_out *o, const struct dashio_task_run_rec *r)
+{
+	static const char codes[] = "01-!";
+
+	out_printf(o, "{");
+	out_when(o, r->ms, r->utc);
+	out_printf(o, ",\"task\":%u,\"source\":\"%s\",\"msg\":\"%s\",\"hops\":%u,\"out\":\"",
+		   r->task, r->source, r->msg, r->hops);
+	for (int i = 0; i < r->out_count; i++) {
+		out_printf(o, "%c", codes[(r->out >> (2 * i)) & 3]);
+	}
+	out_printf(o, "\"%s}", r->stopped ? ",\"stopped\":\"hops\"" : "");
+}
+
+int dashio_task_runs_json(const struct dashio_task_record *rec, int64_t now_ms, int64_t now_utc,
+			  char *buf, size_t len)
+{
+	/* Leave out the oldest runs until the rest fit */
+	for (int skip = 0; skip <= rec->count; skip++) {
+		struct json_out o = {.buf = buf, .len = len};
+		int oldest = (rec->next + RUNS_N - rec->count) % RUNS_N;
+
+		out_printf(&o, "{\"action\":\"RUNS\",");
+		out_when(&o, now_ms, now_utc);
+		out_printf(&o, ",\"runs\":[");
+		for (int i = skip; i < rec->count; i++) {
+			out_printf(&o, "%s", i > skip ? "," : "");
+			out_run(&o, &rec->runs[(oldest + i) % RUNS_N]);
+		}
+		out_printf(&o, "]}");
+		if (!o.full) {
+			return (int)o.used;
+		}
+	}
+	return -ENOMEM;
+}
+
+int dashio_task_trace_json(const struct dashio_task_set *set, const struct dashio_task_record *rec,
+			   int task, char *buf, size_t len)
+{
+	if (task < 0 || task >= set->task_count) {
+		return -EINVAL;
+	}
+	const struct dashio_task *t = &set->tasks[task];
+	struct json_out o = {.buf = buf, .len = len};
+
+	out_printf(&o, "{\"action\":\"TRACE\",\"task\":%d,", task);
+	if (rec->last[task].ran) {
+		out_when(&o, rec->last[task].ms, rec->last[task].utc);
+		out_printf(&o, ",");
+	}
+	out_printf(&o, "\"values\":[");
+	for (int i = 0; rec->last[task].ran && i < t->count; i++) {
+		const struct dashio_task_trace_value *v = &rec->values[t->first + i];
+
+		out_printf(&o, "%s", i ? "," : "");
+		if (v->type == DASHIO_TASK_TEXT) {
+			out_text(&o, v->text);
+		} else if (v->type != DASHIO_TASK_NUMBER) {
+			out_printf(&o, "null");
+		} else { /* Always finite: number() makes nothing of the rest */
+			out_printf(&o, "%.7g", (double)v->number);
+		}
+	}
+	out_printf(&o, "]}");
+	return o.full ? -ENOMEM : (int)o.used;
 }
 
 void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio_task_msg *msg,
-		     const struct dashio_task_io *io)
+		     const struct dashio_task_io *io, struct dashio_task_record *rec)
 {
-	if (index < 0 || index >= set->task_count ||
-	    (msg != NULL && msg->hops >= DASHIO_TASK_MAX_HOPS)) {
-		return; /* A chain of tasks across devices ends */
+	if (index < 0 || index >= set->task_count) {
+		return;
+	}
+	struct dashio_task_run_rec *r = (rec != NULL && CONFIG_DASHIO_TASK_RUNS > 0)
+						? record_run(rec, index, msg, io)
+						: NULL;
+
+	if (msg != NULL && msg->hops >= DASHIO_TASK_MAX_HOPS) {
+		if (r != NULL) {
+			r->stopped = true; /* A chain of tasks across devices ends */
+		}
+		return;
 	}
 	const struct dashio_task *task = &set->tasks[index];
 	struct dashio_task_node *nodes = &set->nodes[task->first];
@@ -1329,7 +1545,15 @@ void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio
 	}
 	for (int i = 0; i < task->count; i++) {
 		if (ops[nodes[i].op].output) {
-			act(set, &nodes[i], io);
+			enum dashio_task_out did = act(set, &nodes[i], io);
+
+			if (r != NULL && r->out_count < DASHIO_TASK_RUN_OUTS) {
+				r->out |= (uint64_t)did << (2 * r->out_count);
+				r->out_count++;
+			}
 		}
+	}
+	if (r != NULL) {
+		record_trace(rec, task, index, r);
 	}
 }

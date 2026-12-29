@@ -39,6 +39,12 @@
 #ifndef CONFIG_DASHIO_TASK_RUN_TEXT_SIZE
 #define CONFIG_DASHIO_TASK_RUN_TEXT_SIZE 512
 #endif
+#ifndef CONFIG_DASHIO_TASK_RUNS
+#define CONFIG_DASHIO_TASK_RUNS 16
+#endif
+#ifndef CONFIG_DASHIO_TASK_TRACE_TEXT
+#define CONFIG_DASHIO_TASK_TRACE_TEXT 16
+#endif
 
 #define DASHIO_TASK_ID_LEN     8 /* DASHIO_CONTROL_ID_LEN */
 #define DASHIO_TASK_MAX_INPUTS 4
@@ -46,6 +52,7 @@
 #define DASHIO_TASK_MEDIAN_MAX 9
 #define DASHIO_TASK_DEV_LEN    16 /* A device ID, for tasks between devices */
 #define DASHIO_TASK_MAX_HOPS   4  /* A message with this hop count or more runs no task */
+#define DASHIO_TASK_RUN_OUTS   32 /* The outputs a run's record has */
 
 /* The spec's ERR codes */
 enum dashio_task_err {
@@ -235,12 +242,69 @@ int dashio_task_set_check(const struct dashio_task_set *set);
 int dashio_task_find(const struct dashio_task_set *set, const char *dev, uint8_t msg_type,
 		     const char *id);
 
+struct dashio_task_record;
+
 /*
  * Run a task. msg is NULL for a CLK schedule's run. One with DASHIO_TASK_MAX_HOPS or more runs
- * nothing.
+ * nothing. rec, if not NULL, gets the run (struct dashio_task_record, below).
  */
 void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio_task_msg *msg,
-		     const struct dashio_task_io *io);
+		     const struct dashio_task_io *io, struct dashio_task_record *rec);
+
+/* ---- What happened: the record of recent runs, and each task's last, node by node ---- */
+
+/* What an output did in a run */
+enum dashio_task_out {
+	DASHIO_TASK_OUT_FALSE = 0, /* Its first input wasn't true */
+	DASHIO_TASK_OUT_ACTED = 1,
+	DASHIO_TASK_OUT_NOTHING = 2, /* An input gave nothing */
+	DASHIO_TASK_OUT_UNUSABLE = 3 /* A value it couldn't use */
+};
+
+struct dashio_task_run_rec {
+	int64_t ms;   /* Uptime */
+	int64_t utc;  /* -1: the clock wasn't set */
+	uint64_t out; /* 2 bits for each output, an enum dashio_task_out, the first in bits 0-1 */
+	const char *source; /* As the source and msg nodes give them */
+	const char *msg;
+	uint8_t task;
+	uint8_t hops;
+	uint8_t out_count;
+	bool stopped; /* At the hop limit: it did nothing */
+};
+
+struct dashio_task_trace_value {
+	uint8_t type; /* enum dashio_task_value_type */
+	float number;
+	char text[CONFIG_DASHIO_TASK_TRACE_TEXT + 1];
+};
+
+struct dashio_task_record {
+	struct dashio_task_run_rec runs[CONFIG_DASHIO_TASK_RUNS > 0 ? CONFIG_DASHIO_TASK_RUNS : 1];
+	uint16_t next;  /* Where the next run goes */
+	uint16_t count; /* Runs kept */
+	struct {
+		int64_t ms;
+		int64_t utc;
+		bool ran;
+	} last[CONFIG_DASHIO_TASK_MAX_TASKS];
+	/* Each task's last run, by node in the set */
+	struct dashio_task_trace_value values[CONFIG_DASHIO_TASK_MAX_NODES];
+};
+
+/* Forget every run: at start-up, and when another set of tasks goes live */
+void dashio_task_record_clear(struct dashio_task_record *rec);
+
+/*
+ * The RUNS request's reply into buf: the runs, oldest first, as many of the newest as fit. Its
+ * length, or -ENOMEM if not even none fit. now_utc < 0: the clock isn't set.
+ */
+int dashio_task_runs_json(const struct dashio_task_record *rec, int64_t now_ms, int64_t now_utc,
+			  char *buf, size_t len);
+
+/* The TRACE request's reply for a task into buf: its length, -EINVAL (no such task) or -ENOMEM */
+int dashio_task_trace_json(const struct dashio_task_set *set, const struct dashio_task_record *rec,
+			   int task, char *buf, size_t len);
 
 /* The trigger type a message type belongs to (BAR: SLDR), or NONE */
 uint8_t dashio_task_trigger_type(uint8_t msg_type);
