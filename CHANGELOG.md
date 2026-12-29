@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.63.1 (2026-12-29)
+
 Fixed:
 
 - docs/api.md and `dashio.h`: a connection that shares the time between devices also serves time it took from another device (`DASHIO_CLOCK_SOURCE_DEVICE`), at the lowest rank, when no device has the time first-hand. They said it never did.
