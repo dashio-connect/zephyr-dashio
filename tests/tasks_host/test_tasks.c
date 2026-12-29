@@ -1141,7 +1141,8 @@ static void test_clock_entries(void)
 	      "bad secs");
 	CHECK(dashio_task_clock_id_ok("OFF") && !dashio_task_clock_id_ok("END") &&
 		      !dashio_task_clock_id_ok("TZ") && !dashio_task_clock_id_ok("") &&
-		      !dashio_task_clock_id_ok("TOOLONGID"),
+		      !dashio_task_clock_id_ok("TOOLONGID") && !dashio_task_clock_id_ok("A\tB") &&
+		      !dashio_task_clock_id_ok("A\n") && dashio_task_clock_id_ok("pump 1"),
 	      "IDs");
 
 	dashio_task_clock_init(&c);
