@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.67.0 (2026-12-29)
+
+Changed:
+
+- **Breaking:** Tasks: a `CLK` trigger no longer takes `at`, a daily time in UTC. A time of day is one of the clock's alerts, which are in local time with weekdays (`TMR SET ... AT`, or `dashio_tasks_clock_set_alert()` for a firmware default). A trigger with `at` is refused (ERR 506). `every` stays (Closes #44).
+
 ## 0.66.0 (2026-12-29)
 
 Added:
