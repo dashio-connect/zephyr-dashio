@@ -32,13 +32,17 @@ Each task has one **trigger**. A control triggers at most one task.
   value: the task acts on the press itself.
 - **A schedule** (`CLK`): every so many seconds, or once a day at a UTC time. A daily time waits
   until the clock is set (by the Dash server, the app, `dashio_clock_set()` or an RTC).
+- **The clock** (`{"type": "CLK"}`, with no ID): one task, run when any of the clock's alerts or
+  intervals is due. The app sets those with `TMR` messages, apart from the tasks (**The clock**).
 
 A trigger is the whole control: a Slider's task runs on its position (`SLDR`) and its bar
 (`BAR`), a Knob's on `KNOB` and `KBDL`, a TextBox's on `TEXT` and `TXTC`. The task picks which it
 wants.
 
 A state that a task's output sends doesn't run another task on the device, so its tasks can't
-trigger each other. Tasks on different devices can: see **Tasks between devices**.
+trigger each other. Tasks on different devices can: see **Tasks between devices**. The one
+exception is the clock: a task can start an interval, and the clock's task runs when it ends, at
+least a second later.
 
 ## Functions your firmware gives tasks
 
@@ -111,11 +115,64 @@ big, with the ERR code the app would have had in `code`. A count of 0 removes ev
 | `store` | `dashio_send_time_graph_line()`, and with the storage manager `dashio_store_time_graph_float()` if you registered the line |
 | `call` | Your function |
 | `send` | A command to another device's control (**Tasks between devices**) |
+| `tmr` | Starts or stops one of the clock's intervals (**The clock**) |
 
 A `set` sends the control's state like your own `dashio_send_*()` would, so it's kept for STATUS,
 and it's subject to the same rule: the control must be in a layout, or have room in
 `CONFIG_DASHIO_EXTRA_STATES`. Register stored lines and logs at startup as
 [storage.md](storage.md) describes; a task doesn't register them.
+
+## The clock
+
+`CONFIG_DASHIO_TASK_CLOCK` (on by default with tasks) gives the device one clock: a list of
+entries the app's task editor sets with `TMR` messages, and one task that runs when an entry is
+due. The user changes *when* (the morning alert, the staircase light's time) without changing
+*what* (the task). INFO lists `CLOCK` in its `types`, `tmr` in its `ops`, and `maxClock`, the
+number of entries (`CONFIG_DASHIO_TASK_CLOCK_ENTRIES`).
+
+Each entry has an ID of 1 to 8 characters, and is one of:
+
+- **An alert** (`AT`): a time of day, `HH:MM` or `HH:MM:SS`, on the weekdays given as digits from
+  0 Monday to 6 Sunday (`01234` is Monday to Friday). It's in the clock's time zone, and UTC
+  without one. It waits until the device's clock is set. A time that daylight saving skips is due
+  when the clock jumps past it; a time that comes twice is due the first time.
+- **An interval** (`INT`), of 1 to 86400 seconds: `REPEAT` runs all the time, from when it's set and
+  from each start-up; `ONCE` is a delay, which runs only when it's started.
+
+When an entry is due, the clock's task runs with field 0 the entry's ID and field 1 `AT` or `INT`,
+so one task tells them apart with `input` and `match`. `source` gives `"clk"`. Entries due in the
+same second run it once each, in order of ID.
+
+The `tmr` output (`{"op": "tmr", "in": [n], "id": "OFF", "do": "start"}`, or `"stop"`) starts or
+stops an interval. Starting one that's running starts it again from the full time: each press of a
+staircase light's button restarts its delay, so it goes off after the last. With a second input,
+it starts for that many seconds this time, without changing the entry. An ID the clock doesn't
+have isn't refused, as the entries change without the tasks; starting it does nothing.
+
+The `TMR` messages, each answered to the connection it came from (another device can't send them):
+
+| App sends | Device replies |
+|---|---|
+| `\t<id>\tTMR\n` | Each entry's line, the `TZ` line if a zone is set, then `\t<id>\tTMR\tEND\n` |
+| `\t<id>\tTMR\tSET\t<entry>\tAT\t<time>\t<days>\n` | `\t<id>\tTMR\t<entry>\tAT\t<time>\t<days>\n` |
+| `\t<id>\tTMR\tSET\t<entry>\tINT\t<seconds>\t<REPEAT\|ONCE>\n` | `\t<id>\tTMR\t<entry>\tINT\t<seconds>\t<REPEAT\|ONCE>\t<RUN\|STOP>\t<seconds left>\n`. A change stops a running interval; a `REPEAT` then runs again. |
+| `\t<id>\tTMR\tDEL\t<entry>\n` | `\t<id>\tTMR\tDEL\t<entry>\n` |
+| `\t<id>\tTMR\tSTART\t<entry>\n`, `...\tSTOP\t<entry>\n` | The interval's line |
+| `\t<id>\tTMR\tTZ\t<zone>\n` | `\t<id>\tTMR\tTZ\t<zone>\n` |
+
+A refusal is `\t<id>\tTMR\tFAIL\t<reason>\n`: `FULL` (no room for another entry), `BAD` (a field
+missing or wrong, or one of the words `SET`, `DEL`, `START`, `STOP`, `TZ`, `END`, `FAIL` as an ID),
+or `NOT_FOUND` (no such entry, or `START` or `STOP` of an alert). Nothing is sent when an entry is
+due: the clock's task acts.
+
+The time zone is a POSIX `TZ` string, such as `NZST-12NZDT,M9.5.0,M4.1.0/3` or `CET-1CEST,M3.5.0,M10.5.0/3`,
+so the device follows daylight saving itself; an empty one is UTC. A zone with daylight saving
+must give its rules (the dates after the names): no country's are assumed. The `time` node still
+gives UTC.
+
+The entries and the zone are kept in settings (`dashio_cfg/clock`). Where an interval had got to
+isn't: after a restart a `REPEAT` runs again from start-up, and a `ONCE` that was running is
+stopped.
 
 ## Sizes
 
@@ -135,11 +192,13 @@ update leaves the old tasks running.
 | `CONFIG_DASHIO_TASK_QUEUE_LEN` | 8 | Runs waiting; one that finds the queue full is dropped and logged |
 | `CONFIG_DASHIO_TASK_MSG_LEN` | 96 | A trigger message's fields kept for its run |
 | `CONFIG_DASHIO_TASK_RUN_TEXT_SIZE` | 512 | Text made during a run |
+| `CONFIG_DASHIO_TASK_CLOCK_ENTRIES` | 8 | The clock's entries, about 40 bytes each, and 20 more each to save them |
 
 With the defaults, tasks cost about 23 KB of RAM and 26 KB of flash on the nRF5340
 (`dash-device-nrf5340`), and on an ESP32-S3 with PSRAM 3.7 KB of internal RAM and 21 KB of PSRAM
 (`samples/mqtt_history`). To make them smaller, lower `_MAX_NODES`, `_MAX_TASK_NODES`,
-`_TEXT_SIZE` and `_JSON_SIZE` to what your users' tasks need.
+`_TEXT_SIZE` and `_JSON_SIZE` to what your users' tasks need. The clock adds about 0.7 KB of RAM
+and 5 KB of flash (nRF5340).
 
 ## Tasks between devices
 
@@ -175,8 +234,10 @@ The connection's side is in [api.md](api.md#other-devices-messages).
 ## Testing
 
 `tests/tasks_host/run.sh` runs the engine on the host (each node, refusals, the specification's
-examples, remote triggers, `send` and hop counts). `tests/protocol` uploads tasks over the serial
-connection and checks what they do. `tests/ext_conn` uploads a switch's and a relay's tasks over its
+examples, remote triggers, `send` and hop counts), and the clock: its entries, when alerts are due
+(weekdays, both daylight saving changes), and time zones' offsets against the host's own libc. `tests/protocol` uploads tasks over the serial
+connection and checks what they do, and the `TMR` messages: setting, listing and removing entries,
+the refusals, a delay started by a message and by a task's `tmr`, and an alert in a time zone. `tests/ext_conn` uploads a switch's and a relay's tasks over its
 loopback connection, and checks the commands, states and hop counts that pass through it, then
 loads tasks with `dashio_tasks_load()`: refusals, the app reading them back, and a load from a
 control's handler.

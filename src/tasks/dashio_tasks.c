@@ -17,6 +17,8 @@
  *   (under key_lock too) with the other device's last state, which dashio_remote_state() keeps and
  *   a ctrl node reads. A run's outputs carry its hop count: send's in the command's tx meta, set's
  *   in the state's (dashio_task_tx_hops()), so the devices' tasks can't loop for ever.
+ * - The clock (CONFIG_DASHIO_TASK_CLOCK): its entries and TMR messages are dashio_tasks_clock.c's,
+ *   which runs the clock's task here when one is due, and takes the tmr output.
  * - Provisioning (DATA TSK, or dashio_tasks_load() from firmware, run on the DCM's queue too): an
  *   update compiles into the other of two sets, and is swapped in on its last good chunk. The JSON
  * is kept in settings in two banks, dashio_cfg/task/a|b/<n>, with dashio_cfg/task/active saying
@@ -44,6 +46,7 @@
 #include <dashio_tasks.h>
 
 #include "dashio_task_engine.h"
+#include "dashio_tasks_priv.h"
 
 LOG_MODULE_REGISTER(dashio_tasks, CONFIG_DASHIO_TASKS_LOG_LEVEL);
 
@@ -404,6 +407,21 @@ static void run_work_handler(struct k_work *work)
 	}
 }
 
+#if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
+void dashio_tasks_run_clock(const char *id, const char *kind)
+{
+	int index = dashio_task_find(active, NULL, DASHIO_TASK_CTRL_CLK, "");
+	struct dashio_task_msg msg = {.source = DASHIO_TASK_FROM_CLK,
+				      .type = DASHIO_TASK_CTRL_CLK,
+				      .field_count = 2,
+				      .fields = {id, kind}};
+
+	if (index >= 0) {
+		run_task(index, &msg);
+	}
+}
+#endif
+
 /* ================================ CLK ================================ */
 
 static struct k_work_delayable clk_works[CONFIG_DASHIO_TASK_MAX_TASKS];
@@ -420,8 +438,8 @@ static void clk_schedule(int index, bool after_run)
 {
 	const struct dashio_task_trigger *t = &active->tasks[index].trigger;
 
-	if (t->type != DASHIO_TASK_CTRL_CLK) {
-		return;
+	if (t->type != DASHIO_TASK_CTRL_CLK || t->id[0] == '\0') {
+		return; /* Not a schedule: a control, or the clock's task */
 	}
 	if (t->every_s != 0) {
 		dashio_work_reschedule(&clk_works[index], K_SECONDS(t->every_s));
@@ -837,6 +855,9 @@ static const struct dashio_task_io task_io = {
 	.send = io_send,
 	.device_id = io_device_id,
 #endif
+#if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
+	.timer = dashio_tasks_clock_timer,
+#endif
 };
 
 /* ================================ Settings ================================ */
@@ -888,6 +909,9 @@ void dashio_tasks_init(void)
 		k_work_init_delayable(&clk_works[i], clk_work_handler);
 	}
 	dashio_task_set_clear(active);
+#if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
+	dashio_tasks_clock_init();
+#endif
 	if (settings_load_one(TASK_ACTIVE_KEY, &stored, sizeof(stored)) == sizeof(stored) &&
 	    stored.version == 1) {
 		active_bank = stored.bank ? 1 : 0;
@@ -1047,9 +1071,11 @@ static void send_info(const dashio_connection_t *to)
 			      CONFIG_DASHIO_TASK_MAX_TEXT_LEN, DASHIO_TASK_MAX_INPUTS);
 
 	for (int i = 0; dashio_task_op_name(i) != NULL && len < sizeof(reply); i++) {
-		if (!IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) &&
-		    strcmp(dashio_task_op_name(i), "send") == 0) {
-			continue; /* Refused with 508 */
+		if ((!IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) &&
+		     strcmp(dashio_task_op_name(i), "send") == 0) ||
+		    (!IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK) &&
+		     strcmp(dashio_task_op_name(i), "tmr") == 0)) {
+			continue; /* Refused with 508, 509 */
 		}
 		len += snprintk(&reply[len], sizeof(reply) - len, "%s\"%s\"", i ? "," : "",
 				dashio_task_op_name(i));
@@ -1066,8 +1092,21 @@ static void send_info(const dashio_connection_t *to)
 		}
 	}
 	if (len < sizeof(reply)) {
-		len += snprintk(&reply[len], sizeof(reply) - len, "],\"types\":[%s]}",
-				IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE) ? "\"REMOTE\"" : "");
+		bool remote = IS_ENABLED(CONFIG_DASHIO_TASK_REMOTE);
+		bool clock = IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK);
+
+		len += snprintk(&reply[len], sizeof(reply) - len, "],\"types\":[%s%s%s]",
+				remote ? "\"REMOTE\"" : "", (remote && clock) ? "," : "",
+				clock ? "\"CLOCK\"" : "");
+	}
+#if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
+	if (len < sizeof(reply)) {
+		len += snprintk(&reply[len], sizeof(reply) - len, ",\"maxClock\":%d",
+				CONFIG_DASHIO_TASK_CLOCK_ENTRIES);
+	}
+#endif
+	if (len < sizeof(reply)) {
+		len += snprintk(&reply[len], sizeof(reply) - len, "}");
 	}
 	if (len >= sizeof(reply)) {
 		LOG_ERR("REQUEST INFO doesn't fit: too many calls?");

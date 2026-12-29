@@ -435,6 +435,15 @@ typedef struct {
 	uint8_t argc;                    // How many there are
 } dashio_bus_msg_t;
 
+/** The most arguments a TMR message has after its subcommand */
+#define DASHIO_TMR_MAX_ARGS 4
+
+/* TMR [<subcommand> [<argument>...]]: the clock's entries; the subcommand is the control_id */
+typedef struct {
+	char *args[DASHIO_TMR_MAX_ARGS]; // e.g. SET's entry, AT, time and days
+	uint8_t argc;
+} dashio_tmr_msg_t;
+
 /* A provisioning setting from the Dash app, e.g. PROV GNSS ONE 30; all NULL when it opens the menu */
 typedef struct {
 	char *setting; // BBE, PLMN, APN, GNSS or FLMD
@@ -464,6 +473,7 @@ typedef struct {
 		dashio_enc_msg_t enc;                 // ENC
 		dashio_prov_msg_t prov;               // PROV
 		dashio_bus_msg_t bus;                 // BUS
+		dashio_tmr_msg_t tmr;                 // TMR
 	} control_data;
 } dashio_rx_msg_t;
 

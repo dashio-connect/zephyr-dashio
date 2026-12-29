@@ -58,6 +58,7 @@ enum dashio_task_err {
 	DASHIO_TASK_ERR_TRIGGER = 506,  /* A bad trigger */
 	DASHIO_TASK_ERR_CTRL = 507,     /* A ctrl node the device can't read */
 	DASHIO_TASK_ERR_SEND = 508,     /* A bad send */
+	DASHIO_TASK_ERR_TMR = 509,      /* A bad tmr, or one on a device without the clock */
 };
 
 /* Control and message types a task knows: the first eight can be triggers */
@@ -74,7 +75,7 @@ enum dashio_task_ctrl {
 	DASHIO_TASK_CTRL_BAR,  /* SLDR's read-back */
 	DASHIO_TASK_CTRL_KBDL, /* KNOB's dial */
 	DASHIO_TASK_CTRL_TXTC, /* TEXT's caption */
-	DASHIO_TASK_CTRL_CLK,  /* The virtual control: a schedule */
+	DASHIO_TASK_CTRL_CLK,  /* The virtual control: a schedule, or the clock (id "") */
 	DASHIO_TASK_CTRL_COUNT,
 };
 
@@ -96,11 +97,13 @@ struct dashio_task_trigger {
 	char dev[DASHIO_TASK_DEV_LEN + 1]; /* Another device's ID; "" for the device's own */
 	uint32_t every_s; /* CLK: every this many seconds, or 0 */
 	int32_t at_s;     /* CLK: once a day at this many seconds past UTC midnight, or -1 */
+	/* CLK with neither, and id "": the clock's task, run when one of its entries is due */
 };
 
 /*
- * A run's message: its type and fields after the control ID. NULL for a CLK run. A command from
- * another device has source APP | REMOTE: it runs `from` "app" tasks, and `source` says "remote".
+ * A run's message: its type and fields after the control ID. NULL for a CLK schedule's run. A
+ * command from another device has source APP | REMOTE: it runs `from` "app" tasks, and `source`
+ * says "remote". The clock's run has source CLK, type CLK, and the entry's ID and kind.
  */
 struct dashio_task_msg {
 	uint8_t source; /* A mask of enum dashio_task_source */
@@ -139,6 +142,11 @@ struct dashio_task_io {
 		     const struct dashio_task_value *value, uint8_t hops);
 	/* The device's own ID, which `dev` mustn't be; NULL: not checked */
 	const char *(*device_id)(void);
+	/*
+	 * The clock: start (for secs this time, 0 for the entry's own) or stop the interval id.
+	 * NULL: the device has no clock (no clock trigger, no `tmr`).
+	 */
+	void (*timer)(const char *id, bool start, uint32_t secs);
 };
 
 /* A compiled node. Its state is kept between runs, and cleared when the task is loaded. */
@@ -218,11 +226,17 @@ int dashio_task_add(struct dashio_task_set *set, char *json, size_t len,
  */
 int dashio_task_set_check(const struct dashio_task_set *set);
 
-/* The task triggered by a message of this type for this control (dev NULL: own), or -1 */
+/*
+ * The task triggered by a message of this type for this control (dev NULL: own), or -1. The
+ * clock's task: CLK with id "".
+ */
 int dashio_task_find(const struct dashio_task_set *set, const char *dev, uint8_t msg_type,
 		     const char *id);
 
-/* Run a task. msg is NULL for a CLK run. One with DASHIO_TASK_MAX_HOPS or more runs nothing. */
+/*
+ * Run a task. msg is NULL for a CLK schedule's run. One with DASHIO_TASK_MAX_HOPS or more runs
+ * nothing.
+ */
 void dashio_task_run(struct dashio_task_set *set, int index, const struct dashio_task_msg *msg,
 		     const struct dashio_task_io *io);
 

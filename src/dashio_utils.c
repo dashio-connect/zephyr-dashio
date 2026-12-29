@@ -197,10 +197,12 @@ void dashio_rx_msg_init(dashio_rx_msg_t *msg)
 	dashio_conn_all_init(&msg->dashio_from_connection);
 }
 
-BUILD_ASSERT(DASHIO_BUS_MAX_ARGS <= 3, "dashio_rx_msg_copy() copies 3 fields and the control ID");
+#define RX_MSG_MAX_FIELDS 4
+BUILD_ASSERT(DASHIO_BUS_MAX_ARGS <= RX_MSG_MAX_FIELDS && DASHIO_TMR_MAX_ARGS <= RX_MSG_MAX_FIELDS,
+	     "dashio_rx_msg_copy() copies 4 fields and the control ID");
 
-/* The string fields a message of its control type uses. Returns how many, up to 3. */
-static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
+/* The string fields a message of its control type uses. Returns how many, up to 4. */
+static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[RX_MSG_MAX_FIELDS])
 {
 	switch (msg->control_type) {
 	case DASHIO_CONTROL_LOG:
@@ -247,6 +249,11 @@ static size_t rx_msg_string_fields(dashio_rx_msg_t *msg, char **fields[3])
 			fields[i] = &msg->control_data.bus.args[i];
 		}
 		return DASHIO_BUS_MAX_ARGS;
+	case DASHIO_CONTROL_TIMER:
+		for (size_t i = 0; i < DASHIO_TMR_MAX_ARGS; i++) {
+			fields[i] = &msg->control_data.tmr.args[i];
+		}
+		return DASHIO_TMR_MAX_ARGS;
 	case DASHIO_CONTROL_ENCRYPTED:
 		fields[0] = &msg->control_data.enc.counter;
 		fields[1] = &msg->control_data.enc.gcm_tag;
@@ -269,7 +276,7 @@ int dashio_rx_msg_copy(const dashio_rx_msg_t *src, dashio_rx_msg_t *dst, char *s
 	}
 	*dst = *src;
 
-	char **fields[4];
+	char **fields[RX_MSG_MAX_FIELDS + 1];
 	size_t count = rx_msg_string_fields(dst, fields);
 	char *next = strings;
 
