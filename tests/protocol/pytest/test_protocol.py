@@ -802,3 +802,23 @@ def test_tmr_alert_at_a_time(dash, clock):
     tmr(dash, "SET", "WAKE", "AT", "06:30", "01234")
     reply = find(dash.replies(timeout=4.0), "TEXT", "TXT")
     assert reply and reply[4] == "echo 1 WAKE AT"
+
+
+BUTTON_ECHOES_THE_TIME = {  # BTN pressed in the app: echo the time of day, local and UTC
+    "trigger": {"type": "BTTN", "id": "BTN", "from": "app"},
+    "nodes": [{"op": "time", "part": "day_s", "local": True},
+              {"op": "time", "part": "weekday", "local": True},
+              {"op": "time", "part": "day_s"}, {"op": "time", "part": "weekday"},
+              {"op": "call", "in": [0, 1, 2, 3], "name": "echo"}]}
+
+
+def test_time_node_local(dash, clock):
+    assert tsk_upload(dash, BUTTON_ECHOES_THE_TIME)[5] == "SUCCESS"
+    dash.ask("CLK", "r1", "1798480800")  # Mon 2026-12-28 18:00 UTC, Tue 07:00 in New Zealand
+    tmr(dash, "TZ", "NZST-12NZDT,M9.5.0,M4.1.0/3")
+    dash.ask("TEXT", "TXT", "quiet")
+    reply = find(dash.ask("BTTN", "BTN", timeout=1.0), "TEXT", "TXT")
+    # To the second it ran in: 07:00 is 25200 s past local midnight, 18:00 is 64800 past UTC's
+    local_s, local_day, utc_s, utc_day = (float(f) for f in reply[4].split()[1:])
+    assert 25200 <= local_s <= 25203 and local_day == 1, reply
+    assert 64800 <= utc_s <= 64803 and utc_day == 0, reply

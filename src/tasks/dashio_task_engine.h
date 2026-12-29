@@ -123,6 +123,8 @@ struct dashio_task_io {
 		    size_t len);
 	/* UTC seconds; false until the clock is set */
 	bool (*now)(int64_t *utc);
+	/* The clock's zone: its offset east of UTC at @p utc, in s. NULL: no clock (no `local`) */
+	int32_t (*local_offset)(int64_t utc);
 	int64_t (*uptime_ms)(void);
 	void (*alarm)(const char *id, const char *title, const char *text);
 	void (*log)(const char *id, int color, const char *text);
@@ -155,7 +157,7 @@ struct dashio_task_node {
 	uint8_t input_count;
 	uint8_t in[DASHIO_TASK_MAX_INPUTS];
 	uint8_t kind;   /* Per op: msg filter, ctrl type, edge, time part, gate mode, axis */
-	int8_t field;   /* input and ctrl: the field; round: dp; median: n */
+	int8_t field;   /* input and ctrl: the field; round: dp; median: n; time: 1 local */
 	int16_t extra;  /* color (-1: not given), call index, median window */
 	uint16_t str1;  /* Texts: offsets into the set's text + 1 (0: none); ctrl, send: str2 dev */
 	uint16_t str2;

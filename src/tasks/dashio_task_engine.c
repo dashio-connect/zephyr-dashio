@@ -187,6 +187,7 @@ struct tj_node {
 	const char *type;
 	const char *id;
 	const char *part;
+	bool local; /* time's: in the clock's time zone */
 	struct json_obj_token scale;
 	struct json_obj_token offset;
 	struct json_obj_token p1;
@@ -216,6 +217,7 @@ static const struct json_obj_descr tj_node_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct tj_node, type, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, id, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, part, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct tj_node, local, JSON_TOK_TRUE),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, scale, JSON_TOK_FLOAT),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, offset, JSON_TOK_FLOAT),
 	JSON_OBJ_DESCR_PRIM(struct tj_node, p1, JSON_TOK_FLOAT),
@@ -585,7 +587,9 @@ static int compile_node(struct dashio_task_set *set, const struct tj_node *tj, i
 		} else {
 			return DASHIO_TASK_ERR_JSON;
 		}
-		return 0;
+		/* Local time needs the clock's time zone */
+		node->field = tj->local ? 1 : 0;
+		return (tj->local && io->local_offset == NULL) ? DASHIO_TASK_ERR_JSON : 0;
 	case OP_SCALE:
 		node->p1 = 1.0f;
 		if ((tj->scale.start != NULL && !token_float(&tj->scale, &node->p1)) ||
@@ -1166,10 +1170,11 @@ static struct dashio_task_value evaluate(struct dashio_task_set *set,
 		if (io->now == NULL || !io->now(&utc)) {
 			return nothing;
 		}
-		int64_t day = utc / 86400;
+		int64_t t = (node->field == 1) ? utc + io->local_offset(utc) : utc;
+		int64_t day = t / 86400;
 
 		/* 1 January 1970 was a Thursday: weekday 3, counting from Monday */
-		return number(node->kind == 0 ? (float)(utc - day * 86400) : (float)((day + 3) % 7));
+		return number(node->kind == 0 ? (float)(t - day * 86400) : (float)((day + 3) % 7));
 	}
 	case OP_SCALE:
 		return number(a * node->p1 + node->p2);

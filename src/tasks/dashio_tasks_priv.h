@@ -15,6 +15,9 @@
 /* Run the clock's task, if there is one, for the entry @p id that's due (@p kind "AT", "INT") */
 void dashio_tasks_run_clock(const char *id, const char *kind);
 
+/* The clock's time zone's offset east of UTC at @p utc, in seconds: the time node's local time */
+int32_t dashio_tasks_clock_offset(int64_t utc);
+
 /* The clock's entries from settings, from dashio_tasks_init() */
 void dashio_tasks_clock_init(void);
 

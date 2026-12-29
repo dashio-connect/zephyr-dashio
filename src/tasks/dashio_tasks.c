@@ -857,6 +857,7 @@ static const struct dashio_task_io task_io = {
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_TASK_CLOCK)
 	.timer = dashio_tasks_clock_timer,
+	.local_offset = dashio_tasks_clock_offset,
 #endif
 };
 

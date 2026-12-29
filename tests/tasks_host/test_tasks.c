@@ -155,8 +155,16 @@ static void io_timer(const char *id, bool start, uint32_t secs)
 	record("tmr %s %s %u", start ? "start" : "stop", id, secs);
 }
 
+static struct dashio_task_clock_tz io_zone; /* The clock's zone for the time node's local */
+
+static int32_t io_local_offset(int64_t utc)
+{
+	return dashio_task_clock_tz_offset(&io_zone, utc);
+}
+
 static const struct dashio_task_io io = {
 	.timer = io_timer,
+	.local_offset = io_local_offset,
 	.ctrl = io_ctrl,
 	.now = io_now,
 	.uptime_ms = io_uptime,
@@ -662,6 +670,45 @@ static void test_time_and_text(void)
 	utc_now = 1764547200 + 3723; /* Mon 1 Dec 2025 01:02:03 UTC */
 	clk("C");
 	OUT_IS("log L -1 a b\"c\xc3\xa9\\\nlog L -1 3723 0\nlog L -1 a b\"c\xc3\xa9\\\n");
+}
+
+/* The time node in the clock's time zone, across midnight there, in summer and winter */
+static void test_time_local(void)
+{
+	static const char *const task =
+		"{\"trigger\":{\"type\":\"CLK\",\"id\":\"C\",\"every\":60},\"nodes\":["
+		"{\"op\":\"time\",\"part\":\"day_s\",\"local\":true},"
+		"{\"op\":\"time\",\"part\":\"weekday\",\"local\":true},"
+		"{\"op\":\"time\",\"part\":\"day_s\",\"local\":false},"
+		"{\"op\":\"time\",\"part\":\"weekday\"},"
+		"{\"op\":\"format\",\"in\":[0,1,2,3],\"text\":\"{0} {1} {2} {3}\"},"
+		"{\"op\":\"log\",\"in\":[4,4],\"id\":\"L\"}]}";
+
+	reset();
+	CHECK(add_local("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":["
+			"{\"op\":\"time\",\"part\":\"day_s\",\"local\":true}]}") ==
+		      DASHIO_TASK_ERR_JSON,
+	      "local without the clock");
+	CHECK(add("{\"trigger\":{\"type\":\"BTTN\",\"id\":\"B\"},\"nodes\":["
+		  "{\"op\":\"time\",\"part\":\"day_s\",\"local\":1}]}") != 0,
+	      "local not a boolean");
+
+	/* No zone: local is UTC */
+	memset(&io_zone, 0, sizeof(io_zone));
+	CHECK(add(task) == 0, "add");
+	utc_now = 1764504000; /* Sun 30 Nov 2025 12:00 UTC */
+	clk("C");
+	OUT_IS("log L -1 43200 6 43200 6\n");
+
+	CHECK(dashio_task_clock_tz_parse("NZST-12NZDT,M9.5.0,M4.1.0/3", &io_zone) == 0, "NZ");
+	out[0] = '\0';
+	clk("C"); /* Mon 01:00 NZDT */
+	OUT_IS("log L -1 3600 0 43200 6\n");
+	out[0] = '\0';
+	utc_now = 1782909000; /* Wed 1 Jul 2026 12:30 UTC, Thu 00:30 NZST */
+	clk("C");
+	OUT_IS("log L -1 1800 3 45000 2\n");
+	memset(&io_zone, 0, sizeof(io_zone));
 }
 
 /* UTF-8 in a text, raw or escaped, and a raw text too long for its node */
@@ -1254,6 +1301,7 @@ int main(void)
 	test_ops();
 	test_edges_and_filters();
 	test_time_and_text();
+	test_time_local();
 	test_utf8();
 	test_remote();
 	test_switch_and_relay();
