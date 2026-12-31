@@ -27,3 +27,8 @@ tests:
       - native_sim/native/64
     extra_args:
       - EXTRA_CONF_FILE=cert.conf
+  dashio.protocol.serial.ota:
+    platform_allow:
+      - native_sim/native/64
+    extra_args:
+      - EXTRA_CONF_FILE=ota.conf

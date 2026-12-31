@@ -6,6 +6,7 @@ Under Twister's pytest harness `dut` is the app's console; on native_sim the pro
 pty, whose path the console prints at start ("uart_1 connected to pseudotty: ..."). Against a
 board, set DASHIO_PORT to its protocol port and run pytest on this file directly.
 """
+import base64
 import json
 import os
 import re
@@ -556,6 +557,74 @@ def test_ins_new_dash_login_leaves_the_installation(dash, installations):
     assert info["status"] == ""
     reply = ins_ask(dash, "UPDATE", '{"prefix":"%s","role":"pump-1"}' % PREFIX)
     assert ins_reply(reply, "ERR")[5] == "420"  # Back to PASSWORD
+
+
+# ---------------- Firmware updates (DATA OTA) ----------------
+
+OTA_IDS = {"devType": "ProtoTest", "manuID": "Test-Maker", "modelID": "Test-Model"}  # ota.conf
+
+
+def ota_ask(dash, kind, info, *payload):
+    return ask_paced(dash, "DATA", "OTA", kind, json.dumps(info), *payload)
+
+
+@pytest.fixture
+def ota(dash):
+    """The device's INFO, asked as the Dash server does: with no devType. Skips without OTA."""
+    replies = ota_ask(dash, "REQUEST", {"action": "INFO", "appID": "dash-server"})
+    if find(replies, "DATA", "OTA", "ERR", "20"):
+        pytest.skip("the build has no OTA (ota.conf)")
+    reply = find(replies, "DATA", "OTA", "REQUEST")
+    assert reply, f"no INFO in {replies}"
+    yield json.loads(reply[5])
+    ask_paced(dash, "DATA", "OTA", "CANCEL", timeout=0.5)
+
+
+def test_ota_info_for_the_server(ota):
+    assert (ota["appID"], ota["action"]) == ("dash-server", "INFO")
+    assert (ota["fwVersion"], ota["manuID"], ota["modelID"]) == ("1.2.3+4", "Test-Maker", "Test-Model")
+
+
+@pytest.mark.parametrize("change, error", [
+    ({"devType": "Another"}, "11"),
+    ({"manuID": "Another"}, "11"),
+    ({"modelID": "Another"}, "11"),
+    ({"devType": None}, "10"),
+    ({"fwVersion": "1.2.3+4"}, "12"),  # The one it runs
+    ({"fwVersion": "1.2.3+3"}, "12"),
+])
+@pytest.mark.parametrize("action", ["DASH", "UPD"])
+def test_ota_refused(dash, ota, action, change, error):
+    """An update that names a version: only for this type, manufacturer and model, and only newer"""
+    request = {"action": action, "fwVersion": "2.0.0", "size": 2000, **OTA_IDS, **change}
+    request = {key: value for key, value in request.items() if value is not None}
+    replies = ota_ask(dash, "REQUEST", request)
+    assert find(replies, "DATA", "OTA", "ERR", error), replies
+
+
+@pytest.mark.parametrize("left_out", [(), ("manuID", "modelID")])
+def test_ota_from_the_server_accepted(dash, ota, left_out):
+    """For this device and newer: the update starts, at 0%, and waits for the server's first chunk.
+    The app may leave the manufacturer and model out."""
+    request = {"action": "DASH", "fwVersion": "2.0.0", "size": 2000, **OTA_IDS}
+    replies = ota_ask(dash, "REQUEST", {k: v for k, v in request.items() if k not in left_out})
+    assert find(replies, "DATA", "OTA", "STATUS", "0.0"), replies
+
+
+def test_ota_info_during_an_update(dash, ota):
+    """The server asking for INFO leaves an update from the app going"""
+    request = {"action": "UPD", "fwVersion": "2.0.0", "size": 2000, **OTA_IDS}
+    assert find(ota_ask(dash, "REQUEST", request), "DATA", "OTA", "REQUEST")
+    assert find(ota_ask(dash, "REQUEST", {"action": "INFO"}), "DATA", "OTA", "REQUEST")
+    chunk = bytes(range(256))
+    # The hash is of the bytes, not the base64
+    digest = 0xCBF29CE484222325
+    for b in chunk:
+        digest = ((digest ^ b) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    replies = ota_ask(dash, "UPDATE", {"chunkNum": 1, "hash": f"{digest:016x}"},
+                      base64.b64encode(chunk).decode())
+    reply = find(replies, "DATA", "OTA", "UPDATE")
+    assert reply and json.loads(reply[5])["chunkNum"] == 2, replies
 
 
 # ---------------- Tasks (DATA TSK) ----------------

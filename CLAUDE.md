@@ -110,8 +110,10 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   protocol test app talks over the serial connection on a second pty; `test_protocol.py` checks
   WHO, CONNECT, STATUS/PKG, each control's round trip, MENU/BTGP, NAME, split and batched
   messages, bad ones, DATA TSK (with RUNS and TRACE), and the clock's `TMR` messages (an alert after setting the time
-  with `CLK`). Three scenarios: the second with `CONFIG_ASAN`; the third (`cert.conf`:
-  MQTT, certificates, ASAN) adds the CRT messages, with pytest as the CA (`cryptography`). Run
+  with `CLK`). Four scenarios: the second with `CONFIG_ASAN`; the third (`cert.conf`:
+  MQTT, certificates, ASAN) adds the CRT messages, with pytest as the CA (`cryptography`); the
+  fourth (`ota.conf`, ASAN) DATA OTA's requests, which update is refused, and a first chunk into
+  the flash simulator, never a whole update. Run
   from a Zephyr workspace: `west twister -T <zephyr-dashio>/tests/protocol -p native_sim/native/64
   -x=ZEPHYR_EXTRA_MODULES=<zephyr-dashio> --outdir <out> --inline-logs`. Values are compared as
   python-dashio's `format_value()` sends them (`%.5g`: `7`, `0.75`, `1.2346e+05`).

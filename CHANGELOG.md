@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.67.2 (2027-01-01)
+
+Changed:
+
+- Firmware updates: a DATA OTA REQUEST `INFO` is answered without a `devType`, which the Dash server leaves out when it asks a device what it runs. It got ERR 10, which also ended an update under way.
+
+Fixed:
+
+- Firmware updates: a REQUEST `DASH` that names the version is refused (ERR 11) when its `devType`, or a `manuID` or `modelID` it gives, isn't this device's. Only the version was checked, so a request sent to the wrong device would have installed another product's firmware. The other ways to start an update already checked all three.
+
 ## 0.67.1 (2026-12-31)
 
 Fixed:
