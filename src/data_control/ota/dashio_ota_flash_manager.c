@@ -557,10 +557,17 @@ static dashio_data_error_code_t svr_upd_handler(const uint8_t *chunk, size_t chu
 
 /* ===================================== REQUEST ===================================== */
 
+/* An ID in a request that may leave it out: this device's if it's there */
+static bool ours_if_given(const char *received, const char *ours)
+{
+	return (received == NULL) || (strcmp(received, ours) == 0);
+}
+
 /*
- * REQUEST from the app. INFO: this device's firmware. UPD: an update from the app, opened if it's
- * for this device and newer. DASH: an update from the Dash server, the version named in the
- * request or found with SVR_INFO.
+ * REQUEST from the app or the Dash server. INFO: this device's firmware; it needs no devType, as
+ * the server asks before it knows the device. UPD: an update from the app, opened if it's for this
+ * device and newer. DASH: an update from the Dash server: the version named in the request, if the
+ * request is for this device and the version is newer, or else the one found with SVR_INFO.
  */
 static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
 {
@@ -573,19 +580,27 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	if (rx.action == NULL || rx.devType == NULL) {
+	if (rx.action == NULL) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 
 	dashio_controls_t action = parse_dashio_control(rx.action);
 
+	if (rx.devType == NULL && action != DASHIO_DATA_ACTION_INFO) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
 	switch (action) {
 	case DASHIO_DATA_ACTION_INFO:
 		break;
 	case DASHIO_DATA_ACTION_DASH:
 		/* No reply: the server's chunks, and progress, follow */
 		if (rx.fwVersion == NULL) {
-			return send_svr_info();
+			return send_svr_info(); /* The server's answer is checked */
+		}
+		if (!equal(rx.devType, dashio_device.device_type) ||
+		    !ours_if_given(rx.manuID, CONFIG_DASHIO_OTA_MANUFACTURER_ID) ||
+		    !ours_if_given(rx.modelID, CONFIG_DASHIO_OTA_MODEL_ID)) {
+			return DASHIO_DATA_INVALID_DEVICE_TYPE_ERROR;
 		}
 		if (!newer_than_running(rx.fwVersion)) {
 			return DASHIO_DATA_REVISION_ERROR;
