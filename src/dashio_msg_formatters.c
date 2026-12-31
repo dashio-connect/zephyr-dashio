@@ -18,6 +18,9 @@
 #include <time.h>
 #include <zephyr/sys/clock.h>
 #include <zephyr/sys/util.h>
+#if __has_include(<zephyr/app_version.h>) /* Only when the application has a VERSION file */
+#include <zephyr/app_version.h>
+#endif
 
 #define SMALLEST_FLOAT_VALUE 1.0e-11f
 #define DASHIO_UTC_TIME_LEN  sizeof("2026-10-20T01:02:03Z")
@@ -148,32 +151,35 @@ static int inactive_msg(const char *type, const char *control_id, char *result_m
 
 /* System messages */
 
-int make_who_msg(const char *device_type, const char *device_name, const char *revision,
+/*
+ * After the name, a JSON object: the layout's hash ("lh", left out with no layout), the device
+ * setup ("ds": the product type's letters, then dashio_device_setup() in decimal), the security
+ * level ("sec") on the connections with the handshake (BLE, TCP, when their security is on), as
+ * the Dash app starts it on any connection but MQTT that reports one, and the application's
+ * version ("fw", from its VERSION file), as MCUboot and firmware updates have it.
+ */
+int make_who_msg(const char *device_type, const char *device_name, const char *layout_hash,
 		 bool with_security, char *result_msg, ssize_t result_msg_len)
 {
-	/*
-	 * After the layout ID: the security level on the connections with the handshake (BLE, TCP,
-	 * when their security is on), as the Dash app starts it on any connection but MQTT that
-	 * reports one; then TSK when the device takes tasks, for the app's task editor; then BUS
-	 * when a secure bus takes BUS messages (DASHIO_BUS_HANDLER_DEFINE()), for the app's bus
-	 * setup
-	 */
-	const char *level = "";
-	const char *tasks = IS_ENABLED(CONFIG_DASHIO_TASKS) ? "\tTSK" : "";
-	size_t bus_handlers;
+	struct msg_writer w = MSG_WRITER(result_msg, result_msg_len);
 
-	STRUCT_SECTION_COUNT(dashio_bus_handler, &bus_handlers);
-
+	msg_printf(&w, "\t%s\tWHO\t%s\t%s\t{", dashio_device.device_id, device_type, device_name);
+	if (layout_hash[0] != '\0') {
+		msg_printf(&w, "\"lh\":\"%s\",", layout_hash);
+	}
+	msg_printf(&w, "\"ds\":\"" CONFIG_DASHIO_SETUP_PRODUCT_TYPE "%u\"", dashio_device_setup());
 #if IS_ENABLED(CONFIG_DASHIO_SECURITY)
 	if (with_security) {
-		level = dashio_sec_level();
+		msg_printf(&w, ",\"sec\":\"%s\"", dashio_sec_level());
 	}
 #else
 	ARG_UNUSED(with_security);
 #endif
-	return device_msg(result_msg, result_msg_len, "\tWHO\t%s\t%s\t%s%s%s%s%s\n", device_type,
-			  device_name, revision, (level[0] != '\0') ? "\t" : "", level, tasks,
-			  (bus_handlers > 0) ? "\tBUS" : "");
+#ifdef APP_VERSION_TWEAK_STRING
+	msg_printf(&w, ",\"fw\":\"%s\"", APP_VERSION_TWEAK_STRING);
+#endif
+	msg_printf(&w, "}\n");
+	return msg_end(&w);
 }
 
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,

@@ -35,10 +35,12 @@ LOG_MODULE_REGISTER(dashio_tx_msg_manager, CONFIG_DASHIO_LOG_LEVEL);
 #endif
 #define DASHIO_MSG_SIZE_DATA  (CONFIG_DASHIO_TX_CHUNK_SIZE + 256)
 #define DASHIO_MSG_SIZE_SMALL 100 // Most common
-/* WHO: the ID, type, name and layout ID, the level (2), TSK (3), BUS (3), the tabs and newline */
+/* WHO: the ID, type, name and layout hashes, and its JSON with the longest numbers */
 #define DASHIO_MSG_SIZE_WHO                                                                        \
 	(DASHIO_MAX_DEVICE_ID_LEN + DASHIO_MAX_DEVICE_TYPE_LEN + DASHIO_MAX_DEVICE_NAME_LEN +      \
-	 DASHIO_MAX_LAYOUT_ID_LEN + 21)
+	 DASHIO_LAYOUT_HASHES_LEN +                                                                \
+	 sizeof("\t\tWHO\t\t\t{\"lh\":\"\",\"ds\":\"" CONFIG_DASHIO_SETUP_PRODUCT_TYPE             \
+		"4294967295\",\"sec\":\"S2\",\"fw\":\"255.255.65535+4294967295\"}\n"))
 
 /* The controls placed in Menus and ButtonGroups, and the state buffers the controls need,
  * generated from the application's layouts */
@@ -246,14 +248,14 @@ static bool is_menu_only(uint64_t key)
 }
 
 /*
- * Store and forward (SAF in a layout's deviceSetup): the Dash server keeps the state of these
- * control types from the device's messages on the data topic, so the Dash app can show it while
- * the device is offline. Their states always go to the server, whether or not an app is watching,
+ * Store and forward (CONFIG_DASHIO_SAF): the Dash server keeps the state of these control types
+ * from the device's messages on the data topic, so the Dash app can show it while the device is
+ * offline. Their states always go to the server, whether or not an app is watching,
  * and all of them each time the device connects (saf_send_states()).
  */
 static bool saf_stored(uint64_t key)
 {
-	if (!DASHIO_LAYOUT_SAF || !IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)) {
+	if (!IS_ENABLED(CONFIG_DASHIO_SAF)) {
 		return false;
 	}
 	switch ((dashio_controls_t)(key >> 56)) { // make_combined_key()
@@ -739,7 +741,8 @@ void dashio_send_who(const dashio_connection_t *dashio_to_connection)
 	if (dashio_to_connection != NULL) {
 		(void)TX_FORMAT(DASHIO_MSG_SIZE_WHO, dashio_to_connection, make_who_msg,
 				dashio_device.device_type, dashio_device.device_name,
-				dashio_device.layout_id, dashio_conn_is_secure(dashio_to_connection));
+				dashio_device.layout_hash,
+				dashio_conn_is_secure(dashio_to_connection));
 	}
 }
 
@@ -1102,7 +1105,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	/* ONLINE on the data topic, so the Dash app shows the device as online; the will is OFFLINE */
 	(void)TX_FORMAT(DASHIO_MSG_SIZE_SMALL, &data, make_online_msg);
 	if (TX_FORMAT(DASHIO_MSG_SIZE_WHO, &announce, make_who_msg, dashio_device.device_type,
-		      dashio_device.device_name, dashio_device.layout_id, false) != 0) {
+		      dashio_device.device_name, dashio_device.layout_hash, false) != 0) {
 		return;
 	}
 
@@ -1110,7 +1113,7 @@ void dashio_send_mqtt_on_connect_message(dashio_connection_t *dashio_to_connecti
 	 * After WHO, the server sends the app's stored commands; the device handles them after
 	 * these, on this work queue, so its replies are the last states the store gets
 	 */
-	if (DASHIO_LAYOUT_SAF) {
+	if (IS_ENABLED(CONFIG_DASHIO_SAF)) {
 		saf_send_states(dashio_to_connection);
 	}
 }
@@ -1760,8 +1763,7 @@ int dashio_send_debug_log(dashio_color_t color, const char *format, ...)
 static int send_table_to(dashio_table_control_t *table,
 			 const dashio_connection_t *dashio_to_connection)
 {
-	bool to_server = dashio_to_connection == NULL && DASHIO_LAYOUT_SAF &&
-			 IS_ENABLED(CONFIG_DASHIO_DASH_SERVER);
+	bool to_server = dashio_to_connection == NULL && IS_ENABLED(CONFIG_DASHIO_SAF);
 
 	for (uint8_t i = 0; i < table->row_count; i++) {
 		struct net_buf *buf = to_server ? tx_alloc_all(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH)

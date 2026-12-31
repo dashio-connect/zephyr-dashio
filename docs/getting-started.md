@@ -119,7 +119,7 @@ python layout.py            # Or write config_1.c64 straight from the Python
 
 <img src="images/layout-edit.png" width="250" alt="The Dash app in edit mode, with a dial and a time graph, and Edit Device View and Add Control in the toolbar">
 
-With one layout, the app sees when it changes: WHO carries a hash of it. **With two or three, raise their revision (`cfgRev`) every time you change one**, or the app keeps the one it has. [layouts.md](layouts.md) has the details: the prototype, generating layouts in Python, larger screens, and what the layout must agree on with your Kconfig.
+The app sees when a layout changes: WHO carries a hash of each. [layouts.md](layouts.md) has the details: the prototype, generating layouts in Python, larger screens, and what the layout must agree on with your Kconfig.
 
 ## 6. Reach it from anywhere
 
@@ -134,7 +134,7 @@ CONFIG_DASHIO_APP_SET_NAME=y        # ...and the device's name
 CONFIG_DASHIO_BLE_SECURITY=y        # Encrypts those over BLE
 ```
 
-The layout's `deviceSetup` must offer the same settings (`BLE,MQTT,NAME,WIFI,DASH`), or the app won't show them: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware). Then, in the app, open the device's settings, enter the WiFi network and your Dash login. The device joins WiFi, connects to the Dash server, and stays connected, reconnecting by itself. [samples/mqtt_history](../samples/mqtt_history) does all of this, with a time graph.
+The device tells the app which settings are on ([layouts.md](layouts.md#what-the-app-offers)). In the app, open the device's settings, enter the WiFi network and your Dash login. The device joins WiFi, connects to the Dash server, and stays connected, reconnecting by itself. [samples/mqtt_history](../samples/mqtt_history) does all of this, with a time graph.
 
 <img src="images/wifi-login.png" width="250" alt="The device's provisioning screen in the Dash app: device name, WiFi network and password, and Dash username">
 
@@ -153,9 +153,9 @@ To reach the Dash server through an LTE modem instead of WiFi, see the `lte.conf
 | Symptom | Likely cause |
 |---|---|
 | The app shows the device, but no controls | No layout: check that `config_1.c64` is next to `prj.conf` |
-| The app shows an old layout | The app may be older than November 2026 (it doesn't read the hash), or, with several layouts, not read WHO's list of hashes yet. Without `CONFIG_DASHIO_LAYOUT_HASH`, `cfgRev` wasn't raised: raise it. Or delete the device in the app and add it again |
+| The app shows an old layout, or none of the device's settings, or can't connect with security on | The app is too old to read WHO's JSON: update it. Or delete the device in the app and add it again |
 | A control does nothing | Its type or ID in the firmware differs from the layout's (IDs are case sensitive), or no handler is defined for it |
 | A control shows no value until it's touched | It has no `dashio_init_*()` call, so the device has no state to report |
-| The app doesn't offer WiFi or Dash login settings | The layout's `deviceSetup` doesn't list `WIFI` or `DASH` |
+| The app doesn't offer WiFi or Dash login settings | `CONFIG_DASHIO_APP_SET_WIFI` or `CONFIG_DASHIO_APP_SET_DASH_LOGIN` is off, or the app is too old to read them in WHO's JSON: update it |
 | No connection to the Dash server | Turn on `CONFIG_DASHIO_MQTT_LOG_LEVEL=3` and `CONFIG_DASHIO_NETWORK_LOG_LEVEL=3`; check the login in the app |
 | The build runs out of RAM | See [configuration.md](configuration.md) for what each feature costs, and how to size it |

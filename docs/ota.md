@@ -31,7 +31,7 @@ The build stops if either ID is empty, or has a comma or a slash, as both go in 
 
 **Keep each product's IDs its own.** The device and the Dash server compare the device type, IDs and version they're told, not what's in the file. Firmware uploaded under another product's IDs is stopped only by MCUboot's signature check, so give each product its own signing key too.
 
-**The layout.** The app offers firmware updates for a device whose layout lists `OTA` in `deviceSetup` (see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware)).
+**The app.** It offers firmware updates for a device built with `CONFIG_DASHIO_DATA_OTA`, which says so in WHO, with the version it runs.
 
 **The version.** The firmware's version comes from the `VERSION` file next to `prj.conf`, and MCUboot writes it into the signed image:
 

@@ -16,9 +16,9 @@ CONFIG_DASHIO_TASKS=y
 ```
 
 The library then answers the app's `DATA TSK` messages, keeps the tasks in settings across
-restarts, and runs them. The device's WHO ends with `TSK`, after the security level if there is
-one (`\t<id>\tWHO\t<type>\t<name>\t<layout ID>\tS1\tTSK\n`), and the app offers its task editor
-for a device that sends it.
+restarts, and runs them. The device setup in the device's WHO then has `TSK`
+([layouts.md](layouts.md#what-the-app-offers)), and the app offers its task editor for a device
+that has it.
 
 ## What runs a task
 

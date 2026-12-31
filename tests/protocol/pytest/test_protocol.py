@@ -113,20 +113,44 @@ def download_layout(dash, columns: int) -> str:
     return "".join(chunks)
 
 
+# The items in WHO's device setup ("ds"), by bit (src/dashio_device_setup.c)
+SETUP_BITS = {
+    0: "BLE", 1: "TCP", 2: "MQTT", 3: "WIFI", 4: "NAME", 5: "DASH", 6: "RST", 7: "FRST", 8: "CLK", 9: "OTA",
+    10: "BBE", 11: "PLMN", 12: "APN", 13: "CONI", 14: "GNSS", 15: "FLMD", 16: "UPD", 17: "CRT", 18: "INS",
+    19: "SAF", 20: "TSK", 21: "BUS",
+}
+
+
 def test_who(dash):
-    """WHO's layout field: "#" and the 64-bit FNV-1a of the one layout's C64. With layouts for
-    several column counts (the layouts scenario), three of them: for 1, 2 and 3 columns, the hash
-    of the layout an app with that many downloads (dash#54). Then TSK: the app has tasks on."""
+    """WHO's JSON. "lh": the 64-bit FNV-1a of the one layout's C64. With layouts for several column
+    counts (the layouts scenario), three of them: for 1, 2 and 3 columns, the hash of the layout an
+    app with that many downloads (dash#54). "ds": what the build has. "fw": this app's VERSION. No
+    "sec": the serial connection has no handshake."""
     reply = find(dash.ask("WHO"), "WHO")
     assert reply[:5] == ["", dash.device_id, "WHO", "ProtoTest", "Protocol test"]
+    assert len(reply) == 6, "the JSON is WHO's last field"
+    who = json.loads(reply[5])
+    assert set(who) == {"lh", "ds", "fw"}
+    assert who["fw"] == "1.2.3+4"
+
+    assert who["ds"].isdigit(), "no product type is set"
+    setup = {name for bit, name in SETUP_BITS.items() if int(who["ds"]) >> bit & 1}
+    if "MQTT" in setup:  # The certificates scenario (cert.conf)
+        assert {"NAME", "CLK", "UPD", "TSK", "CRT", "SAF"} <= setup
+        assert not setup & {"BLE", "TCP", "OTA", "BUS"}
+    else:
+        # OTA only in the firmware updates scenario (ota.conf): elsewhere the device refuses DATA OTA
+        no_ota = find(ota_ask(dash, "REQUEST", {"action": "INFO"}), "DATA", "OTA", "ERR", "20")
+        assert setup == {"NAME", "CLK", "UPD", "TSK"} | (set() if no_ota else {"OTA"})
+
     downloads = [download_layout(dash, columns) for columns in (1, 2, 3)]
     if len(set(downloads)) == 1:
         assert downloads[0] == layout_c64()
-        assert reply[5:] == ["#" + fnv1a(layout_c64()), "TSK"]
+        assert who["lh"] == fnv1a(layout_c64())
     else:
         # config_1 and config_3: two columns get the nearest, config_1
         assert downloads == [layout_c64(1), layout_c64(1), layout_c64(3)]
-        assert reply[5:] == [",".join("#" + fnv1a(c64) for c64 in downloads), "TSK"]
+        assert who["lh"] == ",".join(fnv1a(c64) for c64 in downloads)
 
 
 def test_connect(dash):

@@ -36,6 +36,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | Internal types and helpers | `include/dashio_internals.h` |
 | Tx: message pool, control state, zbus publish | `src/dashio_tx_msg_manager.c` |
 | Message formatters (`make_*_msg`) | `src/dashio_msg_formatters.c` |
+| What the device can do, as WHO's `ds` bits, each from its Kconfig option (a new feature the app must know of takes the next bit, agreed in the protocol spec first) | `src/dashio_device_setup.c` |
 | Rx: tokenising and parsing | `src/dashio_rx_msg_parser.c`, `src/dashio_controls.gperf` |
 | DCM: init, the work queue every received message and library event runs on, dispatch | `src/dashio_connection_manager.c` |
 | Dash server: which of MQTT/LTE is enabled (one at a time), starting them, the app's login, ONLINE/WHO/STE/CLK on connect, whether an app is watching | `src/dashio_server.c` |
@@ -108,7 +109,8 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   that isn't signed off.
 - `tests/protocol` (Twister, pytest harness, `native_sim/native/64`, on Linux): the
   protocol test app talks over the serial connection on a second pty; `test_protocol.py` checks
-  WHO, CONNECT, STATUS/PKG, each control's round trip, MENU/BTGP, NAME, split and batched
+  WHO (its JSON, against the build's options and `VERSION`), CONNECT, STATUS/PKG, each control's
+  round trip, MENU/BTGP, NAME, split and batched
   messages, bad ones, DATA TSK (with RUNS and TRACE), and the clock's `TMR` messages (an alert after setting the time
   with `CLK`). Four scenarios: the second with `CONFIG_ASAN`; the third (`cert.conf`:
   MQTT, certificates, ASAN) adds the CRT messages, with pytest as the CA (`cryptography`); the

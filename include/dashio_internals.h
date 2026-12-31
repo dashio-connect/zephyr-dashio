@@ -170,7 +170,7 @@ typedef struct {
 	char device_id[DASHIO_MAX_DEVICE_ID_LEN];
 	uint64_t device_id_hash;
 	char device_type[DASHIO_MAX_DEVICE_TYPE_LEN];
-	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN]; // WHO's: #<16 hex>, three of them, or nnn,nnn,nnn
+	char layout_hash[DASHIO_LAYOUT_HASHES_LEN]; // WHO's: one or three, or "" for no layout
 	char device_name[DASHIO_MAX_DEVICE_NAME_LEN];
 	char default_name[DASHIO_MAX_DEVICE_NAME_LEN]; // dashio_init()'s, for a NAME of "?"
 } dashio_device_t;
@@ -259,7 +259,7 @@ void format_float(char *buffer, size_t buffer_len, float value);
 void format_float_digits(char *buffer, size_t buffer_len, float value, int digits);
 
 /* with_security: end with the BLE security level (S1, S2), for a BLE connection */
-int make_who_msg(const char *device_type, const char *device_name, const char *revision,
+int make_who_msg(const char *device_type, const char *device_name, const char *layout_hash,
 		 bool with_security, char *result_msg, ssize_t result_msg_len);
 /* control_id NULL: the bare form, "\t<device_id>\tSTE\t<control_type>\n" (STE SAF) */
 int make_ste_msg(const char *control_type, const char *control_id, char *result_msg,
@@ -426,12 +426,8 @@ void dashio_send_config_to_server(uint8_t columns);
 /* The layout as the CFG reply an app gets, whole, to conn */
 int dashio_send_config_c64(const dashio_connection_t *conn, const char *app_id, const char *c64);
 
-/* WHO's layout field: "#<hash>" for one layout, else the layouts' cfgRev list */
-int dashio_layout_id(char *buffer, size_t buffer_size);
-
-/* "#" and the 64-bit FNV-1a of a layout's C64 as 16 hex digits, as WHO identifies it; -1 if it
- * doesn't fit */
-int dashio_layout_hash_id(const char *c64, char *buffer, size_t buffer_size);
+/* WHO's device setup bits (dashio_device_setup.c) */
+uint32_t dashio_device_setup(void);
 
 /* The Dash server's SVR_ACK or SVR_NACK for a chunk of the layout (DATA CFG) */
 void dashio_server_layout_reply(bool ack, const char *json);

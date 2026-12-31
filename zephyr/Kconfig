@@ -56,31 +56,27 @@ if DASHIO
 		bool "Allow the app to set BLE Button Enable (BBE)"
 		depends on DASHIO_BLE
 		help
-			The Dash app's BLE Button Enable setting, offered with BBE in the
-			layout's deviceSetup. The library stores it and publishes
-			DASHIO_APP_EVT_PROV_SET; read it with dashio_prov_ble_button().
+			The Dash app's BLE Button Enable setting. The library stores it and
+			publishes DASHIO_APP_EVT_PROV_SET; read it with dashio_prov_ble_button().
 
 	config DASHIO_APP_SET_LTE
 		bool "Allow the app to set the LTE PLMN and APN"
 		help
-			The Dash app's LTE PLMN Entry and LTE APN Entry settings, offered
-			with PLMN and APN in the layout's deviceSetup. The library stores
-			them and publishes DASHIO_APP_EVT_PROV_SET; read them with
+			The Dash app's LTE PLMN Entry and LTE APN Entry settings. The
+			library stores them and publishes DASHIO_APP_EVT_PROV_SET; read them with
 			dashio_prov_lte().
 
 	config DASHIO_APP_SET_GNSS
 		bool "Allow the app to set the GNSS mode and interval"
 		help
-			The Dash app's GNSS Setup setting, offered with GNSS in the
-			layout's deviceSetup: off, one shot or continuous, and an interval
+			The Dash app's GNSS Setup setting: off, one shot or continuous, and an interval
 			in seconds. The library stores it and publishes
 			DASHIO_APP_EVT_PROV_SET; read it with dashio_prov_gnss().
 
 	config DASHIO_APP_SET_FLIGHT_MODE
 		bool "Allow the app to set flight mode"
 		help
-			The Dash app's Flight Mode setting, offered with FLMD in the
-			layout's deviceSetup. The library stores it and publishes
+			The Dash app's Flight Mode setting. The library stores it and publishes
 			DASHIO_APP_EVT_PROV_SET; read it with dashio_flight_mode(), set it
 			with dashio_set_flight_mode().
 
@@ -318,15 +314,24 @@ if DASHIO
 			any debug line, it goes only to the connections there are at
 			the time.
 
+	config DASHIO_SETUP_PRODUCT_TYPE
+		string "Product type the Dash app gives the device's menus for"
+		default ""
+		help
+			Capital letters only. Empty: Open, a device with no menus of its
+			own, whose layout can be edited in the app. An app takes a type it
+			doesn't know as Open. It goes in WHO's device setup, whose other
+			items follow the options here: the app offers the settings that
+			are on (docs/layouts.md).
+
 	config DASHIO_LAYOUT_DIR
 		string "Directory of the config_N.c64 layouts"
 		default ""
 		help
 			Where the layouts are, relative to the application directory, or
 			absolute. Empty: the application directory. For builds of one
-			application that offer the app different settings (each layout's
-			deviceSetup), e.g. a conf file for an LTE build that sets
-			"layouts/lte".
+			application with different controls, e.g. a conf file for one that
+			sets "layouts/lte".
 
 	config DASHIO_CFG_FILE_COLUMN_1
 		bool "Use configuration file config_1.c64 for 1 column devices"
@@ -339,9 +344,8 @@ if DASHIO
 		depends on DASHIO_CFG_FILE_COLUMN_1
 		default 0
 		help
-			No longer used: WHO reports the cfgRev in config_1.c64. Kept so
-			applications that set it still build; the build warns if it's set
-			and differs from the layout.
+			No longer used: WHO identifies the layouts by their hashes. Kept
+			so applications that set it still build.
 
 	config DASHIO_CFG_FILE_COLUMN_2
 		bool  "Use configuration file config_2.c64 for 2 column devices"
@@ -354,9 +358,8 @@ if DASHIO
 		depends on DASHIO_CFG_FILE_COLUMN_2
 		default 0
 		help
-			No longer used: WHO reports the cfgRev in config_2.c64. Kept so
-			applications that set it still build; the build warns if it's set
-			and differs from the layout.
+			No longer used: WHO identifies the layouts by their hashes. Kept
+			so applications that set it still build.
 
 	config DASHIO_CFG_FILE_COLUMN_3
 		bool "Use configuration file config_3.c64 for 3 column devices"
@@ -369,26 +372,8 @@ if DASHIO
 		depends on DASHIO_CFG_FILE_COLUMN_3
 		default 0
 		help
-			No longer used: WHO reports the cfgRev in config_3.c64. Kept so
-			applications that set it still build; the build warns if it's set
-			and differs from the layout.
-
-	config DASHIO_LAYOUT_HASH
-		bool "Identify the layout in WHO by its hash"
-		default y
-		help
-			With one layout (config_1.c64 alone, say), WHO identifies it by
-			"#" and the 64-bit FNV-1a of the layout, in place of its cfgRev,
-			so the Dash app sees a changed layout without the revision being
-			raised. With layouts for several column counts, WHO sends three
-			hashes, comma separated: for 1, 2 and 3 columns, the hash of the
-			layout an app with that many gets (its own, else the nearest).
-			The app compares the one for its column count with the layout it
-			downloaded. Needs Dash app releases from November 2026 or later:
-			older ones take a hash as no layout, and older Android ones leave
-			the device out of BLE and TCP scans. Apps take a list of hashes
-			as no layout until they read it (dash#54), as they took the list
-			of revisions sent before.
+			No longer used: WHO identifies the layouts by their hashes. Kept
+			so applications that set it still build.
 
 	config DASHIO_DATA_LOG_LEVEL
 		int "DashIO DATA control log level"
@@ -1546,13 +1531,22 @@ if DASHIO
 			replies, time graphs, event logs, map points, alarms and the
 			storage manager's messages still are. 0 always publishes them.
 
+	config DASHIO_SAF
+		bool "Store and forward"
+		depends on DASHIO_DASH_SERVER
+		help
+			For a device that only connects now and then: the Dash server
+			keeps the Dash app's commands until the device connects, and the
+			device's last states for the app to show meanwhile. The device
+			asks for it at each connection (docs/api.md, "Store and forward").
+
 	config DASHIO_SAF_END_TIMEOUT
 		int "Seconds to wait for the Dash server's SAF END"
+		depends on DASHIO_SAF
 		default 5
 		range 1 300
 		help
-			With SAF (store and forward) in a layout's deviceSetup, the
-			Dash server answers the device's WHO with the Dash app's held
+			With store and forward, the Dash server answers the device's WHO with the Dash app's held
 			commands, then SAF END. DASHIO_APP_EVT_SAF_ENDED comes with
 			-ETIMEDOUT if no END arrives within this many seconds of
 			connecting: store and forward is off for the device, or the

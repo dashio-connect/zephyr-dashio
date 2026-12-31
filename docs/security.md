@@ -21,7 +21,7 @@ The handshake is the same on both connections:
 ```
 App                                              Device
   |-- WHO ---------------------------------------->|
-  |<-- WHO ... S1 (or S2) -------------------------|
+  |<-- WHO ... "sec":"S1" (or "S2") --------------|
   |-- CONNECT <app nonce> <app public key> ------->|
   |<-- CONNECT <device nonce> <device public key> -|
   |-- SEC TAG <confirmation tag> ----------------->|
@@ -34,7 +34,7 @@ App                                              Device
 
 With `CONFIG_DASHIO_BLE_SECURITY`:
 
-- `WHO` ends with `\tS1` (or `\tS2`) over BLE. This is how the app learns the security level before the handshake: it sends `WHO` first, and the device's `CONNECT` reply carries only the nonce and public key.
+- `WHO`'s JSON has `"sec":"S1"` (or `"S2"`) over BLE. This is how the app learns the security level before the handshake: it sends `WHO` first, and the device's `CONNECT` reply carries only the nonce and public key.
 - A BLE connection gets answers to `WHO`, `CONNECT`, `SEC` and `ENC` only, until it completes the handshake. Everything else, including `CFG` and control messages, is dropped.
 - `ENC` messages are decrypted and then handled like plain ones, straight away and with the same check.
 - Only the provisioning messages need to be encrypted. Control values, `STATUS` and `CFG` replies go in plain text, which is acceptable at BLE's short range.
@@ -46,7 +46,7 @@ With `CONFIG_DASHIO_BLE_SECURITY`:
 
 Anything on the local network can read TCP traffic, so with `CONFIG_DASHIO_TCP_SECURITY` **every message after the handshake is encrypted, both ways**:
 
-- `WHO` ends with `\tS1` (or `\tS2`) over TCP.
+- `WHO`'s JSON has `"sec":"S1"` (or `"S2"`) over TCP.
 - Until a client completes the handshake, the device answers its `WHO`, `CONNECT` and `SEC`, and sends it nothing else: no control values, no broadcasts. Its other messages are dropped, including `ENC`, which gets `SEC ENC FAIL`.
 - Once it has authenticated, everything the device sends that client goes as `ENC`, each client with its own keys and counter. That includes the messages the device sends to every connection.
 - From an authenticated client, the device takes `ENC`, and only `WHO`, `CONNECT` and `SEC` in plain text; other plain messages are dropped. `CONNECT`, `SEC` and `ENC` inside `ENC` are dropped too.

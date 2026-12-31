@@ -1,29 +1,14 @@
 #!/usr/bin/env python3
-"""Generate this sample's layouts with python-dashio (pip install dashio).
+"""Generate config_1.c64, this sample's layout, with python-dashio (pip install dashio).
 
 The controls have the same types and IDs as src/main.c, and the same selector items. Raise
-LAYOUT_REVISION when the layout changes, so the Dash app fetches the new one. Each build offers the app different settings, so each
-has its own config_1.c64 with the same controls: the WiFi build's here, the others in the directory
-the sample's Kconfig chooses for CONFIG_DASHIO_LAYOUT_DIR from the build's connections.
+LAYOUT_REVISION when the layout changes.
 """
 from pathlib import Path
 
 import dashio
 
 LAYOUT_REVISION = 5
-# Each build's layout directory, and the connections and settings the Dash app may change: these
-# match prj.conf, lte.conf, wifi_lte.conf, tcp.conf, boards/teensy41.conf and the Pico 2 W's
-# boards/rpi_pico2_rp2350a_m33_0_w.conf (docs/layouts.md), and the directories the sample's Kconfig
-# chooses. SAF: the Dash server keeps the app's changes until the logger next connects.
-DEVICE_SETUPS = {
-    ".": "BLE,MQTT,NAME,WIFI,DASH,SAF",
-    "layouts/lte": "BLE,MQTT,NAME,DASH,PLMN,APN,SAF",
-    "layouts/wifi_lte": "BLE,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
-    "layouts/wifi_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,SAF",
-    "layouts/wifi_tcp_no_ble": "TCP,MQTT,NAME,WIFI,DASH,SAF",
-    "layouts/wifi_lte_tcp": "BLE,TCP,MQTT,NAME,WIFI,DASH,PLMN,APN,SAF",
-    "layouts/ethernet": "TCP,MQTT,NAME,DASH,SAF",
-}
 LOG_RATES = ["10 s", "30 s", "1 min", "5 min", "15 min"]
 UPLOAD_RATES = ["Always", "5 min", "10 min", "15 min", "1 hour", "6 hours"]
 
@@ -51,14 +36,10 @@ def make_controls():
 
 
 if __name__ == "__main__":
-    for directory, device_setup in DEVICE_SETUPS.items():
-        cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
-        cfg["CFG"]["deviceSetup"] = device_setup
-        # The knob shows the alarm level set in the app, and its dial the logger's: they differ
-        # while a change waits on the Dash server (python-dashio has no DialMode for it)
-        for knob in cfg["KNOB"]:
-            knob["dialMode"] = "SAF"
-        path = Path(directory) / "config_1.c64"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('"' + dashio.encode_cfg64(cfg) + '"\n', encoding="utf-8")
-        print(f"Wrote {path}, cfgRev", LAYOUT_REVISION, device_setup)
+    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
+    # The knob shows the alarm level set in the app, and its dial the logger's: they differ while a
+    # change waits on the Dash server (python-dashio has no DialMode for it)
+    for knob in cfg["KNOB"]:
+        knob["dialMode"] = "SAF"
+    Path("config_1.c64").write_text('"' + dashio.encode_cfg64(cfg) + '"\n', encoding="utf-8")
+    print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)

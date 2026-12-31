@@ -12,13 +12,10 @@ Needs python-dashio (pip install dashio, or PYTHONPATH=<python-dashio>). Each vi
 control type; the views differ in style (BORDERS or BASIC), colours and transparency too. VALUES
 is every value the gallery shows, so the screen's build can show the same ones.
 """
-import base64
 import datetime
-import json
 import math
 import sys
 import time
-import zlib
 
 import dashio
 from dashio import (ButtonState, ButtonStyle, Color, DialNumberPosition, DialStyle,
@@ -31,7 +28,6 @@ from dashio.iotcontrol.control import PRECISION_SIGNIFICANT_DIGITS, format_value
 from dashio.iotcontrol.time_graph import DataPoint
 
 LAYOUT_REVISION = 2
-DEVICE_SETUP = ""
 
 
 def cell(col, row, cols, rows, width=1, height=1):
@@ -461,12 +457,9 @@ def set_values(controls):
 
 
 def write_layout():
-    # Not dashio.decode_cfg64(): it inflates with a 512-byte window, too small for this layout
     cfg64 = dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION)
-    cfg = json.loads(zlib.decompress(base64.b64decode(cfg64), wbits=-15))
-    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
     with open("config_1.c64", "w", encoding="utf-8") as f:
-        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+        f.write('"' + cfg64 + '"\n')
     print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
 
 
