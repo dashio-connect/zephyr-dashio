@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.67.1 (2026-12-31)
+
+Fixed:
+
+- The library builds on Zephyr main again, where `rtc_time_to_tm()` changed: with a hardware RTC (`CONFIG_DASHIO_RTC`), `dashio_clock.c` didn't compile.
+
 ## 0.67.0 (2026-12-29)
 
 Changed:
