@@ -52,15 +52,29 @@ static const struct device *find_rtc(void)
 	return dev;
 }
 
+/* The fields are copied here, as rtc_time_to_tm() differs between Zephyr releases: a cast up to
+ * 4.4, a copy since */
 static void rtc_write(time_t utc)
 {
 	struct rtc_time time;
+	struct tm tm;
 	int ret;
 
 	if (rtc == NULL) {
 		return;
 	}
-	gmtime_r(&utc, rtc_time_to_tm(&time));
+	gmtime_r(&utc, &tm);
+	time = (struct rtc_time){
+		.tm_sec = tm.tm_sec,
+		.tm_min = tm.tm_min,
+		.tm_hour = tm.tm_hour,
+		.tm_mday = tm.tm_mday,
+		.tm_mon = tm.tm_mon,
+		.tm_year = tm.tm_year,
+		.tm_wday = tm.tm_wday,
+		.tm_yday = tm.tm_yday,
+		.tm_isdst = tm.tm_isdst,
+	};
 	ret = rtc_set_time(rtc, &time);
 	if (ret != 0) {
 		LOG_ERR("RTC not set: %d", ret);
@@ -75,7 +89,17 @@ static time_t rtc_read(void)
 	if (rtc == NULL || rtc_get_time(rtc, &time) != 0) {
 		return 0;
 	}
-	return timeutil_timegm(rtc_time_to_tm(&time));
+
+	struct tm tm = {
+		.tm_sec = time.tm_sec,
+		.tm_min = time.tm_min,
+		.tm_hour = time.tm_hour,
+		.tm_mday = time.tm_mday,
+		.tm_mon = time.tm_mon,
+		.tm_year = time.tm_year,
+	};
+
+	return timeutil_timegm(&tm);
 }
 #endif /* CONFIG_DASHIO_RTC */
 
