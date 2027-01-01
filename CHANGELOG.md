@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.69.0 (2027-01-01)
+
 Changed:
 
 - **Breaking:** WHO ends in a JSON object, `{"lh":"<layout hash>","ds":"<device setup>","sec":"S1","fw":"1.2.0+3"}`, in place of the layout ID, the security level, `TSK` and `BUS`. **It needs Dash app releases that read it:** older ones show the device without its settings, and can't connect to it over BLE or TCP with security on. `fw` is the version in the application's `VERSION` file. See docs/layouts.md, "What the app offers".
