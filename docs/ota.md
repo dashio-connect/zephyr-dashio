@@ -97,12 +97,12 @@ The update works over any connection the app uses. It's been tested over BLE, wi
 
 ### From the Dash server
 
-The app, or the Dash server itself, can also have the device fetch an update from the server (REQUEST `DASH`). The device makes the same checks, asks the server for each chunk, and sends its progress to every connection. The server reads only the device's announce topic, so the device also sends there:
+The app, or the Dash server itself, can also have the device fetch an update from the server (REQUEST `DASH`). The device makes the same checks, asks the server for each chunk, and sends its progress to every connection. A request that names a version but not its size, as the Dash app's does, has the device ask the server for the size first (`SVR_INFO`), and refuse (`ERR 12`) if the server offers another version. The server reads only the device's announce topic, so the device also sends there:
 
 - the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
 - an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
 
-An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, but hasn't been tried with the real one yet.
+An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, and has been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. It hasn't been tried over LTE yet.
 
 ## When an update doesn't install
 
