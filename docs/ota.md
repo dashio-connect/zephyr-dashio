@@ -95,7 +95,14 @@ By default the library confirms a new firmware as soon as it starts, in `dashio_
 
 The update works over any connection the app uses. It's been tested over BLE, with [BLE security](security.md) at S1: 200 chunks of 5 KB, about a megabyte, take 2 to 3 minutes.
 
-The app can also ask the device to fetch an update from the Dash server. That path is in the library but hasn't been tested yet.
+### From the Dash server
+
+The app, or the Dash server itself, can also have the device fetch an update from the server (REQUEST `DASH`). The device makes the same checks, asks the server for each chunk, and sends its progress to every connection. The server reads only the device's announce topic, so the device also sends there:
+
+- the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
+- an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
+
+An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, but hasn't been tried with the real one yet.
 
 ## When an update doesn't install
 
