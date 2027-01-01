@@ -581,7 +581,7 @@ enum dashio_app_event {
  * Dash app still go. The application should pause its own work too.
  *
  * An update from the Dash server whose chunks stop, as when the connection drops, is still in
- * progress for up to 5 minutes while the device waits to carry on; sends go as usual meanwhile.
+ * progress for 5 minutes or more while the device waits to carry on; sends go as usual meanwhile.
  */
 bool dashio_ota_in_progress(void);
 

@@ -44,9 +44,18 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
  */
 #define OTA_CHUNK_TIMEOUT(chunk_size) K_SECONDS(10 + (chunk_size) / 1024)
 
-/* An update from the Dash server ends when no chunk has come for this long: the server's limit too
+/*
+ * An update from the Dash server ends when no chunk has come for SVR_STALL_LIMIT_MS, the server's
+ * limit too. A new connection starts that again, up to SVR_STALL_MAX_MS after the last chunk.
  */
 #define SVR_STALL_LIMIT_MS (5 * 60 * MSEC_PER_SEC)
+#define SVR_STALL_MAX_MS   (30 * 60 * MSEC_PER_SEC)
+
+/*
+ * Chunks are waited for twice as long after each timeout, up to this: on a bad link one can take
+ * tens of seconds, and each request brings another copy
+ */
+#define SVR_CHUNK_TIMEOUT_MAX_S 30
 
 /* The largest chunk the Dash server sends */
 #define SVR_CHUNK_MAX 32768
@@ -76,7 +85,10 @@ static struct {
 	uint32_t received;
 	int64_t last_chunk_ms; /* When the last chunk came, or the update started (uptime) */
 	/* From the Dash server only: */
-	int svr_chunk_size;  /* SVR_UPD's chunkSize; 0: the server sends the chunks as uploaded */
+	int64_t svr_stall_ms; /* The stall limit's start: the last chunk, or a later connection */
+	uint8_t svr_timeouts; /* Since the last chunk */
+	bool svr_info_starts; /* The next SVR_INFO starts an update: a REQUEST DASH asked for it */
+	int svr_chunk_size;   /* SVR_UPD's chunkSize; 0: the server sends the chunks as uploaded */
 	uint64_t svr_sha256; /* A hash of SVR_INFO's sha256, which tells two files apart; 0: none */
 	bool svr_by_offset;  /* Resumed: chunks are asked for by offset, as their size may change */
 	/* The version SVR_UPD asks the server for */
@@ -330,6 +342,9 @@ static void ota_begin(const dashio_connection_t *from)
 		dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, from, 0);
 	}
 	ota.last_chunk_ms = k_uptime_get();
+	ota.svr_stall_ms = ota.last_chunk_ms;
+	ota.svr_timeouts = 0;
+	atomic_set(&svr_stalled, 0);
 	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT(chunk_size(from)));
 }
 
@@ -351,6 +366,22 @@ static bool svr_download_under_way(void)
 
 static dashio_data_error_code_t send_svr_info(void);
 
+/* Wait for what the Dash server was asked for */
+static void svr_wait(void)
+{
+	int seconds = (10 + svr_chunk_max() / 1024) << MIN(ota.svr_timeouts, 4);
+
+	dashio_work_reschedule(&ota_timeout_work, K_SECONDS(MIN(seconds, SVR_CHUNK_TIMEOUT_MAX_S)));
+}
+
+static bool svr_stall_over(void)
+{
+	int64_t now = k_uptime_get();
+
+	return now - ota.svr_stall_ms >= SVR_STALL_LIMIT_MS ||
+	       now - ota.last_chunk_ms >= SVR_STALL_MAX_MS;
+}
+
 /*
  * The Dash server's chunks stopped, or the connection to it is new: ask for the file's details
  * again. The answer carries the update on (resume_svr_download()); without one, ask again.
@@ -358,14 +389,18 @@ static dashio_data_error_code_t send_svr_info(void);
 static void svr_download_ask_again(void)
 {
 	atomic_set(&svr_stalled, 1);
+#if IS_ENABLED(CONFIG_DASHIO_DASH_SERVER)
+	dashio_server_retry_now(); /* If it isn't connected: a reconnect's backoff grows to 5 min */
+#endif
 	(void)send_svr_info();
-	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT(svr_chunk_max()));
+	svr_wait();
 }
 
 static void ota_timeout_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
-	if (svr_download_under_way() && k_uptime_get() - ota.last_chunk_ms < SVR_STALL_LIMIT_MS) {
+	if (svr_download_under_way() && !svr_stall_over()) {
+		ota.svr_timeouts++;
 		LOG_INF("No chunk from the Dash server: asking again from byte %u", ota.received);
 		svr_download_ask_again();
 		return;
@@ -656,8 +691,13 @@ static dashio_data_error_code_t resume_svr_download(int svr_chunk_size)
 	atomic_set(&svr_stalled, 0);
 	ota.svr_chunk_size = svr_chunk_size;
 	ota.svr_by_offset = (svr_chunk_size > 0);
-	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT(svr_chunk_max()));
-	return send_svr_upd();
+	svr_wait();
+
+	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
+	dashio_data_error_code_t err = send_svr_upd();
+
+	/* The apps see that it's going again */
+	return (err == DASHIO_DATA_CONTINUE) ? send_progress(&everyone, false) : err;
 }
 
 /*
@@ -687,7 +727,11 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 
 	uint64_t sha256 = (rx.sha256 != NULL) ? fnv1a_hash(rx.sha256, strlen(rx.sha256)) : 0;
 
-	if (svr_download_under_way() && atomic_get(&svr_stalled) && same_svr_file(&rx, sha256)) {
+	if (svr_download_under_way() && !ota.svr_info_starts && same_svr_file(&rx, sha256)) {
+		if (!atomic_get(&svr_stalled)) {
+			/* A late chunk carried the update on already */
+			return DASHIO_DATA_CONTINUE;
+		}
 		return resume_svr_download(rx.chunkSize);
 	}
 
@@ -696,14 +740,17 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 	return start_svr_download(rx.fwVersion, rx.size, rx.chunkSize, sha256, from, &everyone);
 }
 
-/* A chunk that was asked for more than once, or before the download stopped: it comes again */
+/*
+ * A chunk already taken, as it was asked for more than once, or one asked for by number before the
+ * download went on by offset. The one wanted is taken however late it is.
+ */
 static bool svr_chunk_stale(const struct ota_chunk_rx *rx)
 {
 	if (!svr_download_under_way()) {
 		return false;
 	}
-	return atomic_get(&svr_stalled) || (ota.svr_by_offset ? rx->offset != (int)ota.received
-							      : rx->chunkNum < ota.next_chunk);
+	return (ota.svr_by_offset ? rx->offset != (int)ota.received
+				  : rx->chunkNum < ota.next_chunk);
 }
 
 /*
@@ -728,7 +775,7 @@ static dashio_data_error_code_t svr_upd_handler(const uint8_t *chunk, size_t chu
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 	if (svr_chunk_stale(&rx)) {
-		LOG_DBG("A chunk already taken, or asked for before the download stopped");
+		LOG_DBG("A chunk that isn't wanted any more");
 		return DASHIO_DATA_CONTINUE;
 	}
 	if (ota.svr_by_offset) {
@@ -798,7 +845,7 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 	case DASHIO_DATA_ACTION_DASH:
 		/* No reply: the server's chunks, and progress, follow */
 		svr_wanted_version[0] = '\0';
-		atomic_set(&svr_stalled, 0); /* A new update, not the one that stopped */
+		ota.svr_info_starts = true; /* A new update, not the one under way */
 		if (rx.fwVersion == NULL) {
 			return send_svr_info(); /* The server's answer is checked */
 		}
@@ -934,6 +981,8 @@ static void ota_event(const struct dashio_app_event_msg *evt)
 	if ((evt->event == DASHIO_APP_EVT_MQTT_CONNECTED ||
 	     evt->event == DASHIO_APP_EVT_LTE_CONNECTED) &&
 	    svr_download_under_way()) {
+		ota.svr_stall_ms = k_uptime_get();
+		ota.svr_timeouts = 0;
 		svr_download_ask_again();
 	}
 }

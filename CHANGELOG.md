@@ -7,7 +7,7 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 Changed:
 
 - Firmware updates from the Dash server: the device says how large a chunk it takes on its connection, and the server cuts the file to fit. An older server sends the chunks the file was uploaded in, as before. `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` can now be smaller than `CONFIG_DASHIO_OTA_CHUNK_SIZE`.
-- Firmware updates from the Dash server carry on after the connection drops. The device asks again when no chunk comes, and as soon as it's reconnected, and takes the rest of the file; before, the update ended after 10 s. It gives up after 5 minutes, so `DASHIO_APP_EVT_OTA_ENDED` with `-ETIMEDOUT` comes later. While the chunks have stopped, sends aren't held back. A restart still loses the download.
+- Firmware updates from the Dash server carry on after the connection drops. The device asks again when no chunk comes, and as soon as it's reconnected, and takes the rest of the file; before, the update ended after 10 s. Meanwhile it tries to reconnect every half minute or less. It gives up 5 minutes after the last chunk or reconnection, so `DASHIO_APP_EVT_OTA_ENDED` with `-ETIMEDOUT` comes later. While the chunks have stopped, sends aren't held back. A restart still loses the download.
 - Firmware updates: the device waits longer for a large chunk, 10 s and a second more for each KB, not 10 s for any.
 
 Fixed:

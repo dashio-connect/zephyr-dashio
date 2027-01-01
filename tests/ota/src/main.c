@@ -393,11 +393,9 @@ ZTEST(ota, test_resume_after_a_timeout)
 	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
 	zassert_true(dashio_ota_in_progress());
 	zassert_false(dashio_ota_holds_broadcasts());
-	feed_chunk(2, 100, true); /* Late: not taken */
-	expect_nothing();
-
 	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 64, "aa"));
 	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":64}");
+	expect(EVERYONE, "STATUS", "66.7\n");
 	zassert_true(dashio_ota_holds_broadcasts());
 	feed_chunk(2, 100, true); /* Later still */
 	feed_chunk_at(136, 2, 64);
@@ -430,6 +428,43 @@ ZTEST(ota, test_resume_after_a_timeout)
 	}
 }
 
+/* The chunk was only slow: it's taken, and the answer to the device's question changes nothing */
+ZTEST(ota, test_late_chunk)
+{
+	start_and_take_one_chunk();
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed_chunk(2, 64, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":3,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "88.0\n");
+	zassert_true(dashio_ota_holds_broadcasts());
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "aa"));
+	expect_nothing();
+	zassert_true(dashio_ota_in_progress());
+}
+
+/* Connected again just before the limit: there's time to carry on, and a slow chunk is waited for
+ */
+ZTEST(ota, test_reconnected_near_the_limit)
+{
+	const dashio_connection_t mqtt = {.connection = DASHIO_MQTT_CONN};
+
+	start_and_take_one_chunk();
+	k_sleep(K_SECONDS(285));
+	k_msgq_purge(&sent_q);
+	dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, &mqtt, 0);
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	k_sleep(K_SECONDS(38));
+	zassert_true(dashio_ota_in_progress());
+	k_msgq_purge(&sent_q);
+	feed_chunk_at(200, 2, 64);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":264,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "88.0\n");
+}
+
 /* Connected again: the device doesn't wait out the timeout */
 ZTEST(ota, test_resume_on_connecting)
 {
@@ -440,6 +475,7 @@ ZTEST(ota, test_resume_on_connecting)
 	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
 	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "aa"));
 	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "66.7\n");
 	expect_nothing();
 }
 
@@ -465,6 +501,7 @@ ZTEST(ota, test_resume_from_an_older_server)
 	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
 	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
 	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2}");
+	expect(EVERYONE, "STATUS", "66.7\n");
 	feed_chunk(1, 200, true); /* Sent twice */
 	expect_nothing();
 }
@@ -497,7 +534,7 @@ ZTEST(ota, test_stalled_for_good)
 		zassert_not_null(strstr(s.text, "\tSVR_INFO\t"), "got %s", s.text);
 		asked++;
 	}
-	zassert_true(asked > 10 && asked < 30, "asked %d times", asked);
+	zassert_true(asked >= 9 && asked < 15, "asked %d times", asked);
 }
 
 /* An update from the app: the app sends the chunks again itself, so it ends at the timeout */

@@ -538,6 +538,9 @@ void dashio_server_suspend(bool suspend);
 /* Connected to the Dash server, over either transport */
 bool dashio_server_connected(void);
 
+/* Enabled but not connected: try now, rather than wait out the reconnect's backoff */
+void dashio_server_retry_now(void);
+
 #if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
 /* Connected, and ONLINE and WHO sent: alarms can go now */
 bool dashio_server_alarm_ready(void);
