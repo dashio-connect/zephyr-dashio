@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.67.3 (2027-01-01)
+
 Changed:
 
 - Firmware updates: the device answers the Dash server's REQUEST `INFO` (`appID` `dash-server`) on the announce topic, which the server reads. An app's is still answered where it came from.
