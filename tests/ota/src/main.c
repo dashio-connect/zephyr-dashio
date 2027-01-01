@@ -242,6 +242,27 @@ ZTEST(ota, test_err_for_svr_info)
 	expect_nothing();
 }
 
+/* The server has no such file or chunk: its code goes on as it is, and ends the update */
+ZTEST(ota, test_err_from_the_server)
+{
+	feed(DASHIO_TCP_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS "}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	feed(DASHIO_MQTT_CONN, "ERR", "206");
+	expect(DATA, "ERR", "206\n");
+	expect(ANNOUNCE, "ERR", "206\n");
+
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1");
+	expect(DATA, "STATUS", "0.0\n");
+	feed(DASHIO_MQTT_CONN, "ERR", "13");
+	expect(DATA, "ERR", "13\n");
+	expect(ANNOUNCE, "ERR", "13\n");
+	expect_nothing();
+	zassert_ok(k_sem_take(&ended_sem, K_NO_WAIT));
+	zassert_equal(ended_reason, -EIO);
+}
+
 /* A chunk bad three times in a row ends the update */
 ZTEST(ota, test_err_for_bad_chunks)
 {
@@ -263,6 +284,47 @@ ZTEST(ota, test_err_for_bad_chunks)
 }
 
 /* ---- A whole update ---- */
+
+/* The Dash apps name the version but not its size: SVR_INFO has it, and the update ends */
+ZTEST(ota, test_update_without_a_size)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\"}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	expect_nothing();
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"fwVersion\":\"2.0.0\"");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk(1, 200, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	feed_chunk(2, 100, true);
+	expect(ANNOUNCE, "STATUS", "SUCCESS\n");
+	expect(EVERYONE, "STATUS", "SUCCESS\n");
+	zassert_ok(k_sem_take(&ended_sem, K_SECONDS(2)), "the image wasn't marked for MCUboot");
+	zassert_equal(atomic_get(&upgrade_requests), 1);
+	expect_nothing();
+}
+
+/* The server offers another version than the one asked for: refused, and then forgotten */
+ZTEST(ota, test_another_version_offered)
+{
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":0}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.1.0\",\"size\":300}");
+	expect(DATA, "ERR", "12\n");
+	expect(ANNOUNCE, "ERR", "12\n");
+	zassert_false(dashio_ota_in_progress());
+
+	/* Without a version: whatever the server offers */
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS "}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.1.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"fwVersion\":\"2.1.0\"");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	expect_nothing();
+}
 
 /* Each chunk's progress goes to the apps only; SUCCESS to the server too */
 ZTEST(ota, test_update_from_the_server)

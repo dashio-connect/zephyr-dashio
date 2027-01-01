@@ -4,6 +4,11 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Fixed:
+
+- Firmware updates from the Dash server: an update the Dash app starts finishes. The app names the version but not its size, so the progress stayed at 0%, and after the last chunk the device asked for one more and dropped the update (ERR 10). The device now asks the server for the size first, and refuses (ERR 12) if the server offers another version.
+- Firmware updates from the Dash server: the server's own `ERR` (13, no such chunk; 206, no file for this device) reaches the apps as it is. It was sent on as ERR 10.
+
 ## 0.67.3 (2027-01-01)
 
 Changed:

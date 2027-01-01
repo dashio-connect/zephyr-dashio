@@ -63,6 +63,12 @@ static struct {
 } ota;
 
 /*
+ * The version a REQUEST DASH named without a size, while SVR_INFO asks the server for it; empty if
+ * none. Apart from ota, which an update under way still uses.
+ */
+static char svr_wanted_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
+
+/*
  * Written through Zephyr's flash_img, which puts it where the board's MCUboot mode expects it (one
  * sector in with swap using offset, the default on Zephyr main) and erases as it goes
  * (CONFIG_IMG_ERASE_PROGRESSIVELY).
@@ -512,7 +518,10 @@ static dashio_data_error_code_t start_svr_download(const char *fw_version, int s
 	return (err == DASHIO_DATA_CONTINUE) ? send_progress(progress_to, false) : err;
 }
 
-/* SVR_INFO: the firmware the server holds; download it if it's for this device and newer */
+/*
+ * SVR_INFO: the firmware the server holds; download it if it's for this device and newer, and the
+ * version the app chose if it chose one. Without a size the download would never end.
+ */
 static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from)
 {
 	struct ota_svr_info_rx rx = {.size = DASHIO_JSON_OPTIONAL_INT_SENTINEL};
@@ -521,12 +530,16 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	if (rx.size == DASHIO_JSON_OPTIONAL_INT_SENTINEL) {
+	if (rx.size <= 0) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 	err = check_update(rx.devType, rx.manuID, rx.modelID, rx.fwVersion);
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
+	}
+	if (svr_wanted_version[0] != '\0' && !equal(rx.fwVersion, svr_wanted_version)) {
+		LOG_WRN("The server offers %s, not %s", rx.fwVersion, svr_wanted_version);
+		return DASHIO_DATA_REVISION_ERROR;
 	}
 
 	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
@@ -584,7 +597,8 @@ static bool ours_if_given(const char *received, const char *ours)
  * REQUEST from the app or the Dash server. INFO: this device's firmware; it needs no devType, as
  * the server asks before it knows the device. UPD: an update from the app, opened if it's for this
  * device and newer. DASH: an update from the Dash server: the version named in the request, if the
- * request is for this device and the version is newer, or else the one found with SVR_INFO.
+ * request is for this device and the version is newer, or else the one found with SVR_INFO. A
+ * request that names the version but not its size, as the Dash apps', needs SVR_INFO for the size.
  * Sets *from_server for DASH.
  */
 static dashio_data_error_code_t request_handler(const dashio_connection_t *from, bool *from_server)
@@ -613,6 +627,7 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 		break;
 	case DASHIO_DATA_ACTION_DASH:
 		/* No reply: the server's chunks, and progress, follow */
+		svr_wanted_version[0] = '\0';
 		if (rx.fwVersion == NULL) {
 			return send_svr_info(); /* The server's answer is checked */
 		}
@@ -623,6 +638,11 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 		}
 		if (!newer_than_running(rx.fwVersion)) {
 			return DASHIO_DATA_REVISION_ERROR;
+		}
+		if (rx.size <= 0) {
+			safe_string_copy(svr_wanted_version, sizeof(svr_wanted_version),
+					 rx.fwVersion, strlen(rx.fwVersion));
+			return send_svr_info();
 		}
 		return start_svr_download(rx.fwVersion, rx.size, from, from);
 	case DASHIO_DATA_ACTION_UPD:
@@ -655,6 +675,21 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 		dashio_conn_dash_server_init(&to, DASHIO_MQTT_MSG_ANNOUNCE);
 	}
 	return SEND_JSON(dashio_send_ota_request, &to, ota_request_tx_descr, &tx);
+}
+
+/*
+ * ERR from the Dash server: it has no such file or chunk. Its code goes to the apps as it is, and
+ * ends the update.
+ */
+static dashio_data_error_code_t svr_err_handler(const char *code)
+{
+	int err;
+
+	if (safe_parse_int(code, &err) != 0 || err <= DASHIO_DATA_FINISHED || err > 999) {
+		return DASHIO_DATA_MESSAGE_ERROR;
+	}
+	LOG_WRN("The Dash server's answer: ERR %d", err);
+	return (dashio_data_error_code_t)err;
 }
 
 /* An OTA message failed: ERR to whoever sent it, and to the Dash server if the update is its */
@@ -701,6 +736,13 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 		from_server = true;
 		err = svr_upd_handler(data->payload, data->payload_len, from);
 		break;
+	case DASHIO_DATA_MSG_ERR:
+		if (dashio_conn_is_dash_server(from)) {
+			from_server = true;
+			err = svr_err_handler(json_str);
+			break;
+		}
+		__fallthrough;
 	default:
 		err = DASHIO_DATA_MESSAGE_ERROR;
 		break;
