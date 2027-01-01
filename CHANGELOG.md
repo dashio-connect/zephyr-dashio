@@ -4,6 +4,12 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.68.0 (2027-01-01)
+
+Changed:
+
+- **Breaking:** with `CONFIG_DASHIO_DATA_OTA`, the build stops when `CONFIG_DASHIO_OTA_MODEL_ID` or `CONFIG_DASHIO_OTA_MANUFACTURER_ID` is empty, or has a comma or a slash. The model ID was empty unless set, and two products that left it so could be told apart only by their device type. A device in the field that runs firmware without a model ID refuses an update that names one (`scripts/dashio_ota_image.py` never made a file without one).
+
 ## 0.67.4 (2027-01-01)
 
 Fixed:
