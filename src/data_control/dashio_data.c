@@ -145,6 +145,11 @@ bool dashio_ota_in_progress(void)
 	return false;
 }
 
+bool dashio_ota_holds_broadcasts(void)
+{
+	return false;
+}
+
 bool dashio_ota_pending(void)
 {
 	return false;

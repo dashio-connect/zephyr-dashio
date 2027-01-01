@@ -504,6 +504,12 @@ struct dashio_msg_handler {
 	static const STRUCT_SECTION_ITERABLE(dashio_msg_handler, dashio_msg_##_name) = {           \
 		.control_type = (_type), .handle = (_handle)}
 
+/*
+ * Whether messages to every connection wait for a firmware update: while one downloads, but not
+ * while the Dash server's chunks have stopped, which can take minutes
+ */
+bool dashio_ota_holds_broadcasts(void);
+
 struct dashio_event_handler {
 	void (*handle)(const struct dashio_app_event_msg *evt);
 };

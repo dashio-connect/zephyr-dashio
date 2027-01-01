@@ -13,7 +13,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <zephyr/drivers/flash.h>
 #include <zephyr/kernel.h>
+#include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/base64.h>
 #include <zephyr/zbus/zbus.h>
 #include <zephyr/ztest.h>
@@ -39,7 +41,7 @@ struct sent {
 	char text[320];
 };
 
-K_MSGQ_DEFINE(sent_q, sizeof(struct sent), 16, 4);
+K_MSGQ_DEFINE(sent_q, sizeof(struct sent), 32, 4);
 
 static void outbound(const struct zbus_channel *chan)
 {
@@ -345,6 +347,168 @@ ZTEST(ota, test_chunk_size_too_big)
 	expect(DATA, "ERR", "10\n");
 	expect(ANNOUNCE, "ERR", "10\n");
 	zassert_false(dashio_ota_in_progress());
+}
+
+/* ---- A download that stops ---- */
+
+#define SVR_INFO_2_0_0(_size, _chunk_size, _sha256)                                                \
+	"{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":" #_size ",\"chunkSize\":" #_chunk_size         \
+	",\"sha256\":\"" _sha256 "\"}"
+
+/* As feed_chunk(), for one asked for by offset */
+static void feed_chunk_at(int offset, int fill, size_t len)
+{
+	static uint8_t chunk[256];
+	static char b64[400];
+	static char rest[512];
+	size_t b64_len;
+
+	k_msleep(10);
+	memset(chunk, fill, len);
+	zassert_ok(base64_encode(b64, sizeof(b64), &b64_len, chunk, len));
+	snprintf(rest, sizeof(rest), "{\"offset\":%d,\"hash\":\"%016llx\"}\t%s", offset,
+		 (unsigned long long)fnv1a_hash((const char *)chunk, len), b64);
+	feed(DASHIO_MQTT_CONN, "SVR_UPD", rest);
+}
+
+static void start_and_take_one_chunk(void)
+{
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\"}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk(1, 200, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+}
+
+/* No chunk: the device asks again, then carries on by offset, at the size the server now gives */
+ZTEST(ota, test_resume_after_a_timeout)
+{
+	atomic_clear(&upgrade_requests);
+	start_and_take_one_chunk();
+	zassert_true(dashio_ota_holds_broadcasts());
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	zassert_true(dashio_ota_in_progress());
+	zassert_false(dashio_ota_holds_broadcasts());
+	feed_chunk(2, 100, true); /* Late: not taken */
+	expect_nothing();
+
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 64, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":64}");
+	zassert_true(dashio_ota_holds_broadcasts());
+	feed_chunk(2, 100, true); /* Later still */
+	feed_chunk_at(136, 2, 64);
+	expect_nothing();
+	feed_chunk_at(200, 2, 64);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":264,\"chunkSize\":64}");
+	expect(EVERYONE, "STATUS", "88.0\n");
+	feed_chunk_at(264, 2, 36);
+	expect(ANNOUNCE, "STATUS", "SUCCESS\n");
+	expect(EVERYONE, "STATUS", "SUCCESS\n");
+	zassert_ok(k_sem_take(&ended_sem, K_SECONDS(2)), "the image wasn't marked for MCUboot");
+	zassert_equal(atomic_get(&upgrade_requests), 1);
+
+	/* What's in the slot is the image: 200 bytes of the first chunk, 100 of the second */
+	const struct flash_area *slot;
+	uint8_t image[300];
+	off_t start = 0;
+
+	zassert_ok(flash_area_open(PARTITION_ID(slot1_partition), &slot));
+#if defined(CONFIG_MCUBOOT_BOOTLOADER_MODE_SWAP_USING_OFFSET)
+	struct flash_pages_info first;
+
+	zassert_ok(flash_get_page_info_by_offs(slot->fa_dev, slot->fa_off, &first));
+	start = first.size; /* This mode leaves the slot's first sector free */
+#endif
+	zassert_ok(flash_area_read(slot, start, image, sizeof(image)));
+	flash_area_close(slot);
+	for (size_t i = 0; i < sizeof(image); i++) {
+		zassert_equal(image[i], (i < 200) ? 1 : 2, "byte %zu is %d", i, image[i]);
+	}
+}
+
+/* Connected again: the device doesn't wait out the timeout */
+ZTEST(ota, test_resume_on_connecting)
+{
+	const dashio_connection_t mqtt = {.connection = DASHIO_MQTT_CONN};
+
+	start_and_take_one_chunk();
+	dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, &mqtt, 0);
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":200}");
+	expect_nothing();
+}
+
+/* Connecting with no update under way asks for nothing */
+ZTEST(ota, test_no_resume_without_an_update)
+{
+	const dashio_connection_t mqtt = {.connection = DASHIO_MQTT_CONN};
+
+	dashio_app_event(DASHIO_APP_EVT_MQTT_CONNECTED, &mqtt, 0);
+	expect_nothing();
+}
+
+/* An older server sends the chunks as uploaded: by number, as before */
+ZTEST(ota, test_resume_from_an_older_server)
+{
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk(1, 200, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2}");
+	feed_chunk(1, 200, true); /* Sent twice */
+	expect_nothing();
+}
+
+/* The file was replaced by another of the same version and size: from the start */
+ZTEST(ota, test_no_resume_with_another_file)
+{
+	start_and_take_one_chunk();
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 200, "bb"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	expect_nothing();
+}
+
+/* The server never answers: the update ends after 5 minutes, having asked all along */
+ZTEST(ota, test_stalled_for_good)
+{
+	struct sent s;
+	int asked = 0;
+
+	start_and_take_one_chunk();
+	k_sleep(K_SECONDS(290));
+	zassert_true(dashio_ota_in_progress());
+	zassert_equal(k_sem_take(&ended_sem, K_SECONDS(30)), 0);
+	zassert_equal(ended_reason, -ETIMEDOUT);
+	zassert_false(dashio_ota_in_progress());
+	while (k_msgq_get(&sent_q, &s, K_NO_WAIT) == 0) {
+		zassert_not_null(strstr(s.text, "\tSVR_INFO\t"), "got %s", s.text);
+		asked++;
+	}
+	zassert_true(asked > 10 && asked < 30, "asked %d times", asked);
+}
+
+/* An update from the app: the app sends the chunks again itself, so it ends at the timeout */
+ZTEST(ota, test_app_update_times_out)
+{
+	feed(DASHIO_TCP_CONN, "REQUEST",
+	     "{\"action\":\"UPD\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect(TCP, "REQUEST", "");
+	zassert_ok(k_sem_take(&ended_sem, K_SECONDS(15)));
+	zassert_equal(ended_reason, -ETIMEDOUT);
+	expect_nothing();
 }
 
 /* The server offers another version than the one asked for: refused, and then forgotten */

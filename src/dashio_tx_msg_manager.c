@@ -398,7 +398,7 @@ static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *d
  */
 static struct net_buf *tx_alloc(size_t size, const dashio_connection_t *dashio_to_connection)
 {
-	if (dashio_to_connection == NULL && dashio_ota_in_progress()) {
+	if (dashio_to_connection == NULL && dashio_ota_holds_broadcasts()) {
 		return NULL; // Broadcasts wait out a firmware update: writing flash is slow
 	}
 	struct net_buf *buf = net_buf_alloc_len(&dashio_tx_pool, size, DASHIO_TX_TIMEOUT);
@@ -508,7 +508,7 @@ static int tx_send_copy(const char *message, size_t length,
 	if (dashio_to_connection == NULL && tx_all_mask() == 0) {
 		return 0; // Only MQTT in the build, and no Dash app watching
 	}
-	if (dashio_to_connection == NULL && dashio_ota_in_progress()) {
+	if (dashio_to_connection == NULL && dashio_ota_holds_broadcasts()) {
 		return -EBUSY; // A state isn't marked sent, so it goes with the next send
 	}
 	struct net_buf *buf = tx_alloc(length, dashio_to_connection);
@@ -627,7 +627,7 @@ static int tx_send_state(uint64_t key, const char *message, size_t length)
 	if (!saf_stored(key)) {
 		return tx_send_copy(message, length, NULL);
 	}
-	if (dashio_ota_in_progress()) {
+	if (dashio_ota_holds_broadcasts()) {
 		return -EBUSY;
 	}
 	struct net_buf *buf = tx_alloc_all(length);
@@ -1708,7 +1708,7 @@ int dashio_send_debug_log(dashio_color_t color, const char *format, ...)
 	if (tx_all_mask() == 0) {
 		return 0; // Only MQTT in the build, and no Dash app watching
 	}
-	if (dashio_ota_in_progress()) {
+	if (dashio_ota_holds_broadcasts()) {
 		return -EBUSY;
 	}
 	struct net_buf *buf = tx_alloc(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, NULL);

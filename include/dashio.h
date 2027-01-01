@@ -579,6 +579,9 @@ enum dashio_app_event {
  * connections: a control's dashio_send_*() stores its state and returns -EBUSY (the next send
  * goes, even if unchanged), and other sends (time graphs, logs, tables...) fail. Replies to the
  * Dash app still go. The application should pause its own work too.
+ *
+ * An update from the Dash server whose chunks stop, as when the connection drops, is still in
+ * progress for up to 5 minutes while the device waits to carry on; sends go as usual meanwhile.
  */
 bool dashio_ota_in_progress(void);
 
