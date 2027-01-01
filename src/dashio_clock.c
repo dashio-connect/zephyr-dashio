@@ -6,7 +6,7 @@
 
 /*
  * The device's clock, in UTC. It's set by the Dash server (its reply to the CLK the device sends
- * when MQTT connects), by the Dash app (CLK, offered with CLK in the layout's deviceSetup), by the
+ * when MQTT connects), by the Dash app (CLK, offered with CLK in WHO's device setup), by the
  * application (dashio_clock_set(), e.g. from GNSS), or at startup from the board's hardware RTC
  * (CONFIG_DASHIO_RTC). Each setting also writes the RTC, so the time survives a reboot while the
  * RTC has power, and publishes DASHIO_APP_EVT_CLOCK_SET. dashio_clock_source() says which set it

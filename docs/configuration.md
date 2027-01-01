@@ -35,9 +35,11 @@ The library is configured with Kconfig, in your application's `prj.conf`. Everyt
 | Status LEDs | `CONFIG_DASHIO_BLE_LED`, `_TCP_LED`, `_MQTT_LED` | On by default when the board's devicetree has the `ble-led`, `tcp-led` or `mqtt-led` alias: lit while connected, flicking with traffic |
 | BLE button | `CONFIG_DASHIO_BUTTON`, `CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON`, `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT`, `CONFIG_DASHIO_BUTTON_FACTORY_RESET` | On by default when the board's devicetree has a `ble-sw` alias to a `gpio-keys` button: with BLE Button Enable on, BLE runs only after a press; a 10 s hold factory resets. `_DEFAULT_ON` starts BLE Button Enable on, and without `CONFIG_DASHIO_APP_SET_BLE_BUTTON` keeps it on ([api.md](api.md#settings-in-the-provisioning-menu)) |
 | The device's screen | `CONFIG_DASHIO_DISPLAY`, `_MINI`, `_<control type>` | The layout on a screen of the device's own, with LVGL; needs `zephyr,display` chosen. Its RAM is mostly what it keeps of each control: [display.md](display.md#ram) |
-| Layouts | `CONFIG_DASHIO_CFG_FILE_COLUMN_1` (on), `_2`, `_3`; `CONFIG_DASHIO_LAYOUT_HASH` (on: WHO names one layout by its hash) | [layouts.md](layouts.md) |
+| Store and forward | `CONFIG_DASHIO_SAF` | For a device that only connects now and then: the Dash server keeps the app's commands and the device's last states. Needs MQTT or LTE. [api.md](api.md#store-and-forward) |
+| Layouts | `CONFIG_DASHIO_CFG_FILE_COLUMN_1` (on), `_2`, `_3` | [layouts.md](layouts.md) |
+| Product type | `CONFIG_DASHIO_SETUP_PRODUCT_TYPE` (empty) | [layouts.md](layouts.md#what-the-app-offers) |
 
-The layout's `deviceSetup` must match what's enabled here: see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware).
+The device tells the app which of these are on: see [layouts.md](layouts.md#what-the-app-offers).
 
 ### Logging
 
@@ -60,7 +62,7 @@ The application's own lines can also go to the Dash app's debug log, with `CONFI
 | `CONFIG_DASHIO_MQTT_MBEDTLS_HEAP_SIZE` | 32768 | The TLS heap for the Dash server connection. Verifying the server's certificate peaks at about 26.7 KB: smaller, MQTT doesn't connect (the build warns). Don't set `CONFIG_MBEDTLS_HEAP_SIZE` below it |
 | `CONFIG_DASHIO_MQTT_APP_TIMEOUT` | 120 | Seconds after the Dash app's last CONNECT through the Dash server that control updates are still sent to the server; 0 always sends them ([api.md](api.md#updates-to-the-dash-server-only-while-an-app-is-watching)) |
 | `CONFIG_DASHIO_ALARM_QUEUE_LEN`, `CONFIG_DASHIO_ALARM_TEXT_LEN` | 4, 96 | Alarms held until the Dash server is connected (`CONFIG_DASHIO_CONNECT_ON_ALARM`, on by default: the device connects for them; [api.md](api.md#controls)) |
-| `CONFIG_DASHIO_SAF_END_TIMEOUT` | 5 | Seconds after connecting to the Dash server to wait for its `SAF END`, with `SAF` in a layout ([api.md](api.md#store-and-forward)) |
+| `CONFIG_DASHIO_SAF_END_TIMEOUT` | 5 | Seconds after connecting to the Dash server to wait for its `SAF END`, with `CONFIG_DASHIO_SAF` ([api.md](api.md#store-and-forward)) |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | 4096 | Firmware update chunks |
 | `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` | 4096 | With LTE: the largest data the modem receives in one message, at least `CONFIG_DASHIO_OTA_CHUNK_SIZE` (the build checks). Each driver keeps receive buffers of 4/3 of it (in PSRAM on an ESP32 with it, `CONFIG_DASHIO_MODEM_BUFFERS_IN_PSRAM`) |
 | `CONFIG_DASHIO_SKIP_UNCHANGED_STATES` | y | Not a size: a `dashio_send_*()` that doesn't change the control's state sends nothing (see [api.md](api.md#controls)) |

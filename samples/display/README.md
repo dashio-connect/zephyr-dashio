@@ -6,7 +6,7 @@ The layout on the device's own screen (`CONFIG_DASHIO_DISPLAY`, work in progress
 |---|---|
 | `src/main.c` | The firmware: the controls, their changing values, and the handlers for the ones the user sets |
 | `config_1.c64` | The layout, drawn on the screen and in the app |
-| `layout.py` | Makes `config_1.c64` with python-dashio, and `layouts/ble/config_1.c64`, the same offering BLE |
+| `layout.py` | Makes `config_1.c64` with python-dashio |
 | `prj.conf` | `CONFIG_DASHIO_DISPLAY`, LVGL and its fonts |
 | `app.conf` | BLE, so the Dash app can connect and show the same views as the screen |
 | `boards/esp32s3_touch_lcd_7*` | Waveshare's ESP32-S3-Touch-LCD-7: its pixels' shape, the screen off after a minute untouched, and LVGL's pool in PSRAM so BLE fits |
@@ -59,4 +59,4 @@ To compare the screen with the app, add BLE with `app.conf`:
 west build -b esp32s3_touch_lcd_7/esp32s3/procpu modules/lib/dashio/samples/display -- -DEXTRA_CONF_FILE=app.conf
 ```
 
-In the Dash app, add "Display demo" over Bluetooth. The app shows the same views as the screen, and a control changed on either one changes on both. With BLE on, the sample's Kconfig chooses `layouts/ble`, whose layout offers BLE to the app (its deviceSetup).
+In the Dash app, add "Display demo" over Bluetooth. The app shows the same views as the screen, and a control changed on either one changes on both.

@@ -4,6 +4,20 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.69.0 (2027-01-01)
+
+Changed:
+
+- **Breaking:** WHO ends in a JSON object, `{"lh":"<layout hash>","ds":"<device setup>","sec":"S1","fw":"1.2.0+3"}`, in place of the layout ID, the security level, `TSK` and `BUS`. **It needs Dash app releases that read it:** older ones show the device without its settings, and can't connect to it over BLE or TCP with security on. `fw` is the version in the application's `VERSION` file. See docs/layouts.md, "What the app offers".
+- **Breaking:** the device tells the app its connections, and the settings the app may change, from Kconfig (`ds`). A layout's `deviceSetup` isn't used any more, and the build warns about one left in. One layout now serves builds with different connections.
+- **Breaking:** store and forward is turned on by the new `CONFIG_DASHIO_SAF`, not by `SAF` in a layout's `deviceSetup`. The build warns when a layout has it and the option is off. `CONFIG_DASHIO_SAF_END_TIMEOUT` needs the option.
+- **Breaking:** `CONFIG_DASHIO_LAYOUT_HASH` is gone: WHO always identifies the layouts by their hashes, never by `cfgRev`. Remove it from your configuration.
+- samples/mqtt_history and samples/display have one layout for all their builds.
+
+Added:
+
+- `CONFIG_DASHIO_SETUP_PRODUCT_TYPE`: the product type the Dash app has menus of its own for. Empty (Open) for most devices.
+
 ## 0.68.0 (2027-01-01)
 
 Changed:

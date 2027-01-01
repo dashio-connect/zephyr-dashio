@@ -475,9 +475,9 @@ int dashio_storage_enable(dashio_controls_t control_type, const char *control_id
 
 static void send_server_stores(void)
 {
-	if (DASHIO_LAYOUT_SAF) {
+	if (IS_ENABLED(CONFIG_DASHIO_SAF)) {
 		/*
-		 * A layout that offers store and forward asks the server to hold the app's
+		 * With store and forward the device asks the server to hold the app's
 		 * commands while the device is away, and to end them with SAF END. The bare form
 		 * means on. The server remembers it, so the first connection's WHO comes before it
 		 * takes effect. The Dash app's SaF switch, once used, overrides it.
@@ -595,7 +595,7 @@ static struct {
 	uint8_t resends;
 	uint8_t column;
 	bool active;
-	char layout_id[DASHIO_MAX_LAYOUT_ID_LEN];
+	char layout_id[DASHIO_LAYOUT_ID_LEN];
 } layout_upload;
 
 static void layout_upload_timeout(struct k_work *work);
@@ -608,7 +608,7 @@ static void layout_send_chunk(void)
 	size_t len = MIN(layout_upload.chunk_size, layout_upload.len - offset);
 	const char *data = layout_upload.c64 + offset;
 	uint64_t hash = fnv1a_hash(data, len);
-	char json[96 + DASHIO_MAX_LAYOUT_ID_LEN]; /* The fields, the numbers and the hashes */
+	char json[96 + DASHIO_LAYOUT_ID_LEN]; /* The fields, the numbers and the hashes */
 
 	snprintk(json, sizeof(json),
 		 "{\"layoutID\":\"%s\",\"columnNo\":%u,\"chunkNum\":%u,\"numChunks\":%u,"
@@ -690,14 +690,8 @@ void dashio_send_config_to_server(uint8_t columns)
 		(void)k_work_cancel_delayable(&layout_upload_work); /* Asked again: start again */
 	}
 	/* The uploaded layout's own hash: with several, WHO lists one for each column count */
-	char *id = layout_upload.layout_id;
-	int id_len = IS_ENABLED(CONFIG_DASHIO_LAYOUT_HASH)
-			     ? dashio_layout_hash_id(c64, id, sizeof(layout_upload.layout_id))
-			     : dashio_layout_id(id, sizeof(layout_upload.layout_id));
-
-	if (id_len <= 0) {
-		return;
-	}
+	snprintk(layout_upload.layout_id, sizeof(layout_upload.layout_id), "#%016llx",
+		 (unsigned long long)fnv1a_hash(c64, len));
 	layout_upload.conn = conn;
 	layout_upload.c64 = c64;
 	layout_upload.len = len;
@@ -720,7 +714,7 @@ static void layout_upload_stop(void)
 	}
 }
 
-#if DASHIO_LAYOUT_SAF
+#if IS_ENABLED(CONFIG_DASHIO_SAF)
 /*
  * Store and forward: the Dash server answers the device's WHO with the Dash app's held commands
  * followed by "\t<device_id>\tSAF\tEND", in one publish. They're handled in order on the DCM queue,

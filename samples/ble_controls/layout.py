@@ -2,7 +2,7 @@
 """Generate config_1.c64, this sample's layout, with python-dashio (pip install dashio).
 
 The controls have the same types and IDs as src/main.c. Run it again after changing the layout,
-with LAYOUT_REVISION raised, so the Dash app fetches the new one. Run with --serve to run the same
+with LAYOUT_REVISION raised. Run with --serve to run the same
 controls on this computer over TCP, to try the layout in the Dash app before flashing anything.
 """
 import sys
@@ -11,7 +11,6 @@ import time
 import dashio
 
 LAYOUT_REVISION = 4
-DEVICE_SETUP = "BLE,NAME"  # What the firmware offers the Dash app: see docs/layouts.md
 
 
 def make_controls():
@@ -33,10 +32,9 @@ def make_controls():
 
 
 def write_layout():
-    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
-    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+    cfg64 = dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION)
     with open("config_1.c64", "w", encoding="utf-8") as f:
-        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+        f.write('"' + cfg64 + '"\n')
     print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)
 
 

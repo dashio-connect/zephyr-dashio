@@ -9,7 +9,6 @@ import dashio
 
 LAYOUT_REVISION = 3
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
-DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH"
 # "Store every": the same items as store_rates in src/main.c
 STORE_RATES = ["1 min", "5 min", "10 min", "15 min", "30 min", "60 min"]
 
@@ -40,8 +39,7 @@ def make_controls():
 
 
 if __name__ == "__main__":
-    cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION))
-    cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+    cfg64 = dashio.generate_cfg64(*make_controls(), cfg_rev=LAYOUT_REVISION)
     with open("config_1.c64", "w", encoding="utf-8") as f:
-        f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+        f.write('"' + cfg64 + '"\n')
     print("Wrote config_1.c64, cfgRev", LAYOUT_REVISION)

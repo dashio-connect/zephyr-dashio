@@ -3,7 +3,7 @@
 (pip install dashio): one for phones, one for fold-out phones and one for tablets.
 
 The controls have the same types and IDs as src/main.c. Run it again after changing a layout, with
-LAYOUT_REVISION raised, so the Dash app fetches the new one. Run with --serve to show the phone
+LAYOUT_REVISION raised. Run with --serve to show the phone
 layout from this computer over TCP, to try it in the Dash app before flashing anything (the controls
 do nothing: python-dashio's Examples/greenhouse runs the whole controller in Python).
 """
@@ -14,7 +14,6 @@ import dashio
 
 LAYOUT_REVISION = 5
 # The connections, and the settings the Dash app may change: matches prj.conf (docs/layouts.md)
-DEVICE_SETUP = "BLE,MQTT,NAME,WIFI,DASH,CLK"
 MODES = ["Auto", "Manual"]
 
 # A layout for each number of columns the Dash app reports: 1 for phones, 2 for fold-out phones and 3
@@ -151,10 +150,9 @@ def make_controls(views, positions):
 
 def write_layouts():
     for columns, layout in LAYOUTS.items():
-        cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(*layout), cfg_rev=LAYOUT_REVISION))
-        cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+        cfg64 = dashio.generate_cfg64(*make_controls(*layout), cfg_rev=LAYOUT_REVISION)
         with open(f"config_{columns}.c64", "w", encoding="utf-8") as f:
-            f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+            f.write('"' + cfg64 + '"\n')
         print(f"Wrote config_{columns}.c64, cfgRev", LAYOUT_REVISION)
 
 

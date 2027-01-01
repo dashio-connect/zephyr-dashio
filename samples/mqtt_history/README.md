@@ -7,9 +7,7 @@ With `storage.conf` it's a logger that connects now and then. The readings are k
 | File | |
 |---|---|
 | `src/main.c` | Reads the temperature, sends it and stores it; the alarm; connects to the Dash server on its schedule; the settings from the app, saved in flash |
-| `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it and the other builds' |
-| `layouts/` | The other builds' layouts: the same controls, offering the app those builds' connections and settings |
-| `Kconfig` | Chooses the build's layout directory (`CONFIG_DASHIO_LAYOUT_DIR`) from its connections |
+| `config_1.c64`, `layout.py` | The layout, and the python-dashio script that makes it |
 | `prj.conf` | BLE, WiFi, MQTT, settings from the app, BLE security for the credentials, Bluetooth only after a press of the board's BLE button, and `CONFIG_DASHIO_DEBUG_LOG` with `_DEBUG_EVENTS`: each reading and each of the library's events is in the app's debug log (the device's menu, Developer, View Log) |
 | `storage.conf` | Adds the storage manager: the logger connects now and then |
 | `lte.conf` | The Dash server over an LTE modem instead of WiFi |
@@ -53,7 +51,7 @@ A connection lasts a few seconds, so a Dash app open on the logger sees it come 
 
 ## Store and forward
 
-The layouts offer `SAF` in their `deviceSetup`, so the Dash app can change the logger's settings while it's offline (turn on "Dash Store & Forward" in the device's settings, and the account's "Message Store & Forward" switch for the device). The Dash server keeps the change until the logger next connects, and sends it straight after the logger's WHO, then `SAF END`; the handler takes it as it would a change from the app, and the logger's reply updates the server's copy. Meanwhile the app shows the change as pending, and the logger's last reported value: the Alarm above knob's dial (Dial Mode "Store & Forward", set in `layout.py`) is the logger's level, the knob the one you set. The server also keeps the controls' last states, so the app shows them while the logger is offline. See [docs/api.md](../../docs/api.md#store-and-forward).
+`CONFIG_DASHIO_SAF` is on, so the Dash app can change the logger's settings while it's offline (turn on "Dash Store & Forward" in the device's settings, and the account's "Message Store & Forward" switch for the device). The Dash server keeps the change until the logger next connects, and sends it straight after the logger's WHO, then `SAF END`; the handler takes it as it would a change from the app, and the logger's reply updates the server's copy. Meanwhile the app shows the change as pending, and the logger's last reported value: the Alarm above knob's dial (Dial Mode "Store & Forward", set in `layout.py`) is the logger's level, the knob the one you set. The server also keeps the controls' last states, so the app shows them while the logger is offline. See [docs/api.md](../../docs/api.md#store-and-forward).
 
 | The device's settings (step 2) | The logger: its settings and history |
 |:---:|:---:|
@@ -71,11 +69,11 @@ west build --sysbuild -b modbus_gateway_din/esp32s3/procpu modules/lib/dashio/sa
 west flash
 ```
 
-(The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE`, and the sample's `Kconfig` chooses `layouts/lte`, whose layout offers `PLMN,APN` instead of `WIFI` in its `deviceSetup`.
+(The board builds MCUboot without its GPIO expander's driver, which needs threads MCUboot doesn't have. With an older dashio-boards, add `-Dmcuboot_CONFIG_GPIO_PI4IOE5V6408=n`.) `lte.conf` chooses the SIM7672: change it for the EG800G, or to `CONFIG_DASHIO_MODEM_AUTODETECT` for either on a board with module ID pins. A modem that isn't the one chosen stays off, and the sample logs `LTE can't run: -19`. Set the Dash login from the app over Bluetooth as above. The modem takes a minute or so to register, then connects to the Dash server itself. The app can set the LTE APN and network (PLMN); by default the modem chooses. For that, `lte.conf` turns on `CONFIG_DASHIO_APP_SET_LTE`.
 
-With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`. Its layout, in `layouts/wifi_lte`, offers the WiFi and LTE settings.
+With `wifi_lte.conf` instead, the build has both: WiFi is on at startup, and the application switches with `dashio_mqtt_enable(false)` then `dashio_lte_enable(true)` (only one Dash server connection is on at a time). Both together need PSRAM on the ESP32-S3: add `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`.
 
-Add `tcp.conf` to a WiFi build (`-DEXTRA_CONF_FILE=tcp.conf`, or `"wifi_lte.conf;tcp.conf"`) for TCP as well: the Dash app finds the device on the local network and connects to it directly. The layout then offers `TCP` too (`layouts/wifi_tcp`, `layouts/wifi_lte_tcp`), so the app makes the TCP connection itself. Each build's layout directory comes from the sample's `Kconfig`, so the layout always matches the connections built in; `layout.py` makes them all.
+Add `tcp.conf` to a WiFi build (`-DEXTRA_CONF_FILE=tcp.conf`, or `"wifi_lte.conf;tcp.conf"`) for TCP as well: the Dash app finds the device on the local network and connects to it directly.
 
 ## Over Ethernet (Teensy 4.1)
 
@@ -86,7 +84,7 @@ west build -b teensy41 modules/lib/dashio/samples/mqtt_history
 teensy_loader_cli --mcu=TEENSY41 -w build/zephyr/zephyr.hex
 ```
 
-Press the Teensy's program button when the loader waits for it. Its layout, in `layouts/ethernet`, offers `TCP` instead of `BLE` and `WIFI`.
+Press the Teensy's program button when the loader waits for it.
 
 ## Over WiFi without Bluetooth (Raspberry Pi Pico 2 W)
 
@@ -103,7 +101,7 @@ Hold the Pico's BOOTSEL button as you plug it in, for `picotool` (or copy `zephy
 wifi connect -s <ssid> -k 1 -p <password>
 ```
 
-Then the app finds the device over TCP: enter the WiFi and Dash logins there, which the device stores and uses from then on. Its layout, in `layouts/wifi_tcp_no_ble`, offers `TCP` and `WIFI` without `BLE`.
+Then the app finds the device over TCP: enter the WiFi and Dash logins there, which the device stores and uses from then on.
 
 ## Storing history
 

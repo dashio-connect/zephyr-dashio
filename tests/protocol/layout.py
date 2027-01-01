@@ -9,7 +9,6 @@ for WHO's list of layout hashes. Raise LAYOUT_REVISION when they change.
 import dashio
 
 LAYOUT_REVISION = 1
-DEVICE_SETUP = "NAME"
 
 
 def make_controls(title="Protocol test"):
@@ -44,8 +43,7 @@ def make_controls(title="Protocol test"):
 
 if __name__ == "__main__":
     for columns, title in ((1, "Protocol test"), (3, "Protocol test (tablet)")):
-        cfg = dashio.decode_cfg64(dashio.generate_cfg64(*make_controls(title), cfg_rev=LAYOUT_REVISION))
-        cfg["CFG"]["deviceSetup"] = DEVICE_SETUP
+        cfg64 = dashio.generate_cfg64(*make_controls(title), cfg_rev=LAYOUT_REVISION)
         with open(f"config_{columns}.c64", "w", encoding="utf-8") as f:
-            f.write('"' + dashio.encode_cfg64(cfg) + '"\n')
+            f.write('"' + cfg64 + '"\n')
         print(f"Wrote config_{columns}.c64, cfgRev", LAYOUT_REVISION)

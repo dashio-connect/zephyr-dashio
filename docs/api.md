@@ -79,18 +79,18 @@ Held alarms go each time the connection comes up, after the device's ONLINE and 
 
 Controls inside a Menu or ButtonGroup in the layout are handled for you: when the app opens the Menu or ButtonGroup, the device replies with their states in a PKG message. Controls that are only ever inside them are left out of the device's status reply. Which controls are in which container is worked out at build time from the layouts (`config_N.c64`). Only controls with a state are sent; tables, charts and time graphs aren't.
 
-The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control. The app only shows the provisioning menu when the layout offers one of the device's own settings, such as `NAME` (see [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
+The Dash app's **provisioning menu** (the device's settings screen) holds Menus whose parent is `PROV`, and the settings controls go inside those Menus. In python-dashio, that's a `Menu` with `parent_id = "PROV"`. When the app opens the provisioning menu it sends `PROV`, and the device replies with the states of every control in those Menus. Give each of them a state with `dashio_init_*()` and handle changes as for any control. The app only shows the provisioning menu when the device offers one of its own settings, such as its name (`CONFIG_DASHIO_APP_SET_NAME`) (see [layouts.md](layouts.md#menus-buttongroups-and-the-provisioning-menu)).
 
 ### Settings in the provisioning menu
 
-The app also has built-in settings in its provisioning menu, beyond the name and logins. Each is offered by the layout's `deviceSetup` and turned on in Kconfig:
+The app also has built-in settings in its provisioning menu, beyond the name and logins. Each is turned on in Kconfig, and the device tells the app which are:
 
-| Setting | deviceSetup | Kconfig | Read it with |
-|---|---|---|---|
-| BLE Button Enable | `BBE` | `CONFIG_DASHIO_APP_SET_BLE_BUTTON` | `dashio_prov_ble_button()` |
-| LTE PLMN and APN | `PLMN`, `APN` | `CONFIG_DASHIO_APP_SET_LTE` | `dashio_prov_lte(plmn, size, apn, size)` |
-| GNSS mode and interval | `GNSS` | `CONFIG_DASHIO_APP_SET_GNSS` | `dashio_prov_gnss(&mode, &interval_s)` |
-| Flight mode | `FLMD` | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` | `dashio_flight_mode()` |
+| Setting | Kconfig | Read it with |
+|---|---|---|
+| BLE Button Enable | `CONFIG_DASHIO_APP_SET_BLE_BUTTON` | `dashio_prov_ble_button()` |
+| LTE PLMN and APN | `CONFIG_DASHIO_APP_SET_LTE` | `dashio_prov_lte(plmn, size, apn, size)` |
+| GNSS mode and interval | `CONFIG_DASHIO_APP_SET_GNSS` | `dashio_prov_gnss(&mode, &interval_s)` |
+| Flight mode | `CONFIG_DASHIO_APP_SET_FLIGHT_MODE` | `dashio_flight_mode()` |
 
 The device saves each one (factory reset erases them), shows the saved values when the menu opens, and publishes `DASHIO_APP_EVT_PROV_SET` when the app changes one, with the `enum dashio_prov_setting` in `value`. The library acts on BLE Button Enable when the board's devicetree has a `ble-sw` button (a `gpio-keys` node, `CONFIG_DASHIO_BUTTON`): while it's on, BLE is off until the button is pressed, then on for `CONFIG_DASHIO_BLE_BUTTON_TIMEOUT` seconds (30), and for that long after the last phone disconnects; a press while it's on turns it off. Turned on from the app over BLE, it takes effect once the phone disconnects. Without the button it's only stored. `CONFIG_DASHIO_BLE_BUTTON_DEFAULT_ON` starts it on, from the first boot; without `CONFIG_DASHIO_APP_SET_BLE_BUTTON` the app can't change it, so BLE always waits for the button.
 
@@ -257,7 +257,7 @@ A Dash app open on the device sends CONNECT through the Dash server about once a
 
 ### Store and forward
 
-A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the device while it's offline and see its last known state. The Dash server keeps the app's commands until the device connects, and the device's last state of each Audio Visual, Button, Text Box, Dial, Colour, Knob, Selector, Slider and Direction control. On each connection to the server the device asks for store and forward (`\t<id>\tSTE\tSAF\n`, after WHO), and the server remembers it: the first connection after that comes too late for its own WHO, so it ends with the timeout below, and every later one gets the held commands. Once the account's "Message Store & Forward" switch for the device has been used in the app, the switch decides instead: off, the server ignores the device's request.
+`CONFIG_DASHIO_SAF` lets the Dash app control the device while it's offline and see its last known state. The Dash server keeps the app's commands until the device connects, and the device's last state of each Audio Visual, Button, Text Box, Dial, Colour, Knob, Selector, Slider and Direction control. On each connection to the server the device asks for store and forward (`\t<id>\tSTE\tSAF\n`, after WHO), and the server remembers it: the first connection after that comes too late for its own WHO, so it ends with the timeout below, and every later one gets the held commands. Once the account's "Message Store & Forward" switch for the device has been used in the app, the switch decides instead: off, the server ignores the device's request.
 
 - When the device connects to the server and sends WHO, the server sends it the stored commands, as ordinary control messages to the application's handlers. Reply with the new state as usual (`dashio_send_knob()` and the like), so the store and the app learn it.
 - The server ends them with `SAF END`, also when it holds none. `DASHIO_APP_EVT_SAF_ENDED` then says every held command has been to its handler, so a device that only connects now and then knows when it can disconnect: wait for it as well as `DASHIO_APP_EVT_STORE_UPLOAD_ENDED` ([storage.md](storage.md#a-connection-thats-only-on-now-and-then)). The server deletes the commands as it sends them, so a device that disconnects sooner loses them. Without `SAF END` (the first connection, store and forward switched off for the device in the app, or an older server), the event comes after `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds (5).
@@ -265,16 +265,14 @@ A layout that offers `SAF` in its `deviceSetup` lets the Dash app control the de
 - Over BLE or TCP, the Dash app forwards stored commands itself and passes the device's states on to the store. The device does nothing more.
 - The app stores commands only from Knobs, Sliders, Selectors and Text Boxes. A button press while the device is offline isn't stored: it's lost. Controls in the provisioning menu are only changed over BLE or TCP.
 - Tables are kept row by row (rows 0 to 39). `dashio_send_table()` sends every row to the server whether or not an app is watching, and each connection to the server sends them all after the states. Cleared cells (`dashio_table_clear_row_data()`, `dashio_table_clear_all_data()`) reach the server as empty rows when the table is next sent. Charts and the other controls aren't kept.
-- The server keeps a copy of the layout, so a phone that hasn't seen the device yet gets it while the device is offline. When its copy is missing or out of date (it compares the layout field of WHO), it asks with a `CFG` from `DASH` before `SAF END`, and the library replies with the 1 column layout on the announce topic, before the event. Turning the connection off after the event still sends that reply first. A layout longer than the connection takes (over an LTE modem, its publish limit: `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500 bytes) goes in pieces the server acknowledges one by one (`DATA CFG SVR_UPD`), and `DASHIO_APP_EVT_SAF_ENDED` waits until the last is acknowledged, or the upload is given up (a piece refused or unanswered four times; the server asks again at the next connection). Devices of one type with the same layout hash share one copy across accounts; with several layouts WHO lists a hash for each column count, and the server, which keeps the 1 column layout, doesn't read the list yet. When it asks, the device sends its 1 column layout (or the nearest) named by that layout's own hash.
-
-The build reads `deviceSetup` from the layouts (`dashio_layout_gen.py`), and warns if `SAF` is offered without a Dash server connection.
+- The server keeps a copy of the layout, so a phone that hasn't seen the device yet gets it while the device is offline. When its copy is missing or out of date (it compares the layout hash in WHO), it asks with a `CFG` from `DASH` before `SAF END`, and the library replies with the 1 column layout on the announce topic, before the event. Turning the connection off after the event still sends that reply first. A layout longer than the connection takes (over an LTE modem, its publish limit: `CONFIG_DASHIO_EG800G_MAX_PUBLISH_LEN`, 1500 bytes) goes in pieces the server acknowledges one by one (`DATA CFG SVR_UPD`), and `DASHIO_APP_EVT_SAF_ENDED` waits until the last is acknowledged, or the upload is given up (a piece refused or unanswered four times; the server asks again at the next connection). Devices of one type with the same layout hash share one copy across accounts; with several layouts WHO lists a hash for each column count, and the server keeps the 1 column layout. When it asks, the device sends its 1 column layout (or the nearest) named by that layout's own hash.
 
 ## The clock
 
 The device keeps UTC in Zephyr's system clock (`SYS_CLOCK_REALTIME`). Time graph points, the time on event log entries, and the storage manager need it set. It's set:
 
 - **by the Dash server**, each time the device connects to it (over MQTT or LTE): the device asks for the time (`CLK`);
-- **by the Dash app**, when the layout's `deviceSetup` offers `CLK`: the app sends `CLK` with the time (Unix seconds), and the device replies `CLK` to acknowledge it;
+- **by the Dash app**: the app sends `CLK` with the time (Unix seconds), and the device replies `CLK` to acknowledge it;
 - **at startup from the board's RTC**, with `CONFIG_DASHIO_RTC` (on when the devicetree has an `rtc` alias to an RTC device). Kept running on a battery, it has the time after a restart, before the device reaches the server. Each time the clock is set, the RTC is set too;
 - **by your application**, with `dashio_clock_set(utc)`, e.g. from GNSS or an RTC the library doesn't know. It sets the RTC too. `dashio_clock_set_from(&ts, source)` does the same to a fraction of a second, and says where the time came from: from GNSS, `DASHIO_CLOCK_SOURCE_GNSS`.
 
@@ -316,7 +314,7 @@ The library publishes events on the zbus channel `dashio_app_event_chan`. Each i
 | `DASHIO_APP_EVT_LTE_PSM` | LTE turned off has left the EG800G asleep in PSM, still registered, in place of powering it down ([power save](#connecting-now-and-then-power-save)). Turning LTE on wakes it | `value`: the TAU the network granted, in seconds |
 | `DASHIO_APP_EVT_LTE_SIGNAL_POOR` | Before each connection to the Dash server the modem checks the signal (RSRP at least -130 dBm, SINR at least -13 dB, re-checked 3 times 3 s apart). When every check is poor, it doesn't connect for 2 min, doubling to 30 min, and stays registered. A device that connects now and then can stop LTE on this instead | `value`: seconds until it checks again |
 | `DASHIO_APP_EVT_SERVER_LOGIN_REFUSED` | The Dash server refused the device's login, over WiFi or LTE, for a reason only new settings fix: usually a wrong Dash username or password. Each time; the retries back off (to 5 min over WiFi, an hour over LTE) until new credentials come | `conn`: the server's transport; `value`: the MQTT CONNACK return code (4 bad username or password, 5 not authorised, 1 or 2), 0 when the modem doesn't give one, or 420 when the server refused the device's certificate ([certificates.md](certificates.md)) |
-| `DASHIO_APP_EVT_SAF_ENDED` | Store and forward: the Dash app's commands the Dash server held for the device have been through the application's handlers ([store and forward](#store-and-forward)). One follows each connection to the server, only with `SAF` in a layout's `deviceSetup` | `conn`: the server's transport; `value`: 0 (the server's `SAF END` came), `-ETIMEDOUT` (none within `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds of connecting: store and forward is off for the device, or the server is older) or `-ENOTCONN` (the connection dropped first). After `SAF END`, it waits for a layout the server asked for |
+| `DASHIO_APP_EVT_SAF_ENDED` | Store and forward: the Dash app's commands the Dash server held for the device have been through the application's handlers ([store and forward](#store-and-forward)). One follows each connection to the server, only with `CONFIG_DASHIO_SAF` | `conn`: the server's transport; `value`: 0 (the server's `SAF END` came), `-ETIMEDOUT` (none within `CONFIG_DASHIO_SAF_END_TIMEOUT` seconds of connecting: store and forward is off for the device, or the server is older) or `-ENOTCONN` (the connection dropped first). After `SAF END`, it waits for a layout the server asked for |
 | `DASHIO_APP_EVT_CLOCK_SET` | The clock is set: by the Dash server each time the device connects to it, by the Dash app, by `dashio_clock_set()`, or at startup from the board's RTC ([the clock](#the-clock)) | `conn`: where the time came from, `DASHIO_ALL_CONN` for the RTC or the application; `value`: UTC seconds |
 | `DASHIO_APP_EVT_DEVICE_NAME_SET` | The Dash app renamed the device, or set it back to the default (`?`) | `conn`: where it came from. Read the name with `dashio_device_name()` |
 | `DASHIO_APP_EVT_GNSS_FIX` | A GNSS fix from the LTE modem: read it with `dashio_gnss_last_fix()` | |
@@ -538,8 +536,8 @@ DASHIO_BUS_HANDLER_DEFINE(my_bus, my_bus);
   reach another app that has connected since. Over BLE, `BUS` replies are always
   encrypted (`ENC`), whatever `CONFIG_DASHIO_BLE_SECURITY_ENCRYPT_REPLIES` says; over TCP with
   security everything is.
-- **WHO:** with a handler, the device's WHO ends with `BUS`, after the security level and `TSK`
-  when there are those (`\t<id>\tWHO\t<type>\t<name>\t<layout ID>\tS1\tTSK\tBUS\n`), and the app
+- **WHO:** with a handler, the device setup in the device's WHO has `BUS`
+  ([layouts.md](layouts.md#what-the-app-offers)), and the app
   offers to set up the bus.
 - **Without a handler,** neither: the device doesn't answer `BUS`, and WHO has no `BUS`. At most
   one handler per build: the first is used.

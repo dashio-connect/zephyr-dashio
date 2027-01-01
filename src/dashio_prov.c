@@ -6,8 +6,8 @@
 
 /*
  * The settings the Dash app changes in its provisioning menu, beyond the name and logins: BLE
- * Button Enable (BBE), LTE PLMN and APN, GNSS and flight mode (FLMD). Each is offered by the
- * layout's deviceSetup and turned on in Kconfig (CONFIG_DASHIO_APP_SET_*). The app sends
+ * Button Enable (BBE), LTE PLMN and APN, GNSS and flight mode (FLMD). Each is turned
+ * on in Kconfig (CONFIG_DASHIO_APP_SET_*), and WHO tells the app which are. The app sends
  * "\t<id>\tPROV\t<setting>\t<value>[\t<value2>]\n"; the device saves it, replies
  * "\t<id>\tPROV\t<setting>\n" and publishes DASHIO_APP_EVT_PROV_SET. When the app opens the menu
  * ("\t<id>\tPROV\n") the device sends each setting's value.

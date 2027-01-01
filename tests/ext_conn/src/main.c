@@ -86,7 +86,14 @@ ZTEST(ext_conn, test_02_who_reply)
 	snprintf(prefix, sizeof(prefix), "\t%s\tWHO\tExtTest\tExt conn test\t", dashio_device_id());
 	loop_feed("\tWHO\n");
 	zassert_true(wait_for(prefix, msg, sizeof(msg)), "no WHO reply");
-	zassert_not_null(strstr(msg, "\tTSK\tBUS\n"), "no TSK and BUS at WHO's end: %s", msg);
+
+	/* No layout, no version (no VERSION file) and no security on this connection: only the
+	 * device setup, with the product type, CLK, UPD, TSK and the bus handler's BUS */
+	unsigned long setup = BIT(8) | BIT(16) | BIT(20) | BIT(21);
+	char json[48];
+
+	snprintf(json, sizeof(json), "{\"ds\":\"TEST%lu\"}\n", setup);
+	zassert_str_equal(msg + strlen(prefix), json);
 }
 
 /* A control's message reaches its handler, from DASHIO_EXT_CONN */

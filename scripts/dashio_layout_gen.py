@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the DashIO layout header: each layout's revision, and the controls placed in each Menu and
-ButtonGroup.
+"""Generate the DashIO layout header: the controls placed in each Menu and ButtonGroup, and the room
+their states need.
 
 Run at build time by zephyr/CMakeLists.txt with the application's config_N.c64 layouts.
 
-- WHO reports each layout's cfgRev, and the Dash app fetches the layout again when it changes, so the
-  revision comes from the layout itself, as in python-dashio (Device.__init__ sets cfgRev from its
-  cfg64 layouts).
 - Tapping a Menu or ButtonGroup asks the device for the states of the controls in it, and controls
   that are only ever in Menus or ButtonGroups are left out of the STATUS reply, as python-dashio does
   (Device._get_child_states() and Device._menu_only_controls()).
@@ -17,13 +14,11 @@ Run at build time by zephyr/CMakeLists.txt with the application's config_N.c64 l
   of each comes from the controls in the layouts.
 - A control ID is at most 8 characters (DASHIO_CONTROL_ID_LEN), as python-dashio allows, so a layout
   with a longer one fails the build: the device would refuse to send to it.
-- The layout's deviceSetup lists the connections and settings the Dash app offers, and the device
-  sends the layout as it is, so a warning is given where it and the build's Kconfig disagree: a
-  setting the app offers that the device ignores, or one the device takes that the app never offers.
+- The device tells the Dash app what it offers in WHO, from Kconfig (src/dashio_device_setup.c). A
+  layout's deviceSetup, which did that before, isn't used, so a warning is given for one left in.
 """
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -45,25 +40,6 @@ STATE_BUFFERS = {
     "SLCTR": (0, 1),
     "SLDR": (2, 0),
     "TEXT": (1, 1),
-}
-
-# deviceSetup entries and the Kconfig option that handles each, as in docs/layouts.md. C64DU and CLK
-# are left out: the library always handles them. SAF is checked on its own (device_setup_warnings()).
-DEVICE_SETUP_KCONFIG = {
-    "BLE": "CONFIG_DASHIO_BLE",
-    "TCP": "CONFIG_DASHIO_TCP",
-    "MQTT": "CONFIG_DASHIO_DASH_SERVER",  # The Dash server, over WiFi MQTT or LTE
-    "NAME": "CONFIG_DASHIO_APP_SET_NAME",
-    "WIFI": "CONFIG_DASHIO_APP_SET_WIFI",
-    "DASH": "CONFIG_DASHIO_APP_SET_DASH_LOGIN",
-    "BBE": "CONFIG_DASHIO_APP_SET_BLE_BUTTON",
-    "PLMN": "CONFIG_DASHIO_APP_SET_LTE",
-    "APN": "CONFIG_DASHIO_APP_SET_LTE",
-    "GNSS": "CONFIG_DASHIO_APP_SET_GNSS",
-    "FLMD": "CONFIG_DASHIO_APP_SET_FLIGHT_MODE",
-    "RST": "CONFIG_DASHIO_APP_RESET",
-    "FRST": "CONFIG_DASHIO_APP_FACTORY_RESET",
-    "OTA": "CONFIG_DASHIO_DATA_OTA",
 }
 
 
@@ -122,37 +98,21 @@ def state_buffers(layouts):
     return small, long
 
 
-def device_setup(layout):
-    """The entries a layout's deviceSetup offers"""
-    return {item.strip().upper() for item in layout.get("CFG", {}).get("deviceSetup", "").split(",")}
-
-
-def offers_saf(layouts):
-    """Whether a layout offers store and forward: the Dash server then keeps the controls' states"""
-    return any("SAF" in device_setup(layout) for layout in layouts)
-
-
 def kconfig_enabled(dotconfig):
     """The options set to y in the build's .config"""
     return {line.split("=", 1)[0] for line in Path(dotconfig).read_text().splitlines() if line.endswith("=y")}
 
 
 def device_setup_warnings(name, layout, enabled):
-    """Where the layout's deviceSetup and the build's Kconfig disagree"""
-    offered = device_setup(layout)
-    warnings = []
-    for setting, option in DEVICE_SETUP_KCONFIG.items():
-        if setting in offered and option not in enabled:
-            warnings.append(f"{name} offers {setting} in its deviceSetup, but {option} is off: the Dash app "
-                            f"shows it and the device ignores it. Turn {option} on, or take {setting} out "
-                            f"of deviceSetup.")
-        elif setting not in offered and option in enabled:
-            warnings.append(f"{option} is on, but {name} doesn't offer {setting} in its deviceSetup: the Dash "
-                            f"app never shows it. Add {setting} to deviceSetup, or turn {option} off.")
-    # SAF needs nothing of its own, only the Dash server
-    if "SAF" in offered and "CONFIG_DASHIO_DASH_SERVER" not in enabled:
-        warnings.append(f"{name} offers SAF in its deviceSetup, but there's no Dash server connection "
-                        f"(CONFIG_DASHIO_MQTT or CONFIG_DASHIO_LTE): store and forward needs one.")
+    """A deviceSetup left in a layout: the device states its own in WHO, from Kconfig"""
+    setup = layout.get("CFG", {}).get("deviceSetup") or ""
+    if not setup:
+        return []
+    warnings = [f"{name} has a deviceSetup ({setup}), which is no longer used: the device tells the Dash app "
+                f"what it offers, from Kconfig. Leave it out of the layout."]
+    if "SAF" in [item.strip().upper() for item in setup.split(",")] and "CONFIG_DASHIO_SAF" not in enabled:
+        warnings.append(f"{name} asks for store and forward (SAF in its deviceSetup), but CONFIG_DASHIO_SAF is "
+                        f"off, so the device doesn't use it. Turn it on to keep store and forward.")
     return warnings
 
 
@@ -160,22 +120,14 @@ def c_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def header(rows, sources, revisions, buffers, saf):
+def header(rows, sources, buffers):
     lines = [
         "/* Generated by scripts/dashio_layout_gen.py from: " + (", ".join(sources) or "no layouts") + ". */",
         "/* Do not edit. */",
         "",
-        "/* Each layout's cfgRev, by column count */",
-    ]
-    lines += [f"#define DASHIO_LAYOUT_COLUMN_{column}_REVISION {rev}" for column, rev in sorted(revisions.items())]
-    lines += [
-        "",
         "/* State buffers for the controls in the layouts */",
         f"#define DASHIO_LAYOUT_SMALL_STATES {buffers[0]}",
         f"#define DASHIO_LAYOUT_LONG_STATES {buffers[1]}",
-        "",
-        "/* Whether a layout offers store and forward (SAF in its deviceSetup) */",
-        f"#define DASHIO_LAYOUT_SAF {1 if saf else 0}",
         "",
         "/* {container type, container controlID, control type, controlID, only in containers} */",
         f"#define DASHIO_LAYOUT_CHILD_COUNT {len(rows)}",
@@ -193,40 +145,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", help="Header to write")
     parser.add_argument("layouts", nargs="*", help="config_N.c64 files")
-    parser.add_argument("--kconfig-revision", action="append", default=[], metavar="N=REV",
-                        help="CONFIG_DASHIO_CFG_COLUMN_N_LAYOUT_REVISION, to warn if it differs from the layout")
-    parser.add_argument("--dotconfig", help="The build's .config, to warn where deviceSetup disagrees with it")
+    parser.add_argument("--dotconfig", help="The build's .config, to warn about a deviceSetup left in a layout")
     args = parser.parse_args()
 
-    kconfig = dict(item.split("=", 1) for item in args.kconfig_revision)
     enabled = kconfig_enabled(args.dotconfig) if args.dotconfig else None
     layouts = []
-    revisions = {}
     for path in args.layouts:
         layout = decode_dashio_config(path)
         if layout is None:
             sys.exit(f"dashio_layout_gen: can't decode {path}")
-        match = re.fullmatch(r"config_(\d)\.c64", Path(path).name)
-        rev = layout.get("CFG", {}).get("cfgRev")
-        if not match or not isinstance(rev, int):
-            sys.exit(f"dashio_layout_gen: {path} has no column number in its name, or no cfgRev")
         long_ids = long_control_ids(layout)
         if long_ids:
             sys.exit(f"dashio_layout_gen: {path}: control IDs must be at most {MAX_CONTROL_ID_LEN} characters: "
                      f"{', '.join(long_ids)}")
-        column = match.group(1)
-        revisions[column] = rev
-        if kconfig.get(column, "0") not in ("0", str(rev)):
-            print(f"dashio_layout_gen: warning: CONFIG_DASHIO_CFG_COLUMN_{column}_LAYOUT_REVISION is "
-                  f"{kconfig[column]} but {Path(path).name} has cfgRev {rev}. WHO reports {rev}, from the layout; "
-                  f"the Kconfig option is no longer used.", file=sys.stderr)
         if enabled is not None:
             for warning in device_setup_warnings(Path(path).name, layout, enabled):
                 print("dashio_layout_gen: warning: " + warning, file=sys.stderr)
         layouts.append(layout)
 
-    text = header(layout_children(layouts), [Path(p).name for p in args.layouts], revisions,
-                  state_buffers(layouts), offers_saf(layouts))
+    text = header(layout_children(layouts), [Path(p).name for p in args.layouts],
+                  state_buffers(layouts))
     Path(args.output).write_text(text)
 
 
