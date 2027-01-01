@@ -52,10 +52,6 @@ static char apn[DASHIO_MODEM_APN_MAX_LEN];
 static char plmn[16];
 BUILD_ASSERT(DASHIO_MAX_DEVICE_ID_LEN <= DASHIO_MODEM_DEVICE_ID_MAX_LEN,
 	     "The modem's device ID is too short");
-#ifdef CONFIG_DASHIO_DATA_OTA
-BUILD_ASSERT(CONFIG_DASHIO_MODEM_RX_DATA_SIZE >= CONFIG_DASHIO_OTA_CHUNK_SIZE,
-	     "The modem can't receive an OTA chunk: raise CONFIG_DASHIO_MODEM_RX_DATA_SIZE");
-#endif
 
 static dashio_modem_config_t modem_config = {
 	.device_id = dashio_device.device_id,

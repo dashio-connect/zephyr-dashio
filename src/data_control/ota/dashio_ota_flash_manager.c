@@ -38,8 +38,17 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
 #define MAX_OTA_RETRIES 3 /* Bad chunks in a row before the update fails */
 
-/* The next chunk must come within this, or the update ends */
-#define OTA_CHUNK_TIMEOUT K_SECONDS(10)
+/* The next chunk must come within this, or the update ends: longer for larger chunks */
+#define OTA_CHUNK_TIMEOUT(chunk_size) K_SECONDS(10 + (chunk_size) / 1024)
+
+/* The largest chunk the Dash server sends */
+#define SVR_CHUNK_MAX 32768
+
+/*
+ * Of CONFIG_DASHIO_MODEM_RX_DATA_SIZE, what a modem needs for the rest of a chunk's message: its
+ * topic, header and JSON, up to 256 characters
+ */
+#define LTE_CHUNK_OVERHEAD 192
 
 /* The last chunk's acknowledgement goes before the restart */
 #define OTA_FINALIZE_DELAY K_MSEC(500)
@@ -58,6 +67,7 @@ static struct {
 	uint8_t retries;     /* Bad chunks in a row */
 	uint32_t size;       /* The image's size in bytes, from the REQUEST or SVR_INFO */
 	uint32_t received;
+	int svr_chunk_size; /* SVR_UPD's chunkSize; 0: the server sends the chunks as uploaded */
 	/* The version SVR_UPD asks the server for */
 	char svr_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 } ota;
@@ -152,6 +162,7 @@ struct ota_svr_info_rx {
 	char *manuID;
 	char *modelID;
 	int size;
+	int chunkSize; /* If the server cuts the file to size; an older one doesn't */
 };
 
 static const struct json_obj_descr ota_svr_info_rx_descr[] = {
@@ -160,19 +171,24 @@ static const struct json_obj_descr ota_svr_info_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, manuID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, size, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, chunkSize, JSON_TOK_NUMBER),
 };
 
-/* SVR_INFO to the server: which firmware this device takes */
+/* SVR_INFO to the server: which firmware this device takes, and the largest chunk */
 struct ota_svr_info_tx {
 	const char *devType;
 	const char *manuID;
 	const char *modelID;
+	const char *fwVersion; /* The one running */
+	int chunkSize;
 };
 
 static const struct json_obj_descr ota_svr_info_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_tx, devType, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_tx, manuID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_tx, modelID, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_tx, fwVersion, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_tx, chunkSize, JSON_TOK_NUMBER),
 };
 
 /* SVR_UPD to the server: a chunk of a firmware version */
@@ -182,6 +198,7 @@ struct ota_svr_upd_tx {
 	const char *manuID;
 	const char *modelID;
 	int chunkNum;
+	int chunkSize; /* Last: left out when the chunks are the ones the file was uploaded in */
 };
 
 static const struct json_obj_descr ota_svr_upd_tx_descr[] = {
@@ -190,6 +207,7 @@ static const struct json_obj_descr ota_svr_upd_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, manuID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, chunkNum, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, chunkSize, JSON_TOK_NUMBER),
 };
 
 /* Parse json_to_decode into val, whose numbers the caller has set to the sentinel */
@@ -221,7 +239,7 @@ static dashio_data_error_code_t send_json(ota_send_fn send, const dashio_connect
 
 /*
  * From the update's REQUEST until the device restarts into the new firmware, or the update ends:
- * the next chunk didn't come within OTA_CHUNK_TIMEOUT, the app cancelled it, or it failed.
+ * the next chunk didn't come within OTA_CHUNK_TIMEOUT(), the app cancelled it, or it failed.
  * Broadcasts are held back meanwhile (dashio_ota_in_progress()).
  */
 static atomic_t ota_active;
@@ -239,18 +257,41 @@ static void ota_reset(bool receiving)
 	ota.next_chunk = 1;
 }
 
+/* The largest chunk to take on a connection */
+static int chunk_size(const dashio_connection_t *conn)
+{
+#if IS_ENABLED(CONFIG_DASHIO_LTE)
+	if (conn->connection == DASHIO_LTE_CONN) {
+		return MIN(CONFIG_DASHIO_OTA_CHUNK_SIZE,
+			   ROUND_DOWN(CONFIG_DASHIO_MODEM_RX_DATA_SIZE - LTE_CHUNK_OVERHEAD, 4));
+	}
+#else
+	ARG_UNUSED(conn);
+#endif
+	return CONFIG_DASHIO_OTA_CHUNK_SIZE;
+}
+
+/* The largest chunk to ask the Dash server for, on the connection to it now */
+static int svr_chunk_max(void)
+{
+	dashio_connection_t server;
+
+	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
+	return MIN(chunk_size(&server), SVR_CHUNK_MAX);
+}
+
 bool dashio_ota_in_progress(void)
 {
 	return atomic_get(&ota_active);
 }
 
-/* An update started, or a chunk came: wait OTA_CHUNK_TIMEOUT for the next one */
+/* An update started, or a chunk came: wait for the next one */
 static void ota_begin(const dashio_connection_t *from)
 {
 	if (!atomic_set(&ota_active, 1)) {
 		dashio_app_event(DASHIO_APP_EVT_OTA_STARTED, from, 0);
 	}
-	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT);
+	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT(chunk_size(from)));
 }
 
 void dashio_ota_end(int reason)
@@ -479,6 +520,8 @@ static dashio_data_error_code_t send_svr_info(void)
 		.devType = dashio_device.device_type,
 		.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID,
 		.modelID = CONFIG_DASHIO_OTA_MODEL_ID,
+		.fwVersion = APP_VERSION_TWEAK_STRING,
+		.chunkSize = svr_chunk_max(),
 	};
 	dashio_connection_t server;
 
@@ -495,15 +538,21 @@ static dashio_data_error_code_t send_svr_upd(void)
 		.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID,
 		.modelID = CONFIG_DASHIO_OTA_MODEL_ID,
 		.chunkNum = ota.next_chunk,
+		.chunkSize = ota.svr_chunk_size,
 	};
+	size_t fields = ARRAY_SIZE(ota_svr_upd_tx_descr) - (ota.svr_chunk_size > 0 ? 0 : 1);
 	dashio_connection_t server;
 
 	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
-	return SEND_JSON(dashio_send_ota_svr_upd, &server, ota_svr_upd_tx_descr, &tx);
+	return send_json(dashio_send_ota_svr_upd, &server, ota_svr_upd_tx_descr, fields, &tx);
 }
 
-/* Download fw_version from the server: open the slot and ask for the first chunk */
+/*
+ * Download fw_version from the server: open the slot and ask for the first chunk. With a
+ * svr_chunk_size of 0 the chunks are the ones the file was uploaded in.
+ */
 static dashio_data_error_code_t start_svr_download(const char *fw_version, int size,
+						   int svr_chunk_size,
 						   const dashio_connection_t *from,
 						   const dashio_connection_t *progress_to)
 {
@@ -512,6 +561,7 @@ static dashio_data_error_code_t start_svr_download(const char *fw_version, int s
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
+	ota.svr_chunk_size = svr_chunk_size;
 	safe_string_copy(ota.svr_fw_version, sizeof(ota.svr_fw_version), fw_version,
 			 strlen(fw_version));
 	err = send_svr_upd();
@@ -525,12 +575,13 @@ static dashio_data_error_code_t start_svr_download(const char *fw_version, int s
 static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from)
 {
 	struct ota_svr_info_rx rx = {.size = DASHIO_JSON_OPTIONAL_INT_SENTINEL};
+	int most = svr_chunk_max();
 	dashio_data_error_code_t err = PARSE_JSON(ota_svr_info_rx_descr, &rx);
 
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	if (rx.size <= 0) {
+	if (rx.size <= 0 || rx.chunkSize < 0 || rx.chunkSize > most) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 	err = check_update(rx.devType, rx.manuID, rx.modelID, rx.fwVersion);
@@ -544,7 +595,7 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 
 	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
 
-	return start_svr_download(rx.fwVersion, rx.size, from, &everyone);
+	return start_svr_download(rx.fwVersion, rx.size, rx.chunkSize, from, &everyone);
 }
 
 /*
@@ -644,7 +695,8 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 					 rx.fwVersion, strlen(rx.fwVersion));
 			return send_svr_info();
 		}
-		return start_svr_download(rx.fwVersion, rx.size, from, from);
+		/* A server that doesn't cut the file to size ignores the chunk size */
+		return start_svr_download(rx.fwVersion, rx.size, svr_chunk_max(), from, from);
 	case DASHIO_DATA_ACTION_UPD:
 		err = check_update(rx.devType, rx.manuID, rx.modelID, rx.fwVersion);
 		if (err == DASHIO_DATA_CONTINUE) {
@@ -665,7 +717,7 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 		.fwVersion = APP_VERSION_TWEAK_STRING,
 		.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID,
 		.modelID = CONFIG_DASHIO_OTA_MODEL_ID,
-		.chunkSize = CONFIG_DASHIO_OTA_CHUNK_SIZE,
+		.chunkSize = chunk_size(from),
 	};
 
 	dashio_connection_t to = *from;

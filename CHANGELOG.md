@@ -13,6 +13,12 @@ Changed:
 - **Breaking:** store and forward is turned on by the new `CONFIG_DASHIO_SAF`, not by `SAF` in a layout's `deviceSetup`. The build warns when a layout has it and the option is off. `CONFIG_DASHIO_SAF_END_TIMEOUT` needs the option.
 - **Breaking:** `CONFIG_DASHIO_LAYOUT_HASH` is gone: WHO always identifies the layouts by their hashes, never by `cfgRev`. Remove it from your configuration.
 - samples/mqtt_history and samples/display have one layout for all their builds.
+- Firmware updates from the Dash server: the device says how large a chunk it takes on its connection, and the server cuts the file to fit. An older server sends the chunks the file was uploaded in, as before. `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` can now be smaller than `CONFIG_DASHIO_OTA_CHUNK_SIZE`.
+- Firmware updates: the device waits longer for a large chunk, 10 s and a second more for each KB, not 10 s for any.
+
+Fixed:
+
+- Firmware updates over LTE: the device asks for chunks of 3904 bytes, not 4096, with the default options. With its topic and header, a 4096-byte chunk didn't fit the EG800G driver's buffer, which dropped it.
 
 Added:
 

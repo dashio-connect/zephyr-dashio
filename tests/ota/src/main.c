@@ -306,6 +306,47 @@ ZTEST(ota, test_update_without_a_size)
 	expect_nothing();
 }
 
+/* The device says what it runs and the largest chunk it takes; the server's answer is the size */
+ZTEST(ota, test_chunk_size)
+{
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS "}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"fwVersion\":\"1.2.3+4\",\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300,\"numChunks\":2,\"chunkSize\":200,"
+	     "\"sha256\":\"00\"}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk(1, 200, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2,\"chunkSize\":200}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+
+	/* A request with the version and size goes straight to the chunks */
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":4096}");
+	expect(DATA, "STATUS", "0.0\n");
+	expect_nothing();
+}
+
+/* An older server doesn't cut the file to size: its chunks are asked for by number alone */
+ZTEST(ota, test_chunks_as_uploaded)
+{
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	expect_nothing();
+}
+
+/* A chunk bigger than the device asked for doesn't fit */
+ZTEST(ota, test_chunk_size_too_big)
+{
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":30000,\"chunkSize\":4097}");
+	expect(DATA, "ERR", "10\n");
+	expect(ANNOUNCE, "ERR", "10\n");
+	zassert_false(dashio_ota_in_progress());
+}
+
 /* The server offers another version than the one asked for: refused, and then forgotten */
 ZTEST(ota, test_another_version_offered)
 {

@@ -442,13 +442,14 @@ if DASHIO
 	endif
 
 	config DASHIO_OTA_CHUNK_SIZE
-		int "Chunk size for OTA data transfers"
+		int "Largest chunk for OTA data transfers"
 		default 4096
 		depends on DASHIO_DATA_OTA
 		help
-			The firmware sent in each message. Larger is faster; it's held in RAM
+			The most firmware in each message. Larger is faster; it's held in RAM
 			twice (base64 while it's received, then decoded). A multiple of 4.
-			Over LTE, CONFIG_DASHIO_MODEM_RX_DATA_SIZE must be at least this.
+			The Dash server sends 32768 at most. Over LTE the chunks are smaller
+			if the modem's buffer is: CONFIG_DASHIO_MODEM_RX_DATA_SIZE less 192.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"
