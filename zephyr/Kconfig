@@ -426,13 +426,15 @@ if DASHIO
 			string "Device Manufacturer ID"
 			default "DashIO Connect Ltd"
 			help
-				The manufacturer of the device.
+				The manufacturer of the device. Not empty, and no comma or slash.
 
 		config DASHIO_OTA_MODEL_ID
 			string "Device Model ID"
 			default ""
 			help
-				A model id uniquely identifies this hardware for firmware updates.
+				Uniquely identifies this hardware for firmware updates: a device only
+				takes firmware made for its model. Must be set, with no comma or
+				slash: the build stops without it.
 
 		config DASHIO_OTA_CONFIRM_DELAY
 			int "Seconds a new firmware runs before it's kept"

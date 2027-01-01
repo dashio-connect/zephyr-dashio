@@ -27,7 +27,9 @@ The board needs two application partitions of the same size, `slot0_partition` a
 | `CONFIG_DASHIO_OTA_MODEL_ID` | The hardware the firmware is for, e.g. `"Pump-Controller-Rev2"`. A device only takes firmware made for its model |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | Bytes sent per message (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded) |
 
-Both IDs go in the update's file name, so they can't contain a comma or a slash.
+The build stops if either ID is empty, or has a comma or a slash, as both go in the update's file name. Set both: the manufacturer's default is DashIO's own.
+
+**Keep each product's IDs its own.** The device and the Dash server compare the device type, IDs and version they're told, not what's in the file. Firmware uploaded under another product's IDs is stopped only by MCUboot's signature check, so give each product its own signing key too.
 
 **The layout.** The app offers firmware updates for a device whose layout lists `OTA` in `deviceSetup` (see [layouts.md](layouts.md#what-a-layout-must-agree-on-with-your-firmware)).
 

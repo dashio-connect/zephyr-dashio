@@ -42,6 +42,20 @@ if(CONFIG_DASHIO)
     configure_file(dashio_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/include/dashio_version.h)
     zephyr_include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
 
+    # An update is for the devices of one manufacturer and model: a build that leaves either out
+    # would take any other such build's. Both go in the update's file name (dashio_ota_image.py)
+    if(CONFIG_DASHIO_DATA_OTA)
+        foreach(id MANUFACTURER_ID MODEL_ID)
+            if(CONFIG_DASHIO_OTA_${id} STREQUAL "")
+                message(FATAL_ERROR "CONFIG_DASHIO_OTA_${id} isn't set. Firmware updates need it, "
+                                    "so that a device only takes firmware made for it: see docs/ota.md")
+            elseif(CONFIG_DASHIO_OTA_${id} MATCHES "[,/]")
+                message(FATAL_ERROR "CONFIG_DASHIO_OTA_${id} is \"${CONFIG_DASHIO_OTA_${id}}\": it goes "
+                                    "in the update's file name, so it can't have a comma or a slash")
+            endif()
+        endforeach()
+    endif()
+
     # Find gperf executable
     find_program(GPERF_EXECUTABLE gperf)
     if(NOT GPERF_EXECUTABLE)
