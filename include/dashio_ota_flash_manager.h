@@ -21,8 +21,8 @@ void dashio_ota_init(void);
 /* A firmware update stopped without installing: DASHIO_APP_EVT_OTA_ENDED with the reason */
 void dashio_ota_end(int reason);
 
-/* An OTA DATA message, with its chunk (UPDATE, SVR_UPD) */
-dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connection_t *from);
+/* An OTA DATA message, with its chunk (UPDATE, SVR_UPD): handled, and answered */
+void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t *from);
 
 #ifdef __cplusplus
 }

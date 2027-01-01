@@ -363,7 +363,8 @@ struct net_buf *dashio_tx_queue_peek(struct dashio_tx_queue *queue)
 }
 
 /*
- * Address a message to dashio_to_connection, or to all connections when it's NULL. A message to all
+ * Address a message to dashio_to_connection, or to all connections when it's NULL or
+ * DASHIO_ALL_CONN (which tx_alloc() doesn't hold back during a firmware update). A message to all
  * connections leaves out the Dash server while no Dash app is watching there
  * (CONFIG_DASHIO_MQTT_APP_TIMEOUT), unless tx_alloc_all() allocated it.
  */
@@ -377,7 +378,7 @@ static uint32_t tx_all_mask(void)
 
 static void tx_address(struct dashio_tx_meta *meta, const dashio_connection_t *dashio_to_connection)
 {
-	if (dashio_to_connection == NULL) {
+	if (dashio_to_connection == NULL || dashio_to_connection->connection == DASHIO_ALL_CONN) {
 		meta->target_mask = tx_all_mask();
 		dashio_conn_all_init(&meta->to);
 	} else {

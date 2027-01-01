@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Changed:
+
+- Firmware updates: the device answers the Dash server's REQUEST `INFO` (`appID` `dash-server`) on the announce topic, which the server reads. An app's is still answered where it came from.
+- Firmware updates from the Dash server: `ERR` and the final `STATUS SUCCESS` also go on the announce topic, so the server knows how an update ended. Each chunk's progress goes to the apps only.
+- Firmware updates: the final `STATUS` is `SUCCESS`, as the protocol has it, not `Success`. The Dash apps take either.
+
+Fixed:
+
+- Firmware updates from the Dash server: the apps see the progress and the final `STATUS`. They were sent to no connection.
+
 ## 0.67.2 (2027-01-01)
 
 Changed:

@@ -10,7 +10,12 @@
  * - From the app: REQUEST (INFO, UPD) opens the update, then each UPDATE brings a chunk, which the
  *   device acknowledges by asking for the next one.
  * - From the Dash server: REQUEST DASH, from the app, has the device ask the server (SVR_INFO,
- *   unless the request names the version), and SVR_UPD then fetches each chunk.
+ *   unless the request names the version), and SVR_UPD then fetches each chunk. The server sends
+ *   REQUEST DASH itself in a rollout, and REQUEST INFO to learn what the device runs.
+ *
+ * The Dash server doesn't read the data topic, where the apps get the replies: what it needs goes
+ * on the announce topic. That's its INFO's answer, and for an update from the server, ERR and the
+ * final STATUS SUCCESS, which also go to the apps.
  *
  * The chunks go to MCUboot's update slot through Zephyr's flash_img. After the last one the
  * device marks the image for a test boot and restarts; the new firmware is confirmed at boot
@@ -38,6 +43,9 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 
 /* The last chunk's acknowledgement goes before the restart */
 #define OTA_FINALIZE_DELAY K_MSEC(500)
+
+/* The appID in the Dash server's own requests */
+#define DASH_SERVER_APP_ID "dash-server"
 
 /* JSON received and to send (dashio_data.c): DATA messages are handled on the DCM's work queue */
 extern char json_to_decode[DASHIO_MAX_JSON_DECODE_LEN];
@@ -412,10 +420,10 @@ static dashio_data_error_code_t take_chunk(const struct ota_chunk_rx *rx, const 
 	return DASHIO_DATA_FINISHED;
 }
 
-/* After a chunk: progress to the app, or Success after the last one */
+/* After a chunk: progress to the app, or SUCCESS after the last one */
 static dashio_data_error_code_t send_progress(const dashio_connection_t *to, bool finished)
 {
-	int err = finished ? dashio_send_ota_status_msg(to, "Success")
+	int err = finished ? dashio_send_ota_status_msg(to, "SUCCESS")
 			   : dashio_send_ota_status_percent(to, progress_percent());
 
 	return (err == 0) ? DASHIO_DATA_CONTINUE : DASHIO_DATA_REQUEST_ERROR;
@@ -526,7 +534,10 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 	return start_svr_download(rx.fwVersion, rx.size, from, &everyone);
 }
 
-/* SVR_UPD: a chunk from the server; ask for the next. Progress goes to every connection. */
+/*
+ * SVR_UPD: a chunk from the server; ask for the next. Progress goes to every connection, and
+ * SUCCESS to the server too: first, as the device restarts soon after.
+ */
 static dashio_data_error_code_t svr_upd_handler(const uint8_t *chunk, size_t chunk_len,
 						const dashio_connection_t *from)
 {
@@ -547,6 +558,12 @@ static dashio_data_error_code_t svr_upd_handler(const uint8_t *chunk, size_t chu
 	if (err == DASHIO_DATA_CONTINUE || err == DASHIO_DATA_FINISHED) {
 		bool finished = (err == DASHIO_DATA_FINISHED);
 
+		if (finished) {
+			dashio_connection_t server;
+
+			dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
+			(void)send_progress(&server, true);
+		}
 		err = send_progress(&everyone, finished);
 		if (err == DASHIO_DATA_CONTINUE && finished) {
 			err = DASHIO_DATA_FINISHED;
@@ -568,8 +585,9 @@ static bool ours_if_given(const char *received, const char *ours)
  * the server asks before it knows the device. UPD: an update from the app, opened if it's for this
  * device and newer. DASH: an update from the Dash server: the version named in the request, if the
  * request is for this device and the version is newer, or else the one found with SVR_INFO.
+ * Sets *from_server for DASH.
  */
-static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
+static dashio_data_error_code_t request_handler(const dashio_connection_t *from, bool *from_server)
 {
 	struct ota_request_rx rx = {
 		.size = DASHIO_JSON_OPTIONAL_INT_SENTINEL,
@@ -586,6 +604,7 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
 
 	dashio_controls_t action = parse_dashio_control(rx.action);
 
+	*from_server = (action == DASHIO_DATA_ACTION_DASH);
 	if (rx.devType == NULL && action != DASHIO_DATA_ACTION_INFO) {
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
@@ -629,12 +648,34 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from)
 		.chunkSize = CONFIG_DASHIO_OTA_CHUNK_SIZE,
 	};
 
-	return SEND_JSON(dashio_send_ota_request, from, ota_request_tx_descr, &tx);
+	dashio_connection_t to = *from;
+
+	if (action == DASHIO_DATA_ACTION_INFO && dashio_conn_is_dash_server(from) &&
+	    equal(rx.appID, DASH_SERVER_APP_ID)) {
+		dashio_conn_dash_server_init(&to, DASHIO_MQTT_MSG_ANNOUNCE);
+	}
+	return SEND_JSON(dashio_send_ota_request, &to, ota_request_tx_descr, &tx);
 }
 
-dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connection_t *from)
+/* An OTA message failed: ERR to whoever sent it, and to the Dash server if the update is its */
+static void ota_failed(const dashio_connection_t *from, dashio_data_error_code_t err,
+		       bool from_server)
+{
+	(void)dashio_send_ota_error(from, err);
+	if (from_server) {
+		dashio_connection_t server;
+
+		dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
+		(void)dashio_send_ota_error(&server, err);
+	}
+	dashio_ota_end(-EIO);
+}
+
+void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t *from)
 {
 	const char *json_str = (data->json_str != NULL) ? data->json_str : ""; /* CANCEL has none */
+	bool from_server = false; /* About an update from the Dash server */
+	dashio_data_error_code_t err;
 
 	/* json_obj_parse() writes into the text it parses */
 	safe_string_copy(json_to_decode, sizeof(json_to_decode), json_str, strlen(json_str));
@@ -645,17 +686,31 @@ dashio_data_error_code_t parse_ota(const dashio_data_msg_t *data, dashio_connect
 		LOG_INF("Firmware update cancelled");
 		ota_reset(false);
 		dashio_ota_end(-ECANCELED);
-		return DASHIO_DATA_FINISHED;
+		return;
 	case DASHIO_DATA_MSG_REQUEST:
-		return request_handler(from);
+		err = request_handler(from, &from_server);
+		break;
 	case DASHIO_DATA_MSG_UPDATE:
-		return update_handler(data->payload, data->payload_len, from);
+		err = update_handler(data->payload, data->payload_len, from);
+		break;
 	case DASHIO_DATA_MSG_SVR_INFO:
-		return svr_info_handler(from);
+		from_server = true;
+		err = svr_info_handler(from);
+		break;
 	case DASHIO_DATA_MSG_SVR_UPD:
-		return svr_upd_handler(data->payload, data->payload_len, from);
+		from_server = true;
+		err = svr_upd_handler(data->payload, data->payload_len, from);
+		break;
 	default:
-		return DASHIO_DATA_MESSAGE_ERROR;
+		err = DASHIO_DATA_MESSAGE_ERROR;
+		break;
+	}
+
+	if (err == DASHIO_DATA_NOT_SUPPORTED) {
+		/* An action this firmware doesn't have: an update under way goes on */
+		dashio_data_not_supported(from, "OTA", data->data_message_type);
+	} else if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
+		ota_failed(from, err, from_server);
 	}
 }
 

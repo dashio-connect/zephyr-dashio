@@ -244,14 +244,7 @@ static enum dashio_msg_result process_data_message(dashio_rx_msg_t *data_msg)
 	switch (data->data_type) {
 #if IS_ENABLED(CONFIG_DASHIO_DATA_OTA)
 	case DASHIO_DATA_TYPE_OTA:
-		err = parse_ota(data, from);
-		if (err == DASHIO_DATA_NOT_SUPPORTED) {
-			/* An action this firmware doesn't have: an update under way goes on */
-			dashio_data_not_supported(from, "OTA", data->data_message_type);
-		} else if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
-			dashio_send_ota_error(from, err);
-			dashio_ota_end(-EIO);
-		}
+		dashio_ota_message(data, from);
 		break;
 #endif
 #if IS_ENABLED(CONFIG_DASHIO_CERT)

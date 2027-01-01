@@ -142,6 +142,10 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
   skipping. The whole library is
   built (MQTT, never connected); the overlay puts `dsm_data_partition` in place of the scratch
   partition. About 20 s a run, most of it waiting out each session's last 5 s.
+- `tests/ota` (Twister ztest, `native_sim/native/64`, plain and ASAN): firmware updates from the Dash
+  server, the test as the server: which topic or connection each answer goes to (INFO, ERR, progress,
+  SUCCESS), refusals, bad chunks, and a 300-byte update to its last chunk. `boot_request_upgrade()` is
+  wrapped, so nothing restarts. Chunks are paced, as in `tests/ext_conn`.
 - No board-in-the-loop tests yet. Runtime behaviour is checked by flashing.
 Any warning from the library is new: the samples build without warnings on the ESP32-S3 and NCS.
 NCS builds with `-fshort-enums`, so its enums are unsigned and `x >= 0` on one warns.
