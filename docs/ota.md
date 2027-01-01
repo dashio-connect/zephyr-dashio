@@ -102,7 +102,7 @@ The app, or the Dash server itself, can also have the device fetch an update fro
 - the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
 - an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
 
-An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, but hasn't been tried with the real one yet.
+An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, and has been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. It hasn't been tried over LTE yet.
 
 ## When an update doesn't install
 
