@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.70.0 (2027-01-02)
+
 Changed:
 
 - Firmware updates from the Dash server: the device says how large a chunk it takes on its connection, and the server cuts the file to fit. An older server sends the chunks the file was uploaded in, as before. `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` can now be smaller than `CONFIG_DASHIO_OTA_CHUNK_SIZE`.

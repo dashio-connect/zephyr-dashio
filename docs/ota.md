@@ -106,7 +106,7 @@ The app, or the Dash server itself, can also have the device fetch an update fro
 
 If the chunks stop, as when the connection drops, the device carries on from where it was: when no chunk comes in time (10 s, and a second more for each KB of chunk), or as soon as it's connected again, it asks the server for the file's details, and then for the rest. If the file was replaced meanwhile, it starts again with the new one. Until it's connected again it tries every half minute or less. 5 minutes without a chunk, or 5 minutes after the last reconnection, the update ends (`-ETIMEDOUT`), without an `ERR`. While the chunks have stopped, your application's sends go as usual. A restart part way loses the download, and the next update starts from the beginning.
 
-Updates from the server are covered by `tests/ota`, with the test as the server, and has been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. Carrying on after a dropped connection has been tested only in `tests/ota`, and updates over LTE haven't been tried yet.
+Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Updates over LTE haven't been tried yet.
 
 ## When an update doesn't install
 
