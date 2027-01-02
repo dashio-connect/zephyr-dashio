@@ -4,6 +4,21 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.70.0 (2027-01-02)
+
+Changed:
+
+- Firmware updates from the Dash server: the device says how large a chunk it takes on its connection, and the server cuts the file to fit. An older server sends the chunks the file was uploaded in, as before. `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` can now be smaller than `CONFIG_DASHIO_OTA_CHUNK_SIZE`.
+- Firmware updates from the Dash server carry on after the connection drops. The device asks again when no chunk comes, and as soon as it's reconnected, and takes the rest of the file; before, the update ended after 10 s. Meanwhile it tries to reconnect every half minute or less. It gives up 5 minutes after the last chunk or reconnection, so `DASHIO_APP_EVT_OTA_ENDED` with `-ETIMEDOUT` comes later. While the chunks have stopped, sends aren't held back. A restart still loses the download.
+- Firmware updates: the device waits longer for a large chunk, 10 s and a second more for each KB, not 10 s for any.
+- WiFi power save is off by default, which uses more power. With some access points an ESP32 in power save misses the beacons, and everything sent to it arrived up to 10 s late, or the connection dropped. `CONFIG_DASHIO_WIFI_POWER_SAVE` leaves the driver's setting, for a device on a battery.
+
+Fixed:
+
+- Firmware updates over LTE: the device asks for chunks of 3904 bytes, not 4096, with the default options. With its topic and header, a 4096-byte chunk didn't fit the EG800G driver's buffer, which dropped it.
+- WiFi: a connection attempt ends after 15 s. The limit was given in the wrong unit, which made it 83 minutes.
+- WiFi: after a dropped connection on an ESP32, the driver and the library both reconnected, and the library's attempt, 5 s later, could drop the connection the driver had made. Only the library does now.
+
 ## 0.69.0 (2027-01-01)
 
 Changed:

@@ -504,6 +504,12 @@ struct dashio_msg_handler {
 	static const STRUCT_SECTION_ITERABLE(dashio_msg_handler, dashio_msg_##_name) = {           \
 		.control_type = (_type), .handle = (_handle)}
 
+/*
+ * Whether messages to every connection wait for a firmware update: while one downloads, but not
+ * while the Dash server's chunks have stopped, which can take minutes
+ */
+bool dashio_ota_holds_broadcasts(void);
+
 struct dashio_event_handler {
 	void (*handle)(const struct dashio_app_event_msg *evt);
 };
@@ -531,6 +537,9 @@ void dashio_server_suspend(bool suspend);
 
 /* Connected to the Dash server, over either transport */
 bool dashio_server_connected(void);
+
+/* Enabled but not connected: try now, rather than wait out the reconnect's backoff */
+void dashio_server_retry_now(void);
 
 #if IS_ENABLED(CONFIG_DASHIO_CONNECT_ON_ALARM)
 /* Connected, and ONLINE and WHO sent: alarms can go now */

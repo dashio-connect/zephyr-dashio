@@ -442,13 +442,14 @@ if DASHIO
 	endif
 
 	config DASHIO_OTA_CHUNK_SIZE
-		int "Chunk size for OTA data transfers"
+		int "Largest chunk for OTA data transfers"
 		default 4096
 		depends on DASHIO_DATA_OTA
 		help
-			The firmware sent in each message. Larger is faster; it's held in RAM
+			The most firmware in each message. Larger is faster; it's held in RAM
 			twice (base64 while it's received, then decoded). A multiple of 4.
-			Over LTE, CONFIG_DASHIO_MODEM_RX_DATA_SIZE must be at least this.
+			The Dash server sends 32768 at most. Over LTE the chunks are smaller
+			if the modem's buffer is: CONFIG_DASHIO_MODEM_RX_DATA_SIZE less 192.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"
@@ -1102,6 +1103,20 @@ if DASHIO
 		help
 			Enable WiFi support for DashIO. This is not needed for devices
 			with hardware Ethernet ports.
+
+	config DASHIO_WIFI_POWER_SAVE
+		bool "WiFi power save"
+		depends on DASHIO_WIFI
+		help
+			Leave the WiFi driver's power save as it is, usually on: the radio
+			sleeps between the access point's beacons. Off by default, as with
+			some access points an ESP32 in power save misses the beacons, and
+			what's sent to it arrives up to 10 s late. Turn it on for a device on
+			a battery, and try it with the access points it will use.
+
+	# The library reconnects, backing off; both at once interrupt each other
+	configdefault ESP32_WIFI_STA_RECONNECT
+		default n if DASHIO_WIFI
 
 	config DASHIO_APP_SET_WIFI
 		bool "Allow app to set the Device Wifi credentials"

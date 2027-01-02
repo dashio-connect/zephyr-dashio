@@ -56,7 +56,7 @@ static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_e
 #define WIFI_RETRY_MIN_S            5
 #define WIFI_RETRY_MAX_S            300
 #define WIFI_RETRY_WRONG_PASSWORD_S 3600
-#define WIFI_CONNECT_TIMEOUT_MS     5000
+#define WIFI_CONNECT_TIMEOUT_S      15 /* A wrong password takes several seconds to show */
 #define WIFI_EVENT_MASK (NET_EVENT_WIFI_CONNECT_RESULT | NET_EVENT_WIFI_DISCONNECT_RESULT)
 
 static struct net_mgmt_event_callback wifi_callback;
@@ -100,7 +100,8 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 		wifi_connecting = false;
 		if (result == 0) {
 			LOG_INF("WiFi connected");
-			wifi_retry_s = WIFI_RETRY_MIN_S;
+			/* A driver may have reconnected by itself: a retry would drop it */
+			wifi_retry_reset();
 		} else {
 			LOG_WRN("WiFi connection failed: %d", result);
 			dashio_app_event(DASHIO_APP_EVT_WIFI_CONNECT_FAILED, NULL, result);
@@ -109,6 +110,26 @@ static void wifi_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt
 	} else if (mgmt_event == NET_EVENT_WIFI_DISCONNECT_RESULT && !wifi_connecting) {
 		LOG_WRN("WiFi disconnected: %d", result);
 		wifi_schedule_retry(false);
+	}
+}
+
+/*
+ * In power save the radio sleeps between the access point's beacons, which say when data is
+ * waiting. With some access points an ESP32 misses them, and everything sent to it waits up to 10
+ * s.
+ */
+static void wifi_power_save_off(struct net_if *iface)
+{
+	struct wifi_ps_params params = {
+		.type = WIFI_PS_PARAM_STATE,
+		.enabled = WIFI_PS_DISABLED,
+	};
+	int ret = net_mgmt(NET_REQUEST_WIFI_PS, iface, &params, sizeof(params));
+
+	if (ret == -ENOTSUP) {
+		LOG_DBG("The WiFi driver has no power save setting");
+	} else if (ret != 0) {
+		LOG_WRN("Can't turn WiFi power save off: %d", ret);
 	}
 }
 
@@ -123,7 +144,7 @@ static int wifi_connect(const char *ssid, const char *psk)
 		.psk_length = strlen(psk),
 		.channel = WIFI_CHANNEL_ANY,
 		.security = WIFI_SECURITY_TYPE_PSK,
-		.timeout = WIFI_CONNECT_TIMEOUT_MS,
+		.timeout = WIFI_CONNECT_TIMEOUT_S,
 	};
 
 	if (iface == NULL) {
@@ -141,6 +162,8 @@ static int wifi_connect(const char *ssid, const char *psk)
 
 	if (ret != 0) {
 		wifi_connecting = false;
+	} else if (!IS_ENABLED(CONFIG_DASHIO_WIFI_POWER_SAVE)) {
+		wifi_power_save_off(iface); /* Now, as the ESP32's driver takes it once started */
 	}
 	return ret;
 }

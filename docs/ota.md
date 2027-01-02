@@ -25,7 +25,7 @@ The board needs two application partitions of the same size, `slot0_partition` a
 | `CONFIG_DASHIO_DATA_OTA=y` | Firmware updates |
 | `CONFIG_DASHIO_OTA_MANUFACTURER_ID` | Who makes the device, e.g. `"Acme-Ltd"` |
 | `CONFIG_DASHIO_OTA_MODEL_ID` | The hardware the firmware is for, e.g. `"Pump-Controller-Rev2"`. A device only takes firmware made for its model |
-| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | Bytes sent per message (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded) |
+| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | The most firmware in each message, in bytes (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded). Over LTE the device asks for less if the modem's buffer holds less: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` less 192, so 3904 by default |
 
 The build stops if either ID is empty, or has a comma or a slash, as both go in the update's file name. Set both: the manufacturer's default is DashIO's own.
 
@@ -76,13 +76,13 @@ Copy the file to the phone (AirDrop, or the Files app) and send it to the device
 3. After the last chunk, the device marks the new firmware for MCUboot to test and restarts (`DASHIO_APP_EVT_REBOOTING` with `DASHIO_REBOOT_OTA`).
 4. MCUboot checks the firmware's signature, swaps it in and starts it on test. The library confirms it (see below); from then on MCUboot keeps it. Until then, a restart puts the old firmware back.
 
-Writing flash is slow, so while an update downloads the library doesn't send to all connections: a control's `dashio_send_*()` stores its state and returns `-EBUSY`, and it's sent with the next send once the update is over. Replies to the app still go. Your application can follow the update and pause its own work:
+Writing flash is slow, so while an update downloads the library doesn't send to all connections (except while the [Dash server's chunks have stopped](#from-the-dash-server)): a control's `dashio_send_*()` stores its state and returns `-EBUSY`, and it's sent with the next send once the update is over. Replies to the app still go. Your application can follow the update and pause its own work:
 
 | | |
 |---|---|
 | `dashio_ota_in_progress()` | True while an update downloads |
 | `DASHIO_APP_EVT_OTA_STARTED` | One started |
-| `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: `value` is `-ETIMEDOUT` (no chunk for 10 s), `-ECANCELED` (the app cancelled it) or `-EIO` (it failed) |
+| `DASHIO_APP_EVT_OTA_ENDED` | It stopped without installing: `value` is `-ETIMEDOUT` (no chunk in time: about 10 s from the app, 5 minutes from the Dash server), `-ECANCELED` (the app cancelled it) or `-EIO` (it failed) |
 
 ### Keeping the new firmware
 
@@ -99,12 +99,14 @@ The update works over any connection the app uses. It's been tested over BLE, wi
 
 ### From the Dash server
 
-The app, or the Dash server itself, can also have the device fetch an update from the server (REQUEST `DASH`). The device makes the same checks, asks the server for each chunk, and sends its progress to every connection. A request that names a version but not its size, as the Dash app's does, has the device ask the server for the size first (`SVR_INFO`), and refuse (`ERR 12`) if the server offers another version. The server reads only the device's announce topic, so the device also sends there:
+The app, or the Dash server itself, can also have the device fetch an update from the server (REQUEST `DASH`). The device makes the same checks, asks the server for each chunk, at the size that suits its connection, and sends its progress to every connection. A request that names a version but not its size, as the Dash app's does, has the device ask the server for the size first (`SVR_INFO`), and refuse (`ERR 12`) if the server offers another version. The server reads only the device's announce topic, so the device also sends there:
 
 - the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
 - an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
 
-An update that stops because no chunk came for 10 s sends no `ERR`. This path is covered by `tests/ota`, with the test as the server, and has been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. It hasn't been tried over LTE yet.
+If the chunks stop, as when the connection drops, the device carries on from where it was: when no chunk comes in time (10 s, and a second more for each KB of chunk), or as soon as it's connected again, it asks the server for the file's details, and then for the rest. If the file was replaced meanwhile, it starts again with the new one. Until it's connected again it tries every half minute or less. 5 minutes without a chunk, or 5 minutes after the last reconnection, the update ends (`-ETIMEDOUT`), without an `ERR`. While the chunks have stopped, your application's sends go as usual. A restart part way loses the download, and the next update starts from the beginning.
+
+Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Updates over LTE haven't been tried yet.
 
 ## When an update doesn't install
 
@@ -113,7 +115,7 @@ An update that stops because no chunk came for 10 s sends no `ERR`. This path is
 | The app reports a revision error at the start | The file's version isn't newer than the device's. Raise `VERSION` and build again |
 | The app reports an invalid device at the start | The device type, manufacturer or model ID doesn't match the device's. The file name must be the script's, unchanged |
 | The app reports "OTA Image Too Large" at the start | The file is bigger than the device's update slot (`slot1_partition`). Make the firmware smaller, or the slots bigger in the board's partitions (both slots, and MCUboot, must agree) |
-| The update times out part way | The device hasn't had a chunk for 10 s. Check the device's log (`CONFIG_DASHIO_DATA_LOG_LEVEL=4` shows each chunk) |
+| The update times out part way | The device hasn't had a chunk in time: 10 s and a second more for each KB of chunk from the app, or 5 minutes from the Dash server. Check the device's log (`CONFIG_DASHIO_DATA_LOG_LEVEL=4` shows each chunk) |
 | The device restarts into the old firmware | MCUboot found the new image invalid, usually because it was signed with a different key from the one MCUboot was built with. MCUboot's log says `Image in the secondary slot is not valid!`, and it erases the image |
 | The new firmware runs, then the old one comes back after a restart | The new firmware wasn't confirmed: it failed before `dashio_init()`, or restarted before `CONFIG_DASHIO_OTA_CONFIRM_DELAY` or the application's `dashio_ota_confirm()` |
 

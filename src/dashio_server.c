@@ -76,6 +76,25 @@ static void apply_transports(void)
 #endif
 }
 
+void dashio_server_retry_now(void)
+{
+	k_mutex_lock(&transport_lock, K_FOREVER);
+	bool lte = lte_enabled;
+	bool mqtt = mqtt_enabled;
+
+	k_mutex_unlock(&transport_lock);
+	if (dashio_server_connected()) {
+		return;
+	}
+	if (lte) {
+		(void)dashio_lte_retry_now();
+	} else if (mqtt) {
+#if IS_ENABLED(CONFIG_DASHIO_MQTT)
+		dashio_mqtt_retry_now();
+#endif
+	}
+}
+
 static bool transport_connected(dashio_connection_type transport)
 {
 #if IS_ENABLED(CONFIG_DASHIO_MQTT)
@@ -212,17 +231,8 @@ static void alarm_work_handler(struct k_work *work)
 		LOG_INF("Connecting to the Dash server for an alarm");
 		return;
 	}
-	bool lte = lte_enabled;
-
 	k_mutex_unlock(&transport_lock);
-	/* Enabled but not connected: don't wait out a reconnect's backoff */
-	if (lte) {
-		(void)dashio_lte_retry_now();
-	} else {
-#if IS_ENABLED(CONFIG_DASHIO_MQTT)
-		dashio_mqtt_retry_now();
-#endif
-	}
+	dashio_server_retry_now();
 }
 
 static void alarms_connected(bool connected)
