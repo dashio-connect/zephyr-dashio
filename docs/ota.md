@@ -113,7 +113,7 @@ Updates from the server are covered by `tests/ota`, with the test as the server,
 
 ### Patches
 
-With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whole image: between one release and the next, a few percent of its size. **No Dash server offers patches yet, and the messages may still change.** Without one, updates work as above.
+With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whole image: between one release and the next, a few percent of its size. It's off by default. Without a patch, updates work as above.
 
 - The device tells the server the SHA-256 of the image it runs (`imageSha256`). If the server has a patch from exactly that image to the new one, it offers it with the update.
 - The device rebuilds the new image in the update slot as the patch arrives, from the running image and the patch. It then reads the image back and checks its SHA-256 before it marks it for MCUboot, which checks the signature as always.
@@ -123,7 +123,7 @@ With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whol
 
 On an nRF5340 the option takes 3.2 KB of flash and 3.6 KB of RAM. A 1 KB piece of a patch can make 64 KB of the image, and nothing else the library does is handled while that's written to flash: up to 0.7 s on an ESP32-S3.
 
-Tested on an ESP32-S3 over BLE, with a computer as the server: a 21 KB patch made and installed a megabyte of firmware, the download taking 14 s.
+Tested on an ESP32-S3 with the real Dash server, over WiFi: a 17.5 KB patch made and installed a megabyte of firmware, the download taking 22 s. A device restarted part way through took the patch again from the start, and installed it. Patches over LTE haven't been tried yet.
 
 ## When an update doesn't install
 
