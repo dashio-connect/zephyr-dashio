@@ -12,3 +12,13 @@ tests:
       - native_sim/native/64
     extra_configs:
       - CONFIG_ASAN=y
+  # With patches: the same tests, and the patches' own. Secure storage isn't needed, only SHA-256.
+  dashio.ota.delta:
+    extra_configs:
+      - CONFIG_DASHIO_OTA_DELTA=y
+  dashio.ota.delta.asan:
+    platform_allow:
+      - native_sim/native/64
+    extra_configs:
+      - CONFIG_DASHIO_OTA_DELTA=y
+      - CONFIG_ASAN=y

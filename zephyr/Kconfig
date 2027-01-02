@@ -222,6 +222,7 @@ if DASHIO
 	config DASHIO_RX_STRINGS_SIZE
 		int "Space for a received message's strings (bytes)"
 		default 1088 if DASHIO_STORAGE_MANAGER # The Dash server's SDU REQUEST, up to 1024
+		default 640 if DASHIO_OTA_DELTA # The Dash server's offer of a patch
 		default 320 if DASHIO_BLE_SECURITY # An ENC message's counter, tag and ciphertext
 		default 256
 		help
@@ -230,7 +231,8 @@ if DASHIO
 			longer is dropped, with an error logged. With the storage manager it
 			must hold the Dash server's SDU REQUEST, which lists every stored line,
 			track and log (about 30 bytes each): up to 1024 bytes, which the
-			storage manager accepts. 8 messages can wait, so each byte here is 8
+			storage manager accepts. With delta updates it must hold the offer of
+			a patch, which has three SHA-256s. 8 messages can wait, so each byte here is 8
 			of RAM (PSRAM with CONFIG_DASHIO_BUFFERS_IN_PSRAM).
 
 	config DASHIO_BUFFERS_IN_PSRAM
@@ -438,6 +440,22 @@ if DASHIO
 				The library never confirms a new firmware: the application calls
 				dashio_ota_confirm() once its own checks pass, and
 				CONFIG_DASHIO_OTA_CONFIRM_DELAY isn't used.
+
+		config DASHIO_OTA_DELTA
+			bool "Delta updates: patches to the running firmware"
+			depends on DASHIO_DASH_SERVER
+			select PSA_CRYPTO
+			select PSA_WANT_ALG_SHA_256
+			help
+				For an update from the Dash server, take a patch in place of the whole
+				image when the server has one for the firmware the device runs: a few
+				percent of its size. The new image is rebuilt in the update slot from
+				the running one, its SHA-256 is checked, and MCUboot then checks its
+				signature as always. If the patch can't be used the whole image is
+				downloaded. Updates the app sends itself are always whole. On an
+				nRF5340 it takes 3.2 KB of flash and 3.6 KB of RAM, most of that for
+				a larger CONFIG_DASHIO_RX_STRINGS_SIZE. An image MCUboot decrypts
+				or decompresses is always fetched whole.
 
 	endif
 

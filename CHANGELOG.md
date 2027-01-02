@@ -4,6 +4,16 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.72.0 (2027-01-02)
+
+Added:
+
+- `CONFIG_DASHIO_OTA_DELTA`: for an update from the Dash server, the device takes a patch of a few percent of the image's size, when the server has one for the firmware it runs, and the whole image if the patch can't be used. On an ESP32-S3 over WiFi the download took 22 s, not 3 minutes. Off by default. See docs/ota.md, "Patches".
+
+Fixed:
+
+- Firmware updates from the Dash server: cancelling one also forgets the version the app had chosen.
+
 ## 0.71.0 (2027-01-02)
 
 Changed:

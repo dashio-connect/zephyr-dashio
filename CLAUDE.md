@@ -55,6 +55,7 @@ The protocol behaviour comes from these mature libraries. Check them before inve
 | NFC tag (`CONFIG_DASHIO_NFC`, NCS only): the URL with the device ID and a tap key, a new key after each read; the tap keys are the S1 handshake's alternative passwords in `dashio_secure_link.c`, see `docs/nfc.md` | `src/nfc/dashio_nfc.c`, `include/dashio_nfc.h` |
 | Kconfig / CMake | `zephyr/Kconfig`, `zephyr/CMakeLists.txt` |
 | cfg64 layout decoder; Menu/ButtonGroup table generator (build time) | `scripts/dashio_config_parser.py`, `scripts/dashio_layout_gen.py` |
+| Firmware updates: the messages and the download; patches (`CONFIG_DASHIO_OTA_DELTA`: the running image's hash, the patch applied and its result checked, starts counted in settings), with detools' C patcher, unmodified, its source and licences in its README | `src/data_control/ota/dashio_ota_flash_manager.c`, `dashio_ota_delta.c` + `include/dashio_ota_delta.h`, `src/data_control/ota/detools/` |
 | OTA: the app's update file from a build (`application_<ver>,<manufacturer>,<model>.bin`); user docs | `scripts/dashio_ota_image.py`, `docs/ota.md` |
 | User docs (getting started, controls, API, layouts, configuration with RAM costs, storage, OTA, the device's screen in `display.md`) | `docs/` |
 | The README's "how it works" GIF: a Manim scene (names must match the code), rendering steps in its README | `docs/animation/`, `docs/images/how-it-works.gif` |
@@ -147,7 +148,10 @@ CMake with "CONFIG_DASHIO_LTE needs the zephyr-dashio-modem module".
 - `tests/ota` (Twister ztest, `native_sim/native/64`, plain and ASAN): firmware updates from the Dash
   server, the test as the server: which topic or connection each answer goes to (INFO, ERR, progress,
   SUCCESS), refusals, bad chunks, and a 300-byte update to its last chunk. `boot_request_upgrade()` is
-  wrapped, so nothing restarts. Chunks are paced, as in `tests/ext_conn`.
+  wrapped, so nothing restarts. Chunks are paced, as in `tests/ext_conn`. Two more scenarios with
+  `CONFIG_DASHIO_OTA_DELTA` add patches: applied, resumed, refused, damaged, gone. The patch is real
+  detools output, `src/delta_patch.h`, made by `make_patch.py` (needs `pip install detools`) from two
+  images that `src/main.c` makes the same way.
 - No board-in-the-loop tests yet. Runtime behaviour is checked by flashing.
 Any warning from the library is new: the samples build without warnings on the ESP32-S3 and NCS.
 NCS builds with `-fshort-enums`, so its enums are unsigned and `x >= 0` on one warns.

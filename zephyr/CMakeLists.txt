@@ -216,6 +216,22 @@ if(CONFIG_DASHIO)
         zephyr_library_sources(
             ../src/data_control/ota/dashio_ota_flash_manager.c
         )
+        if(CONFIG_DASHIO_OTA_DELTA)
+            set(DASHIO_DETOOLS ../src/data_control/ota/detools)
+            zephyr_library_sources(
+                ../src/data_control/ota/dashio_ota_delta.c
+                ${DASHIO_DETOOLS}/detools.c
+                ${DASHIO_DETOOLS}/heatshrink/heatshrink_decoder.c
+            )
+            zephyr_library_include_directories(${DASHIO_DETOOLS} ${DASHIO_DETOOLS}/heatshrink)
+            # Only heatshrink: no files, no heap
+            zephyr_library_compile_definitions(
+                DETOOLS_CONFIG_FILE_IO=0
+                DETOOLS_CONFIG_COMPRESSION_NONE=0
+                DETOOLS_CONFIG_COMPRESSION_LZMA=0
+                DETOOLS_CONFIG_COMPRESSION_CRLE=0
+            )
+        endif()
     endif()
     if(CONFIG_DASHIO_SERIAL)
         zephyr_library_sources(

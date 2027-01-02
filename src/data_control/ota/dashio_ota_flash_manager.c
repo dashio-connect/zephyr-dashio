@@ -13,6 +13,9 @@
  *   unless the request names the version), and SVR_UPD then fetches each chunk. The server sends
  *   REQUEST DASH itself in a rollout, and REQUEST INFO to learn what the device runs.
  *
+ * The server can offer a patch in place of the whole image (CONFIG_DASHIO_OTA_DELTA,
+ * dashio_ota_delta.c): SVR_UPD then fetches that, and if it's no use, the whole image after all.
+ *
  * The Dash server doesn't read the data topic, where the apps get the replies: what it needs goes
  * on the announce topic. That's its INFO's answer, and for an update from the server, ERR and the
  * final STATUS SUCCESS, which also go to the apps.
@@ -24,6 +27,7 @@
 
 #include <dashio_ota_flash_manager.h>
 #include <dashio_data.h>
+#include <dashio_ota_delta.h>
 #include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/dfu/mcuboot.h>
@@ -61,6 +65,12 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
 #define SVR_CHUNK_MAX 32768
 
 /*
+ * The largest chunk of a patch to ask for. Where little has changed it can make 64 times its size
+ * in image, and nothing else is handled while that's written.
+ */
+#define PATCH_CHUNK_MAX 1024
+
+/*
  * Of CONFIG_DASHIO_MODEM_RX_DATA_SIZE, what a modem needs for the rest of a chunk's message: its
  * topic, header and JSON, up to 256 characters
  */
@@ -81,7 +91,8 @@ static struct {
 	bool receiving;      /* Between an accepted REQUEST (or SVR_INFO) and the last chunk */
 	uint16_t next_chunk; /* From 1 */
 	uint8_t retries;     /* Bad chunks in a row */
-	uint32_t size;       /* The image's size in bytes, from the REQUEST or SVR_INFO */
+	uint32_t size;       /* What's downloaded, in bytes: the image, or a patch that makes it */
+	uint32_t image_size; /* The image, from the REQUEST or SVR_INFO */
 	uint32_t received;
 	int64_t last_chunk_ms; /* When the last chunk came, or the update started (uptime) */
 	/* From the Dash server only: */
@@ -90,7 +101,11 @@ static struct {
 	bool svr_info_starts; /* The next SVR_INFO starts an update: a REQUEST DASH asked for it */
 	int svr_chunk_size;   /* SVR_UPD's chunkSize; 0: the server sends the chunks as uploaded */
 	uint64_t svr_sha256; /* A hash of SVR_INFO's sha256, which tells two files apart; 0: none */
-	bool svr_by_offset;  /* Resumed: chunks are asked for by offset, as their size may change */
+	int svr_image_chunk_size; /* As svr_chunk_size, for the whole image */
+	bool svr_patch;           /* A patch is downloaded, not the whole image */
+	bool svr_patch_failed;    /* It's no use: the whole image is next */
+	char svr_patch_sha256[DASHIO_OTA_SHA256_LEN + 1]; /* Which patch SVR_UPD asks for */
+	bool svr_by_offset; /* Resumed: chunks are asked for by offset, as their size may change */
 	/* The version SVR_UPD asks the server for */
 	char svr_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 } ota;
@@ -106,6 +121,8 @@ static atomic_t svr_stalled;
  * from ota, which an update under way still uses.
  */
 static char svr_wanted_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
+/* Its size, if the app gave it: the version is fetched even if the server's answer is another */
+static int svr_wanted_size;
 
 /*
  * Written through Zephyr's flash_img, which puts it where the board's MCUboot mode expects it (one
@@ -115,6 +132,19 @@ static char svr_wanted_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
 static struct flash_img_context img_ctx;
 
 /* ======================================== JSON ======================================== */
+
+/* delta, in the Dash server's offers: a patch that makes the image */
+struct ota_patch_rx {
+	int size;
+	char *sha256;
+	char *baseSha256; /* The image it's made from */
+};
+
+static const struct json_obj_descr ota_patch_rx_descr[] = {
+	JSON_OBJ_DESCR_PRIM(struct ota_patch_rx, size, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_patch_rx, sha256, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct ota_patch_rx, baseSha256, JSON_TOK_STRING),
+};
 
 /* REQUEST from the app */
 struct ota_request_rx {
@@ -126,6 +156,8 @@ struct ota_request_rx {
 	char *modelID;
 	int size;
 	int numChunks;
+	char *sha256; /* From the Dash server: the whole image's */
+	struct ota_patch_rx delta;
 };
 
 static const struct json_obj_descr ota_request_rx_descr[] = {
@@ -137,6 +169,8 @@ static const struct json_obj_descr ota_request_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_request_rx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_request_rx, size, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_request_rx, numChunks, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_request_rx, sha256, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_OBJECT(struct ota_request_rx, delta, ota_patch_rx_descr),
 };
 
 /* The reply to a REQUEST: this device's firmware, and the chunk size it takes */
@@ -147,6 +181,7 @@ struct ota_request_tx {
 	const char *manuID;
 	const char *modelID;
 	int chunkSize;
+	const char *imageSha256; /* To the Dash server, if the device takes patches */
 };
 
 static const struct json_obj_descr ota_request_tx_descr[] = {
@@ -156,6 +191,7 @@ static const struct json_obj_descr ota_request_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_request_tx, manuID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_request_tx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_request_tx, chunkSize, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_request_tx, imageSha256, JSON_TOK_STRING),
 };
 
 /* A chunk, from the app (UPDATE) or the server (SVR_UPD): its number and the FNV-1a hash */
@@ -165,6 +201,7 @@ struct ota_chunk_rx {
 	int offset;     /* SVR_UPD only, in place of chunkNum when it was asked for by offset */
 	char *dataType; /* UPDATE only; unused */
 	char *hash;
+	bool delta; /* SVR_UPD only: of a patch, not the image */
 };
 
 static const struct json_obj_descr ota_chunk_rx_descr[] = {
@@ -173,6 +210,7 @@ static const struct json_obj_descr ota_chunk_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_chunk_rx, offset, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_chunk_rx, dataType, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_chunk_rx, hash, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct ota_chunk_rx, delta, JSON_TOK_TRUE),
 };
 
 /* UPDATE's reply to the app: the chunk wanted next (the same one again after a bad one) */
@@ -193,8 +231,9 @@ struct ota_svr_info_rx {
 	char *manuID;
 	char *modelID;
 	int size;
-	int chunkSize; /* If the server cuts the file to size; an older one doesn't */
-	char *sha256;  /* With chunkSize: the whole image's */
+	int chunkSize;             /* If the server cuts the file to size; an older one doesn't */
+	char *sha256;              /* With chunkSize: the whole image's */
+	struct ota_patch_rx delta; /* If the server has one for the image the device runs */
 };
 
 static const struct json_obj_descr ota_svr_info_rx_descr[] = {
@@ -205,6 +244,7 @@ static const struct json_obj_descr ota_svr_info_rx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, size, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, chunkSize, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_info_rx, sha256, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_OBJECT(struct ota_svr_info_rx, delta, ota_patch_rx_descr),
 };
 
 /* SVR_INFO to the server: which firmware this device takes, and the largest chunk */
@@ -233,9 +273,10 @@ struct ota_svr_upd_tx {
 	int chunkNum;
 	int offset;    /* In place of chunkNum */
 	int chunkSize; /* Left out when the chunks are the ones the file was uploaded in */
+	const char *deltaSha256; /* The patch wanted; left out for the whole image */
 };
 
-/* By number; without the last field, the chunk as it was uploaded */
+/* By number; without the last two fields, the chunk as it was uploaded */
 static const struct json_obj_descr ota_svr_upd_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, devType, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, fwVersion, JSON_TOK_STRING),
@@ -243,6 +284,7 @@ static const struct json_obj_descr ota_svr_upd_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, chunkNum, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, chunkSize, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, deltaSha256, JSON_TOK_STRING),
 };
 
 static const struct json_obj_descr ota_svr_upd_offset_tx_descr[] = {
@@ -252,6 +294,7 @@ static const struct json_obj_descr ota_svr_upd_offset_tx_descr[] = {
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, modelID, JSON_TOK_STRING),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, offset, JSON_TOK_NUMBER),
 	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, chunkSize, JSON_TOK_NUMBER),
+	JSON_OBJ_DESCR_PRIM(struct ota_svr_upd_tx, deltaSha256, JSON_TOK_STRING),
 };
 
 /* Parse json_to_decode into val, whose numbers the caller has set to the sentinel */
@@ -351,6 +394,7 @@ static void ota_begin(const dashio_connection_t *from)
 void dashio_ota_end(int reason)
 {
 	(void)k_work_cancel_delayable(&ota_timeout_work);
+	dashio_ota_patch_end();
 	if (atomic_set(&ota_active, 0)) {
 		LOG_WRN("Firmware update ended: %d", reason);
 		dashio_app_event(DASHIO_APP_EVT_OTA_ENDED, NULL, reason);
@@ -487,6 +531,8 @@ static dashio_data_error_code_t check_update(const char *dev_type, const char *m
  */
 static dashio_data_error_code_t ota_receive(int size, const dashio_connection_t *from)
 {
+	dashio_ota_patch_end();
+
 	int ret = flash_img_init(&img_ctx); /* Erases nothing: chunks erase as they're written */
 
 	if (ret != 0) {
@@ -500,6 +546,7 @@ static dashio_data_error_code_t ota_receive(int size, const dashio_connection_t 
 	}
 	ota_reset(true);
 	ota.size = size;
+	ota.image_size = size;
 	ota_begin(from);
 	return DASHIO_DATA_CONTINUE;
 }
@@ -512,7 +559,8 @@ static float progress_percent(void)
 /*
  * A chunk (UPDATE or SVR_UPD): written if it's the one wanted and its hash matches, which moves
  * ota.next_chunk on; a bad one is asked for again, up to MAX_OTA_RETRIES in a row. After the
- * last chunk, DASHIO_DATA_FINISHED: the device restarts into the update shortly.
+ * last chunk, DASHIO_DATA_FINISHED: the device restarts into the update shortly. A patch that's no
+ * use sets ota.svr_patch_failed.
  */
 static dashio_data_error_code_t take_chunk(const struct ota_chunk_rx *rx, const uint8_t *chunk,
 					   size_t chunk_len, const dashio_connection_t *from)
@@ -538,8 +586,13 @@ static dashio_data_error_code_t take_chunk(const struct ota_chunk_rx *rx, const 
 		return DASHIO_DATA_CONTINUE; /* Ask for it again */
 	}
 
-	int ret = flash_img_buffered_write(&img_ctx, chunk, chunk_len, false);
+	int ret = ota.svr_patch ? dashio_ota_patch_write(chunk, chunk_len)
+				: flash_img_buffered_write(&img_ctx, chunk, chunk_len, false);
 
+	if (ret != 0 && ota.svr_patch) {
+		ota.svr_patch_failed = true;
+		return DASHIO_DATA_CONTINUE;
+	}
 	if (ret != 0) {
 		LOG_ERR("Chunk %d not written: %d", rx->chunkNum, ret);
 		ota.receiving = false;
@@ -554,7 +607,16 @@ static dashio_data_error_code_t take_chunk(const struct ota_chunk_rx *rx, const 
 	}
 
 	/* The last chunk: write what flash_img still holds, then restart into it */
-	ret = flash_img_buffered_write(&img_ctx, NULL, 0, true);
+	if (ota.svr_patch) {
+		if (dashio_ota_patch_finish() != 0) {
+			ota.svr_patch_failed = true;
+			return DASHIO_DATA_CONTINUE;
+		}
+		dashio_ota_patch_end();
+		ret = 0;
+	} else {
+		ret = flash_img_buffered_write(&img_ctx, NULL, 0, true);
+	}
 	if (ret != 0) {
 		LOG_ERR("The end of the update not written: %d", ret);
 		ota.receiving = false;
@@ -639,44 +701,111 @@ static dashio_data_error_code_t send_svr_upd(void)
 		.chunkNum = ota.next_chunk,
 		.offset = ota.received,
 		.chunkSize = ota.svr_chunk_size,
+		.deltaSha256 = ota.svr_patch_sha256,
 	};
-	size_t fields = ARRAY_SIZE(ota_svr_upd_tx_descr) - (ota.svr_chunk_size > 0 ? 0 : 1);
+	size_t left_out = ota.svr_patch ? 0 : 1;
 	dashio_connection_t server;
 
 	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
 	if (ota.svr_by_offset) {
-		return SEND_JSON(dashio_send_ota_svr_upd, &server, ota_svr_upd_offset_tx_descr,
-				 &tx);
+		return send_json(dashio_send_ota_svr_upd, &server, ota_svr_upd_offset_tx_descr,
+				 ARRAY_SIZE(ota_svr_upd_offset_tx_descr) - left_out, &tx);
 	}
-	return send_json(dashio_send_ota_svr_upd, &server, ota_svr_upd_tx_descr, fields, &tx);
+	if (ota.svr_chunk_size == 0) {
+		left_out = 2;
+	}
+	return send_json(dashio_send_ota_svr_upd, &server, ota_svr_upd_tx_descr,
+			 ARRAY_SIZE(ota_svr_upd_tx_descr) - left_out, &tx);
 }
 
-/*
- * Download fw_version from the server: open the slot and ask for the first chunk. With a
- * svr_chunk_size of 0 the chunks are the ones the file was uploaded in.
- */
-static dashio_data_error_code_t start_svr_download(const char *fw_version, int size,
-						   int svr_chunk_size, uint64_t svr_sha256,
+/* Firmware the Dash server holds for this device */
+struct svr_offer {
+	const char *fw_version;
+	int size;
+	int chunk_size; /* 0: the chunks are the ones the file was uploaded in */
+	const char *sha256;
+	const struct ota_patch_rx *patch; /* Its size is 0 if there's none */
+};
+
+static int patch_chunk_size(int image_chunk_size)
+{
+	return MIN(image_chunk_size, PATCH_CHUNK_MAX);
+}
+
+/* Download the patch in place of the image, if there's one this device can use */
+static void try_patch(const struct svr_offer *offer)
+{
+	if (offer->patch == NULL || offer->patch->size <= 0 || offer->chunk_size <= 0) {
+		return;
+	}
+
+	const struct dashio_ota_patch patch = {
+		.size = offer->patch->size,
+		.sha256 = offer->patch->sha256,
+		.base_sha256 = offer->patch->baseSha256,
+		.image_size = offer->size,
+		.image_sha256 = offer->sha256,
+	};
+	int ret = dashio_ota_patch_begin(&patch, &img_ctx);
+
+	if (ret != 0) {
+		LOG_INF("The patch isn't used (%d): the whole image is fetched", ret);
+		return;
+	}
+	LOG_INF("A patch of %zu bytes makes the %zu-byte image", patch.size, patch.image_size);
+	ota.svr_patch = true;
+	ota.size = patch.size;
+	ota.svr_chunk_size = patch_chunk_size(offer->chunk_size);
+	safe_string_copy(ota.svr_patch_sha256, sizeof(ota.svr_patch_sha256), patch.sha256,
+			 strlen(patch.sha256));
+}
+
+/* Download what the server offers: open the slot and ask for the first chunk */
+static dashio_data_error_code_t start_svr_download(const struct svr_offer *offer,
 						   const dashio_connection_t *from,
 						   const dashio_connection_t *progress_to)
 {
-	dashio_data_error_code_t err = ota_receive(size, from);
+	dashio_data_error_code_t err = ota_receive(offer->size, from);
 
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
-	ota.svr_chunk_size = svr_chunk_size;
-	ota.svr_sha256 = svr_sha256;
-	safe_string_copy(ota.svr_fw_version, sizeof(ota.svr_fw_version), fw_version,
-			 strlen(fw_version));
+	ota.svr_chunk_size = offer->chunk_size;
+	ota.svr_image_chunk_size = offer->chunk_size;
+	ota.svr_sha256 =
+		(offer->sha256 != NULL) ? fnv1a_hash(offer->sha256, strlen(offer->sha256)) : 0;
+	safe_string_copy(ota.svr_fw_version, sizeof(ota.svr_fw_version), offer->fw_version,
+			 strlen(offer->fw_version));
+	try_patch(offer);
 	err = send_svr_upd();
 	return (err == DASHIO_DATA_CONTINUE) ? send_progress(progress_to, false) : err;
+}
+
+/* The patch is no use: the same update goes on with the whole image, from its first chunk */
+static dashio_data_error_code_t fetch_whole_image(const dashio_connection_t *from)
+{
+	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
+	char fw_version[sizeof(ota.svr_fw_version)];
+	uint64_t svr_sha256 = ota.svr_sha256;
+	const struct svr_offer offer = {
+		.fw_version = fw_version,
+		.size = ota.image_size,
+		.chunk_size = ota.svr_image_chunk_size,
+	};
+
+	LOG_WRN("The patch is no use: the whole image is fetched");
+	memcpy(fw_version, ota.svr_fw_version, sizeof(fw_version));
+
+	dashio_data_error_code_t err = start_svr_download(&offer, from, &everyone);
+
+	ota.svr_sha256 = svr_sha256;
+	return err;
 }
 
 /* The server still has the file whose download stopped */
 static bool same_svr_file(const struct ota_svr_info_rx *rx, uint64_t sha256)
 {
-	return equal(rx->fwVersion, ota.svr_fw_version) && (uint32_t)rx->size == ota.size &&
+	return equal(rx->fwVersion, ota.svr_fw_version) && (uint32_t)rx->size == ota.image_size &&
 	       (sha256 == ota.svr_sha256 || sha256 == 0 || ota.svr_sha256 == 0);
 }
 
@@ -685,10 +814,20 @@ static bool same_svr_file(const struct ota_svr_info_rx *rx, uint64_t sha256)
  * this connection, so they're asked for by offset; an older server sends the same ones as before,
  * by number.
  */
-static dashio_data_error_code_t resume_svr_download(int svr_chunk_size)
+static dashio_data_error_code_t resume_svr_download(int svr_chunk_size,
+						    const dashio_connection_t *from)
 {
+	if (ota.svr_patch && svr_chunk_size == 0) {
+		ota.svr_image_chunk_size = 0;
+		return fetch_whole_image(from); /* An older server, which has no patches */
+	}
 	LOG_INF("Update resumed from byte %u of %u", ota.received, ota.size);
 	atomic_set(&svr_stalled, 0);
+	ota.svr_image_chunk_size = svr_chunk_size;
+	if (ota.svr_patch) {
+		/* Its bytes are asked for by its hash, whatever patch the server offers now */
+		svr_chunk_size = patch_chunk_size(svr_chunk_size);
+	}
 	ota.svr_chunk_size = svr_chunk_size;
 	ota.svr_by_offset = (svr_chunk_size > 0);
 	svr_wait();
@@ -720,9 +859,27 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 	if (err != DASHIO_DATA_CONTINUE) {
 		return err;
 	}
+
+	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
+
 	if (svr_wanted_version[0] != '\0' && !equal(rx.fwVersion, svr_wanted_version)) {
-		LOG_WRN("The server offers %s, not %s", rx.fwVersion, svr_wanted_version);
-		return DASHIO_DATA_REVISION_ERROR;
+		if (svr_wanted_size <= 0) {
+			LOG_WRN("The server offers %s, not %s", rx.fwVersion, svr_wanted_version);
+			return DASHIO_DATA_REVISION_ERROR;
+		}
+		/* The app chose an older one of the server's files, which has no patch */
+		if (svr_download_under_way() && !ota.svr_info_starts) {
+			return atomic_get(&svr_stalled) ? resume_svr_download(rx.chunkSize, from)
+							: DASHIO_DATA_CONTINUE;
+		}
+
+		const struct svr_offer wanted = {
+			.fw_version = svr_wanted_version,
+			.size = svr_wanted_size,
+			.chunk_size = most,
+		};
+
+		return start_svr_download(&wanted, from, &everyone);
 	}
 
 	uint64_t sha256 = (rx.sha256 != NULL) ? fnv1a_hash(rx.sha256, strlen(rx.sha256)) : 0;
@@ -732,12 +889,18 @@ static dashio_data_error_code_t svr_info_handler(const dashio_connection_t *from
 			/* A late chunk carried the update on already */
 			return DASHIO_DATA_CONTINUE;
 		}
-		return resume_svr_download(rx.chunkSize);
+		return resume_svr_download(rx.chunkSize, from);
 	}
 
-	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
+	const struct svr_offer offer = {
+		.fw_version = rx.fwVersion,
+		.size = rx.size,
+		.chunk_size = rx.chunkSize,
+		.sha256 = rx.sha256,
+		.patch = &rx.delta,
+	};
 
-	return start_svr_download(rx.fwVersion, rx.size, rx.chunkSize, sha256, from, &everyone);
+	return start_svr_download(&offer, from, &everyone);
 }
 
 /*
@@ -748,6 +911,9 @@ static bool svr_chunk_stale(const struct ota_chunk_rx *rx)
 {
 	if (!svr_download_under_way()) {
 		return false;
+	}
+	if (rx->delta != ota.svr_patch) {
+		return true; /* Of the patch given up, or asked for before it */
 	}
 	return (ota.svr_by_offset ? rx->offset != (int)ota.received
 				  : rx->chunkNum < ota.next_chunk);
@@ -782,6 +948,9 @@ static dashio_data_error_code_t svr_upd_handler(const uint8_t *chunk, size_t chu
 		rx.chunkNum = ota.next_chunk; /* Its offset is right */
 	}
 	err = take_chunk(&rx, chunk, chunk_len, from);
+	if (ota.svr_patch_failed) {
+		return fetch_whole_image(from);
+	}
 	if (err == DASHIO_DATA_CONTINUE) {
 		err = send_svr_upd();
 	}
@@ -845,6 +1014,7 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 	case DASHIO_DATA_ACTION_DASH:
 		/* No reply: the server's chunks, and progress, follow */
 		svr_wanted_version[0] = '\0';
+		svr_wanted_size = 0;
 		ota.svr_info_starts = true; /* A new update, not the one under way */
 		if (rx.fwVersion == NULL) {
 			return send_svr_info(); /* The server's answer is checked */
@@ -862,8 +1032,22 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 		if (rx.size <= 0) {
 			return send_svr_info();
 		}
+		if (!equal(rx.appID, DASH_SERVER_APP_ID) && dashio_ota_running_sha256() != NULL) {
+			/* An app doesn't know whether the server has a patch */
+			svr_wanted_size = rx.size;
+			return send_svr_info();
+		}
+
 		/* A server that doesn't cut the file to size ignores the chunk size */
-		return start_svr_download(rx.fwVersion, rx.size, svr_chunk_max(), 0, from, from);
+		const struct svr_offer offer = {
+			.fw_version = rx.fwVersion,
+			.size = rx.size,
+			.chunk_size = svr_chunk_max(),
+			.sha256 = rx.sha256,
+			.patch = &rx.delta,
+		};
+
+		return start_svr_download(&offer, from, from);
 	case DASHIO_DATA_ACTION_UPD:
 		err = check_update(rx.devType, rx.manuID, rx.modelID, rx.fwVersion);
 		if (err == DASHIO_DATA_CONTINUE) {
@@ -888,19 +1072,24 @@ static dashio_data_error_code_t request_handler(const dashio_connection_t *from,
 	};
 
 	dashio_connection_t to = *from;
+	size_t fields = ARRAY_SIZE(ota_request_tx_descr) - 1;
 
 	if (action == DASHIO_DATA_ACTION_INFO && dashio_conn_is_dash_server(from) &&
 	    equal(rx.appID, DASH_SERVER_APP_ID)) {
 		dashio_conn_dash_server_init(&to, DASHIO_MQTT_MSG_ANNOUNCE);
+		tx.imageSha256 = dashio_ota_running_sha256();
+		if (tx.imageSha256 != NULL) {
+			fields++;
+		}
 	}
-	return SEND_JSON(dashio_send_ota_request, &to, ota_request_tx_descr, &tx);
+	return send_json(dashio_send_ota_request, &to, ota_request_tx_descr, fields, &tx);
 }
 
 /*
  * ERR from the Dash server: it has no such file or chunk. Its code goes to the apps as it is, and
- * ends the update.
+ * ends the update, unless it's about a patch.
  */
-static dashio_data_error_code_t svr_err_handler(const char *code)
+static dashio_data_error_code_t svr_err_handler(const char *code, const dashio_connection_t *from)
 {
 	int err;
 
@@ -908,6 +1097,9 @@ static dashio_data_error_code_t svr_err_handler(const char *code)
 		return DASHIO_DATA_MESSAGE_ERROR;
 	}
 	LOG_WRN("The Dash server's answer: ERR %d", err);
+	if (err == DASHIO_DATA_NO_CHUNKS_ERROR && ota.svr_patch && svr_download_under_way()) {
+		return fetch_whole_image(from); /* It no longer has the patch */
+	}
 	return (dashio_data_error_code_t)err;
 }
 
@@ -938,6 +1130,8 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 	case DASHIO_DATA_MSG_CANCEL:
 		/* The app stopped the update: forget it; the next REQUEST starts again */
 		LOG_INF("Firmware update cancelled");
+		svr_wanted_version[0] = '\0';
+		svr_wanted_size = 0;
 		ota_reset(false);
 		dashio_ota_end(-ECANCELED);
 		return;
@@ -958,7 +1152,7 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 	case DASHIO_DATA_MSG_ERR:
 		if (dashio_conn_is_dash_server(from)) {
 			from_server = true;
-			err = svr_err_handler(json_str);
+			err = svr_err_handler(json_str, from);
 			break;
 		}
 		__fallthrough;
