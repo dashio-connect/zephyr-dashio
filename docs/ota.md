@@ -105,13 +105,17 @@ The app, or the Dash server itself, can also have the device fetch an update fro
 - the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
 - an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
 
+An `ERR` after the request was accepted, such as the server having no firmware for the device (206), goes to every connection, as the progress does. A refused request is answered only where it came from.
+
 If the chunks stop, as when the connection drops, the device carries on from where it was: when no chunk comes in time (10 s, and a second more for each KB of chunk), or as soon as it's connected again, it asks the server for the file's details, and then for the rest. If the file was replaced meanwhile, it starts again with the new one. Until it's connected again it tries every half minute or less. 5 minutes without a chunk, or 5 minutes after the last reconnection, the update ends (`-ETIMEDOUT`), without an `ERR`. While the chunks have stopped, your application's sends go as usual. A restart part way loses the download, and the next update starts from the beginning.
 
 Over LTE, a connection that drops twice in a row while a chunk is awaited may mean that the chunk is too large for the modem, so the device asks for chunks of half the size, and half again down to 512 bytes, for the rest of that update.
 
-Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_NET_BUF_RX_COUNT=36`: updates then take twice as long.
+Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_DASHIO_OTA_CHUNK_SIZE=3072`, with more and smaller chunks, or `CONFIG_NET_BUF_RX_COUNT=36`, with which updates take twice as long.
 
-Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Over LTE, with a SIM7672, a half-megabyte image came in 4 min 16 s, in 150 chunks of 3456 bytes, and installed.
+Updates add about 20 KB of RAM to a WiFi and BLE build. `samples/mqtt_history` with both and updates is 1 KB over an ESP32-S3's internal RAM with the defaults. If the board has PSRAM, turn it on (`CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`), which frees 61 KB; if not, use the smaller chunk.
+
+Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Over LTE, a half-megabyte image came in about 4 minutes and installed, with a SIM7672 (150 chunks of 3456 bytes) and with an EG800G (134 of 3904).
 
 ### Patches
 
@@ -125,7 +129,7 @@ With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whol
 
 On an nRF5340 the option takes 3.2 KB of flash and 3.6 KB of RAM. A 1 KB piece of a patch can make 64 KB of the image, and nothing else the library does is handled while that's written to flash: up to 0.7 s on an ESP32-S3.
 
-Tested on an ESP32-S3 with the real Dash server, over WiFi: a 17.5 KB patch made and installed a megabyte of firmware, the download taking 22 s. A device restarted part way through took the patch again from the start, and installed it. Over LTE, with a SIM7672, a 13 KB patch for a half-megabyte image came in 20 s.
+Tested on an ESP32-S3 with the real Dash server, over WiFi: a 17.5 KB patch made and installed a megabyte of firmware, the download taking 22 s. A device restarted part way through took the patch again from the start, and installed it. Over LTE, patches of 13 KB (SIM7672) and 9.5 KB (EG800G) for a half-megabyte image each came in 20 s.
 
 ## When an update doesn't install
 

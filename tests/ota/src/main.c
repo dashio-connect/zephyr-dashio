@@ -49,6 +49,7 @@ enum topic {
 struct sent {
 	enum topic topic;
 	bool reaches_tcp;
+	bool reaches_server;
 	char text[400];
 };
 
@@ -58,7 +59,10 @@ static void outbound(const struct zbus_channel *chan)
 {
 	struct net_buf *buf = *(struct net_buf *const *)zbus_chan_const_msg(chan);
 	const struct dashio_tx_meta *meta = dashio_tx_meta(buf);
-	struct sent s = {.reaches_tcp = (meta->target_mask & DASHIO_TCP_CONN_BIT) != 0};
+	struct sent s = {
+		.reaches_tcp = (meta->target_mask & DASHIO_TCP_CONN_BIT) != 0,
+		.reaches_server = (meta->target_mask & DASHIO_DASH_SERVER_BITS) != 0,
+	};
 
 	snprintf(s.text, sizeof(s.text), "%.*s", (int)buf->len, (const char *)buf->data);
 	if (strstr(s.text, "\tDATA\tOTA\t") == NULL) {
@@ -92,6 +96,8 @@ static void expect(enum topic topic, const char *kind, const char *rest)
 	zassert_equal(s.topic, topic, "%s to topic %d", s.text, s.topic);
 	if (topic == EVERYONE) {
 		zassert_true(s.reaches_tcp, "%s reaches no TCP client", s.text);
+		/* Progress doesn't go there, as no app is active through the server here */
+		zassert_equal(s.reaches_server, strcmp(kind, "ERR") == 0, "%s", s.text);
 	}
 }
 
@@ -253,18 +259,21 @@ ZTEST(ota, test_err_for_an_app)
 ZTEST(ota, test_err_for_svr_info)
 {
 	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"1.0.0\",\"size\":300}");
-	expect(DATA, "ERR", "12\n");
+	expect(EVERYONE, "ERR", "12\n");
 	expect(ANNOUNCE, "ERR", "12\n");
 	expect_nothing();
 }
 
-/* The server has no such file or chunk: its code goes on as it is, and ends the update */
+/*
+ * The server has no such file or chunk: its code goes on as it is, and ends the update. To every
+ * connection: the app that asked may not be on the server's
+ */
 ZTEST(ota, test_err_from_the_server)
 {
 	feed(DASHIO_TCP_CONN, "REQUEST", "{\"action\":\"DASH\"," IDS "}");
 	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
 	feed(DASHIO_MQTT_CONN, "ERR", "206");
-	expect(DATA, "ERR", "206\n");
+	expect(EVERYONE, "ERR", "206\n");
 	expect(ANNOUNCE, "ERR", "206\n");
 
 	feed(DASHIO_MQTT_CONN, "REQUEST",
@@ -272,7 +281,7 @@ ZTEST(ota, test_err_from_the_server)
 	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1");
 	expect(DATA, "STATUS", "0.0\n");
 	feed(DASHIO_MQTT_CONN, "ERR", "13");
-	expect(DATA, "ERR", "13\n");
+	expect(EVERYONE, "ERR", "13\n");
 	expect(ANNOUNCE, "ERR", "13\n");
 	expect_nothing();
 	zassert_ok(k_sem_take(&ended_sem, K_NO_WAIT));
@@ -292,7 +301,7 @@ ZTEST(ota, test_err_for_bad_chunks)
 		expect(EVERYONE, "STATUS", "0.0\n");
 	}
 	feed_chunk(1, 200, false);
-	expect(DATA, "ERR", "");
+	expect(EVERYONE, "ERR", "");
 	expect(ANNOUNCE, "ERR", "");
 	expect_nothing();
 	zassert_ok(k_sem_take(&ended_sem, K_NO_WAIT));
@@ -358,7 +367,7 @@ ZTEST(ota, test_chunk_size_too_big)
 {
 	feed(DASHIO_MQTT_CONN, "SVR_INFO",
 	     "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":30000,\"chunkSize\":4097}");
-	expect(DATA, "ERR", "10\n");
+	expect(EVERYONE, "ERR", "10\n");
 	expect(ANNOUNCE, "ERR", "10\n");
 	zassert_false(dashio_ota_in_progress());
 }
@@ -636,7 +645,7 @@ ZTEST(ota, test_another_version_offered)
 	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":0}");
 	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
 	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS ",\"fwVersion\":\"2.1.0\",\"size\":300}");
-	expect(DATA, "ERR", "12\n");
+	expect(EVERYONE, "ERR", "12\n");
 	expect(ANNOUNCE, "ERR", "12\n");
 	zassert_false(dashio_ota_in_progress());
 
@@ -1021,7 +1030,7 @@ ZTEST(ota, test_patch_gone)
 	feed(DASHIO_MQTT_CONN, "ERR", "13");
 	expect_whole_image_wanted();
 	feed(DASHIO_MQTT_CONN, "ERR", "13");
-	expect(DATA, "ERR", "13\n");
+	expect(EVERYONE, "ERR", "13\n");
 	expect(ANNOUNCE, "ERR", "13\n");
 }
 

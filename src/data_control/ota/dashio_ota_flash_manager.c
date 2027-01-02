@@ -1134,11 +1134,19 @@ static dashio_data_error_code_t svr_err_handler(const char *code, const dashio_c
 	return (dashio_data_error_code_t)err;
 }
 
-/* An OTA message failed: ERR to whoever sent it, and to the Dash server if the update is its */
-static void ota_failed(const dashio_connection_t *from, dashio_data_error_code_t err,
+/*
+ * An OTA message failed: ERR to asker, whose REQUEST or UPDATE it was. NULL: it was an answer from
+ * the Dash server, and the app that's waiting may be on any connection, so they all get the ERR, as
+ * they do the progress. Also to the Dash server itself if the update is its.
+ */
+static void ota_failed(const dashio_connection_t *asker, dashio_data_error_code_t err,
 		       bool from_server)
 {
-	(void)dashio_send_ota_error(from, err);
+	if (asker != NULL) {
+		(void)dashio_send_ota_error(asker, err);
+	} else {
+		(void)dashio_send_ota_error_all(err);
+	}
 	if (from_server) {
 		dashio_connection_t server;
 
@@ -1151,7 +1159,8 @@ static void ota_failed(const dashio_connection_t *from, dashio_data_error_code_t
 void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t *from)
 {
 	const char *json_str = (data->json_str != NULL) ? data->json_str : ""; /* CANCEL has none */
-	bool from_server = false; /* About an update from the Dash server */
+	const dashio_connection_t *asker = from; /* NULL: an answer from the Dash server */
+	bool from_server = false;                /* About an update from the Dash server */
 	dashio_data_error_code_t err;
 
 	/* json_obj_parse() writes into the text it parses */
@@ -1173,15 +1182,18 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 		err = update_handler(data->payload, data->payload_len, from);
 		break;
 	case DASHIO_DATA_MSG_SVR_INFO:
+		asker = NULL;
 		from_server = true;
 		err = svr_info_handler(from);
 		break;
 	case DASHIO_DATA_MSG_SVR_UPD:
+		asker = NULL;
 		from_server = true;
 		err = svr_upd_handler(data->payload, data->payload_len, from);
 		break;
 	case DASHIO_DATA_MSG_ERR:
 		if (dashio_conn_is_dash_server(from)) {
+			asker = NULL;
 			from_server = true;
 			err = svr_err_handler(json_str, from);
 			break;
@@ -1196,7 +1208,7 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 		/* An action this firmware doesn't have: an update under way goes on */
 		dashio_data_not_supported(from, "OTA", data->data_message_type);
 	} else if (err != DASHIO_DATA_CONTINUE && err != DASHIO_DATA_FINISHED) {
-		ota_failed(from, err, from_server);
+		ota_failed(asker, err, from_server);
 	}
 }
 

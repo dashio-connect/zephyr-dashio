@@ -118,6 +118,7 @@ With MQTT, its two thread stacks (8 KB) and buffers (2 KB) are added. The storag
 
 - Leave out what you don't use: TCP alongside MQTT, the storage manager, BLE security.
 - On an ESP32 with PSRAM, turn on `CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM`.
+- With firmware updates, lower `CONFIG_DASHIO_OTA_CHUNK_SIZE`: each KB less saves 3.7 KB, and updates take longer.
 - Size the storage manager's registry to your time graphs: `CONFIG_DASHIO_DSM_MAX_TIME_GRAPHS` and `CONFIG_DASHIO_DSM_MAX_LINES_PER_TIME_GRAPH`.
 - Lower `CONFIG_DASHIO_TX_POOL_SIZE` if you send few messages at once (keep it above `CONFIG_DASHIO_TX_CHUNK_SIZE` + 256, and above 4352 with the storage manager; the build checks).
 - Lower `CONFIG_DASHIO_MAX_STATE_LENGTH` if your Selectors' lists, TextBoxes' text and AudioVisuals' URLs are short: each one keeps that much.
