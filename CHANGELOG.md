@@ -4,6 +4,10 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+Changed:
+
+- Firmware updates from the Dash server over WiFi or Ethernet take about half the time: 3 minutes for a megabyte on an ESP32-S3, not 6. With `CONFIG_DASHIO_MQTT` and `CONFIG_DASHIO_DATA_OTA`, the defaults of `CONFIG_NET_BUF_RX_COUNT` (60) and `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE` (5840) let a whole chunk arrive at once, for 3.7 KB more RAM. An application that sets fewer buffers keeps its own.
+
 ## 0.70.0 (2027-01-02)
 
 Changed:
