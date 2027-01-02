@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.72.1 (2027-01-02)
+
 Fixed:
 
 - Firmware updates from the Dash server over LTE with a SIM7672: whole images never arrived with the default options. The modem ends the connection when a message of more than 5120 bytes comes, and a 3904-byte chunk makes one, each time it's asked for. The device now asks for 3456 bytes at most. Patches weren't affected.
