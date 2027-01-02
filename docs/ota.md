@@ -109,7 +109,9 @@ If the chunks stop, as when the connection drops, the device carries on from whe
 
 Over LTE, a connection that drops twice in a row while a chunk is awaited may mean that the chunk is too large for the modem, so the device asks for chunks of half the size, and half again down to 512 bytes, for the rest of that update.
 
-Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_NET_BUF_RX_COUNT=36`: updates then take twice as long.
+Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_DASHIO_OTA_CHUNK_SIZE=3072`, with more and smaller chunks, or `CONFIG_NET_BUF_RX_COUNT=36`, with which updates take twice as long.
+
+Updates add about 20 KB of RAM to a WiFi and BLE build. `samples/mqtt_history` with both and updates is 1 KB over an ESP32-S3's internal RAM with the defaults. If the board has PSRAM, turn it on (`CONFIG_SOC_FAMILY_ESPRESSIF_SPIRAM=y`), which frees 61 KB; if not, use the smaller chunk.
 
 Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Over LTE, a half-megabyte image came in about 4 minutes and installed, with a SIM7672 (150 chunks of 3456 bytes) and with an EG800G (134 of 3904).
 
