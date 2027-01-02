@@ -372,6 +372,10 @@ static int choose_login(void)
 		return set_owner_topics();
 	}
 #endif
+	if (mqtt_password.size == 0) {
+		LOG_WRN(DASHIO_NO_PASSWORD_TEXT);
+		return -ENOENT;
+	}
 	mqtt_cli.client_id.utf8 = (uint8_t *)client_id;
 	mqtt_cli.client_id.size = strlen(client_id);
 	mqtt_cli.user_name = &mqtt_user_name;

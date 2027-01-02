@@ -656,6 +656,8 @@ static const dashio_modem_cert_t *cert_login(void)
 	atomic_set(&session_cert, use_cert);
 	/* The topics: an installation's account (a certificate session), else the owner's */
 	k_mutex_lock(&lte_lock, K_FOREVER);
+	bool no_login = !use_cert && password[0] == '\0';
+
 	snprintk(topic_prefix, sizeof(topic_prefix), "%s", username);
 #if IS_ENABLED(CONFIG_DASHIO_INSTALLATION)
 	if (use_cert && dashio_installation_topic_prefix(topic_prefix, sizeof(topic_prefix)) == 0) {
@@ -663,6 +665,10 @@ static const dashio_modem_cert_t *cert_login(void)
 	}
 #endif
 	k_mutex_unlock(&lte_lock);
+	if (no_login) {
+		LOG_WRN(DASHIO_NO_PASSWORD_TEXT);
+		return DASHIO_MODEM_NO_LOGIN;
+	}
 	if (use_cert) {
 		LOG_INF("Logging in with the certificate");
 	}

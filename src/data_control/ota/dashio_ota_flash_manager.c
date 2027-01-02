@@ -76,6 +76,20 @@ LOG_MODULE_REGISTER(dashio_ota_flash_manager, CONFIG_DASHIO_DATA_LOG_LEVEL);
  */
 #define LTE_CHUNK_OVERHEAD 192
 
+/*
+ * The largest chunk over an A7672, which ends the connection when a message of more than 5120 bytes
+ * comes, topic included (measured). A chunk's base64 is 4608 of them, and the rest is for its
+ * topic, which has the account's name in it, its header and JSON.
+ */
+#define SIM7672_CHUNK_MAX 3456
+
+/*
+ * A connection over LTE lost this many times in a row while waiting for a chunk: perhaps the chunk
+ * is too large for the modem, so smaller ones are asked for, down to SVR_CHUNK_MIN
+ */
+#define LTE_LOSSES_TO_STEP_DOWN 2
+#define SVR_CHUNK_MIN           512
+
 /* The last chunk's acknowledgement goes before the restart */
 #define OTA_FINALIZE_DELAY K_MSEC(500)
 
@@ -105,6 +119,9 @@ static struct {
 	bool svr_patch;           /* A patch is downloaded, not the whole image */
 	bool svr_patch_failed;    /* It's no use: the whole image is next */
 	char svr_patch_sha256[DASHIO_OTA_SHA256_LEN + 1]; /* Which patch SVR_UPD asks for */
+	bool svr_chunk_asked; /* On this connection: if it's lost, the chunk may be why */
+	uint8_t lte_losses;   /* Connections lost waiting for a chunk, since the last chunk */
+	int svr_chunk_limit;  /* The largest to ask for after such losses; 0: no limit */
 	bool svr_by_offset; /* Resumed: chunks are asked for by offset, as their size may change */
 	/* The version SVR_UPD asks the server for */
 	char svr_fw_version[DASHIO_MAX_SVR_UPD_FW_VERSION_LEN];
@@ -350,8 +367,13 @@ static int chunk_size(const dashio_connection_t *conn)
 {
 #if IS_ENABLED(CONFIG_DASHIO_LTE)
 	if (conn->connection == DASHIO_LTE_CONN) {
-		return MIN(CONFIG_DASHIO_OTA_CHUNK_SIZE,
-			   ROUND_DOWN(CONFIG_DASHIO_MODEM_RX_DATA_SIZE - LTE_CHUNK_OVERHEAD, 4));
+		int most =
+			MIN(CONFIG_DASHIO_OTA_CHUNK_SIZE,
+			    ROUND_DOWN(CONFIG_DASHIO_MODEM_RX_DATA_SIZE - LTE_CHUNK_OVERHEAD, 4));
+
+		return IS_ENABLED(CONFIG_DASHIO_MODEM_SIM7672_SUPPORT)
+			       ? MIN(most, SIM7672_CHUNK_MAX)
+			       : most;
 	}
 #else
 	ARG_UNUSED(conn);
@@ -359,13 +381,19 @@ static int chunk_size(const dashio_connection_t *conn)
 	return CONFIG_DASHIO_OTA_CHUNK_SIZE;
 }
 
-/* The largest chunk to ask the Dash server for, on the connection to it now */
+/* The largest chunk the Dash server may send, on the connection to it now */
 static int svr_chunk_max(void)
 {
 	dashio_connection_t server;
 
 	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
 	return MIN(chunk_size(&server), SVR_CHUNK_MAX);
+}
+
+/* @size, or less after connections lost waiting for a chunk */
+static int svr_chunk_limited(int size)
+{
+	return (ota.svr_chunk_limit > 0) ? MIN(size, ota.svr_chunk_limit) : size;
 }
 
 bool dashio_ota_in_progress(void)
@@ -387,6 +415,7 @@ static void ota_begin(const dashio_connection_t *from)
 	ota.last_chunk_ms = k_uptime_get();
 	ota.svr_stall_ms = ota.last_chunk_ms;
 	ota.svr_timeouts = 0;
+	ota.lte_losses = 0;
 	atomic_set(&svr_stalled, 0);
 	dashio_work_reschedule(&ota_timeout_work, OTA_CHUNK_TIMEOUT(chunk_size(from)));
 }
@@ -682,7 +711,7 @@ static dashio_data_error_code_t send_svr_info(void)
 		.manuID = CONFIG_DASHIO_OTA_MANUFACTURER_ID,
 		.modelID = CONFIG_DASHIO_OTA_MODEL_ID,
 		.fwVersion = APP_VERSION_TWEAK_STRING,
-		.chunkSize = svr_chunk_max(),
+		.chunkSize = svr_chunk_limited(svr_chunk_max()),
 	};
 	dashio_connection_t server;
 
@@ -706,6 +735,7 @@ static dashio_data_error_code_t send_svr_upd(void)
 	size_t left_out = ota.svr_patch ? 0 : 1;
 	dashio_connection_t server;
 
+	ota.svr_chunk_asked = true;
 	dashio_conn_dash_server_init(&server, DASHIO_MQTT_MSG_ANNOUNCE);
 	if (ota.svr_by_offset) {
 		return send_json(dashio_send_ota_svr_upd, &server, ota_svr_upd_offset_tx_descr,
@@ -823,6 +853,7 @@ static dashio_data_error_code_t resume_svr_download(int svr_chunk_size,
 	}
 	LOG_INF("Update resumed from byte %u of %u", ota.received, ota.size);
 	atomic_set(&svr_stalled, 0);
+	svr_chunk_size = svr_chunk_limited(svr_chunk_size); /* The answer to an earlier question */
 	ota.svr_image_chunk_size = svr_chunk_size;
 	if (ota.svr_patch) {
 		/* Its bytes are asked for by its hash, whatever patch the server offers now */
@@ -1169,9 +1200,33 @@ void dashio_ota_message(const dashio_data_msg_t *data, const dashio_connection_t
 	}
 }
 
+/*
+ * The LTE connection went. A modem may drop it when a message is too large for it, and would do so
+ * each time the chunk is asked for again: after LTE_LOSSES_TO_STEP_DOWN, ask for half as much. Not
+ * over WiFi, where the size doesn't matter and smaller chunks only take longer.
+ */
+static void lte_lost(void)
+{
+	bool chunk_asked = ota.svr_chunk_asked;
+
+	ota.svr_chunk_asked = false;
+	if (!chunk_asked || !svr_download_under_way() || ota.svr_chunk_size <= SVR_CHUNK_MIN ||
+	    ++ota.lte_losses < LTE_LOSSES_TO_STEP_DOWN) {
+		return;
+	}
+	ota.lte_losses = 0;
+	ota.svr_chunk_limit = MAX(ROUND_DOWN(ota.svr_chunk_size / 2, 4), SVR_CHUNK_MIN);
+	LOG_WRN("LTE lost %d times waiting for %d bytes: asking for %d", LTE_LOSSES_TO_STEP_DOWN,
+		ota.svr_chunk_size, ota.svr_chunk_limit);
+}
+
 /* Connected to the Dash server again: an update from it carries on at once */
 static void ota_event(const struct dashio_app_event_msg *evt)
 {
+	if (evt->event == DASHIO_APP_EVT_LTE_DISCONNECTED) {
+		lte_lost();
+		return;
+	}
 	if ((evt->event == DASHIO_APP_EVT_MQTT_CONNECTED ||
 	     evt->event == DASHIO_APP_EVT_LTE_CONNECTED) &&
 	    svr_download_under_way()) {

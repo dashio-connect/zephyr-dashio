@@ -467,7 +467,8 @@ if DASHIO
 			The most firmware in each message. Larger is faster; it's held in RAM
 			twice (base64 while it's received, then decoded). A multiple of 4.
 			The Dash server sends 32768 at most. Over LTE the chunks are smaller
-			if the modem's buffer is: CONFIG_DASHIO_MODEM_RX_DATA_SIZE less 192.
+			if the modem's buffer is: CONFIG_DASHIO_MODEM_RX_DATA_SIZE less 192,
+			and 3456 at most with a SIM7672.
 
 	config DASHIO_BLE
 		bool "Enable BLE connection"

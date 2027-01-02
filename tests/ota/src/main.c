@@ -493,6 +493,73 @@ ZTEST(ota, test_resume_on_connecting)
 	expect_nothing();
 }
 
+static void lte_drops_and_returns(void)
+{
+	const dashio_connection_t lte = {.connection = DASHIO_LTE_CONN};
+
+	dashio_app_event(DASHIO_APP_EVT_LTE_DISCONNECTED, &lte, -ECONNRESET);
+	dashio_app_event(DASHIO_APP_EVT_LTE_CONNECTED, &lte, 0);
+}
+
+static void start_with_chunks_of_4096(void)
+{
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 4096, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":4096}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+}
+
+/*
+ * A modem that drops the connection when a message is too large for it: after two in a row, smaller
+ * chunks are asked for. The LTE events stand in for the modem, whose driver isn't in this build.
+ */
+ZTEST(ota, test_smaller_chunks_when_lte_drops)
+{
+	static const char *const sizes[] = {
+		"\"chunkSize\":4096}", "\"chunkSize\":2048}", "\"chunkSize\":2048}",
+		"\"chunkSize\":1024}", "\"chunkSize\":1024}", "\"chunkSize\":512}",
+		"\"chunkSize\":512}",  "\"chunkSize\":512}",  "\"chunkSize\":512}",
+	};
+
+	start_with_chunks_of_4096();
+	ARRAY_FOR_EACH(sizes, i) {
+		lte_drops_and_returns();
+		expect_json(ANNOUNCE, "SVR_INFO", sizes[i]);
+		/* The server's answer to an earlier question, still 4096: the smaller size holds */
+		feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 4096, "aa"));
+		expect_json(ANNOUNCE, "SVR_UPD", sizes[i]);
+		expect(EVERYONE, "STATUS", "0.0\n");
+	}
+	zassert_true(dashio_ota_in_progress());
+
+	/* Kept for the rest of this update, and not for the next */
+	feed_chunk_at(0, 1, 200);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":512}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	feed(DASHIO_TCP_CONN, "CANCEL", "");
+	k_msleep(50);
+	k_msgq_purge(&sent_q);
+	start_with_chunks_of_4096();
+}
+
+/* Drops with chunks between them, or with none asked for, are the network's: the size stays */
+ZTEST(ota, test_same_chunks_when_lte_is_poor)
+{
+	start_with_chunks_of_4096();
+	lte_drops_and_returns();
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	/* Again before the server has answered: no chunk was asked for */
+	lte_drops_and_returns();
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", SVR_INFO_2_0_0(300, 4096, "aa"));
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":0,\"chunkSize\":4096}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk_at(0, 1, 100);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":100,\"chunkSize\":4096}");
+	expect(EVERYONE, "STATUS", "33.3\n");
+	lte_drops_and_returns();
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+}
+
 /* Connecting with no update under way asks for nothing */
 ZTEST(ota, test_no_resume_without_an_update)
 {

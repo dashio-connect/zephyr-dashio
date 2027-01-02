@@ -4,6 +4,14 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.72.1 (2027-01-02)
+
+Fixed:
+
+- Firmware updates from the Dash server over LTE with a SIM7672: whole images never arrived with the default options. The modem ends the connection when a message of more than 5120 bytes comes, and a 3904-byte chunk makes one, each time it's asked for. The device now asks for 3456 bytes at most. Patches weren't affected.
+- Firmware updates from the Dash server over LTE: if the connection drops twice in a row while a chunk is awaited, the device asks for smaller chunks, down to 512 bytes, in case the modem can't take them.
+- A Dash login with no password, and no certificate in its place, is reported in the log ("No Dash password saved"), and the device doesn't try to connect with it.
+
 ## 0.72.0 (2027-01-02)
 
 Added:

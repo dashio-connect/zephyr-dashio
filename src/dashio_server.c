@@ -312,8 +312,8 @@ bool dashio_server_connected(void)
 	return transport_connected(DASHIO_MQTT_CONN) || transport_connected(DASHIO_LTE_CONN);
 }
 
-/* The login: the one the app has set, or else the built-in one. False if there's none. */
-static bool load_login(const char **username, const char **password)
+/* The login: the one the app has set, or else the built-in one. False if it has no username. */
+static bool find_login(const char **username, const char **password)
 {
 	*username = CONFIG_DASHIO_DASH_USERNAME;
 	*password = CONFIG_DASHIO_DASH_PASSWORD;
@@ -324,8 +324,19 @@ static bool load_login(const char **username, const char **password)
 		*password = dash_password;
 	}
 #endif
-	if ((*username)[0] == '\0') {
+	return (*username)[0] != '\0';
+}
+
+/* The login to connect with. False if there's none. */
+static bool load_login(const char **username, const char **password)
+{
+	if (!find_login(username, password)) {
 		LOG_WRN("No Dash server login: not connecting to the server");
+		return false;
+	}
+	/* With CONFIG_DASHIO_CERT the certificate may do without, which each session checks */
+	if (!IS_ENABLED(CONFIG_DASHIO_CERT) && (*password)[0] == '\0') {
+		LOG_WRN(DASHIO_NO_PASSWORD_TEXT);
 		return false;
 	}
 	return true;
@@ -336,7 +347,7 @@ int dashio_server_username(char *out, size_t size)
 	const char *username;
 	const char *password;
 
-	if (!load_login(&username, &password)) {
+	if (!find_login(&username, &password)) {
 		return -ENOENT;
 	}
 	if (strlen(username) >= size) {
