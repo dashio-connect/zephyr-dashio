@@ -25,7 +25,7 @@ The board needs two application partitions of the same size, `slot0_partition` a
 | `CONFIG_DASHIO_DATA_OTA=y` | Firmware updates |
 | `CONFIG_DASHIO_OTA_MANUFACTURER_ID` | Who makes the device, e.g. `"Acme-Ltd"` |
 | `CONFIG_DASHIO_OTA_MODEL_ID` | The hardware the firmware is for, e.g. `"Pump-Controller-Rev2"`. A device only takes firmware made for its model |
-| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | The most firmware in each message, in bytes (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded). Over LTE the device asks for less if the modem's buffer holds less: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` less 192, so 3904 by default |
+| `CONFIG_DASHIO_OTA_CHUNK_SIZE` | The most firmware in each message, in bytes (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded). Over LTE the device asks for less if the modem's buffer holds less: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` less 192, so 3904 by default, and 3456 at most in a build for the SIM7672, which drops the connection when a larger message comes |
 | `CONFIG_DASHIO_OTA_DELTA=y` | Take a patch from the Dash server in place of the whole image, when it has one ([below](#patches)). Needs a connection to the Dash server |
 
 The build stops if either ID is empty, or has a comma or a slash, as both go in the update's file name. Set both: the manufacturer's default is DashIO's own.
@@ -107,9 +107,11 @@ The app, or the Dash server itself, can also have the device fetch an update fro
 
 If the chunks stop, as when the connection drops, the device carries on from where it was: when no chunk comes in time (10 s, and a second more for each KB of chunk), or as soon as it's connected again, it asks the server for the file's details, and then for the rest. If the file was replaced meanwhile, it starts again with the new one. Until it's connected again it tries every half minute or less. 5 minutes without a chunk, or 5 minutes after the last reconnection, the update ends (`-ETIMEDOUT`), without an `ERR`. While the chunks have stopped, your application's sends go as usual. A restart part way loses the download, and the next update starts from the beginning.
 
+Over LTE, a connection that drops twice in a row while a chunk is awaited may mean that the chunk is too large for the modem, so the device asks for chunks of half the size, and half again down to 512 bytes, for the rest of that update.
+
 Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_NET_BUF_RX_COUNT=36`: updates then take twice as long.
 
-Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Updates over LTE haven't been tried yet.
+Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Over LTE, with a SIM7672, a half-megabyte image came in 4 min 16 s, in 150 chunks of 3456 bytes, and installed.
 
 ### Patches
 
@@ -123,7 +125,7 @@ With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whol
 
 On an nRF5340 the option takes 3.2 KB of flash and 3.6 KB of RAM. A 1 KB piece of a patch can make 64 KB of the image, and nothing else the library does is handled while that's written to flash: up to 0.7 s on an ESP32-S3.
 
-Tested on an ESP32-S3 with the real Dash server, over WiFi: a 17.5 KB patch made and installed a megabyte of firmware, the download taking 22 s. A device restarted part way through took the patch again from the start, and installed it. Patches over LTE haven't been tried yet.
+Tested on an ESP32-S3 with the real Dash server, over WiFi: a 17.5 KB patch made and installed a megabyte of firmware, the download taking 22 s. A device restarted part way through took the patch again from the start, and installed it. Over LTE, with a SIM7672, a 13 KB patch for a half-megabyte image came in 20 s.
 
 ## When an update doesn't install
 

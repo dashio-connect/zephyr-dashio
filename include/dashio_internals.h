@@ -553,6 +553,10 @@ int dashio_send_alarm_now(const char *control_id, const char *header, const char
 /* The owner's Dash username, which topics go under outside an installation */
 #define DASHIO_SERVER_USERNAME_LEN 64
 int dashio_server_username(char *out, size_t size);
+
+/* The log's line when there's a username without a password, and no certificate in its place */
+#define DASHIO_NO_PASSWORD_TEXT                                                                    \
+	"No Dash password saved: not connecting to the server. Set the login in the app"
 #endif
 
 #ifdef CONFIG_DASHIO_SECURITY
