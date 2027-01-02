@@ -4,6 +4,8 @@ Releases are tagged `vX.Y.Z` on `main`; `VERSION` holds the version, and applica
 
 ## Unreleased
 
+## 0.72.2 (2027-01-02)
+
 Fixed:
 
 - Firmware updates from the Dash server: when the server refuses one or it fails on the way, the `ERR` goes to every connection, as the progress does. It went only through the Dash server, so an app connected over BLE or TCP said there was no response from the device.
