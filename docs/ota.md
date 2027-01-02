@@ -26,6 +26,7 @@ The board needs two application partitions of the same size, `slot0_partition` a
 | `CONFIG_DASHIO_OTA_MANUFACTURER_ID` | Who makes the device, e.g. `"Acme-Ltd"` |
 | `CONFIG_DASHIO_OTA_MODEL_ID` | The hardware the firmware is for, e.g. `"Pump-Controller-Rev2"`. A device only takes firmware made for its model |
 | `CONFIG_DASHIO_OTA_CHUNK_SIZE` | The most firmware in each message, in bytes (default 4096). Larger is faster; each chunk is held in RAM twice (base64 while it's received, then decoded). Over LTE the device asks for less if the modem's buffer holds less: `CONFIG_DASHIO_MODEM_RX_DATA_SIZE` less 192, so 3904 by default |
+| `CONFIG_DASHIO_OTA_DELTA=y` | Take a patch from the Dash server in place of the whole image, when it has one ([below](#patches)). Needs a connection to the Dash server |
 
 The build stops if either ID is empty, or has a comma or a slash, as both go in the update's file name. Set both: the manufacturer's default is DashIO's own.
 
@@ -109,6 +110,20 @@ If the chunks stop, as when the connection drops, the device carries on from whe
 Over WiFi or Ethernet, a megabyte takes about 3 minutes on an ESP32-S3, some 180 ms from the server. That's with the library's network buffers for updates (`CONFIG_NET_BUF_RX_COUNT=60`, `CONFIG_NET_TCP_MAX_RECV_WINDOW_SIZE=5840`), so that a whole chunk arrives at once. To save 3.7 KB of RAM, set `CONFIG_NET_BUF_RX_COUNT=36`: updates then take twice as long.
 
 Updates from the server are covered by `tests/ota`, with the test as the server, and have been tested with the real one on an ESP32-S3 over Wi-Fi: about a megabyte in 251 chunks of 4 KB. An update whose network was cut part way carried on where it had stopped, and installed. Updates over LTE haven't been tried yet.
+
+### Patches
+
+With `CONFIG_DASHIO_OTA_DELTA`, the device can take a patch in place of the whole image: between one release and the next, a few percent of its size. **No Dash server offers patches yet, and the messages may still change.** Without one, updates work as above.
+
+- The device tells the server the SHA-256 of the image it runs (`imageSha256`). If the server has a patch from exactly that image to the new one, it offers it with the update.
+- The device rebuilds the new image in the update slot as the patch arrives, from the running image and the patch. It then reads the image back and checks its SHA-256 before it marks it for MCUboot, which checks the signature as always.
+- If the patch is for another image, doesn't apply or makes the wrong image, or the server no longer has it, the device downloads the whole image in the same update. The progress goes back to 0.
+- A patch carries on after a dropped connection, as a whole image does. If the device restarts twice while it applies the same patch, it takes the whole image the next time.
+- An update the app sends itself (over BLE or TCP) is always the whole image, and so is the first update to firmware with this option.
+
+On an nRF5340 the option takes 3.2 KB of flash and 3.6 KB of RAM. A 1 KB piece of a patch can make 64 KB of the image, and nothing else the library does is handled while that's written to flash: up to 0.7 s on an ESP32-S3.
+
+Tested on an ESP32-S3 over BLE, with a computer as the server: a 21 KB patch made and installed a megabyte of firmware, the download taking 14 s.
 
 ## When an update doesn't install
 

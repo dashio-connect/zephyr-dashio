@@ -13,10 +13,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <zephyr/dfu/mcuboot.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/kernel.h>
+#include <zephyr/settings/settings.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/base64.h>
+#include <zephyr/sys/byteorder.h>
 #include <zephyr/zbus/zbus.h>
 #include <zephyr/ztest.h>
 
@@ -24,7 +27,15 @@
 #include <dashio_conn.h>
 #include <dashio_internals.h>
 
-#define IDS "\"devType\":\"OtaTest\",\"manuID\":\"Test-Maker\",\"modelID\":\"Test-Model\""
+/* What the Dash server's own REQUEST has, which an app's doesn't */
+#define FROM_SERVER "\"appID\":\"dash-server\","
+#define IDS         "\"devType\":\"OtaTest\",\"manuID\":\"Test-Maker\",\"modelID\":\"Test-Model\""
+
+#if defined(CONFIG_DASHIO_OTA_DELTA)
+#include "delta_patch.h"
+
+static void install_old_image(void);
+#endif
 
 /* ---- What the device sends ---- */
 
@@ -38,7 +49,7 @@ enum topic {
 struct sent {
 	enum topic topic;
 	bool reaches_tcp;
-	char text[320];
+	char text[400];
 };
 
 K_MSGQ_DEFINE(sent_q, sizeof(struct sent), 32, 4);
@@ -165,6 +176,9 @@ ZBUS_CHAN_ADD_OBS(dashio_app_event_chan, ota_test_events, 0);
 
 static void *setup(void)
 {
+#if defined(CONFIG_DASHIO_OTA_DELTA)
+	install_old_image();
+#endif
 	zassert_true(dashio_init("OtaTest", "OTA test"));
 	return NULL;
 }
@@ -216,9 +230,9 @@ ZTEST(ota, test_err_for_the_servers_request)
 	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"1.2.3+4\",\"size\":300}");
 	expect(DATA, "ERR", "12\n");
 	expect(ANNOUNCE, "ERR", "12\n");
-	/* Asked for by an app over TCP: still an update from the server */
+	/* However it came: still an update from the server */
 	feed(DASHIO_TCP_CONN, "REQUEST",
-	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":30000000}");
+	     "{\"action\":\"DASH\"," FROM_SERVER IDS ",\"fwVersion\":\"2.0.0\",\"size\":30000000}");
 	expect(TCP, "ERR", "205\n");
 	expect(ANNOUNCE, "ERR", "205\n");
 	expect_nothing();
@@ -254,7 +268,7 @@ ZTEST(ota, test_err_from_the_server)
 	expect(ANNOUNCE, "ERR", "206\n");
 
 	feed(DASHIO_MQTT_CONN, "REQUEST",
-	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	     "{\"action\":\"DASH\"," FROM_SERVER IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
 	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1");
 	expect(DATA, "STATUS", "0.0\n");
 	feed(DASHIO_MQTT_CONN, "ERR", "13");
@@ -269,7 +283,7 @@ ZTEST(ota, test_err_from_the_server)
 ZTEST(ota, test_err_for_bad_chunks)
 {
 	feed(DASHIO_MQTT_CONN, "REQUEST",
-	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	     "{\"action\":\"DASH\"," FROM_SERVER IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
 	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1");
 	expect(DATA, "STATUS", "0.0\n");
 	for (int i = 0; i < 2; i++) {
@@ -324,7 +338,7 @@ ZTEST(ota, test_chunk_size)
 
 	/* A request with the version and size goes straight to the chunks */
 	feed(DASHIO_MQTT_CONN, "REQUEST",
-	     "{\"action\":\"DASH\"," IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
+	     "{\"action\":\"DASH\"," FROM_SERVER IDS ",\"fwVersion\":\"2.0.0\",\"size\":300}");
 	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1,\"chunkSize\":4096}");
 	expect(DATA, "STATUS", "0.0\n");
 	expect_nothing();
@@ -588,3 +602,403 @@ ZTEST(ota, test_update_from_the_server)
 	zassert_equal(atomic_get(&upgrade_requests), 1);
 	expect_nothing();
 }
+
+#if defined(CONFIG_DASHIO_OTA_DELTA)
+/* ---- Patches (CONFIG_DASHIO_OTA_DELTA) ---- */
+
+/* The images, as make_patch.py makes them */
+#define BODY        24000
+#define INSERTED    300
+#define INSERTED_AT 5000
+#define HEADER_LEN  32
+#define OLD_SIZE    (NEW_SIZE - INSERTED)
+
+static uint8_t image[ROUND_UP(NEW_SIZE, 16)];
+
+static void noise(uint32_t seed, uint8_t *out, size_t len)
+{
+	for (size_t i = 0; i < len; i++) {
+		seed ^= seed << 13;
+		seed ^= seed >> 17;
+		seed ^= seed << 5;
+		out[i] = (uint8_t)seed;
+	}
+}
+
+static void make_image(bool new)
+{
+	static const uint8_t trailers[] = {0x08, 0x69, 8, 0, 1, 0, 0, 0, 0x07, 0x69,
+					   12,   0,    2, 0, 0, 0, 0, 0, 0,    0};
+	uint8_t *body = &image[HEADER_LEN];
+	size_t len = BODY;
+
+	memset(image, 0, sizeof(image));
+	noise(1, body, BODY);
+	if (new) {
+		for (size_t i = 0; i < BODY; i += 1000) {
+			body[i] ^= 0xff;
+		}
+		memmove(&body[INSERTED_AT + INSERTED], &body[INSERTED_AT], BODY - INSERTED_AT);
+		noise(2, &body[INSERTED_AT], INSERTED);
+		len += INSERTED;
+	}
+	sys_put_le32(0x96f3b83d, image);
+	sys_put_le16(HEADER_LEN, &image[8]);
+	sys_put_le16(8, &image[10]); /* The protected trailers' length */
+	sys_put_le32(len, &image[12]);
+	memcpy(&body[len], trailers, sizeof(trailers));
+}
+
+/* The firmware that runs, as far as the library sees */
+static void install_old_image(void)
+{
+	const struct flash_area *slot;
+
+	make_image(false);
+	zassert_ok(flash_area_open(DT_PARTITION_ID(DT_CHOSEN(zephyr_code_partition)), &slot));
+	zassert_ok(flash_area_erase(slot, 0, slot->fa_size));
+	zassert_ok(flash_area_write(slot, 0, image, sizeof(image)));
+	flash_area_close(slot);
+}
+
+static void expect_new_image(void)
+{
+	const struct flash_area *slot;
+	static uint8_t written[NEW_SIZE];
+
+	make_image(true);
+	zassert_ok(flash_area_open(PARTITION_ID(slot1_partition), &slot));
+	zassert_ok(flash_area_read(slot, boot_get_image_start_offset(slot->fa_id), written,
+				   sizeof(written)));
+	flash_area_close(slot);
+	zassert_mem_equal(written, image, sizeof(written));
+}
+
+#define OFFER(_version, _patch, _base, _image)                                                     \
+	",\"fwVersion\":\"" _version                                                               \
+	"\",\"size\":" STRINGIFY(NEW_SIZE) ",\"chunkSize\":4096"                                   \
+					   ",\"sha256\":\"" _image                                 \
+					   "\",\"delta\":{\"size\":" STRINGIFY(PATCH_SIZE) ",\"sha256\":\"" _patch             \
+							       "\",\"baseSha256\":\"" _base "\"}}"
+#define RIGHT_OFFER  OFFER("2.0.0", PATCH_SHA256, OLD_SHA256, NEW_SHA256)
+#define OTHER_SHA256 "00000000000000000000000000000000000000000000000000000000000000aa"
+
+#define ASKS_FOR_PATCH(_which, _sha256)                                                            \
+	_which ",\"chunkSize\":1024,\"deltaSha256\":\"" _sha256 "\"}"
+#define ASKS_FOR_IMAGE "\"chunkNum\":1,\"chunkSize\":4096}"
+
+/* len bytes of a patch from offset, as chunk num, or by offset if that's 0 */
+static void feed_patch(const uint8_t *from, int num, size_t offset, size_t len, const char *delta)
+{
+	static char b64[400];
+	static char rest[512];
+	char which[32];
+	size_t b64_len;
+
+	k_msleep(10);
+	snprintf(which, sizeof(which), num > 0 ? "\"chunkNum\":%d" : "\"offset\":%d",
+		 num > 0 ? num : (int)offset);
+	zassert_ok(base64_encode(b64, sizeof(b64), &b64_len, &from[offset], len));
+	snprintf(rest, sizeof(rest), "{%s%s,\"hash\":\"%016llx\"}\t%s", which, delta,
+		 (unsigned long long)fnv1a_hash((const char *)&from[offset], len), b64);
+	feed(DASHIO_MQTT_CONN, "SVR_UPD", rest);
+}
+#define DELTA ",\"delta\":true"
+
+#define PATCH_HEADER 64
+#define PART 200 /* The test's chunks: smaller than asked for, which the device doesn't mind */
+
+/* The patch's chunks from the one numbered num, to the last but one or the last */
+static void feed_patch_from(int num, bool last)
+{
+	for (size_t at = (num - 1) * PART; at < PATCH_SIZE; at += PART, num++) {
+		size_t len = MIN(PART, PATCH_SIZE - at);
+
+		if (at + len == PATCH_SIZE && !last) {
+			return;
+		}
+		feed_patch(patch_file, num, at, len, DELTA);
+		if (at + len < PATCH_SIZE) {
+			expect_json(ANNOUNCE, "SVR_UPD", "\"deltaSha256\":\"" PATCH_SHA256);
+			expect(EVERYONE, "STATUS", "");
+		}
+	}
+}
+
+static void expect_finished(void)
+{
+	expect(ANNOUNCE, "STATUS", "SUCCESS\n");
+	expect(EVERYONE, "STATUS", "SUCCESS\n");
+	zassert_ok(k_sem_take(&ended_sem, K_SECONDS(2)), "the image wasn't marked for MCUboot");
+	zassert_equal(atomic_get(&upgrade_requests), 1);
+	expect_nothing();
+}
+
+static void expect_whole_image_wanted(void)
+{
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_IMAGE);
+	expect(EVERYONE, "STATUS", "0.0\n");
+	expect_nothing();
+	zassert_true(dashio_ota_in_progress());
+	zassert_equal(atomic_get(&upgrade_requests), 0);
+}
+
+static void offer_patch(void)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS RIGHT_OFFER);
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":1", PATCH_SHA256));
+	expect(EVERYONE, "STATUS", "0.0\n");
+}
+
+/* The running image's hash is the signed file's: to the server only */
+ZTEST(ota, test_patch_running_sha256)
+{
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"INFO\",\"appID\":\"dash-server\"}");
+	expect_json(ANNOUNCE, "REQUEST", "\"chunkSize\":4096,\"imageSha256\":\"" OLD_SHA256 "\"}");
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"INFO\",\"appID\":\"app-1\"}");
+	expect_json(DATA, "REQUEST", "\"chunkSize\":4096}");
+}
+
+/* The server starts it, and the image it makes is the new one, byte for byte */
+ZTEST(ota, test_patch_from_a_rollout)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "REQUEST", "{\"action\":\"DASH\"," FROM_SERVER IDS RIGHT_OFFER);
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":1", PATCH_SHA256));
+	expect(DATA, "STATUS", "0.0\n");
+	feed_patch_from(1, true);
+	expect_finished();
+	expect_new_image();
+}
+
+/* An app's request has no patch in it, even with the size: the server is asked */
+ZTEST(ota, test_patch_from_an_app)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\",\"appID\":\"app-1\"," IDS
+	     ",\"fwVersion\":\"2.0.0\",\"size\":24352}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS RIGHT_OFFER);
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":1", PATCH_SHA256));
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_patch_from(1, true);
+	expect_finished();
+	expect_new_image();
+}
+
+/* The app chose an older one of the server's files: that one, whole, carried on after a stall */
+ZTEST(ota, test_patch_not_for_an_older_version)
+{
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\",\"appID\":\"app-1\"," IDS
+	     ",\"fwVersion\":\"1.9.0\",\"size\":300}");
+	expect_json(ANNOUNCE, "SVR_INFO", "\"modelID\":\"Test-Model\"");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS RIGHT_OFFER);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"fwVersion\":\"1.9.0\"");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_chunk(1, 200, true);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":2,\"chunkSize\":4096}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS RIGHT_OFFER);
+	expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":200,\"chunkSize\":4096}");
+	expect(EVERYONE, "STATUS", "66.7\n");
+	expect_nothing();
+}
+
+/* The link drops: the same patch goes on, by offset, even if the server offers none now */
+ZTEST(ota, test_patch_resumed)
+{
+	offer_patch();
+	feed_patch(patch_file, 1, 0, PART, DELTA);
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":2", PATCH_SHA256));
+	expect(EVERYONE, "STATUS", "");
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":" STRINGIFY(NEW_SIZE) ",\"chunkSize\":4096,\"sha256\":\"" NEW_SHA256 "\"}");
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"offset\":200", PATCH_SHA256));
+	expect(EVERYONE, "STATUS", "");
+	for (size_t at = PART; at < PATCH_SIZE; at += PART) {
+		size_t len = MIN(PART, PATCH_SIZE - at);
+
+		feed_patch(patch_file, 0, at, len, DELTA);
+		if (at + len < PATCH_SIZE) {
+			expect_json(ANNOUNCE, "SVR_UPD", "\"offset\":");
+			expect(EVERYONE, "STATUS", "");
+		}
+	}
+	expect_finished();
+	expect_new_image();
+}
+
+/* An older server answers after the link drops: it has no patches, and sends chunks as uploaded */
+ZTEST(ota, test_patch_then_an_older_server)
+{
+	offer_patch();
+	k_sleep(K_SECONDS(15));
+	expect_json(ANNOUNCE, "SVR_INFO", "\"chunkSize\":4096}");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS ",\"fwVersion\":\"2.0.0\",\"size\":" STRINGIFY(NEW_SIZE) "}");
+	expect_json(ANNOUNCE, "SVR_UPD", "\"chunkNum\":1}");
+	expect(EVERYONE, "STATUS", "0.0\n");
+	expect_nothing();
+}
+
+/* Not for the running image, or without what's needed to check it: nothing but the whole image */
+ZTEST(ota, test_patch_refused)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS OFFER("2.0.0", PATCH_SHA256, OTHER_SHA256, NEW_SHA256));
+	expect_whole_image_wanted();
+	feed(DASHIO_TCP_CONN, "CANCEL", "");
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS OFFER("2.0.0", PATCH_SHA256, OLD_SHA256, "aa"));
+	expect_whole_image_wanted();
+}
+
+/* The patch's own header is for another image, whatever the offer says */
+ZTEST(ota, test_patch_header_wrong)
+{
+	static uint8_t wrong[PART];
+
+	offer_patch();
+	memcpy(wrong, patch_file, sizeof(wrong));
+	wrong[10] ^= 1;
+	feed_patch(wrong, 1, 0, PART, DELTA);
+	expect_whole_image_wanted();
+}
+
+/* It makes another image, or the image the server described isn't this: found at the end */
+ZTEST(ota, test_patch_result_wrong)
+{
+	atomic_clear(&upgrade_requests);
+	feed(DASHIO_MQTT_CONN, "SVR_INFO",
+	     "{" IDS OFFER("2.0.0", PATCH_SHA256, OLD_SHA256, OTHER_SHA256));
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":1", PATCH_SHA256));
+	expect(EVERYONE, "STATUS", "0.0\n");
+	feed_patch_from(1, true);
+	expect_whole_image_wanted();
+}
+
+/*
+ * A patch damaged before the server hashed it: wherever the damage is, the device goes on to the
+ * whole image, unless what the patch makes is still the new image exactly (a reference to one run
+ * of zeros in place of another)
+ */
+ZTEST(ota, test_patch_damaged)
+{
+	static uint8_t damaged[PATCH_SIZE];
+	int refused = 0;
+	int harmless = 0;
+
+	for (size_t at = PATCH_HEADER; at < PATCH_SIZE; at += 37) {
+		bool whole = false;
+		struct sent s;
+
+		offer_patch();
+		memcpy(damaged, patch_file, sizeof(damaged));
+		damaged[at] ^= 0x55;
+		for (int num = 1; !whole && (num - 1) * PART < PATCH_SIZE; num++) {
+			size_t from = (num - 1) * PART;
+
+			feed_patch(damaged, num, from, MIN(PART, PATCH_SIZE - from), DELTA);
+			zassert_ok(k_msgq_get(&sent_q, &s, K_SECONDS(2)));
+			whole = (strstr(s.text, ASKS_FOR_IMAGE) != NULL);
+			expect(EVERYONE, "STATUS", "");
+		}
+		if (whole) {
+			zassert_equal(atomic_get(&upgrade_requests), 0);
+			refused++;
+		} else {
+			zassert_not_null(strstr(s.text, "\tSUCCESS"), "%zu: %s", at, s.text);
+			zassert_ok(k_sem_take(&ended_sem, K_SECONDS(2)));
+			expect_new_image();
+			harmless++;
+		}
+		feed(DASHIO_TCP_CONN, "CANCEL", "");
+		k_msleep(20);
+		k_sem_reset(&ended_sem);
+	}
+	TC_PRINT("%d refused, %d harmless\n", refused, harmless);
+	zassert_true(refused > harmless);
+}
+
+/* The server no longer has it: the whole image, and no ERR. Then the patch's late chunk is dropped,
+ * and the whole image installs
+ */
+ZTEST(ota, test_patch_gone)
+{
+	offer_patch();
+	feed(DASHIO_MQTT_CONN, "ERR", "13");
+	expect_whole_image_wanted();
+	feed_patch(patch_file, 1, 0, PART, DELTA);
+	expect_nothing();
+
+	make_image(true);
+	for (size_t at = 0, num = 1; at < NEW_SIZE; at += 256, num++) {
+		feed_patch(image, num, at, MIN(256, NEW_SIZE - at), "");
+		if (at + 256 < NEW_SIZE) {
+			expect_json(ANNOUNCE, "SVR_UPD", "\"chunkSize\":4096}");
+			expect(EVERYONE, "STATUS", "");
+		}
+	}
+	expect_finished();
+	expect_new_image();
+
+	/* About the whole image, ERR 13 ends the update as before */
+	offer_patch();
+	feed(DASHIO_MQTT_CONN, "ERR", "13");
+	expect_whole_image_wanted();
+	feed(DASHIO_MQTT_CONN, "ERR", "13");
+	expect(DATA, "ERR", "13\n");
+	expect(ANNOUNCE, "ERR", "13\n");
+}
+
+/* A late chunk of the whole image isn't the patch's */
+ZTEST(ota, test_patch_wants_a_patch)
+{
+	offer_patch();
+	feed_chunk(1, 200, true);
+	expect_nothing();
+	feed_patch_from(1, true);
+	expect_finished();
+}
+
+/* Started twice before, and never finished: it may be what restarts the device */
+ZTEST(ota, test_patch_started_twice)
+{
+	struct {
+		uint64_t patch;
+		uint8_t count;
+	} starts = {.patch = fnv1a_hash(PATCH_SHA256, strlen(PATCH_SHA256)), .count = 1};
+
+	zassert_ok(settings_save_one("dashio_ota/patch", &starts, sizeof(starts)));
+	offer_patch();
+	zassert_equal(settings_load_one("dashio_ota/patch", &starts, sizeof(starts)),
+		      sizeof(starts));
+	zassert_equal(starts.count, 2);
+
+	/* As after a restart */
+	feed(DASHIO_TCP_CONN, "CANCEL", "");
+	k_msleep(20);
+	zassert_ok(settings_save_one("dashio_ota/patch", &starts, sizeof(starts)));
+	feed(DASHIO_MQTT_CONN, "SVR_INFO", "{" IDS RIGHT_OFFER);
+	expect_whole_image_wanted();
+
+	/* Another patch is another matter */
+	feed(DASHIO_MQTT_CONN, "REQUEST",
+	     "{\"action\":\"DASH\"," FROM_SERVER IDS OFFER("2.0.0", OTHER_SHA256, OLD_SHA256,
+							   NEW_SHA256));
+	expect_json(ANNOUNCE, "SVR_UPD", ASKS_FOR_PATCH("\"chunkNum\":1", OTHER_SHA256));
+	expect(DATA, "STATUS", "0.0\n");
+
+	/* One that ended by itself can be tried again */
+	feed(DASHIO_TCP_CONN, "CANCEL", "");
+	k_msleep(20);
+	zassert_true(settings_load_one("dashio_ota/patch", &starts, sizeof(starts)) <= 0);
+}
+#endif /* CONFIG_DASHIO_OTA_DELTA */
