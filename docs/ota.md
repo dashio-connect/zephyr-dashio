@@ -105,6 +105,8 @@ The app, or the Dash server itself, can also have the device fetch an update fro
 - the answer to the server's own REQUEST `INFO` (`appID` `dash-server`): the firmware it runs;
 - an update's `ERR`, when it's refused or fails, and its final `STATUS SUCCESS`, just before the restart.
 
+An `ERR` after the request was accepted, such as the server having no firmware for the device (206), goes to every connection, as the progress does. A refused request is answered only where it came from.
+
 If the chunks stop, as when the connection drops, the device carries on from where it was: when no chunk comes in time (10 s, and a second more for each KB of chunk), or as soon as it's connected again, it asks the server for the file's details, and then for the rest. If the file was replaced meanwhile, it starts again with the new one. Until it's connected again it tries every half minute or less. 5 minutes without a chunk, or 5 minutes after the last reconnection, the update ends (`-ETIMEDOUT`), without an `ERR`. While the chunks have stopped, your application's sends go as usual. A restart part way loses the download, and the next update starts from the beginning.
 
 Over LTE, a connection that drops twice in a row while a chunk is awaited may mean that the chunk is too large for the modem, so the device asks for chunks of half the size, and half again down to 512 bytes, for the rest of that update.

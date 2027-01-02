@@ -1885,6 +1885,18 @@ int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection,
 	return TX_FORMAT(DASHIO_MSG_SIZE_SMALL, dashio_to_connection, make_ota_err_msg, ddm_err);
 }
 
+int dashio_send_ota_error_all(dashio_data_error_code_t ddm_err)
+{
+	const dashio_connection_t everyone = {.connection = DASHIO_ALL_CONN};
+	struct net_buf *buf = tx_alloc(DASHIO_MSG_SIZE_SMALL, &everyone);
+
+	if (buf == NULL) {
+		return -ENOMEM;
+	}
+	dashio_tx_meta(buf)->target_mask = DASHIO_ALL_CONN_BIT;
+	return tx_send(buf, make_ota_err_msg(ddm_err, buf->data, net_buf_tailroom(buf)));
+}
+
 int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json)
 {
 	return TX_FORMAT(CONFIG_DASHIO_MAX_TX_MESSAGE_LENGTH, dashio_to_connection,

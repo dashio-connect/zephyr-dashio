@@ -782,6 +782,8 @@ int dashio_send_ota_status_percent(const dashio_connection_t *dashio_to_connecti
 int dashio_send_ota_status_msg(const dashio_connection_t *dashio_to_connection, const char *msg);
 int dashio_send_ota_error(const dashio_connection_t *dashio_to_connection,
 			  dashio_data_error_code_t ddm_err);
+/* To every connection, the Dash server included even while no Dash app is active there */
+int dashio_send_ota_error_all(dashio_data_error_code_t ddm_err);
 int dashio_send_ota_svr_upd(const dashio_connection_t *dashio_to_connection, const char *json);
 int dashio_send_ota_svr_info(const dashio_connection_t *dashio_to_connection, const char *json);
 int dashio_send_ota_request(const dashio_connection_t *dashio_to_connection, const char *json);
